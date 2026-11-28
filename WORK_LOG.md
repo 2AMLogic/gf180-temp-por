@@ -6,6 +6,11 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+### 2026-11-28
+
+- **PR #705**: refactor: replace inline cliutil/runner duplicates in control scripts
+- **Issue #704** (closed): Consolidate remaining control-script manifest loads, job defaults, and directory setup onto cliutil and runner
+
 ### 2026-11-26
 
 - **PR #693**: refactor: share the MiM escape-island descent across top-plate routes
