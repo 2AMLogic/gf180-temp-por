@@ -67,7 +67,6 @@ Stdlib only, no virtualenv required.
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import statistics
 import sys
@@ -84,15 +83,10 @@ sys.path.insert(0, str(REPO_ROOT / "sim"))
 # prints, so the raw logs do not carry it. Re-apply the *same* hook the source
 # record used rather than reimplementing the trim model here -- two copies of
 # that formula is exactly how the two records would drift apart.
+from harness import montecarlo, testbench  # noqa: E402
 from harness.cliutil import add_author_arg, now_iso, write_derived_record  # noqa: E402
+from harness.montecarlo import TRIM_REFERENCE_K, temp_trim_terms  # noqa: E402
 from harness.report import RecordExists, source_provenance  # noqa: E402
-from harness.montecarlo import (  # noqa: E402
-    TRIM_REFERENCE_K,
-    derive_temp_trim,
-    parse_sample_id,
-    temp_trim_terms,
-)
-from harness.runner import load_points  # noqa: E402
 
 #: design/temp_core.md "V(T) transfer and output range": the declared nominal
 #: transfer constant K0 = 4.308842 mV/K (tt, 25 C). Same constant the deck's
@@ -103,37 +97,23 @@ K0_V_PER_K = 4.308842e-3
 #: one term" column. spec/target-spec.md#temp-accuracy-untrimmed / -trimmed.
 BUDGET_UNTRIMMED_C = 3.0
 
-def _binding_labels() -> list[str]:
-    """The manifest's binding-point labels, the anchors ``parse_sample_id``
-    needs to split a label from its corner the way this experiment's
-    ``mc.binding_points`` intended: ``sensor_bjt`` + ``ff`` and ``sensor`` +
-    ``bjt_ff`` both match the id shape, and only the manifest can tell them
-    apart (same contract as ``signoff/yield_samples.py``).
+def load_samples(record_id: str) -> dict[str, list[montecarlo.LoadedSample]]:
+    """Per-binding-point samples of one record, from its raw logs.
+
+    Lenient on purpose (``errors="replace"``, ``strict=False``): a hand
+    note or a sample that produced nothing beside the 500 good dice must
+    not take the whole attribution down. The manifest's own labels -- not a
+    greedy guess -- decide which binding point a stem belongs to, and the
+    manifest's own ``mc.derive`` hook, re-applied by the shared loader, is
+    what puts ``terr_trim_c`` on every sample.
     """
-    tb = json.loads((EXPERIMENT_DIR / "testbench" / "tb.json").read_text())
-    return [bp["label"] for bp in tb["mc"]["binding_points"]]
-
-
-def load_samples(record_id: str) -> dict[str, list[dict[str, float]]]:
-    """Per-binding-point lists of per-sample measurements, from the raw logs."""
     log_dir = CORNERS_DIR / record_id
     if not log_dir.is_dir():
         raise FileNotFoundError(f"no raw logs at {log_dir}")
-    by_label: dict[str, list[dict[str, float]]] = {}
-    labels = _binding_labels()
-    for stem, values in load_points(CORNERS_DIR, record_id, errors="replace").items():
-        parsed = parse_sample_id(stem, labels)
-        if parsed is None:
-            continue
-        label, corner, temp_c, supply, _sample = parsed
-        if not values:
-            continue
-        values.update(derive_temp_trim(values))
-        values["_temp_c"] = temp_c
-        values["_vdd"] = float(supply)
-        values["_corner"] = corner
-        by_label.setdefault(label, []).append(values)
-    return by_label
+    tb = testbench.load(EXPERIMENT_DIR)
+    return montecarlo.load_samples(
+        tb, record_id, corners_dir=CORNERS_DIR, errors="replace", strict=False
+    )
 
 
 def ols_slope(xs: list[float], ys: list[float]) -> tuple[float, float]:
@@ -148,22 +128,22 @@ def ols_slope(xs: list[float], ys: list[float]) -> tuple[float, float]:
     return sxy / sxx, sxy / math.sqrt(sxx * syy)
 
 
-def derive_point(samples: list[dict[str, float]]) -> dict:
+def derive_point(samples: list[montecarlo.LoadedSample]) -> dict:
     """The three physical mismatch terms and their contributions, one point."""
     required = ("vptattgt_v", "dvbetgt_mv", "aoffstgt_uv", "vtktgt_k",
                 "terr_untrim_c", "terr_trim_c", "vptat25_v")
-    usable = [s for s in samples if all(k in s for k in required)]
+    usable = [s for s in samples if all(k in s.measurements for k in required)]
     if len(usable) < 2:
         raise ValueError("fewer than 2 usable samples")
 
-    t_k = statistics.fmean(s["vtktgt_k"] for s in usable)
+    t_k = statistics.fmean(s.measurements["vtktgt_k"] for s in usable)
     # Per-sample physical terms (exact, see the module docstring).
-    vos_v = [s["aoffstgt_uv"] * 1e-6 for s in usable]
-    vr1_v = [s["dvbetgt_mv"] * 1e-3 for s in usable]
+    vos_v = [s.measurements["aoffstgt_uv"] * 1e-6 for s in usable]
+    vr1_v = [s.measurements["dvbetgt_mv"] * 1e-3 for s in usable]
     dvbe_v = [r + o for r, o in zip(vr1_v, vos_v)]
-    gain = [s["vptattgt_v"] / r for s, r in zip(usable, vr1_v)]
-    terr_untrim = [s["terr_untrim_c"] for s in usable]
-    terr_trim = [s["terr_trim_c"] for s in usable]
+    gain = [s.measurements["vptattgt_v"] / r for s, r in zip(usable, vr1_v)]
+    terr_untrim = [s.measurements["terr_untrim_c"] for s in usable]
+    terr_trim = [s.measurements["terr_trim_c"] for s in usable]
 
     mean_gain = statistics.fmean(gain)
     sd_gain = statistics.stdev(gain)
@@ -184,7 +164,9 @@ def derive_point(samples: list[dict[str, float]]) -> dict:
 
     # Trimmed: the gain and the PTAT-proportional Delta_V_BE terms cancel; the
     # amplifier offset survives with the (T - 298.15)/Delta_V_BE(25 C) lever.
-    dvbe25_v = statistics.fmean(s["vptat25_v"] / g for s, g in zip(usable, gain))
+    dvbe25_v = statistics.fmean(
+        s.measurements["vptat25_v"] / g for s, g in zip(usable, gain)
+    )
     analytic_lever = (t_k - TRIM_REFERENCE_K) / dvbe25_v      # C per volt
     empirical_lever, pearson_r = ols_slope(vos_v, terr_trim)
 
@@ -196,7 +178,9 @@ def derive_point(samples: list[dict[str, float]]) -> dict:
     # (temp_trim_terms); vtktgt_k is the stimulus-encoded true temperature,
     # so every sample at a binding point carries the same half-LSB.
     terms = [
-        temp_trim_terms(s["vptat25_v"], s["vptattgt_v"], s["vtktgt_k"])
+        temp_trim_terms(
+            s.measurements["vptat25_v"], s.measurements["vptattgt_v"], s.measurements["vtktgt_k"]
+        )
         for s in usable
     ]
     curvature = [t.curvature_c for t in terms]
@@ -207,7 +191,10 @@ def derive_point(samples: list[dict[str, float]]) -> dict:
     # THIS temperature explain, and how much does its 25 C-to-here DRIFT add
     # on top? Sequentially orthogonalised so the two shares add in variance
     # instead of double-counting the part they share.
-    drift_v = [s["aoffstgt_uv"] * 1e-6 - s["aoffs25_uv"] * 1e-6 for s in usable]
+    drift_v = [
+        s.measurements["aoffstgt_uv"] * 1e-6 - s.measurements["aoffs25_uv"] * 1e-6
+        for s in usable
+    ]
     slope_vos, _ = ols_slope(vos_v, curvature)
     resid1 = [c - slope_vos * v for c, v in zip(curvature, vos_v)]
     drift_orth_slope, _ = ols_slope(vos_v, drift_v)
@@ -230,9 +217,9 @@ def derive_point(samples: list[dict[str, float]]) -> dict:
 
     return {
         "n": len(usable),
-        "temp_c": usable[0]["_temp_c"],
-        "vdd": usable[0]["_vdd"],
-        "corner": usable[0]["_corner"],
+        "temp_c": usable[0].temp_c,
+        "vdd": float(usable[0].supply),
+        "corner": usable[0].corner,
         "t_k": t_k,
         "terms": {
             "vos": {
@@ -473,6 +460,23 @@ def render(record_id: str, points: dict[str, dict], when: str, author: str) -> s
     return "\n".join(out)
 
 
+def derive_record(record_id: str) -> dict[str, dict]:
+    """Every binding point's attribution for one record, in deterministic,
+    physically-ordered rows: cold before hot, low rail before high. Glob
+    order would otherwise leak the filesystem's ordering into an append-only
+    record."""
+    by_label = load_samples(record_id)
+    if not any(by_label.values()):
+        raise ValueError("no parseable per-sample logs in that record")
+    points = {}
+    for label, samples in by_label.items():
+        try:
+            points[label] = derive_point(samples)
+        except ValueError as exc:
+            raise ValueError(f"{label}: {exc}") from exc
+    return dict(sorted(points.items(), key=lambda kv: (kv[1]["temp_c"], kv[1]["vdd"])))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Attribute a temp-accuracy-mc record's spread to the three mismatch terms."
@@ -484,27 +488,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        by_label = load_samples(args.record_id)
-    except FileNotFoundError as exc:
+        points = derive_record(args.record_id)
+    except (FileNotFoundError, ValueError) as exc:
         print(exc, file=sys.stderr)
         return 2
-    if not by_label:
-        print("no parseable per-sample logs in that record", file=sys.stderr)
-        return 2
-
-    points = {}
-    for label, samples in by_label.items():
-        try:
-            points[label] = derive_point(samples)
-        except ValueError as exc:
-            print(f"{label}: {exc}", file=sys.stderr)
-            return 2
-    # Deterministic, physically-ordered rows: cold before hot, low rail before
-    # high. Glob order would otherwise leak the filesystem's ordering into an
-    # append-only record.
-    points = dict(
-        sorted(points.items(), key=lambda kv: (kv[1]["temp_c"], kv[1]["vdd"]))
-    )
 
     when = now_iso()
     text = render(args.record_id, points, when, args.author)

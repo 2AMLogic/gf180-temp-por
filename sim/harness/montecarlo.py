@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import re
 import statistics
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
@@ -68,6 +69,7 @@ from .runner import (
     PointResult,
     _require_batch,
     deck_control_block,
+    load_points,
     run_batch_grid,
     run_local_grid,
     run_point,
@@ -218,7 +220,7 @@ def parse_sample_id(
     Returns ``None`` -- rather than raising -- for anything that is not a
     sample id in this shape, so callers can skip foreign names with a
     plain ``if`` (a caller that treats an unmatched stem as an error
-    raises at its own call site; see ``signoff/yield_samples.py``).
+    raises at its own call site; see :func:`load_samples`).
 
     The supply comes back as the *string* it was written as (``"3.30"``,
     not ``3.3``), matching :func:`corners.parse_corner_id`: the id itself
@@ -512,6 +514,25 @@ DERIVE_HOOKS = {
 }
 
 
+def _resolve_derive_hook(tb: Testbench) -> Callable[[dict[str, float]], dict[str, float]] | None:
+    """``tb.mc["derive"]`` -> the hook it names in :data:`DERIVE_HOOKS`, or
+    ``None`` when no hook is configured.
+
+    The one place a manifest's hook *name* becomes the hook *function*:
+    :func:`apply_derive_hook` (live results) and :func:`load_samples`
+    (recorded logs) both dispatch through here, so a re-read record can
+    never be derived with a different hook than the run that wrote it --
+    or with none. An unknown name is a manifest error, never a silent no-op.
+    """
+    hook_name = tb.mc.get("derive")
+    if not hook_name:
+        return None
+    hook = DERIVE_HOOKS.get(hook_name)
+    if hook is None:
+        raise ManifestError(f"unknown mc.derive hook {hook_name!r}; known: {', '.join(DERIVE_HOOKS)}")
+    return hook
+
+
 def apply_derive_hook(tb: Testbench, results: list[PointResult]) -> list[str]:
     """Apply ``tb.mc["derive"]`` (a hook name in :data:`DERIVE_HOOKS`) in place.
 
@@ -519,12 +540,9 @@ def apply_derive_hook(tb: Testbench, results: list[PointResult]) -> list[str]:
     configured), so callers can include them in the summary/report tables
     alongside the directly-measured ones.
     """
-    hook_name = tb.mc.get("derive")
-    if not hook_name:
-        return []
-    hook = DERIVE_HOOKS.get(hook_name)
+    hook = _resolve_derive_hook(tb)
     if hook is None:
-        raise ManifestError(f"unknown mc.derive hook {hook_name!r}; known: {', '.join(DERIVE_HOOKS)}")
+        return []
     added: set[str] = set()
     for result in results:
         if result.status != "ok":
@@ -533,6 +551,82 @@ def apply_derive_hook(tb: Testbench, results: list[PointResult]) -> list[str]:
         result.measurements.update(extra)
         added.update(extra)
     return sorted(added)
+
+
+class LoadedSample(NamedTuple):
+    """One recorded MC sample, read back from its ``corners/<record-id>/
+    <sample-id>.log``: the binding point and sample index its stem encodes,
+    beside the log's own measurements plus whatever ``mc.derive`` added.
+    """
+
+    label: str
+    corner: str
+    temp_c: float
+    supply: str
+    sample: int
+    measurements: dict[str, float]
+
+
+def load_samples(
+    tb: Testbench,
+    record_id: str,
+    *,
+    corners_dir: Path | None = None,
+    errors: str = "strict",
+    strict: bool = True,
+) -> dict[str, list[LoadedSample]]:
+    """Read one record's raw per-sample logs back, grouped by binding point.
+
+    The inverse of the run, through the harness's own pieces:
+    :func:`runner.load_points` reads ``<corners_dir>/<record-id>/*.log``,
+    :func:`parse_sample_id` splits each stem back into its binding point and
+    sample index -- against ``tb.mc``'s own labels, resolved once rather
+    than per sample -- and ``tb.mc["derive"]`` is re-applied to every sample
+    through the same :data:`DERIVE_HOOKS` entry the run used, so a derived
+    quantity read from a record equals the one the record's own summary was
+    computed on.
+
+    Returns ``binding label -> that point's samples ordered by integer
+    sample index``, one entry per ``mc.binding_points`` label (empty when
+    that point left no readable log). ``corners_dir`` defaults to the
+    experiment's own ``corners/`` directory; ``errors`` is passed through to
+    :func:`runner.load_points`.
+
+    ``strict`` is the signoff/analysis split. ``True`` (the default) treats
+    the directory as evidence: a stem no binding point accounts for, or two
+    logs claiming the same ``(label, sample)``, is bad raw data and raises
+    :class:`ValueError` rather than being skipped over. ``False`` is for a
+    derived analysis re-reading logs that may carry a stray note or a sample
+    that produced no measurement: those are skipped.
+    """
+    labels = [bp.label for bp in load_binding_points(tb)]
+    hook = _resolve_derive_hook(tb)
+    if corners_dir is None:
+        corners_dir = tb.directory.parent / "corners"
+    by_label: dict[str, dict[int, LoadedSample]] = {label: {} for label in labels}
+    points = load_points(corners_dir, record_id, errors=errors)
+    for stem, measurements in points.items():
+        parsed = parse_sample_id(stem, labels)
+        if parsed is None:
+            if strict:
+                # A stem no binding point accounts for is bad raw data, not a
+                # name to skip silently -- this is signoff evidence.
+                raise ValueError(f"log {stem!r} matches no binding point in tb.json")
+            continue
+        label, corner, temp_c, supply, sample = parsed
+        values = dict(measurements)
+        if not values and not strict:
+            continue
+        if hook is not None:
+            values.update(hook(values))
+        if strict and sample in by_label[label]:
+            raise ValueError(
+                f"log {stem!r} repeats sample {sample} of binding point {label!r}"
+            )
+        by_label[label][sample] = LoadedSample(label, corner, temp_c, supply, sample, values)
+    return {
+        label: [by_label[label][i] for i in sorted(by_label[label])] for label in labels
+    }
 
 
 # ---------------------------------------------------------------------------
