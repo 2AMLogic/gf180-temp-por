@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
@@ -384,7 +385,7 @@ class LoadSamplesTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "zz_tt_27c_3.30v_s0"):
                 montecarlo.load_samples(tb, self.RECORD_ID)
 
-    def test_strict_rejects_two_logs_for_one_sample(self):
+    def test_duplicate_index_is_rejected_in_strict_mode_and_keeps_first_in_lenient_mode(self):
         with tempfile.TemporaryDirectory() as tmp:
             tb = self._experiment(
                 Path(tmp),
@@ -396,6 +397,9 @@ class LoadSamplesTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "sample 1"):
                 montecarlo.load_samples(tb, self.RECORD_ID)
+            out = montecarlo.load_samples(tb, self.RECORD_ID, strict=False)
+        # load_points reads s01 before s1 in filename order.
+        self.assertEqual([(s.sample, s.measurements) for s in out["a"]], [(1, {"vout": 2.0})])
 
     def test_lenient_skips_foreign_stems_and_empty_logs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -664,11 +668,34 @@ class BreakdownRegenerationTests(unittest.TestCase):
 
     RECORD_IDS = ("20260811-090721-3ec259f", "20260819-171829-b403a17")
 
-    def test_committed_breakdown_records_regenerate_byte_for_byte(self):
+    def setUp(self):
         script = SIM_DIR / "temp-accuracy-mc" / "analyze_breakdown.py"
         spec = importlib.util.spec_from_file_location("analyze_breakdown_regen", script)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        self.breakdown = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.breakdown)
+
+    def test_manifest_point_added_after_the_record_leaves_the_breakdown_unchanged(self):
+        record_id = self.RECORD_IDS[0]
+        expected = self.breakdown.derive_record(record_id)
+        tb = testbench.load(self.breakdown.EXPERIMENT_DIR)
+        tb.mc["binding_points"].append({"label": "new_point", "corner": "tt", "temp_c": 25, "vdd": 3.3})
+        with patch.object(testbench, "load", return_value=tb):
+            self.assertEqual(self.breakdown.derive_record(record_id), expected)
+
+    def test_empty_record_and_populated_point_with_too_few_samples_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.breakdown.CORNERS_DIR = Path(tmp)
+            logs = Path(tmp) / "rec1"
+            logs.mkdir()
+            (logs / "note.log").write_text("no measurements\n")
+            with self.assertRaisesRegex(ValueError, "no parseable per-sample logs"):
+                self.breakdown.derive_record("rec1")
+            (logs / "temp_hi_vdd_hi_tt_125c_3.63v_s1.log").write_text("m_only_partial = 1\n")
+            with self.assertRaisesRegex(ValueError, "temp_hi_vdd_hi: fewer than 2 usable samples"):
+                self.breakdown.derive_record("rec1")
+
+    def test_committed_breakdown_records_regenerate_byte_for_byte(self):
+        mod = self.breakdown
         for record_id in self.RECORD_IDS:
             with self.subTest(record_id=record_id):
                 committed = (mod.RECORDS_DIR / f"{record_id}-breakdown.md").read_text()

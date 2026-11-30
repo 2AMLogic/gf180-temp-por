@@ -597,7 +597,8 @@ def load_samples(
     logs claiming the same ``(label, sample)``, is bad raw data and raises
     :class:`ValueError` rather than being skipped over. ``False`` is for a
     derived analysis re-reading logs that may carry a stray note or a sample
-    that produced no measurement: those are skipped.
+    that produced no measurement: those are skipped. If multiple logs claim
+    the same sample, the first nonempty log in filename order wins.
     """
     labels = [bp.label for bp in load_binding_points(tb)]
     hook = _resolve_derive_hook(tb)
@@ -614,15 +615,17 @@ def load_samples(
                 raise ValueError(f"log {stem!r} matches no binding point in tb.json")
             continue
         label, corner, temp_c, supply, sample = parsed
-        values = dict(measurements)
-        if not values and not strict:
+        if sample in by_label[label]:
+            if strict:
+                raise ValueError(
+                    f"log {stem!r} repeats sample {sample} of binding point {label!r}"
+                )
             continue
+        if not measurements and not strict:
+            continue
+        values = dict(measurements)
         if hook is not None:
             values.update(hook(values))
-        if strict and sample in by_label[label]:
-            raise ValueError(
-                f"log {stem!r} repeats sample {sample} of binding point {label!r}"
-            )
         by_label[label][sample] = LoadedSample(label, corner, temp_c, supply, sample, values)
     return {
         label: [by_label[label][i] for i in sorted(by_label[label])] for label in labels

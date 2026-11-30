@@ -461,19 +461,21 @@ def render(record_id: str, points: dict[str, dict], when: str, author: str) -> s
 
 
 def derive_record(record_id: str) -> dict[str, dict]:
-    """Every binding point's attribution for one record, in deterministic,
+    """Each recorded binding point's attribution, in deterministic,
     physically-ordered rows: cold before hot, low rail before high. Glob
     order would otherwise leak the filesystem's ordering into an append-only
     record."""
     by_label = load_samples(record_id)
-    if not any(by_label.values()):
-        raise ValueError("no parseable per-sample logs in that record")
     points = {}
     for label, samples in by_label.items():
+        if not samples:
+            continue
         try:
             points[label] = derive_point(samples)
         except ValueError as exc:
             raise ValueError(f"{label}: {exc}") from exc
+    if not points:
+        raise ValueError("no parseable per-sample logs in that record")
     return dict(sorted(points.items(), key=lambda kv: (kv[1]["temp_c"], kv[1]["vdd"])))
 
 
