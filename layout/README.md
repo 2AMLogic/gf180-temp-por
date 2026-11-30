@@ -1399,7 +1399,10 @@ Recorded result (`layout/reports/temp_por_top/`):
 exits 0 — DRC clean, extraction recorded, LVS match, every applicable
 negative control detected.
 
-The 6 pins are the ratified 5 pads plus the deck's `vsubs` global. That set is
+The 5 pins are the ratified 5 pads alone. Until `e6768f06` the compare also
+carried the deck's `vsubs` global as a 6th pin; the klt 0.6.0 deck
+re-transcription dropped it, which is when the committed reports moved to
+5 pins. That set is
 exactly what `layout.top_cell_pins` produces: the five Metal2 labels this cell
 draws itself are its only labels, and every sub-circuit's own labels stay below
 the top cell and stay internal. `lvs_reference.py` asserts the reference's own
@@ -2188,7 +2191,7 @@ which use `klt erc` — agree that `VDD` and `VSS` are genuinely separate
 here, so the cleared run is reporting the truth rather than hiding a defect:
 
 - **`klt lvs`** (`layout/reports/temp_por_top/lvs.json`) reports `status:
-  match` over 145/145 nets with device recognition switched on — `VDD` and
+  match` over 139/139 nets with device recognition switched on — `VDD` and
   `VSS` both appear in `net_correspondence` as distinct, correctly matched
   nets, paired against the SPICE reference's own `VDD`/`VSS` (which is also
   what item 11's analog column asks for: a supply appearing in an LVS
