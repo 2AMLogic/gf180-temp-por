@@ -54,7 +54,8 @@ def is_source_record(path: Path) -> bool:
 
 CLAIM_RE = re.compile(
     r"\*\*Claim\*\*:.*?rung '?([a-z]-slew-([0-9.]+)mvus)'?|"
-    r"\*\*Claim\*\*:.*?rung ([0-9.]+) mV/us"
+    r"\*\*Claim\*\*:.*?rung ([0-9.]+) mV/us|"
+    r"\*\*Claim\*\*:.*?([0-9.]+) mV/us rung"
 )
 ROW_RE = re.compile(
     r"^\s*\|\s*`([a-z0-9_.\-]+)`\s*\|.*\|\s*(PASS|FAIL[^|]*)\s*\|\s*$"
@@ -95,8 +96,9 @@ def parse_record(path: Path) -> Rung:
     m = CLAIM_RE.search(claim_line)
     if not m:
         raise ValueError(f"{path}: could not parse rung/slew from Claim line: {claim_line!r}")
-    label = m.group(1) if m.group(1) else f"rung-{m.group(3)}mvus"
-    slew_mvus = float(m.group(2) if m.group(2) else m.group(3))
+    slew_text = m.group(2) or m.group(3) or m.group(4)
+    label = m.group(1) if m.group(1) else f"rung-{slew_text}mvus"
+    slew_mvus = float(slew_text)
 
     status: dict[str, bool] = {}
     for line in text.splitlines():
