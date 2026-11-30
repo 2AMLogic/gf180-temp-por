@@ -8,6 +8,19 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ### 2026-11-30
 
+- **PR #729**: refactor: carry StagedRequest through klt --batch-set submission
+- **PR #724**: refactor(sim): consolidate the derived-record scripts' ladder and control-formatting helpers
+- **PR #722**: feat(sim): run the wrdata trace controls on the klt batch backend
+- **PR #700**: refactor: share the batch-aware toolchain preamble across the four --backend entry points
+- **PR #697**: fix: validate artifact manifests before append-only installation
+- **PR #560**: fix: correct drifted LVS prose counts and police them against committed reports
+- **Issue #728** (closed): Reuse StagedRequest throughout batch-set submission
+- **Issue #721** (closed): sim harness: trace-based controls (run_deck_trace + wrdata) have no batch backend; klt_batch.translate_deck rejects wrdata
+- **Issue #720** (closed): Consolidate remaining por-brownout-slew derived-record and control helpers onto run_band_mechanism and _rung_record
+- **Issue #714** (closed): Guide document-maintenance tick reported WORK_PLAN.md absent when it exists, leaving the plan-body snapshot stale
+- **Issue #699** (closed): Consolidate duplicated batch toolchain resolution into sim/harness/cliutil.py
+- **Issue #696** (closed): Consolidate duplicate DR-030 artifact-manifest validation onto sim/harness/evidence_store.py
+- **Issue #510** (closed): LVS net and pin counts quoted in prose drifted from the committed lvs.json reports
 - **PR #718**: fix(sim): read the deglitch asymmetry probe's ablation shunts from the extracted netlist
 - **Issue #716** (closed): Derive run_deglitch_asym_probe.py's ablation shunt capacitances from layout/postlayout/por_output_chain.spice via postlayout_delta
 - **PR #715**: docs(layout): repoint the erc spec commentary references at the NOTES sidecar
