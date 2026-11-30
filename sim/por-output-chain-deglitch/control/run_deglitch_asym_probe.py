@@ -63,6 +63,7 @@ REPO_ROOT = CONTROL_DIR.parents[2]
 sys.path.insert(0, str(REPO_ROOT / "sim"))
 
 from harness import HARNESS_VERSION, cliutil, corners as corners_mod, runner  # noqa: E402
+from postlayout_delta import parasitics_by_net  # noqa: E402
 
 FRAGMENT = CONTROL_DIR / "deglitch_asym_probe.spice"
 SCHEMATIC_NETLIST = REPO_ROOT / "design" / "netlist" / "por_output_chain.spice"
@@ -78,14 +79,6 @@ PGDG_THRESH = 1.0  # the records' own measurement threshold for the dwell
 
 # Trace windows kept in traces/*.csv, one per edge: (start, stop).
 TRACE_WINDOWS = ((RISE_EDGE_S - 1e-6, RISE_EDGE_S + 20e-6), (FALL_EDGE_S - 1e-6, FALL_EDGE_S + 8e-6))
-
-# The three parasitic shunt capacitances layout/postlayout/por_output_chain.spice
-# puts on the deglitch filter's own nodes (C_11 / C_16 / C_10 there). The
-# ablation variants below splice these -- and nothing else -- onto the
-# schematic netlist.
-C_NDG_F = 3.8582127e-14
-C_NDGP_F = 3.4117005e-14
-C_NDGN_F = 3.4262384e-14
 
 # node, csv column label, description -- traced in this order by wrdata
 PROBES: list[tuple[str, str, str]] = [
@@ -145,27 +138,70 @@ def _splice_caps(text: str, caps: list[tuple[str, str, float]], source: Path) ->
     return "".join(lines)
 
 
-VARIANTS: list[tuple[str, str]] = [
-    ("schematic", "`design/netlist/por_output_chain.spice`, unmodified"),
-    ("postlayout", "`layout/postlayout/por_output_chain.spice`, unmodified"),
-    ("sch+cndg", "schematic + the extraction's NDG shunt only (38.58 fF)"),
-    ("sch+ctail", "schematic + the extraction's NDGP/NDGN tail shunts only (34.12 / 34.26 fF)"),
-    ("sch+call", "schematic + all three of those shunts (38.58 / 34.12 / 34.26 fF)"),
-]
+def deglitch_shunts(netlist: Path = POSTLAYOUT_NETLIST) -> dict[str, float]:
+    """The extraction's lumped ground capacitance on ``NDG`` / ``NDGP`` / ``NDGN``.
+
+    Read through ``postlayout_delta.parasitics_by_net`` -- the one parser for
+    the parasitic network ``layout/postlayout.py`` emits -- so the ablation
+    variants splice the committed extraction's current ``c_f`` on each net
+    rather than a hand copy of it (#716: the copied ``NDG`` value had drifted
+    36.5 % below ``C_11`` while every deck still simulated fine). Coupling
+    capacitance is excluded on purpose: the variants splice the shunt, and
+    nothing else.
+
+    Raises :class:`SystemExit` if any of the three nets carries no positive
+    lumped capacitance, since an ablation built on a missing value would
+    answer a different question while still simulating fine.
+    """
+    parasitics = parasitics_by_net(netlist)
+    shunts: dict[str, float] = {}
+    for net in ("NDG", "NDGP", "NDGN"):
+        c_f = parasitics.get(net, {}).get("c_f", 0.0)
+        if c_f <= 0.0:
+            raise SystemExit(
+                f"{netlist.relative_to(REPO_ROOT) if netlist.is_relative_to(REPO_ROOT) else netlist}:"
+                f" expected a positive lumped ground capacitance on {net}, found {c_f!r} F"
+                " -- the sch+cndg / sch+ctail / sch+call ablation variants splice it"
+            )
+        shunts[net] = c_f
+    return shunts
 
 
-def dut_netlist(variant: str) -> str:
+def variants(shunts: dict[str, float]) -> list[tuple[str, str]]:
+    """The five variants, in run order, each with what its DUT netlist is.
+
+    The capacitances the ``sch+*`` descriptions quote are ``shunts`` -- the
+    same values :func:`dut_netlist` splices -- so the Variants table cannot
+    describe a different netlist than the one that ran.
+    """
+    ff = {net: f"{c_f * 1e15:.2f}" for net, c_f in shunts.items()}
+    return [
+        ("schematic", "`design/netlist/por_output_chain.spice`, unmodified"),
+        ("postlayout", "`layout/postlayout/por_output_chain.spice`, unmodified"),
+        ("sch+cndg", f"schematic + the extraction's NDG shunt only ({ff['NDG']} fF)"),
+        ("sch+ctail", f"schematic + the extraction's NDGP/NDGN tail shunts only ({ff['NDGP']} / {ff['NDGN']} fF)"),
+        ("sch+call", f"schematic + all three of those shunts ({ff['NDG']} / {ff['NDGP']} / {ff['NDGN']} fF)"),
+    ]
+
+
+def dut_netlist(variant: str, shunts: dict[str, float] | None = None) -> str:
+    """The DUT netlist for ``variant``; the ``sch+*`` ones splice ``shunts``.
+
+    ``shunts`` defaults to :func:`deglitch_shunts` on the committed extraction.
+    """
     if variant == "postlayout":
         return POSTLAYOUT_NETLIST.read_text()
     text = SCHEMATIC_NETLIST.read_text()
     if variant == "schematic":
         return text
+    if shunts is None:
+        shunts = deglitch_shunts()
     caps: list[tuple[str, str, float]] = []
     if variant in ("sch+cndg", "sch+call"):
-        caps.append(("Cabl_ndg", "NDG", C_NDG_F))
+        caps.append(("Cabl_ndg", "NDG", shunts["NDG"]))
     if variant in ("sch+ctail", "sch+call"):
-        caps.append(("Cabl_ndgp", "NDGP", C_NDGP_F))
-        caps.append(("Cabl_ndgn", "NDGN", C_NDGN_F))
+        caps.append(("Cabl_ndgp", "NDGP", shunts["NDGP"]))
+        caps.append(("Cabl_ndgn", "NDGN", shunts["NDGN"]))
     if not caps:
         raise SystemExit(f"unknown variant {variant!r}")
     return _splice_caps(text, caps, SCHEMATIC_NETLIST)
@@ -260,17 +296,19 @@ def main(argv: list[str] | None = None) -> int:
     pdk, ngspice_version = toolchain
 
     options = list(cliutil.load_manifest(MANIFEST).get("options", []))
+    shunts = deglitch_shunts()
+    variant_table = variants(shunts)
     deck_dir = CONTROL_DIR / "decks"
     trace_dir = CONTROL_DIR / "traces"
     for d in (deck_dir, trace_dir):
         d.mkdir(exist_ok=True)
 
-    for variant, _ in VARIANTS:
-        (deck_dir / f"dut_{slug(variant)}.spice").write_text(dut_netlist(variant))
+    for variant, _ in variant_table:
+        (deck_dir / f"dut_{slug(variant)}.spice").write_text(dut_netlist(variant, shunts))
 
     results: dict[tuple[str, str], dict] = {}
 
-    for variant, _ in VARIANTS:
+    for variant, _ in variant_table:
         for point_id, corner_name, temp_c, vdd in POINTS:
             run_id = f"{slug(variant)}__{point_id}"
             trace_path = trace_dir / f"{run_id}.csv"
@@ -305,12 +343,13 @@ def main(argv: list[str] | None = None) -> int:
                 f"Vtrip {fall['v_trip']:.4f} V)"
             )
 
-    write_results(results, pdk, ngspice_version)
+    write_results(results, pdk, ngspice_version, shunts)
     print(f"wrote {(CONTROL_DIR / 'results.md').relative_to(REPO_ROOT)}")
     return 0
 
 
-def write_results(results: dict, pdk, ngspice_version: str) -> None:
+def write_results(results: dict, pdk, ngspice_version: str, shunts: dict[str, float]) -> None:
+    variant_table = variants(shunts)
     lines: list[str] = [
         "# por-output-chain-deglitch asymmetry probe -- generated, do not edit",
         "",
@@ -359,7 +398,7 @@ def write_results(results: dict, pdk, ngspice_version: str) -> None:
             "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
         for point_id, _, _, _ in POINTS:
-            for variant, _ in VARIANTS:
+            for variant, _ in variant_table:
                 r = results[(variant, point_id)][edge]
                 lines.append(
                     f"| `{point_id}` | `{variant}` | {r['dwell_us']:.3f} us |"
@@ -384,7 +423,7 @@ def write_results(results: dict, pdk, ngspice_version: str) -> None:
 
     lines += ["## Tail-node levels", "", "| corner | variant | edge | `NDGP` before | `NDGP` mid-ramp | `NDGN` before | `NDGN` mid-ramp |", "| --- | --- | --- | ---: | ---: | ---: | ---: |"]
     for point_id, _, _, _ in POINTS:
-        for variant, _ in VARIANTS:
+        for variant, _ in variant_table:
             for edge in ("fall", "rise"):
                 r = results[(variant, point_id)][edge]
                 lines.append(
@@ -394,7 +433,7 @@ def write_results(results: dict, pdk, ngspice_version: str) -> None:
     lines.append("")
 
     lines += ["## Variants", "", "| variant | DUT netlist |", "| --- | --- |"]
-    for variant, description in VARIANTS:
+    for variant, description in variant_table:
         lines.append(f"| `{variant}` | {description} |")
     lines.append("")
 
