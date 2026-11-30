@@ -558,6 +558,35 @@ class RunDeckTraceTests(unittest.TestCase):
             with self.assertRaises(runner.TraceError):
                 self._run(Path(tmp), write="garbage\n")
 
+    def _forwarded(self, **kw):
+        """``run_deck_trace(**kw)`` with ``run_deck_raw`` stubbed: what the
+        stub received, plus the (output, trace text, rows) the caller got."""
+        seen = {}
+
+        def fake(name, text, control_dir, timeout_s=None, backend=None, batch=None):
+            seen.update(name=name, timeout_s=timeout_s, backend=backend, batch=batch)
+            (control_dir / "decks" / "t.csv").write_text(self.GOOD)
+            return "out"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            control = Path(tmp)
+            (control / "decks").mkdir()
+            with mock.patch.object(runner, "run_deck_raw", side_effect=fake):
+                result = runner.run_deck_trace("d", ".end\n", control, control / "decks", "t.csv", 3, **kw)
+        return seen, result
+
+    def test_default_backend_is_local_with_no_batch_config(self):
+        seen, (out, text, rows) = self._forwarded(timeout_s=60)
+        self.assertEqual(seen, {"name": "d", "timeout_s": 60,
+                                "backend": klt_batch.BACKEND_LOCAL, "batch": None})
+        self.assertEqual((out, text, rows), ("out", self.GOOD, [(0.0, 1.0, 2.0, 3.0), (1e-3, 1.0, 2.0, 3.0)]))
+
+    def test_batch_backend_and_config_are_forwarded_to_run_deck_raw(self):
+        cfg = klt_batch.BatchConfig(pdk=None, stage_root=Path("/nonexistent/stage"))
+        seen, _ = self._forwarded(timeout_s=900, backend=klt_batch.BACKEND_BATCH, batch=cfg)
+        self.assertEqual(seen, {"name": "d", "timeout_s": 900,
+                                "backend": klt_batch.BACKEND_BATCH, "batch": cfg})
+
 
 class RunDecksTests(unittest.TestCase):
     """:func:`runner.run_decks` -- the shared thread-pool loop the seven
