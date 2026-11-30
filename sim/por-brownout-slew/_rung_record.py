@@ -45,6 +45,13 @@ non-monotonic predicate in particular is one a copy can silently change.
 ``rungs_of()`` now hands the ladder back in slew order and already checked,
 and the rest are functions of that ladder, so both records reduce it
 identically or not at all.
+
+``parse_record()`` reads every rate the Claim line spells, not the first it
+can find (#727). The Claim is free prose, and the natural way to word a
+supersession names the superseded rung's rate as well as the record's own;
+a positional read took the first and returned a plausible-looking wrong
+slew, where #723's unreadable Claim at least crashed. A Claim that spells
+more than one rate is now refused; the same rate repeated is not.
 """
 
 from __future__ import annotations
@@ -67,10 +74,19 @@ def is_source_record(path: Path) -> bool:
     return not any(path.stem.endswith(suffix) for suffix in DERIVED_SUFFIXES)
 
 
+#: One occurrence of the rung's rate on a Claim line, in each of the three
+#: shapes the committed records spell it -- all anchored on the word "rung",
+#: so a rate mentioned in passing does not read as the rung's own; the label
+#: may be followed by the rate restated in brackets. Scanned for EVERY
+#: occurrence (#727): the lazy ``.*?`` prefix each alternative used to carry
+#: stopped at the first, so a Claim naming two rates parsed to that one. The
+#: last alternative looks ahead to its "rung" instead of consuming it, so a
+#: label starting at that same word is still read.
 CLAIM_RE = re.compile(
-    r"\*\*Claim\*\*:.*?rung '?([a-z]-slew-([0-9.]+)mvus)'?|"
-    r"\*\*Claim\*\*:.*?rung ([0-9.]+) mV/us|"
-    r"\*\*Claim\*\*:.*?([0-9.]+) mV/us rung"
+    r"rung '?(?P<label>[a-z]-slew-(?P<label_mvus>[0-9.]+)mvus)'?"
+    r"(?: \((?P<restated_mvus>[0-9.]+) mV/us\))?"
+    r"|rung (?P<bare_mvus>[0-9.]+) mV/us"
+    r"|(?P<before_mvus>[0-9.]+) mV/us(?= rung)"
 )
 ROW_RE = re.compile(
     r"^\s*\|\s*`([a-z0-9_.\-]+)`\s*\|.*\|\s*(PASS|FAIL[^|]*)\s*\|\s*$"
@@ -108,12 +124,31 @@ def parse_record(path: Path) -> Rung:
         (line for line in text.splitlines() if line.startswith("- **Claim**")),
         "",
     )
-    m = CLAIM_RE.search(claim_line)
-    if not m:
+    labels: list[str] = []
+    # each distinct rate -> how the Claim first spells it, in line order
+    spelled: dict[float, str] = {}
+    for m in CLAIM_RE.finditer(claim_line):
+        if m.group("label"):
+            labels.append(m.group("label"))
+        for group in "label_mvus", "restated_mvus", "bare_mvus", "before_mvus":
+            rate = m.group(group)
+            if rate is not None:
+                spelled.setdefault(float(rate), rate)
+    if not spelled:
         raise ValueError(f"{path}: could not parse rung/slew from Claim line: {claim_line!r}")
-    slew_text = m.group(2) or m.group(3) or m.group(4)
-    label = m.group(1) if m.group(1) else f"rung-{slew_text}mvus"
-    slew_mvus = float(slew_text)
+    if len(spelled) > 1:
+        raise ValueError(
+            f"{path}: Claim line names conflicting slew rates "
+            f"{', '.join(f'{t} mV/us' for t in spelled.values())} -- it may name "
+            f"only the rung's own: {claim_line!r}"
+        )
+    if len(set(labels)) > 1:
+        raise ValueError(
+            f"{path}: Claim line names conflicting rung labels "
+            f"{', '.join(sorted(set(labels)))}: {claim_line!r}"
+        )
+    slew_mvus, slew_text = next(iter(spelled.items()))
+    label = labels[0] if labels else f"rung-{slew_text}mvus"
 
     status: dict[str, bool] = {}
     for line in text.splitlines():
