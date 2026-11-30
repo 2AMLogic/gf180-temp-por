@@ -17,7 +17,12 @@ before the word "rung" -- while every earlier record spells it
 three spellings against the committed records, and that the third alternative
 did not move how the first two parse.
 
-Reading them exposed the next wall, on the same records and the same scripts
+The parser reads every rate the Claim spells, not the first it can find
+(#727): a Claim naming two different rates -- the natural way to word a
+supersession -- is refused, the same rate repeated is not, and every committed
+record is pinned to the slew its rung is at.
+
+Past the grammar, the same records and the same scripts hit one more wall
 (#723, remainder): ``rungs_of()`` deliberately refuses a ladder with two rungs
 at one slew (#217), and both #251 records re-run the 2.30 mV/us rung at their
 provenance, so every derived-record script stops at that refusal on the live
@@ -73,12 +78,46 @@ RUNG_BEFORE_NUMBER_RECORDS = {
 LETTER_LABEL_RECORD = "20260802-134958-dd0cd60"  # rung 'n-slew-3.46mvus'
 BARE_NUMBER_RECORD = "20260802-111953-5916743"  # rung 7.667 mV/us
 
+#: The slew every committed source record must parse to. Read by eye from
+#: each record's Claim -- its rung label embeds the rate -- and cross-checked
+#: against the ladders' own citations (the ``*-boundary.md`` "Derived from"
+#: blocks and ``design/temp_por_top.md``'s rung table), not produced by this
+#: parser, so a record whose Claim mis-captures its rate fails here instead
+#: of entering both derived records as a plausible-looking wrong number
+#: (#727). A new record must be added here with its slew, or the coverage
+#: check fails.
+EXPECTED_SLEW = {
+    # schematic ladder (20260802-134958-dd0cd60-boundary.md)
+    "20260802-111953-5916743": 7.667,
+    "20260802-113700-3c3e728": 2.3,
+    "20260802-114204-3c3e728": 4.2,
+    "20260802-114716-3c3e728": 3.108,
+    "20260802-115336-3c3e728": 3.613,
+    "20260802-115950-3c3e728": 3.351,
+    "20260802-120403-3c3e728": 3.4795,
+    "20260802-120940-3c3e728": 3.4,
+    "20260802-130630-dd0cd60": 3.42,
+    "20260802-131753-dd0cd60": 3.44,
+    "20260802-134958-dd0cd60": 3.46,
+    # extracted ladder (20260811-111437-88888f3-boundary.md)
+    "20260811-063855-6d69544": 3.46,
+    "20260811-110825-73ef5e3": 3.4,
+    "20260811-110956-0aae891": 2.5,
+    "20260811-111125-794bf81": 2.45,
+    "20260811-111307-0c68175": 2.4,
+    "20260811-111437-88888f3": 2.3,
+    # the #251 re-runs of the ratified rung, both levels
+    "20260811-211339-551a860": 2.3,
+    "20260811-211601-431ce50": 2.3,
+}
+
 #: The record each #251 re-run contests at 2.30 mV/us at its provenance: the
 #: ladder's original rung there, which a choice of the re-run drops.
 CONTESTED_BY_RERUN = {
     "schematic": "20260802-113700-3c3e728",
     "extracted": "20260811-111437-88888f3",
 }
+
 
 #: Spelled here rather than imported, so the tests pin the CLI surface a
 #: reader of the refusal message is pointed at, not whatever the module
@@ -159,8 +198,26 @@ class CommittedRecordTests(unittest.TestCase):
     def test_every_committed_rung_record_parses(self):
         """``rungs_of()`` parses every source record before filtering by
         provenance, so an unreadable Claim anywhere is a crash for both
-        derived-record scripts at either provenance."""
-        seen = {r.record_id for r in _committed_sources()}
+        derived-record scripts at either provenance -- and a Claim that
+        reads to the wrong slew is a wrong number in both derived records,
+        so every record is also pinned to the slew its rung is at (#727)."""
+        sources = {
+            p.stem: p
+            for p in sorted(RECORDS_DIR.glob("*.md"))
+            if rr.is_source_record(p)
+        }
+        self.assertEqual(
+            set(EXPECTED_SLEW),
+            set(sources),
+            f"EXPECTED_SLEW and {RECORDS_DIR} disagree on the source records: "
+            f"{set(EXPECTED_SLEW) ^ set(sources)}",
+        )
+        seen = set()
+        for record_id, expected in EXPECTED_SLEW.items():
+            with self.subTest(record_id=record_id):
+                rung = rr.parse_record(sources[record_id])
+                seen.add(rung.record_id)
+                self.assertEqual(rung.slew_mvus, expected)
         named = set(RUNG_BEFORE_NUMBER_RECORDS.values()) | {
             LETTER_LABEL_RECORD,
             BARE_NUMBER_RECORD,
@@ -178,7 +235,8 @@ def _committed_sources() -> list:
 
 
 class ClaimGrammarTests(unittest.TestCase):
-    """The third ``CLAIM_RE`` alternative on synthetic Claim lines."""
+    """``CLAIM_RE`` on synthetic Claim lines: the third alternative (#723),
+    and the every-occurrence scan that refuses an ambiguous Claim (#727)."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -216,6 +274,76 @@ class ClaimGrammarTests(unittest.TestCase):
         new one is tried last and adds matches, it does not move any."""
         self.assertEqual(self._slew_of("clause (c) -- rung 'n-slew-3.46mvus'"), 3.46)
         self.assertEqual(self._slew_of("clause (c) -- rung 7.667 mV/us"), 7.667)
+
+    def test_two_different_rates_on_the_claim_line_are_refused(self):
+        """The parser used to stop at the first rate it could read, so a
+        Claim naming the rung it supersedes as well as its own parsed to
+        whichever came first, with no error."""
+        with self.assertRaises(ValueError) as cm:
+            self._slew_of(
+                "spec/target-spec.md#por-brownout clause (c) -- supersedes the "
+                "2.40 mV/us rung; this is the 2.30 mV/us rung"
+            )
+        message = str(cm.exception)
+        self.assertIn("20260811-000000-0000001.md", message)
+        self.assertIn("2.40 mV/us", message)
+        self.assertIn("2.30 mV/us", message)
+
+    def test_the_same_rate_twice_on_the_claim_line_parses(self):
+        """Only a disagreement is refused: the same rate, repeated, is one
+        rate however many times the Claim spells it."""
+        self.assertEqual(
+            self._slew_of(
+                "supersedes the 2.30 mV/us rung; this is the 2.30 mV/us rung"
+            ),
+            2.3,
+        )
+
+    def test_a_label_and_its_restated_rate_are_one_rate_when_they_agree(self):
+        """Every post-layout record follows its label with the rate in
+        brackets, spelled to fewer digits than the label: that is the same
+        value, not a second one."""
+        rung = rr.parse_record(
+            _write_record(
+                self.records,
+                "20260811-000000-0000001",
+                "clause (c) -- rung 'o-slew-2.50mvus' (2.5 mV/us)",
+            )
+        )
+        self.assertEqual((rung.label, rung.slew_mvus), ("o-slew-2.50mvus", 2.5))
+
+    def test_a_label_and_restated_rate_that_disagree_are_refused(self):
+        with self.assertRaises(ValueError) as cm:
+            self._slew_of("clause (c) -- rung 'n-slew-3.46mvus' (3.40 mV/us)")
+        message = str(cm.exception)
+        self.assertIn("20260811-000000-0000001.md", message)
+        self.assertIn("3.46 mV/us", message)
+        self.assertIn("3.40 mV/us", message)
+
+    def test_two_different_labels_at_one_rate_are_refused(self):
+        """The label is read off the same line into the derived records, so
+        a Claim naming two rungs is refused even where their rates agree."""
+        with self.assertRaises(ValueError) as cm:
+            self._slew_of(
+                "clause (c) -- rung 'n-slew-3.46mvus', re-labelled rung 'm-slew-3.46mvus'"
+            )
+        message = str(cm.exception)
+        self.assertIn("20260811-000000-0000001.md", message)
+        self.assertIn("n-slew-3.46mvus", message)
+        self.assertIn("m-slew-3.46mvus", message)
+
+    def test_a_rate_the_claim_mentions_in_passing_is_not_a_conflict(self):
+        """The shapes stay anchored on ``rung`` when they are scanned for
+        every occurrence: the bounds a Claim mentions around its own rung
+        are not rates it claims for that rung."""
+        self.assertEqual(
+            self._slew_of(
+                "clause (c) -- rung 'n-slew-3.46mvus' (#74 follow-up: between "
+                "the ratified 3.40 mV/us bound and the previously-reported "
+                "3.4795 mV/us first grid failure). The rung's 50 us dwell."
+            ),
+            3.46,
+        )
 
 
 class ChosenRungTests(unittest.TestCase):
