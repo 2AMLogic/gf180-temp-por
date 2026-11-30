@@ -8,6 +8,12 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ### 2026-11-30
 
+- **PR #737**: fix(sim): refuse a rung-record Claim that spells more than one slew rate
+- **PR #726**: fix(sim): parse the '<n> mV/us rung' Claim spelling in rung records
+- **PR #732**: test(sim): drop PENDING_MIGRATION so the cliutil guard covers run_dwell_sweep.py
+- **Issue #727** (closed): Rung-record Claim grammar reads the slew positionally: a second rate on the Claim line would parse silently wrong
+- **Issue #706** (closed): Delete the PENDING_MIGRATION exemption for run_dwell_sweep.py from the cliutil guard
+- **Issue #731** (closed): Installed .loom/roles/ lacks judge-docs-only-fast-path.md, so Guide's marked docs-only PRs always get a full review
 - **PR #729**: refactor: carry StagedRequest through klt --batch-set submission
 - **PR #724**: refactor(sim): consolidate the derived-record scripts' ladder and control-formatting helpers
 - **PR #722**: feat(sim): run the wrdata trace controls on the klt batch backend
