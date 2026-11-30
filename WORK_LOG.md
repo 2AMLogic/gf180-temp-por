@@ -6,6 +6,11 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+### 2026-11-30
+
+- **PR #715**: docs(layout): repoint the erc spec commentary references at the NOTES sidecar
+- **Issue #711** (closed): layout/README.md still points readers at the erc spec's removed inline _comment block
+
 ### 2026-11-29
 
 - **PR #712**: docs(layout): drop superseded klt toolchain notes and fix the erc Reproducing recipe
