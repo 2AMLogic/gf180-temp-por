@@ -26,12 +26,19 @@ correction).
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
-
-from _rung_record import PROVENANCES, rungs_of
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 RECORDS_DIR = EXPERIMENT_DIR / "records"
+# EXPERIMENT_DIR too, so the sibling _rung_record import below resolves
+# however this script was loaded -- sys.path[0] is only this directory when
+# it is run directly, and sim/tests/ loads this script by path (#720).
+sys.path.insert(0, str(EXPERIMENT_DIR))
+
+from _rung_record import (  # noqa: E402
+    PROVENANCES, band_extent, corner_brackets, derived_from_lines, rungs_of,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -53,30 +60,16 @@ def main(argv: list[str] | None = None) -> int:
     # record's own id suffix -- not the highest-slew rung, which is an
     # unrelated ordering.
     latest_chrono_id = max(r.record_id for r in rungs)
-    rungs.sort(key=lambda r: r.slew_mvus)
 
     corner_ids = sorted(rungs[0].status)
-    for r in rungs[1:]:
-        if sorted(r.status) != corner_ids:
-            raise ValueError(f"{r.record_id}: corner set does not match {rungs[0].record_id}")
 
-    # Per-corner bracket: fastest (max mV/us) TESTED rung this corner PASSED,
-    # and slowest (min mV/us) TESTED rung it FAILED, among the rungs actually
-    # run. Also flag any corner whose PASS/FAIL is non-monotonic in the
-    # tested ladder (a FAIL at a slower rung than some PASS) -- observed near
-    # the boundary and reported rather than silently smoothed over.
-    rows = []
-    for cid in corner_ids:
-        passes = [r.slew_mvus for r in rungs if r.status[cid]]
-        fails = [r.slew_mvus for r in rungs if not r.status[cid]]
-        max_pass = max(passes) if passes else None
-        min_fail = min(fails) if fails else None
-        # Non-monotonic: some FAIL rung is slower (smaller mV/us) than some
-        # PASS rung's own... no: flag if there exists a fail slower than the
-        # fastest confirmed-safe-so-far prefix, i.e. any fail below max_pass
-        # among fails that are NOT all >= max_pass.
-        non_monotonic = any(f < max_pass for f in fails) if (fails and passes) else False
-        rows.append((cid, max_pass, min_fail, non_monotonic))
+    # Per-corner bracket from the shared reduction: fastest (max mV/us)
+    # TESTED rung this corner PASSED, slowest (min mV/us) TESTED rung it
+    # FAILED, among the rungs actually run, plus the non-monotonic flag for
+    # any corner whose PASS/FAIL is not a single step in the tested ladder --
+    # observed near the boundary and reported rather than silently smoothed
+    # over.
+    rows = corner_brackets(rungs)
 
     # Binding corner: smallest min_fail (earliest/lowest slew at which ANY
     # tested rung failed) -- ties broken by smallest max_pass.
@@ -116,15 +109,7 @@ def main(argv: list[str] | None = None) -> int:
             f"was run against the {args.provenance} netlist; this ladder does "
             "not mix provenances (#188)."
         )
-    lines.append(
-        "- **Derived from** (no new simulation; recombines each source "
-        "record's own `pass/fail` column -- see `analyze_boundary.py`):"
-    )
-    for r in rungs:
-        lines.append(
-            f"  - `{r.record_id}` -- rung `{r.label}`, {r.slew_mvus:.6g} mV/us -- "
-            f"{sum(r.status.values())}/81 PASS"
-        )
+    lines.extend(derived_from_lines(rungs, "analyze_boundary.py"))
     lines.append("")
     lines.append(
         f"- **Binding corner**: `{binding[0]}` -- the lowest tested slew at "
@@ -176,11 +161,9 @@ def main(argv: list[str] | None = None) -> int:
         return prefix if prefix and suffix.endswith("v") else cid
 
     if nm_rows:
-        # Band extent: the earliest (lowest mV/us) tested FAIL and the
-        # fastest (highest mV/us) tested PASS among just the non-monotonic
-        # corners' own brackets already computed above -- not re-measured.
-        band_lo = min(r[2] for r in nm_rows)
-        band_hi = max(r[1] for r in nm_rows)
+        # Band extent: over just the non-monotonic corners' own brackets
+        # already computed above -- not re-measured.
+        band_lo, band_hi = band_extent(rows)
         families = sorted({_corner_family(c) for c in nm_corners})
         if len(nm_corners) == 1:
             where = f"corner `{nm_corners[0]}`"
