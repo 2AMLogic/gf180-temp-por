@@ -17,7 +17,7 @@
 * ---- Forked from ------------------------------------------------------
 *
 * Forked from layout/postlayout/temp_core.spice (sha256
-* 8cb8c70e3a8ba31fdc73653eea505f0868e2da40cc9bb0a7ed7bf45c80eb6059)
+* 3d39a755a9530b54561d965e835db6fc2ed8c9c9b5f2f95678029a131c50214d)
 *
 * That digest is checked on every CI run by sim/tests/test_postlayout_forks.py:
 * if layout/postlayout/temp_core.spice is regenerated (new layout, new klt)
