@@ -1402,6 +1402,105 @@ class CapacityWaitTests(BatchTestCase):
         self.assertNotIn("batch", req)
 
 
+class BatchSetTests(BatchTestCase):
+    """The ``klt sim --batch-set`` path of ``run_units`` (#440): which request
+    paths it submits, how long it bounds its own ``klt`` process, and how the
+    outcomes come back. Pinned when ``do_set`` stopped re-packing the fields
+    of the :class:`klt_batch.StagedRequest` objects ``_stage_group`` returns
+    into positional tuples and began reading them directly (#728)."""
+
+    TIMEOUT_S = 10     # every point's own deck timeout, so the bound is concrete
+
+    def matrix(self):
+        """Three points over two processes that share one body: one matrix
+        request whose unrequested ff/3.63 cell is carved back out as
+        ``exclude`` (built as ``RequestTests`` builds it)."""
+        units = []
+        for sections, vdd in ((("ss",), 2.97), (("ss",), 3.63), (("ff",), 2.97)):
+            units.append(klt_batch.translate_deck(
+                self.deck(CONTROL_DECK).replace(".lib \"%s\" ss" % self.pdk.model_lib, "")
+                .replace(".lib \"%s\" res_ss" % self.pdk.model_lib, "")
+                .replace(".param vdd_val=3.3", f".param vdd_val={vdd}")
+                + f'\n.lib "{self.pdk.model_lib}" {sections[0]}\n',
+                key=f"{sections[0]}_{vdd}",
+                log_path=self.control / "logs" / f"{sections[0]}_{vdd}.log",
+                pdk=self.pdk, deck_dir=self.control / "decks", lift_params=("vdd_val",),
+                timeout_s=self.TIMEOUT_S,
+            ))
+        return units
+
+    def interleaved(self):
+        """The matrix points with an unrelated single-point deck between the
+        first two, so no request's members are contiguous in the input."""
+        a, b, c = self.matrix()
+        return [a, self.unit("solo", timeout_s=self.TIMEOUT_S), b, c]
+
+    def run_set(self, units, cfg, **kw):
+        seen = []
+        real = klt_batch.subprocess.run
+
+        def spy(cmd, **kwargs):
+            if "--batch-set" in cmd:
+                seen.append((cmd, kwargs.get("timeout")))
+            return real(cmd, **kwargs)
+
+        with mock.patch.object(klt_batch.subprocess, "run", spy):
+            outs = klt_batch.run_units(units, cfg, tolerate_absent=True, **kw)
+        return outs, seen
+
+    def test_submits_each_staged_request_path_in_group_order(self):
+        outs, seen = self.run_set(self.interleaved(), self.cfg(batch_set=True))
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        ((cmd, _),) = seen
+        args = cmd[cmd.index("--batch-set") + 1:]
+        paths = [Path(p) for p in args[:args.index("--max-in-flight")]]
+        # Staged `named`: <stage>/<group>/<group>.json -- the matrix request
+        # first (its first point appears before `solo`), `solo` second.
+        stage = self.root / "stage"
+        self.assertEqual(paths, [stage / "ss_2.97+2" / "ss_2.97+2.json",
+                                 stage / "solo" / "solo.json"])
+        self.assertTrue(all(p.is_file() for p in paths))
+
+    def test_subprocess_bound_counts_exclusions_waves_capacity_wait_and_slack(self):
+        cfg = self.cfg(batch_set=True, max_in_flight=1,
+                       wait_for_capacity_s=42, client_slack_s=7)
+        outs, seen = self.run_set(self.interleaved(), cfg)
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        ((_, timeout),) = seen
+        # The longest member poll is the matrix request's: its three points
+        # plus the one sparse cell `exclude` carves back out (the solo
+        # request's single point is shorter), each at the deck's own timeout,
+        # plus klt's 1800 s + 120 s allowance. Two requests one in flight are
+        # two waves, each carrying its own capacity wait; the client slack is
+        # added once.
+        longest = self.TIMEOUT_S * (3 + 1) + 1800 + 120
+        self.assertEqual(timeout, longest * 2 + 42 * 2 + 7)
+
+    def test_an_explicit_poll_timeout_replaces_the_derived_one(self):
+        cfg = self.cfg(batch_set=True, max_in_flight=1, poll_timeout_s=100,
+                       wait_for_capacity_s=42, client_slack_s=7)
+        outs, seen = self.run_set(self.interleaved(), cfg)
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        ((_, timeout),) = seen
+        self.assertEqual(timeout, (100 + 42) * 2 + 7)
+
+    def test_outcomes_land_in_input_order_and_callbacks_fire_once_per_unit(self):
+        cfg = self.cfg(batch_set=True, evidence_dir=self.root / "evidence")
+        seen = []
+        outs, _ = self.run_set(self.interleaved(), cfg, on_outcome=seen.append)
+        keys = ["ss_2.97", "solo", "ss_3.63", "ff_2.97"]
+        self.assertEqual([o.unit.key for o in outs], keys)
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        self.assertEqual([Path(o.log_path).name for o in outs], [f"{k}.log" for k in keys])
+        # One callback per unit, delivered request by request.
+        self.assertEqual([o.unit.key for o in seen], ["ss_2.97", "ss_3.63", "ff_2.97", "solo"])
+        # One evidence pair per request, named after its group.
+        self.assertEqual(sorted(p.name for p in (self.root / "evidence").iterdir()),
+                         ["klt-solo.report.json", "klt-solo.request.json",
+                          "klt-ss_2.97+2.report.json", "klt-ss_2.97+2.request.json"])
+        self.assertNoLocalNgspice()
+
+
 class ResultValidationTests(BatchTestCase):
     """A report that disagrees with itself, or carries malformed values or
     containers, is an error outcome -- never ``ok``, never an unrelated
