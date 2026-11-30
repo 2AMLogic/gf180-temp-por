@@ -923,7 +923,7 @@ class DerivedRecordRegenerationTests(unittest.TestCase):
     def test_transition_band_record_reproduces_from_its_rungs_and_the_control(self):
         self._assert_reproduces(
             "analyze_transition_band.py",
-            "20260802-134958-dd0cd60-transition-band.md", lambda m: m.main(),
+            "20260802-134958-dd0cd60-transition-band.md", lambda m: m.main([]),
         )
 
     def test_extracted_boundary_record_reproduces_from_its_rungs(self):
