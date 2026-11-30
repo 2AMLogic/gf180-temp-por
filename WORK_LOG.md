@@ -6,6 +6,13 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+### 2026-11-29
+
+- **PR #712**: docs(layout): drop superseded klt toolchain notes and fix the erc Reproducing recipe
+- **Issue #703** (closed): Remove superseded klt-build toolchain notes from layout/README.md and fix its stale Reproducing recipe
+- **PR #710**: docs: drop Magic and Netgen from the layout prerequisites
+- **Issue #708** (closed): Drop Magic and Netgen from the layout installation prerequisites
+
 ### 2026-11-28
 
 - **PR #705**: refactor: replace inline cliutil/runner duplicates in control scripts
