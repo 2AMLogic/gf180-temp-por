@@ -1040,16 +1040,6 @@ SHARED_CLIUTIL_FORMS = {
     ),
 }
 
-#: Control scripts that still spell an inline form because a separate open PR
-#: is removing it: #699 / PR #700 migrates ``run_dwell_sweep.py``. Entries
-#: only ever come out as those PRs land, never go in. The stale-entry test
-#: below fails only when a listed script has left the tree; a script that has
-#: *already migrated* is tolerated, because the migrating PR and this one can
-#: land in either order and neither's CI re-runs when the other merges.
-#: Delete an entry once its script is migrated (a harmless, no-longer-needed
-#: exemption).
-PENDING_MIGRATION = {"run_dwell_sweep.py"}
-
 
 def _last_name(node: ast.expr) -> str | None:
     """``MANIFEST`` for ``MANIFEST`` / ``band.MANIFEST``, ``cpu_count`` for
@@ -1087,8 +1077,6 @@ class ControlCliutilGuardTests(unittest.TestCase):
 
     def test_no_control_script_loads_the_manifest_or_counts_cores_itself(self):
         for script in _control_scripts():
-            if script.name in PENDING_MIGRATION:
-                continue
             with self.subTest(script=script.relative_to(SIM_DIR)):
                 sites = _inline_shared_cliutil_sites(script.read_text())
                 for form, (doing, home) in SHARED_CLIUTIL_FORMS.items():
@@ -1098,19 +1086,6 @@ class ControlCliutilGuardTests(unittest.TestCase):
                         f"{sites[form]} -- {home} is its one home, so an "
                         "inline copy is drift waiting to happen",
                     )
-
-    def test_the_pending_migration_list_has_no_stale_entries(self):
-        """A listed script must still exist. Having already migrated is fine:
-        the migrating PR may land before this guard, and that merge order must
-        not turn ``main`` red. The detector's positive control is the boundary
-        test below."""
-        names = {script.name for script in _control_scripts()}
-        stale = sorted(PENDING_MIGRATION - names)
-        self.assertEqual(
-            stale, [],
-            "PENDING_MIGRATION lists script(s) that are not in the tree: "
-            f"{stale}. Remove them -- the ratchet only tightens.",
-        )
 
     def test_the_detector_matches_the_inline_forms_and_nothing_else(self):
         """Pins the boundary, so a refactor cannot silently neuter the guard."""
