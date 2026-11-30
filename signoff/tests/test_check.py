@@ -746,21 +746,21 @@ class LvsProseCountsTest(unittest.TestCase):
     def test_drifted_count_fails(self):
         self.edit_doc(
             "layout/README.md",
-            "), 139 nets, 5 pins |",
+            "), 136 nets, 5 pins |",
             "), 145 nets, 6 pins |",
         )
         self.assert_fails(
             "layout/README.md:",
             "temp_por_top",
             "'145 nets'",
-            "139 nets",
+            "136 nets",
             "'6 pins'",
             "5 pins",
         )
 
     def test_ratio_second_number_mismatch_fails(self):
-        self.edit_doc("layout/README.md", "139/139 nets", "139/145 nets")
-        self.assert_fails("'139/145 nets'", "139 nets")
+        self.edit_doc("layout/README.md", "136/136 nets", "136/145 nets")
+        self.assert_fails("'136/145 nets'", "136 nets")
 
     def test_unbindable_count_fails_closed(self):
         path = self.tmp / "layout/README.md"

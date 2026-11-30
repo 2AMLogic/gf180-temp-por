@@ -1465,7 +1465,7 @@ strap above the PMOS comp, inside the Nwell extended to hold it, each
 contacted and strapped on Metal1 to the supply its row already carries — and
 `_assert_tap_coverage` checks both at build time. Both bodies now resolve to
 the real `VSS`/`VDD`, the card-less `vsubs` port is gone from the reference
-(4 → 4 nets and pins, both counted honestly now), and the same tie serves the
+(the reference's net and pin counts are both counted honestly now; see the recorded result below), and the same tie serves the
 cell when `por_comparator` instances it — which is what fixed this instance's
 `device.body_unverified` warning in the parent's compare.
 
@@ -2191,7 +2191,7 @@ which use `klt erc` — agree that `VDD` and `VSS` are genuinely separate
 here, so the cleared run is reporting the truth rather than hiding a defect:
 
 - **`klt lvs`** (`layout/reports/temp_por_top/lvs.json`) reports `status:
-  match` over 139/139 nets with device recognition switched on — `VDD` and
+  match` over 136/136 nets with device recognition switched on — `VDD` and
   `VSS` both appear in `net_correspondence` as distinct, correctly matched
   nets, paired against the SPICE reference's own `VDD`/`VSS` (which is also
   what item 11's analog column asks for: a supply appearing in an LVS

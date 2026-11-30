@@ -338,6 +338,16 @@ LVS_PROSE_DOCS = [
 LVS_HISTORICAL_ALLOWLIST = [
     (
         "layout/README.md",
+        "#532 dropped the count from 73 nets / 30 pins to 69/29",
+        "#532 tap/tie history: temp_core's pre-tap LVS counts",
+    ),
+    (
+        "layout/README.md",
+        "Through #515 this compared 6/6 nets, 5/5 pins",
+        "#532 tap/tie history: por_comparator_bias_okb_inv's pre-tap LVS counts",
+    ),
+    (
+        "layout/README.md",
         "**50 devices** — all of them",
         "schematic-side count of design/bias_core.sch, not the LVS aggregate",
     ),
