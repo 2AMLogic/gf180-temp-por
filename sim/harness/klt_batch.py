@@ -105,7 +105,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Sequence
 
 from .pdk import Pdk
 
@@ -1451,7 +1451,7 @@ def _match(report_corners: list[dict], unit: BatchUnit) -> list[dict]:
 
 
 def _collect_group(
-    units: list[BatchUnit], report: dict, tolerate_absent: bool, cfg: BatchConfig
+    units: Sequence[BatchUnit], report: dict, tolerate_absent: bool, cfg: BatchConfig
 ) -> list[UnitOutcome]:
     remote = (report.get("environment") or {}).get("remote")
     if not isinstance(remote, dict) or not remote.get("job_id"):
@@ -1763,7 +1763,7 @@ def run_units(
 
     results: list[UnitOutcome | None] = [None] * len(units)
 
-    def record(members: list[BatchUnit], name: str, req_path: Path, report: dict) -> list[UnitOutcome]:
+    def record(members: Sequence[BatchUnit], name: str, req_path: Path, report: dict) -> list[UnitOutcome]:
         (req_path.parent / "report.json").write_text(
             json.dumps(report, indent=1, sort_keys=True) + "\n")
         if cfg.evidence_dir is not None:
@@ -1773,7 +1773,7 @@ def run_units(
                             cfg.evidence_dir / f"klt-{name}.report.json")
         return _collect_group(members, report, tolerate_absent, cfg)
 
-    def deliver(indices: list[int], outs: list[UnitOutcome]) -> None:
+    def deliver(indices: Sequence[int], outs: list[UnitOutcome]) -> None:
         for i, out in zip(indices, outs):
             results[i] = out
             if on_outcome is not None:
@@ -1811,29 +1811,26 @@ def run_units(
         """Every request of the run through one ``klt sim --batch-set`` (#440).
         A member klt refused, or whose report is missing/malformed, is an error
         outcome for that member's units only -- never dropped, never ok."""
-        staged: list[tuple[list[int], list[BatchUnit], str, Path, dict]] = []
-        for b in batches:
-            s = _stage_group(units, cfg, b, named=True)
-            staged.append((b, list(s.units), s.name, s.path, s.request))
-        longest = max(m[0].timeout_s * (len(m) + len(r.get("exclude", []))) + 1800 + 120
-                      for _, m, _, _, r in staged)
+        staged: list[StagedRequest] = [_stage_group(units, cfg, b, named=True) for b in batches]
+        longest = max(s.units[0].timeout_s * (len(s.units) + len(s.request.get("exclude", [])))
+                      + 1800 + 120 for s in staged)
         waves = -(-len(staged) // max(1, cfg.max_in_flight))
         total = (cfg.poll_timeout_s or longest) * waves + cfg.wait_for_capacity_s * waves
         outdir = cfg.stage_root / "klt-set"
         try:
-            env = invoke_klt_set([s_[3] for s_ in staged], outdir, cfg, total + cfg.client_slack_s)
+            env = invoke_klt_set([s.path for s in staged], outdir, cfg, total + cfg.client_slack_s)
         except KltMissing:
             raise
         except BatchError as exc:
-            for b, members, *_ in staged:
-                deliver(b, [UnitOutcome(u, "error", str(exc)) for u in members])
+            for s in staged:
+                deliver(s.indices, [UnitOutcome(u, "error", str(exc)) for u in s.units])
             return
         by_request = {}
         for entry in env["requests"]:
             if isinstance(entry, dict) and isinstance(entry.get("request"), str):
                 by_request[Path(entry["request"]).resolve()] = entry
-        for b, members, name, req_path, _ in staged:
-            entry = by_request.get(req_path.resolve())
+        for s in staged:
+            entry = by_request.get(s.path.resolve())
             try:
                 if entry is None:
                     raise BatchResultError("klt returned no entry for this request")
@@ -1841,20 +1838,20 @@ def run_units(
                 if not rpt or not Path(rpt).is_file():
                     err = entry.get("error") if isinstance(entry.get("error"), dict) else {}
                     raise BatchSubmitError(
-                        f"klt sim --batch-set: request {req_path.name} {entry.get('status')!r} with no "
+                        f"klt sim --batch-set: request {s.path.name} {entry.get('status')!r} with no "
                         f"report ({err.get('code', '?')}: {str(err.get('message', ''))[:600]})")
                 report = json.loads(Path(rpt).read_text())
                 if not isinstance(report, dict) or "corners" not in report or "error" in report:
-                    raise BatchResultError(f"request {req_path.name}: report is not a corner report")
-                outs = record(members, name, req_path, report)
+                    raise BatchResultError(f"request {s.path.name}: report is not a corner report")
+                outs = record(s.units, s.name, s.path, report)
             except (BatchError, OSError, json.JSONDecodeError) as exc:
                 # The whole set was already submitted in one klt call, so
                 # halting cannot un-submit a member -- but it still refuses a
                 # later `run_units` on this config, as `do_group` does.
                 if isinstance(exc, BatchRunFatal) and not cfg.halted:
                     cfg.halted = f"an earlier request in this run was rejected: {exc}"
-                outs = [UnitOutcome(u, "error", str(exc)) for u in members]
-            deliver(b, outs)
+                outs = [UnitOutcome(u, "error", str(exc)) for u in s.units]
+            deliver(s.indices, outs)
 
     if cfg.batch_set:
         if cfg.halted:
