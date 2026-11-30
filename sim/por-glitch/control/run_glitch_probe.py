@@ -42,7 +42,6 @@ REPO_ROOT = CONTROL_DIR.parents[2]
 sys.path.insert(0, str(REPO_ROOT / "sim"))
 
 from harness import HARNESS_VERSION, cliutil, corners as corners_mod, klt_batch, runner  # noqa: E402
-from harness.pdk import PdkNotFound, find_pdk  # noqa: E402
 
 FRAGMENT = CONTROL_DIR / "glitch_probe.spice"
 DUT_NETLIST = REPO_ROOT / "design" / "netlist" / "temp_por_top.spice"
@@ -107,18 +106,10 @@ def main(argv: list[str] | None = None) -> int:
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args(argv)
 
-    try:
-        backend = klt_batch.resolve_backend(args.backend)
-        pdk = find_pdk()
-        if backend == klt_batch.BACKEND_BATCH:
-            ngspice_version = (
-                f"batch via klt sim ({klt_batch.klt_version(args.klt)}); ngspice runs on the fleet"
-            )
-        else:
-            ngspice_version = runner.ngspice_version()
-    except (PdkNotFound, runner.NgspiceMissing, klt_batch.BatchError) as exc:
-        print(exc, file=sys.stderr)
+    toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt)
+    if toolchain is None:
         return cliutil.EXIT_ENVIRONMENT
+    backend, pdk, ngspice_version = toolchain
     batch = (
         klt_batch.BatchConfig(pdk=pdk, stage_root=CONTROL_DIR / "batch", klt=args.klt)
         if backend == klt_batch.BACKEND_BATCH else None

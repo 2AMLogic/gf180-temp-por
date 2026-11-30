@@ -7,7 +7,7 @@
 ``$KLT_SIM_BACKEND`` exactly as ``run_dwell_sweep.py`` does, so on a dispatch
 worker their grids go to the batch fleet instead of a local ngspice.
 
-No PDK, no ngspice, no klt: ``find_pdk``, ``klt_version`` and
+No PDK, no ngspice, no klt: ``find_pdk`` (patched on ``cliutil``), ``klt_version`` and
 ``run_deck_trace`` are stubbed, and each control's ``CONTROL_DIR`` is pointed
 at a scratch directory so no committed deck, log or result is touched.
 
@@ -29,7 +29,7 @@ from unittest import mock
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
-from harness import klt_batch, runner  # noqa: E402
+from harness import cliutil, klt_batch, runner  # noqa: E402
 from testutil import fake_pdk  # noqa: E402
 
 CONTROLS = (
@@ -69,6 +69,7 @@ class TraceControlBackendTests(unittest.TestCase):
             (runner, "run_deck_trace", dict(side_effect=stop)),
             (runner, "ngspice_version", dict(return_value="ngspice-fake")),
             (klt_batch, "klt_version", dict(return_value="klt 0.0.0+fake")),
+            (cliutil, "find_pdk", dict(return_value=self.pdk)),
         ):
             patcher = mock.patch.object(target, name, **kw)
             patcher.start()
@@ -84,7 +85,6 @@ class TraceControlBackendTests(unittest.TestCase):
         mod = load(rel)
         mod.CONTROL_DIR = self.root / rel.replace("/", "_")
         mod.CONTROL_DIR.mkdir(parents=True, exist_ok=True)
-        mod.find_pdk = mock.Mock(return_value=self.pdk)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
