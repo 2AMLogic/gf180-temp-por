@@ -27,7 +27,10 @@ TWO SOURCES, TWO ROLES, KEPT SEPARATE:
     (``sim/README.md``); it is read here only to attribute the mechanism
     behind verdicts the grid records establish on their own. Its numbers are
     READ from that file rather than transcribed, so each has exactly one
-    source.
+    source -- and so are the names they are looked up by, the PASS/FAIL word
+    and the µs-after-dip / margin arithmetic they are printed with: those
+    are ``run_band_mechanism.py``'s own helpers, loaded from it rather than
+    copied (#720), so the control's report and this record cannot disagree.
 
 WHAT THIS SCRIPT DELIBERATELY DOES NOT DO: it does not re-derive, restate or
 propose a value for ``dVDD/dt|fall,max``. That bound is ratified at
@@ -40,14 +43,34 @@ bound.
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import sys
 from pathlib import Path
-
-from _rung_record import Rung, rungs_of
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 RECORDS_DIR = EXPERIMENT_DIR / "records"
 CONTROL_JSON = EXPERIMENT_DIR / "control" / "results.json"
+# EXPERIMENT_DIR too, so the sibling _rung_record import below resolves
+# however this script was loaded -- sys.path[0] is only this directory when
+# it is run directly, and sim/tests/ loads this script by path (#720).
+sys.path.insert(0, str(EXPERIMENT_DIR))
+
+from _rung_record import (  # noqa: E402
+    Rung, band_extent, corner_brackets, derived_from_lines, rungs_of,
+)
+
+# control/run_band_mechanism.py is not an importable module name from here
+# (it lives under control/, not on sys.path as a package), so it is loaded by
+# path -- the same way the controls beside it load it. Reuse rather than copy
+# is the whole point (#720): its results.json is what the mechanism section
+# below reads, and the variant names, verdict word, "**never**" spelling and
+# µs-after-dip / margin arithmetic that file was written with are its.
+_spec = importlib.util.spec_from_file_location(
+    "run_band_mechanism", EXPERIMENT_DIR / "control" / "run_band_mechanism.py"
+)
+band = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(band)
 
 
 def load_rungs() -> list[Rung]:
@@ -57,11 +80,10 @@ def load_rungs() -> list[Rung]:
     since #86/#87 the same directory also holds extracted post-layout rungs
     and a ladder may not mix the two (#188) -- and because `control/` below,
     whose event timings this record joins against the ladder, is itself a
-    schematic-netlist control.
+    schematic-netlist control. Comes back in slew order, every rung checked
+    against the same corner set (#720).
     """
-    rungs = rungs_of(RECORDS_DIR, "schematic")
-    rungs.sort(key=lambda r: r.slew_mvus)
-    return rungs
+    return rungs_of(RECORDS_DIR, "schematic")
 
 
 def load_control() -> dict | None:
@@ -70,57 +92,29 @@ def load_control() -> dict | None:
     return json.loads(CONTROL_JSON.read_text())
 
 
-def us_after_dip(meas: dict, key: str, t_dip_s: float):
-    t = meas.get(key)
-    return None if t is None else (t - t_dip_s) * 1e6
-
-
 def main() -> int:
     rungs = load_rungs()
     ctl = load_control()
 
     corner_ids = sorted(rungs[0].status)
-    for r in rungs[1:]:
-        if sorted(r.status) != corner_ids:
-            raise ValueError(
-                f"{r.record_id}: corner set does not match {rungs[0].record_id}"
-            )
-
     latest_chrono_id = max(r.record_id for r in rungs)
     out_id = f"{latest_chrono_id}-transition-band"
     out_path = RECORDS_DIR / f"{out_id}.md"
 
     # A corner is "non-monotonic in the tested ladder" if it FAILS at some
     # rung slower (lower mV/us) than a rung it PASSES -- i.e. its verdict is
-    # not a single step from PASS to FAIL as slew increases. Same predicate
-    # analyze_boundary.py flags, reported here with the full sequence rather
-    # than as a boolean on a bracket.
-    fail_corners, nm_corners = [], []
-    for cid in corner_ids:
-        passes = [r.slew_mvus for r in rungs if r.status[cid]]
-        fails = [r.slew_mvus for r in rungs if not r.status[cid]]
-        if fails:
-            fail_corners.append(cid)
-            if passes and any(f < max(passes) for f in fails):
-                nm_corners.append(cid)
+    # not a single step from PASS to FAIL as slew increases. The same shared
+    # predicate analyze_boundary.py flags; reported here with the full
+    # sequence rather than as a boolean on a bracket.
+    brackets = corner_brackets(rungs)
+    fail_corners = [b.corner_id for b in brackets if b.min_fail is not None]
+    nm_corners = [b.corner_id for b in brackets if b.non_monotonic]
 
     # Band extent, over the corners that are non-monotonic: from the lowest
     # slew at which any of them fails, to the highest slew at which any of
     # them still passes. Above that the failure is unbroken in the tested
     # ladder; below it, every tested rung passes at every corner.
-    nm_fail_slews = [
-        r.slew_mvus for r in rungs for c in nm_corners if not r.status[c]
-    ]
-    nm_pass_slews = [
-        r.slew_mvus for r in rungs for c in nm_corners if r.status[c]
-    ]
-    band_lo = min(nm_fail_slews) if nm_fail_slews else None
-    band_hi = (
-        max(s for s in nm_pass_slews if band_lo is not None and s > band_lo)
-        if nm_pass_slews and band_lo is not None
-        and any(s > band_lo for s in nm_pass_slews)
-        else None
-    )
+    band_lo, band_hi = band_extent(brackets)
 
     L: list[str] = []
     L.append(f"# Record {out_id} (derived)")
@@ -135,15 +129,7 @@ def main() -> int:
         "re-derive or move the ratified 3.40 mV/us bound**; every rung it "
         "reads is at or above it."
     )
-    L.append(
-        "- **Derived from** (no new simulation; recombines each source "
-        "record's own `pass/fail` column -- see `analyze_transition_band.py`):"
-    )
-    for r in rungs:
-        L.append(
-            f"  - `{r.record_id}` -- rung `{r.label}`, {r.slew_mvus:.6g} mV/us "
-            f"-- {sum(r.status.values())}/81 PASS"
-        )
+    L.extend(derived_from_lines(rungs, "analyze_transition_band.py"))
     L.append("")
     L.append(
         "- **Netlist provenance**: derived -- none of its own; each source "
@@ -261,18 +247,30 @@ def classify(rst_min, bound, t_praw, t_pgdg, close_us) -> str:
 
 
 def mechanism_section(ctl: dict) -> list[str]:
-    """The WHICH-FAILURE-MODE tables, read from control/results.json."""
-    t_dip_s = ctl["t_dip_s"]
+    """The WHICH-FAILURE-MODE tables, read from control/results.json.
+
+    Every event time, margin, verdict and variant name below comes out of
+    ``run_band_mechanism.py``'s own helpers, which convert on that module's
+    ``T_DIP_S`` / ``T_DWELL_S`` -- so the control that wrote ``ctl`` must
+    have carried the same ones, and the section refuses to render if it did
+    not (#720). Otherwise a control re-run with a moved origin would shift
+    this record's whole timeline against the rungs' with nothing failing.
+    """
     bound = ctl["resetn_ratio_bound"]
     supplies = ctl["supplies_v"]
     slews = ctl["slews_mvus"]
     variants = ctl["variants"]
 
-    def v(name):
-        return variants.get(name)
+    for key, ours in (("t_dip_s", band.T_DIP_S), ("t_dwell_s", band.T_DWELL_S)):
+        if ctl[key] != ours:
+            raise ValueError(
+                f"control/results.json was written with {key}={ctl[key]!r}, "
+                f"but control/run_band_mechanism.py now carries {ours!r} -- "
+                "regenerate the control before deriving the record from it"
+            )
 
-    def name_of(vdd, slew, part="a"):
-        return f"{part}-{slew:g}mvus-{vdd:.2f}v"
+    def v(vdd, slew, part="a"):
+        return variants.get(band.variant_name(vdd, slew, part))
 
     L: list[str] = []
     L.append("## Which failure mode is each FAIL?")
@@ -326,24 +324,25 @@ def mechanism_section(ctl: dict) -> list[str]:
         )
         L.append("|---|---|---|---|---|---|---|---|---|")
         for slew in slews:
-            d = v(name_of(vdd, slew))
+            d = v(vdd, slew)
             if d is None:
                 continue
             m = d["measurements"]
             close = d["window_close_us"]
-            t_praw = us_after_dip(m, "t_praw", t_dip_s)
-            t_pgdg = us_after_dip(m, "t_pgdg", t_dip_s)
-            t_rst = us_after_dip(m, "t_rst", t_dip_s)
+            t_praw = band.us_after_dip(m.get("t_praw"))
+            t_pgdg = band.us_after_dip(m.get("t_pgdg"))
+            t_rst = band.us_after_dip(m.get("t_rst"))
+            margin = band.margin_to_close_us(vdd, slew, m.get("t_rst"))
             rst_min = m.get("rst_r_min")
             vdd_praw = m.get("vdd_at_praw")
             mode = classify(rst_min, bound, t_praw, t_pgdg, close)
             L.append(
                 f"| {slew:g} | {close:.1f} | "
-                + (f"{t_praw:.1f}" if t_praw is not None else "**never**")
+                + band.fmt_us(t_praw)
                 + " | "
                 + (f"{vdd_praw:.3f} V" if vdd_praw is not None else "—")
                 + " | "
-                + (f"{t_pgdg:.1f}" if t_pgdg is not None else "**never**")
+                + band.fmt_us(t_pgdg)
                 + " | "
                 + (
                     f"{t_pgdg - t_praw:.1f}"
@@ -351,9 +350,9 @@ def mechanism_section(ctl: dict) -> list[str]:
                     else "—"
                 )
                 + " | "
-                + (f"{t_rst:.1f}" if t_rst is not None else "**never**")
+                + band.fmt_us(t_rst)
                 + " | "
-                + (f"{close - t_rst:+.1f}" if t_rst is not None else "—")
+                + (f"{margin:+.1f}" if margin is not None else "—")
                 + f" | {mode} |"
             )
         L.append("")
@@ -376,27 +375,25 @@ def mechanism_section(ctl: dict) -> list[str]:
     L.append("|---|---|---|---|---|---|---|---|")
     for slew in ctl["resolution_slews_mvus"]:
         for vdd in supplies:
-            a, b = v(name_of(vdd, slew, "a")), v(name_of(vdd, slew, "b"))
+            a, b = v(vdd, slew, "a"), v(vdd, slew, "b")
             if a is None or b is None:
                 continue
-            ta = us_after_dip(a["measurements"], "t_pgdg", t_dip_s)
-            tb = us_after_dip(b["measurements"], "t_pgdg", t_dip_s)
+            ta = band.us_after_dip(a["measurements"].get("t_pgdg"))
+            tb = band.us_after_dip(b["measurements"].get("t_pgdg"))
             ra = a["measurements"].get("rst_r_min")
             rb = b["measurements"].get("rst_r_min")
 
-            def verd(x):
-                return "—" if x is None else ("PASS" if x <= bound else "**FAIL**")
-
             L.append(
                 f"| {slew:g} | {vdd:g} V | "
-                + (f"{ta:.1f}" if ta is not None else "**never**")
+                + band.fmt_us(ta)
                 + " | "
-                + (f"{tb:.1f}" if tb is not None else "**never**")
+                + band.fmt_us(tb)
                 + " | "
                 + (f"{ra:.4f}" if ra is not None else "—")
                 + " | "
                 + (f"{rb:.4f}" if rb is not None else "—")
-                + f" | {verd(ra)} | {verd(rb)} |"
+                + f" | {band.resetn_verdict(ra, bound)} | "
+                + f"{band.resetn_verdict(rb, bound)} |"
             )
     L.append("")
     return L
@@ -413,7 +410,7 @@ def interpretation_section(ctl: dict) -> list[str]:
     variants = ctl["variants"]
 
     def v(vdd, slew):
-        return variants.get(f"a-{slew:g}mvus-{vdd:.2f}v")
+        return variants.get(band.variant_name(vdd, slew))
 
     L: list[str] = []
     L.append("## Interpretation -- is DR-011's phase-relationship hypothesis confirmed?")

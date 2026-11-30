@@ -68,7 +68,24 @@ include, ``.lib`` bundle, ``.temp``), one analysis (file-scope ``.tran`` or a
 are inlined as ``par('...')`` expressions (a ``.control`` ``let`` is invisible
 to a file-scope ``.meas`` card); this is a text transform whose numerical
 equivalence to the local run is verified out-of-band, not here. Any other
-control command (``write``, ``wrdata``, ``alter`` ...) is rejected.
+control command (``write``, ``alter`` ...) is rejected.
+
+Trace decks (#721). The one further shape is the ``wrdata`` deck the
+``runner.run_deck_trace`` controls compose: a file-scope analysis, then ``run``
+and ``wrdata <file> <vectors>``. ``wrdata`` cannot run on the fleet (klt owns
+the ``.control`` block and ``analysis.post_commands`` is a ``linearize``/``fft``
+allowlist), so the deck is re-expressed instead: the request keeps exactly the
+probed vectors in the corner's ASCII rawfile (``options.waveforms`` +
+``options.save_vectors``, under the ``keep_artifacts`` every request already
+sets), and on return :func:`wrdata_text` recovers the trace from that rawfile
+-- under the name the deck wrote, in ``wrdata``'s own text format at the deck's
+own ``set numdgt`` -- so ``run_deck_trace``'s existence check and
+``parse_wrdata_trace`` work unchanged. Only plain ``v(node)``/``i(source)``
+vectors are accepted (a derived expression is not a saved vector); a rawfile
+that is missing, malformed, or lacks a probed vector is an error outcome.
+The rawfile carries the solver's full-precision values where ``wrdata`` rounds
+to ``numdgt`` digits, so the recovered trace differs from a local one only by
+that rounding (measured out-of-band, see #721).
 """
 
 from __future__ import annotations
@@ -88,7 +105,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Sequence
 
 from .pdk import Pdk
 
@@ -388,6 +405,25 @@ def measurement_specs(
 
 
 @dataclass(frozen=True)
+class TraceSpec:
+    """A deck's ``wrdata <file> <vectors>``: the waveform the fleet must
+    return (#721).
+
+    ``path`` is where the local deck would have written the file (``<deck_dir>/
+    <file>``, ngspice's cwd for the local run), so the batch path lands the
+    recovered trace exactly where ``runner.run_deck_trace`` looks for it.
+    ``vectors`` are the probed ``v(...)``/``i(...)`` names in column order --
+    what the request asks klt to keep in the rawfile. ``numdgt`` is the deck's
+    ``set numdgt`` (ngspice's default 8 when it sets none): ``wrdata`` prints
+    that many decimals, and so does the recovered text.
+    """
+
+    path: Path
+    vectors: tuple[str, ...]
+    numdgt: int = 8
+
+
+@dataclass(frozen=True)
 class BatchUnit:
     """One requested simulation: one deck at one corner/temperature/supply."""
 
@@ -418,6 +454,10 @@ class BatchUnit:
     #: ungraded numbers. Empty by default -- a caller that attaches none gets
     #: byte-for-byte the request it got before.
     specs: tuple[MeasurementSpec, ...] = ()
+    #: The deck's ``wrdata`` (#721): set for a trace deck, whose result is the
+    #: corner rawfile rather than scalar ``measurements`` (empty then). None
+    #: for every other deck.
+    trace: TraceSpec | None = None
 
     @property
     def process_name(self) -> str | None:
@@ -430,6 +470,15 @@ _PARAM_RE = re.compile(r"^\.param\s+(\w+)\s*=\s*(\S+)\s*$", re.IGNORECASE)
 _LET_RE = re.compile(r"^let\s+(\w+)\s*=\s*(.+)$", re.IGNORECASE)
 _ANALYSIS_RE = re.compile(r"^\.?(tran|op|dc|ac)\b(.*)$", re.IGNORECASE)
 _MEAS_RE = re.compile(r"^\.?meas(?:ure)?\s+(tran|ac|dc|sp|op)\s+(\w+)\b", re.IGNORECASE)
+# `wrdata <file> <vector>...` (#721). The file is a bare name relative to the
+# deck's own directory (ngspice's cwd); a vector is a plain `v(node)` /
+# `i(source)` reference, which is what a rawfile holds under that same name.
+_WRDATA_RE = re.compile(r"^wrdata\s+(\S+)\s+(.+?)\s*$", re.IGNORECASE)
+_RAW_VECTOR_RE = re.compile(r"^[vi]\([a-z0-9_.]+\)$", re.IGNORECASE)
+#: ``set numdgt`` among the ``.spiceinit`` lines: the precision ``wrdata``
+#: prints with. ngspice's own default when no line sets it.
+_NUMDGT_RE = re.compile(r"^set\s+numdgt\s*=\s*(\d+)\s*$", re.IGNORECASE)
+_NUMDGT_DEFAULT = 8
 
 
 def _logical_lines(text: str) -> list[str]:
@@ -519,6 +568,14 @@ def translate_deck(
     Each :class:`MeasurementSpec` must name a measurement this deck actually
     produces -- a bound on something the deck never measures is a mismatch
     between manifest and deck, not a bound to drop silently.
+
+    A ``wrdata <file> <vectors>`` control line (#721) makes the unit a trace
+    deck: :attr:`BatchUnit.trace` records where the deck wrote the file and
+    which vectors it probed, ``measurements`` is empty, and the request asks
+    klt for the rawfile instead (see the module docstring). ``run`` beside it
+    is dropped -- klt runs the analysis itself. ``extra_init`` and the deck's
+    own ``set`` lines are scanned, in that order, for the ``set numdgt`` the
+    recovered trace is printed with.
     """
     body: list[str] = ["* gf180-temp-por batch body -- GENERATED by sim/harness/klt_batch.py"]
     sections: list[str] = []
@@ -531,6 +588,8 @@ def translate_deck(
     meas: list[tuple[str, str, str]] = []
     lifted: dict[str, float] = {}
     params: dict[str, str] = {}        # plain-number .param cards kept in the body
+    trace_file: str | None = None
+    trace_vectors: tuple[str, ...] = ()
     in_control = False
 
     def add_meas(name: str, form: str, text_: str) -> None:
@@ -561,6 +620,31 @@ def translate_deck(
         if in_control:
             if low == ".endc":
                 in_control = False
+            elif low == "run":
+                # The deck's own way of running its file-scope analysis; klt's
+                # control block runs it, so there is nothing to carry.
+                continue
+            elif _WRDATA_RE.match(stripped):
+                m = _WRDATA_RE.match(stripped)
+                if trace_file is not None:
+                    raise BatchIncompatible(f"{key}: more than one wrdata in the deck")
+                name = m.group(1)
+                if name != Path(name).name or name in (".", ".."):
+                    raise BatchIncompatible(
+                        f"{key}: wrdata must name a file in the deck's own directory, "
+                        f"not {name!r}: the trace is recovered to <deck_dir>/<file>"
+                    )
+                vectors = tuple(m.group(2).split())
+                bad = [v for v in vectors if not _RAW_VECTOR_RE.match(v)]
+                if not vectors:
+                    raise BatchIncompatible(f"{key}: wrdata names no vectors: {stripped}")
+                if bad:
+                    raise BatchIncompatible(
+                        f"{key}: wrdata of {bad[0]!r} is not a saved vector: only plain "
+                        "v(node)/i(source) probes can be recovered from the fleet rawfile "
+                        "(declare a derived quantity as a `let`/`print` or `meas` instead)"
+                    )
+                trace_file, trace_vectors = name, vectors
             elif low.startswith("set "):
                 init.append(stripped)
             elif _ANALYSIS_RE.match(stripped) and not low.startswith("."):
@@ -697,6 +781,11 @@ def translate_deck(
                 f"{key}: `.meas` cards in a deck with more than one solve are not "
                 "expressible as analysis_steps (use `let`/`print` vectors)"
             )
+        if trace_file is not None:
+            raise BatchIncompatible(
+                f"{key}: wrdata in a deck with more than one solve: klt refuses "
+                "`options.waveforms` for `analysis_steps`, so no rawfile would come back"
+            )
         every = [analysis, *((k, _resolve_analysis_args(a, params, lift_params, key))
                              for k, a in extra_analyses)]
         for i, (kind, args) in enumerate(every):
@@ -707,8 +796,8 @@ def translate_deck(
     else:
         for name, _ in printed:
             add_meas(name, "expr", lets[name])
-    if not meas:
-        raise BatchIncompatible(f"{key}: no measurements; nothing to return from the fleet")
+    if not meas and trace_file is None:
+        raise BatchIncompatible(f"{key}: no measurements and no wrdata; nothing to return from the fleet")
     for name in lift_params:
         lifted.setdefault(name, math.nan)
     missing_lift = [n for n, v in lifted.items() if math.isnan(v)]
@@ -723,6 +812,18 @@ def translate_deck(
             f"{', '.join(sorted(measured)[:8])})"
         )
 
+    init_lines = tuple(dict.fromkeys([*extra_init, *init]))
+    trace = None
+    if trace_file is not None:
+        # The .spiceinit the local run reads, then the deck's own `set` lines:
+        # whichever `set numdgt` comes last is the one wrdata printed with.
+        numdgt = _NUMDGT_DEFAULT
+        for line in init_lines:
+            m = _NUMDGT_RE.match(line)
+            if m:
+                numdgt = int(m.group(1))
+        trace = TraceSpec(path=Path(deck_dir) / trace_file, vectors=trace_vectors, numdgt=numdgt)
+
     return BatchUnit(
         key=key,
         log_path=Path(log_path),
@@ -732,10 +833,11 @@ def translate_deck(
         lifted=tuple(sorted(lifted.items())),
         analysis=analysis,
         measurements=tuple(meas),
-        init=tuple(dict.fromkeys([*extra_init, *init])),
+        init=init_lines,
         timeout_s=timeout_s,
         steps=tuple(steps),
         specs=tuple(sorted(specs, key=lambda s: s.name)),
+        trace=trace,
     )
 
 
@@ -840,8 +942,12 @@ def _unit_group_key(u: BatchUnit) -> tuple:
     # bounds that grouped together would silently inherit the first unit's.
     # Limits are constant per experiment today, so this cannot currently
     # bite -- which is exactly why leaving it out would go unnoticed.
+    # `trace.vectors` likewise: it is the group's one `options.save_vectors`
+    # (#721). The trace *file name* is per unit (its own `trace.path`) and
+    # does not keep two units apart, exactly as `log_path` does not.
     return (u.body, u.temp_c, u.analysis, u.measurements, u.init, u.timeout_s,
-            tuple(n for n, _ in u.lifted), u.process is None, u.steps, u.specs)
+            tuple(n for n, _ in u.lifted), u.process is None, u.steps, u.specs,
+            u.trace.vectors if u.trace is not None else None)
 
 
 def _same(a: float, b: float) -> bool:
@@ -906,6 +1012,20 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
                     spec["params"] = dict(zip(param_keys, row))
                 exclude.append(spec)
 
+    options: dict = {
+        "timeout_s": first.timeout_s,
+        "keep_artifacts": True,
+        "ngspice_init": list(first.init),
+    }
+    if first.trace is not None:
+        # A trace deck's result is the rawfile (#721): `waveforms` makes klt
+        # `write` it after the analysis, `save_vectors` keeps only the probed
+        # signals resident (a `save all` of a whole DUT is that much more to
+        # ship home than the handful of probed signals), and `keep_artifacts`
+        # above is what brings it back from the fleet.
+        options["waveforms"] = True
+        options["save_vectors"] = list(first.trace.vectors)
+
     request: dict = {
         "netlist": "body.spice",
         "engine": "ngspice",
@@ -913,11 +1033,7 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
         "netlist_source": "schematic",
         "corners": corners,
         "measurements": _request_measurements(first.measurements, first.specs),
-        "options": {
-            "timeout_s": first.timeout_s,
-            "keep_artifacts": True,
-            "ngspice_init": list(first.init),
-        },
+        "options": options,
     }
     if first.steps:
         request["analysis_steps"] = [
@@ -1335,7 +1451,7 @@ def _match(report_corners: list[dict], unit: BatchUnit) -> list[dict]:
 
 
 def _collect_group(
-    units: list[BatchUnit], report: dict, tolerate_absent: bool, cfg: BatchConfig
+    units: Sequence[BatchUnit], report: dict, tolerate_absent: bool, cfg: BatchConfig
 ) -> list[UnitOutcome]:
     remote = (report.get("environment") or {}).get("remote")
     if not isinstance(remote, dict) or not remote.get("job_id"):
@@ -1389,12 +1505,97 @@ def _collect_group(
     return outcomes
 
 
-def _corner_fields(c: dict) -> tuple[float, str | None, list[dict], list[dict]]:
+def wrdata_text(raw_path: Path, vectors: tuple[str, ...], numdgt: int = _NUMDGT_DEFAULT) -> str:
+    """The ``wrdata`` text a local run of the deck would have written, recovered
+    from the corner's ASCII rawfile (#721).
+
+    The rawfile as ``klt sim`` writes it (``set filetype=ascii`` before the
+    analysis, ``write`` after it) is a header, a ``Variables:`` table of
+    ``<index> <name> <type>`` rows, and a ``Values:`` section of one value per
+    line, each point opened by its own index. Every probe is looked up by name
+    (ngspice folds node names, so the match is case-insensitive) and the
+    columns follow ``vectors``, not the rawfile. Each line is ``t v0 t v1 ...``
+    in ``wrdata``'s own layout at ``numdgt`` decimals: what the local deck
+    wrote, and what ``runner.parse_wrdata_trace`` reads.
+
+    Raises :class:`BatchResultError` -- never a partial trace -- for a file
+    that is missing, is not a real-valued ASCII plot, does not account for
+    its own declared shape, or lacks a probed vector.
+    """
+    try:
+        text = Path(raw_path).read_text()
+    except OSError as exc:
+        raise BatchResultError(f"rawfile unreadable: {exc}") from exc
+    flags = re.search(r"^Flags:\s*(\S+)", text, re.M)
+    if flags is None or flags.group(1) != "real":
+        raise BatchResultError(
+            "rawfile is not a real-valued ASCII plot "
+            f"(Flags: {flags.group(1) if flags else 'absent'})"
+        )
+    head, sep, values = text.partition("\nValues:\n")
+    if not sep or "\nVariables:\n" not in head:
+        raise BatchResultError("not an ngspice ASCII rawfile: no Variables:/Values: sections")
+    names: list[str] = []
+    for row in head.rsplit("\nVariables:\n", 1)[1].splitlines():
+        parts = row.split()
+        if not parts:
+            continue
+        if len(parts) < 2 or parts[0] != str(len(names)):
+            raise BatchResultError(f"malformed Variables: row in rawfile: {row.strip()!r}")
+        names.append(parts[1])
+    if not names:
+        raise BatchResultError("rawfile declares no variables")
+    declared = re.search(r"^No\. Points:\s*(\d+)", head, re.M)
+    if declared is None:
+        raise BatchResultError("rawfile declares no No. Points")
+    points = int(declared.group(1))
+    tokens = values.split()
+    if len(tokens) != points * (len(names) + 1):
+        raise BatchResultError(
+            f"rawfile holds {len(tokens)} value token(s) for {points} declared "
+            f"point(s) of {len(names)} variable(s)"
+        )
+    folded = [n.lower() for n in names]
+    columns = []
+    for vector in ("time", *vectors):
+        try:
+            columns.append(folded.index(vector.lower()))
+        except ValueError:
+            raise BatchResultError(
+                f"rawfile holds no vector {vector!r} (it holds {', '.join(names[:8])})"
+            ) from None
+    rows: list[list[float]] = []
+    i = 0
+    for p in range(points):
+        if tokens[i] != str(p):
+            raise BatchResultError(f"rawfile point {p} opens with index {tokens[i]!r}")
+        i += 1
+        point = []
+        for _ in names:
+            try:
+                point.append(float(tokens[i]))
+            except ValueError:
+                raise BatchResultError(f"rawfile value {tokens[i]!r} is not a number") from None
+            i += 1
+        rows.append(point)
+    if not rows:
+        raise BatchResultError("rawfile holds no points")
+    return "".join(
+        " " + "  ".join(f"{point[columns[0]]:.{numdgt}e}  {point[c]:.{numdgt}e}"
+                        for c in columns[1:]) + " \n"
+        for point in rows
+    )
+
+
+def _corner_fields(c: dict) -> tuple[float, str | None, list[dict], list[dict], str | None]:
     """The nested fields ``_judge`` consumes, type-checked. Raises
     :class:`BatchResultError` (with the offending field named) for a corner
     whose containers are not the shape of a klt report, so a malformed report
     is an error outcome rather than a ``TypeError``/``ValueError`` escaping
-    from deep inside the judgement -- or, worse, being silently skipped."""
+    from deep inside the judgement -- or, worse, being silently skipped.
+
+    Returns ``(runtime_s, log path | None, diagnostics, measurements, raw
+    path | None)``."""
     runtime = c.get("runtime_s")
     seconds = 0.0 if runtime is None else _finite(runtime)
     if seconds is None:
@@ -1408,6 +1609,9 @@ def _corner_fields(c: dict) -> tuple[float, str | None, list[dict], list[dict]]:
     log = artifacts.get("log")
     if log is not None and not isinstance(log, str):
         raise BatchResultError(f"corner field artifacts.log is not a path string: {log!r}")
+    raw = artifacts.get("raw")
+    if raw is not None and not isinstance(raw, str):
+        raise BatchResultError(f"corner field artifacts.raw is not a path string: {raw!r}")
 
     diags = c.get("diagnostics")
     if diags is None:
@@ -1427,7 +1631,7 @@ def _corner_fields(c: dict) -> tuple[float, str | None, list[dict], list[dict]]:
     if dup:
         raise BatchResultError(
             f"corner field measurements names {', '.join(dup)} more than once")
-    return seconds, log or None, diags, meas
+    return seconds, log or None, diags, meas, raw or None
 
 
 def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOutcome:
@@ -1440,9 +1644,15 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
     absent-measurement exception (``tolerate_absent``) applies only to a corner
     klt itself labelled ``error`` whose error diagnostics are all absence
     codes *and* that actually has an absent requested measurement.
+
+    For a trace unit (:attr:`BatchUnit.trace`, #721) the corner's rawfile is
+    the measurement: it must exist, account for its own declared shape and
+    hold every probed vector (:func:`wrdata_text`), and the recovered trace is
+    written to ``trace.path`` -- after the log copy, so a corner that fails
+    any check above leaves neither behind.
     """
     try:
-        seconds, log, diags, meas = _corner_fields(c)
+        seconds, log, diags, meas, raw = _corner_fields(c)
     except BatchResultError as exc:
         return UnitOutcome(u, "error", f"malformed klt result for this unit: {exc}", job_id=job_id)
     errors = [d for d in diags if d.get("severity") == "error"]
@@ -1498,8 +1708,27 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
     if absent and not tolerate_absent:
         return fail(f"requested measurement(s) missing from the result: {', '.join(absent)}")
 
+    trace = ""
+    if u.trace is not None:
+        # A corner with no rawfile did not produce its waveform, exactly as a
+        # corner with no value at all did not run: never ok, never a stale file.
+        u.trace.path.unlink(missing_ok=True)
+        if not raw or not Path(raw).is_file():
+            return fail(f"klt returned no rawfile for this trace unit (status={status!r}"
+                        f"{', ' + detail if detail else ''})")
+        try:
+            trace = wrdata_text(raw, u.trace.vectors, u.trace.numdgt)
+        except BatchResultError as exc:
+            return fail(f"klt rawfile holds no usable trace for this unit: {exc}")
+
     u.log_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(log, u.log_path)     # byte-for-byte; never rewritten
+    if u.trace is not None:
+        try:
+            u.trace.path.parent.mkdir(parents=True, exist_ok=True)
+            u.trace.path.write_text(trace)
+        except OSError as exc:
+            return fail(f"could not write the recovered trace to {u.trace.path}: {exc}")
     return UnitOutcome(u, "ok", values=values, absent=absent, log_path=u.log_path,
                        seconds=seconds, job_id=job_id)
 
@@ -1534,7 +1763,7 @@ def run_units(
 
     results: list[UnitOutcome | None] = [None] * len(units)
 
-    def record(members: list[BatchUnit], name: str, req_path: Path, report: dict) -> list[UnitOutcome]:
+    def record(members: Sequence[BatchUnit], name: str, req_path: Path, report: dict) -> list[UnitOutcome]:
         (req_path.parent / "report.json").write_text(
             json.dumps(report, indent=1, sort_keys=True) + "\n")
         if cfg.evidence_dir is not None:
@@ -1544,7 +1773,7 @@ def run_units(
                             cfg.evidence_dir / f"klt-{name}.report.json")
         return _collect_group(members, report, tolerate_absent, cfg)
 
-    def deliver(indices: list[int], outs: list[UnitOutcome]) -> None:
+    def deliver(indices: Sequence[int], outs: list[UnitOutcome]) -> None:
         for i, out in zip(indices, outs):
             results[i] = out
             if on_outcome is not None:
@@ -1582,29 +1811,26 @@ def run_units(
         """Every request of the run through one ``klt sim --batch-set`` (#440).
         A member klt refused, or whose report is missing/malformed, is an error
         outcome for that member's units only -- never dropped, never ok."""
-        staged: list[tuple[list[int], list[BatchUnit], str, Path, dict]] = []
-        for b in batches:
-            s = _stage_group(units, cfg, b, named=True)
-            staged.append((b, list(s.units), s.name, s.path, s.request))
-        longest = max(m[0].timeout_s * (len(m) + len(r.get("exclude", []))) + 1800 + 120
-                      for _, m, _, _, r in staged)
+        staged: list[StagedRequest] = [_stage_group(units, cfg, b, named=True) for b in batches]
+        longest = max(s.units[0].timeout_s * (len(s.units) + len(s.request.get("exclude", [])))
+                      + 1800 + 120 for s in staged)
         waves = -(-len(staged) // max(1, cfg.max_in_flight))
         total = (cfg.poll_timeout_s or longest) * waves + cfg.wait_for_capacity_s * waves
         outdir = cfg.stage_root / "klt-set"
         try:
-            env = invoke_klt_set([s_[3] for s_ in staged], outdir, cfg, total + cfg.client_slack_s)
+            env = invoke_klt_set([s.path for s in staged], outdir, cfg, total + cfg.client_slack_s)
         except KltMissing:
             raise
         except BatchError as exc:
-            for b, members, *_ in staged:
-                deliver(b, [UnitOutcome(u, "error", str(exc)) for u in members])
+            for s in staged:
+                deliver(s.indices, [UnitOutcome(u, "error", str(exc)) for u in s.units])
             return
         by_request = {}
         for entry in env["requests"]:
             if isinstance(entry, dict) and isinstance(entry.get("request"), str):
                 by_request[Path(entry["request"]).resolve()] = entry
-        for b, members, name, req_path, _ in staged:
-            entry = by_request.get(req_path.resolve())
+        for s in staged:
+            entry = by_request.get(s.path.resolve())
             try:
                 if entry is None:
                     raise BatchResultError("klt returned no entry for this request")
@@ -1612,20 +1838,20 @@ def run_units(
                 if not rpt or not Path(rpt).is_file():
                     err = entry.get("error") if isinstance(entry.get("error"), dict) else {}
                     raise BatchSubmitError(
-                        f"klt sim --batch-set: request {req_path.name} {entry.get('status')!r} with no "
+                        f"klt sim --batch-set: request {s.path.name} {entry.get('status')!r} with no "
                         f"report ({err.get('code', '?')}: {str(err.get('message', ''))[:600]})")
                 report = json.loads(Path(rpt).read_text())
                 if not isinstance(report, dict) or "corners" not in report or "error" in report:
-                    raise BatchResultError(f"request {req_path.name}: report is not a corner report")
-                outs = record(members, name, req_path, report)
+                    raise BatchResultError(f"request {s.path.name}: report is not a corner report")
+                outs = record(s.units, s.name, s.path, report)
             except (BatchError, OSError, json.JSONDecodeError) as exc:
                 # The whole set was already submitted in one klt call, so
                 # halting cannot un-submit a member -- but it still refuses a
                 # later `run_units` on this config, as `do_group` does.
                 if isinstance(exc, BatchRunFatal) and not cfg.halted:
                     cfg.halted = f"an earlier request in this run was rejected: {exc}"
-                outs = [UnitOutcome(u, "error", str(exc)) for u in members]
-            deliver(b, outs)
+                outs = [UnitOutcome(u, "error", str(exc)) for u in s.units]
+            deliver(s.indices, outs)
 
     if cfg.batch_set:
         if cfg.halted:

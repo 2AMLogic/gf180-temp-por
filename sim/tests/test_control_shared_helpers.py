@@ -42,6 +42,21 @@ headlessly (stub PDK, fixed date, no ngspice) and byte-compare against the
 committed results files -- see that class's docstring for the two files
 whose comparison is scoped to their log-derived content, and why.
 
+``RungLadderTests`` / ``DerivedRecordRegenerationTests`` / the two classes
+between them are #720's, one level up: ``sim/por-brownout-slew/``'s two
+derived-record scripts (``analyze_boundary.py`` and
+``analyze_transition_band.py``, in the experiment directory itself rather
+than under ``control/``) reduce the committed rung records through
+``_rung_record.py``, and the second formats ``control/results.json``
+through ``run_band_mechanism.py``'s helpers. #493's guard had missed the
+private ``us_after_dip`` ``analyze_transition_band.py`` carried because it
+scanned only ``*/control/*.py``; ``_defs_of`` now walks the whole
+experiment directory. The regeneration tests re-run each script over the
+source rungs up to a committed derived record's own id, in a temporary
+directory (the live ``records/`` is append-only evidence), and byte-compare
+-- the same "same inputs, same record" check ``ReportRegenerationTests``
+makes for the control reports.
+
     python3 -m unittest discover -s sim/tests -v
 """
 
@@ -51,8 +66,10 @@ import ast
 import contextlib
 import importlib.util
 import io
+import json
 import math
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -65,22 +82,27 @@ SIM_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = SIM_DIR.parent
 sys.path.insert(0, str(SIM_DIR))
 
-#: (control directory, helper name, the module that must be its one home).
+#: (experiment directory, helper name, the module that must be its one home).
+#: The directory is the whole experiment, not just its ``control/``: a helper
+#: is shared by every script in the experiment that reports the quantity, and
+#: #720 found ``analyze_transition_band.py`` -- one level above ``control/``
+#: -- carrying a private ``us_after_dip`` that a ``control/``-only scan
+#: could not see.
 SHARED_HELPERS = [
-    ("por-output-chain-deglitch/control", "verdict", "_deglitch_criterion.py"),
-    ("por-vth/control", "static_and_slope", "run_ramp_rate_probe.py"),
-    ("por-brownout-slew/control", "us_after_dip", "run_band_mechanism.py"),
-    ("por-brownout-slew/control", "window_close_us", "run_band_mechanism.py"),
-    ("por-brownout-slew/control", "margin_to_close_us", "run_band_mechanism.py"),
-    ("por-brownout-slew/control", "resetn_verdict", "run_band_mechanism.py"),
-    ("por-brownout-slew/control", "fmt_us", "run_band_mechanism.py"),
+    ("por-output-chain-deglitch", "verdict", "control/_deglitch_criterion.py"),
+    ("por-vth", "static_and_slope", "control/run_ramp_rate_probe.py"),
+    ("por-brownout-slew", "us_after_dip", "control/run_band_mechanism.py"),
+    ("por-brownout-slew", "window_close_us", "control/run_band_mechanism.py"),
+    ("por-brownout-slew", "margin_to_close_us", "control/run_band_mechanism.py"),
+    ("por-brownout-slew", "resetn_verdict", "control/run_band_mechanism.py"),
+    ("por-brownout-slew", "fmt_us", "control/run_band_mechanism.py"),
 ]
 
 
 def _defs_of(name: str, directory: Path) -> list[str]:
-    """``file:line`` of every ``def <name>`` under ``directory``, nested or not."""
+    """``file:line`` of every ``def <name>`` under ``directory``, at any depth."""
     found: list[str] = []
-    for path in sorted(directory.glob("*.py")):
+    for path in sorted(directory.rglob("*.py")):
         tree = ast.parse(path.read_text(), filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
@@ -108,9 +130,9 @@ class OneDefinitionPerDirectoryTests(unittest.TestCase):
                 self.assertEqual(
                     len(sites), 1,
                     f"`{helper}` must have exactly one definition under "
-                    f"sim/{rel}/ -- two controls in one directory report it "
-                    f"under the same name, so copies can silently diverge "
-                    f"(#493). Found: {sites or 'none'}",
+                    f"sim/{rel}/ -- two scripts in one experiment directory "
+                    f"report it under the same name, so copies can silently "
+                    f"diverge (#493). Found: {sites or 'none'}",
                 )
                 self.assertTrue(
                     sites[0].endswith(f"/{home}:{sites[0].split(':')[1]}"),
@@ -386,6 +408,28 @@ class FmtUsTests(unittest.TestCase):
         self.assertEqual(self.mod.fmt_us(2.346, 2), "2.35")
 
 
+class VariantNameTests(unittest.TestCase):
+    """The one spelling of a control deck's name, which ``results.json``'s
+    ``variants`` keys and every ``decks/<variant>.spice`` are keyed by."""
+
+    def setUp(self):
+        d = SIM_DIR / "por-brownout-slew" / "control"
+        self.mod = _load(d / "run_band_mechanism.py", "run_band_mechanism")
+
+    def test_part_defaults_to_the_part_a_ladder(self):
+        """#720: ``../analyze_transition_band.py`` looks part-A variants up
+        by (supply, slew) alone, so the two-argument spelling must name the
+        same deck the controls' three-argument one does."""
+        self.assertEqual(self.mod.variant_name(3.3, 3.4795), "a-3.4795mvus-3.30v")
+        self.assertEqual(
+            self.mod.variant_name(3.3, 3.4795),
+            self.mod.variant_name(3.3, 3.4795, "a"),
+        )
+
+    def test_the_part_b_resolution_rerun_is_still_spelled_explicitly(self):
+        self.assertEqual(self.mod.variant_name(3.3, 3.4795, "b"), "b-3.4795mvus-3.30v")
+
+
 # --------------------------------------------------------------------------
 # #682's regression half: same committed logs in, same report out.
 # --------------------------------------------------------------------------
@@ -591,6 +635,305 @@ class ReportRegenerationTests(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------
+# #720: the derived records one level up, and the ladder helpers they share.
+#
+# ``sim/por-brownout-slew/analyze_boundary.py`` and
+# ``analyze_transition_band.py`` reduce the committed ``records/*.md`` rungs
+# through ``_rung_record.py``; the second also formats
+# ``control/results.json`` through ``run_band_mechanism.py``'s helpers, and
+# until #720 carried private copies of four of them. The guard above now
+# scans the whole experiment directory so a copy cannot reappear unnoticed;
+# the tests below pin the shared ladder helpers' meaning, the one consistency
+# check the formatting move needs, and re-run both scripts over the rungs
+# each committed derived record cites.
+# --------------------------------------------------------------------------
+
+#: 81 synthetic corner ids, in the grammar ``_rung_record.ROW_RE`` accepts.
+_SYNTHETIC_CORNERS = [f"c{i:02d}" for i in range(81)]
+
+
+def _write_rung(records_dir: Path, record_id: str, slew_mvus: float,
+                corners: list[str] | None = None) -> None:
+    """A minimal schematic rung record in the grammar ``parse_record``
+    reads: the timestamp line, a Claim carrying the slew, a provenance field
+    and one PASS/FAIL row per corner -- 81, because ``parse_record``
+    insists. ``corners`` replaces the default 81 when a test needs a rung
+    whose corner SET differs."""
+    corners = _SYNTHETIC_CORNERS if corners is None else corners
+    rows = "\n".join(f"| `{c}` | 0.0 | PASS |" for c in corners)
+    (records_dir / f"{record_id}.md").write_text(
+        f"# Record {record_id}\n"
+        f"- **Record ID**: {record_id}\n"
+        f"- **Claim**: rung {slew_mvus:g} mV/us\n"
+        "- **Netlist provenance**: schematic\n"
+        "\n| corner | x | status |\n|---|---|---|\n"
+        f"{rows}\n"
+    )
+
+
+class MechanismSectionOriginTests(unittest.TestCase):
+    """``analyze_transition_band.py`` formats the control through
+    ``run_band_mechanism.py``'s own helpers, so it converts event times and
+    margins on that module's ``T_DIP_S`` / ``T_DWELL_S`` (#720).
+
+    ``control/results.json`` records the values it was written with. Were the
+    control ever re-run with different ones and the record derived before
+    ``run_band_mechanism.py`` caught up (or the other way round), every time
+    and margin in the mechanism tables would shift against the rungs' own
+    timeline with nothing failing -- so the section refuses to render.
+    """
+
+    def setUp(self):
+        exp = SIM_DIR / "por-brownout-slew"
+        self.mod = _load(exp / "analyze_transition_band.py", "analyze_transition_band")
+        self.ctl = json.loads((exp / "control" / "results.json").read_text())
+
+    def test_the_record_formats_the_control_through_that_module_not_a_copy(self):
+        self.assertEqual(
+            Path(self.mod.band.__file__).resolve(),
+            (SIM_DIR / "por-brownout-slew" / "control" / "run_band_mechanism.py").resolve(),
+        )
+
+    def test_the_committed_control_was_written_with_the_shared_constants(self):
+        self.assertEqual(self.ctl["t_dip_s"], self.mod.band.T_DIP_S)
+        self.assertEqual(self.ctl["t_dwell_s"], self.mod.band.T_DWELL_S)
+        self.assertTrue(self.mod.mechanism_section(self.ctl))
+
+    def test_a_control_written_with_another_dip_origin_or_dwell_is_refused(self):
+        for key in ("t_dip_s", "t_dwell_s"):
+            with self.subTest(key=key):
+                ctl = {**self.ctl, key: self.ctl[key] * 2}
+                with self.assertRaises(ValueError) as cm:
+                    self.mod.mechanism_section(ctl)
+                self.assertIn(key, str(cm.exception))
+
+
+class RungLadderTests(unittest.TestCase):
+    """``_rung_record.py``'s ladder assembly and reduction, shared by both
+    derived records (#720).
+
+    ``rungs_of()`` is the one place a ladder is assembled, so it is also the
+    one place it is put in slew order and checked for a consistent corner
+    set -- before #720 each script redid both right after calling it.
+    ``corner_brackets()`` / ``band_extent()`` / ``derived_from_lines()`` are
+    the per-corner reduction, its non-monotonic band, and the citation block
+    both records open with, each of which existed as two hand-kept copies.
+    """
+
+    def setUp(self):
+        self.rr = _load(SIM_DIR / "por-brownout-slew" / "_rung_record.py", "_rung_record")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.records = Path(tmp.name)
+
+    def _ladder(self, corners: list[str], *patterns: str) -> list:
+        """Rungs at 1, 2, 3 ... mV/us, each spelling one ``patterns`` entry
+        -- one ``P`` or ``F`` per corner, in ``corners`` order."""
+        rungs = []
+        for i, pattern in enumerate(patterns):
+            self.assertEqual(len(pattern), len(corners), "fixture is malformed")
+            rungs.append(self.rr.Rung(
+                record_id=f"rung-{i + 1}", label=f"r-{i + 1}mvus", slew_mvus=float(i + 1),
+                status={c: ch == "P" for c, ch in zip(corners, pattern)},
+            ))
+        return rungs
+
+    def brackets(self, corners, *patterns):
+        return self.rr.corner_brackets(self._ladder(corners, *patterns))
+
+    # -- rungs_of() -------------------------------------------------------
+
+    def test_the_ladder_comes_back_in_slew_order_however_the_rungs_were_run(self):
+        """Record ids sort chronologically, which is not the ladder's axis:
+        the citation list and every P/F map print rungs by slew."""
+        _write_rung(self.records, "20260802-113700-0000001", 3.4)
+        _write_rung(self.records, "20260802-113701-0000002", 2.3)
+        _write_rung(self.records, "20260802-113702-0000003", 3.108)
+        self.assertEqual(
+            [r.slew_mvus for r in self.rr.rungs_of(self.records, "schematic")],
+            [2.3, 3.108, 3.4],
+        )
+
+    def test_a_rung_with_a_different_corner_set_is_refused_naming_both_records(self):
+        _write_rung(self.records, "20260802-113700-0000001", 3.2)
+        _write_rung(self.records, "20260802-113701-0000002", 3.4)
+        _write_rung(
+            self.records, "20260802-113702-0000003", 3.6,
+            corners=_SYNTHETIC_CORNERS[:-1] + ["zz"],
+        )
+        with self.assertRaises(ValueError) as cm:
+            self.rr.rungs_of(self.records, "schematic")
+        message = str(cm.exception)
+        self.assertIn("corner set does not match", message)
+        self.assertIn("20260802-113702-0000003", message)
+        self.assertIn("20260802-113700-0000001", message)
+
+    def test_two_rungs_at_one_slew_are_still_refused_after_the_sort(self):
+        """The duplicate-slew refusal sits right after the new sort; a
+        superseded rung and its re-run must not both land on one x value."""
+        _write_rung(self.records, "20260802-113700-0000001", 3.4)
+        _write_rung(self.records, "20260802-113701-0000002", 3.4)
+        with self.assertRaises(SystemExit):
+            self.rr.rungs_of(self.records, "schematic")
+
+    # -- corner_brackets() ------------------------------------------------
+
+    def test_a_corner_that_passes_everywhere_has_no_fail_bracket(self):
+        self.assertEqual(
+            self.brackets(["a"], "P", "P", "P"),
+            [self.rr.CornerBracket("a", 3.0, None, False)],
+        )
+
+    def test_a_corner_that_fails_everywhere_has_no_pass_bracket(self):
+        self.assertEqual(
+            self.brackets(["a"], "F", "F"),
+            [self.rr.CornerBracket("a", None, 1.0, False)],
+        )
+
+    def test_a_clean_pass_to_fail_step_is_bracketed_by_its_neighbouring_rungs(self):
+        self.assertEqual(
+            self.brackets(["a", "b"], "PP", "PF", "FF"),
+            [
+                self.rr.CornerBracket("a", 2.0, 3.0, False),
+                self.rr.CornerBracket("b", 1.0, 2.0, False),
+            ],
+        )
+
+    def test_a_fail_below_a_pass_marks_the_corner_non_monotonic(self):
+        """The #74 predicate: a FAIL at a rung slower than some PASS rung,
+        so the verdict is not one PASS->FAIL step as slew rises."""
+        self.assertEqual(
+            self.brackets(["a", "b"], "FP", "PF", "FF"),
+            [
+                self.rr.CornerBracket("a", 2.0, 1.0, True),
+                self.rr.CornerBracket("b", 1.0, 2.0, False),
+            ],
+        )
+
+    def test_brackets_come_in_corner_id_order(self):
+        self.assertEqual(
+            [b.corner_id for b in self.brackets(["z", "a", "m"], "PPP")],
+            ["a", "m", "z"],
+        )
+
+    # -- band_extent() ----------------------------------------------------
+
+    def test_without_a_non_monotonic_corner_there_is_no_band(self):
+        self.assertEqual(self.rr.band_extent(self.brackets(["a", "b"], "PF", "FF")), (None, None))
+
+    def test_the_band_spans_the_non_monotonic_corners_own_brackets_only(self):
+        """From the lowest slew any non-monotonic corner fails at to the
+        highest any still passes at -- not the whole ladder's extent, which a
+        clean corner failing below (``c``) or passing above (``b``) would
+        widen."""
+        #   a: P F P F   non-monotonic -- fails at 2, passes at 3
+        #   b: P P P P   passes everywhere
+        #   c: F F F F   fails everywhere
+        self.assertEqual(
+            self.rr.band_extent(self.brackets(["a", "b", "c"], "PPF", "FPF", "PPF", "FPF")),
+            (2.0, 3.0),
+        )
+
+    def test_the_band_takes_in_every_non_monotonic_corner(self):
+        #   a: F P P P F   fails from 1, passes to 4
+        #   b: P F P F F   fails from 2, passes to 3
+        self.assertEqual(
+            self.rr.band_extent(self.brackets(["a", "b"], "FP", "PF", "PP", "PF", "FF")),
+            (1.0, 4.0),
+        )
+
+    # -- derived_from_lines() ---------------------------------------------
+
+    def test_derived_from_cites_every_rung_in_the_order_given_under_the_script_name(self):
+        rungs = [
+            self.rr.Rung("20260802-113700-abc1234", "e-slew-2.30mvus", 2.3,
+                         dict.fromkeys(_SYNTHETIC_CORNERS, True)),
+            self.rr.Rung("20260802-134958-def5678", "n-slew-3.46mvus", 3.46,
+                         {**dict.fromkeys(_SYNTHETIC_CORNERS[:-1], True),
+                          _SYNTHETIC_CORNERS[-1]: False}),
+        ]
+        self.assertEqual(self.rr.derived_from_lines(rungs, "analyze_boundary.py"), [
+            "- **Derived from** (no new simulation; recombines each source "
+            "record's own `pass/fail` column -- see `analyze_boundary.py`):",
+            "  - `20260802-113700-abc1234` -- rung `e-slew-2.30mvus`, 2.3 mV/us -- 81/81 PASS",
+            "  - `20260802-134958-def5678` -- rung `n-slew-3.46mvus`, 3.46 mV/us -- 80/81 PASS",
+        ])
+
+
+class DerivedRecordRegenerationTests(unittest.TestCase):
+    """Same source rungs in, same derived record out, for both scripts.
+
+    #720 moved ``analyze_boundary.py``'s and ``analyze_transition_band.py``'s
+    ladder sort, corner-set check, per-corner reduction, band extent and
+    citation block into ``_rung_record.py``, and the second script's
+    event-time, name, verdict, margin and "**never**" formatting onto
+    ``run_band_mechanism.py``'s existing helpers. The failure mode that
+    motion can introduce is the one ``ReportRegenerationTests`` watches for
+    in the control reports: the same rungs and the same ``results.json``
+    reduce to a different digit or word in a committed derived record.
+
+    Each test copies the source rung records up to a committed derived
+    record's own id -- record ids sort chronologically and a derived record's
+    id is its chronologically last source's -- into a temporary directory,
+    points the script at that, and byte-compares what it writes with the
+    committed file. The live ``records/`` directory is append-only evidence
+    (sim/README.md) and is never written to; and because the scripts skip
+    every derived-record kind (#122), only the rungs need copying.
+    """
+
+    EXPERIMENT = SIM_DIR / "por-brownout-slew"
+
+    def _regenerate(self, script: str, derived: str, run) -> bytes:
+        """The bytes ``script`` writes for ``derived`` when ``run`` invokes
+        it over the source rungs at or before ``derived``'s own id."""
+        rr = _load(self.EXPERIMENT / "_rung_record.py", "_rung_record")
+        stem = derived[: -len(".md")]
+        suffix = next(s for s in rr.DERIVED_SUFFIXES if stem.endswith(s))
+        up_to = stem[: -len(suffix)]
+        sources = [
+            p for p in sorted((self.EXPERIMENT / "records").glob("*.md"))
+            if rr.is_source_record(p) and p.stem <= up_to
+        ]
+        self.assertTrue(sources, f"no source rung record at or before {up_to}")
+        mod = _load(self.EXPERIMENT / script, script[:-3])
+        with tempfile.TemporaryDirectory() as tmp:
+            records = Path(tmp)
+            for p in sources:
+                shutil.copy(p, records / p.name)
+            with unittest.mock.patch.object(mod, "RECORDS_DIR", records), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(run(mod), 0)
+            return (records / derived).read_bytes()
+
+    def _assert_reproduces(self, script: str, derived: str, run) -> None:
+        self.assertEqual(
+            self._regenerate(script, derived, run),
+            (self.EXPERIMENT / "records" / derived).read_bytes(),
+            f"{derived} no longer regenerates byte-identically from the rung "
+            "records up to its own id -- the #720 consolidation changed a "
+            "cell of a committed derived record, not just where a helper lives",
+        )
+
+    def test_schematic_boundary_record_reproduces_from_its_rungs(self):
+        self._assert_reproduces(
+            "analyze_boundary.py", "20260802-134958-dd0cd60-boundary.md",
+            lambda m: m.main([]),
+        )
+
+    def test_transition_band_record_reproduces_from_its_rungs_and_the_control(self):
+        self._assert_reproduces(
+            "analyze_transition_band.py",
+            "20260802-134958-dd0cd60-transition-band.md", lambda m: m.main(),
+        )
+
+    def test_extracted_boundary_record_reproduces_from_its_rungs(self):
+        self._assert_reproduces(
+            "analyze_boundary.py", "20260811-111437-88888f3-boundary.md",
+            lambda m: m.main(["--provenance", "extracted"]),
+        )
+
+
+# --------------------------------------------------------------------------
 # Deck-tail consolidation guard (#587; harness modules added by #597).
 #
 # Every ``sim/*/control/run_*.py`` that builds its own ngspice deck used to
@@ -666,6 +1009,130 @@ class ControlSettingsGuardTests(unittest.TestCase):
                     "setting itself -- the control-block settings belong to "
                     "sim/harness/runner.py's deck_control_block() (#597), so "
                     "an inline copy is drift waiting to happen",
+                )
+
+
+# --------------------------------------------------------------------------
+# Manifest loading and the worker default (#704).
+#
+# ``cliutil.load_manifest()`` (#158) and ``cliutil.default_jobs()`` (#184)
+# are the one home for two expressions the control scripts used to copy: before
+# #704 twelve sites in eleven scripts spelled ``json.loads(MANIFEST.read_text())``
+# inline (ten of them importing ``json`` for that line alone) and
+# ``run_depth_sweep.py`` hand-rolled ``(os.cpu_count() or 4) // 2``. Nothing
+# held the migrated scripts to the shared helpers, so a script copied from an
+# un-migrated one brought the inline form back. The guard below closes that
+# gap the way ``ControlSettingsGuardTests`` does for the control-block
+# settings. It matches call nodes, not source text, so a comment that merely
+# mentions either form is not an inline copy.
+# --------------------------------------------------------------------------
+
+#: Inline form -> (what a control script spelling it is doing itself, the one
+#: shared home for it). The keys are how the failure message spells the form.
+SHARED_CLIUTIL_FORMS = {
+    "MANIFEST.read_text()": (
+        "reads the manifest itself",
+        "sim/harness/cliutil.py's load_manifest() (#158)",
+    ),
+    "cpu_count()": (
+        "counts cores itself",
+        "sim/harness/cliutil.py's default_jobs() (#184)",
+    ),
+}
+
+#: Control scripts that still spell an inline form because a separate open PR
+#: is removing it: #699 / PR #700 migrates ``run_dwell_sweep.py``. Entries
+#: only ever come out as those PRs land, never go in. The stale-entry test
+#: below fails only when a listed script has left the tree; a script that has
+#: *already migrated* is tolerated, because the migrating PR and this one can
+#: land in either order and neither's CI re-runs when the other merges.
+#: Delete an entry once its script is migrated (a harmless, no-longer-needed
+#: exemption).
+PENDING_MIGRATION = {"run_dwell_sweep.py"}
+
+
+def _last_name(node: ast.expr) -> str | None:
+    """``MANIFEST`` for ``MANIFEST`` / ``band.MANIFEST``, ``cpu_count`` for
+    ``os.cpu_count`` / ``cpu_count``; ``None`` for anything else."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return None
+
+
+def _inline_shared_cliutil_sites(source: str) -> dict[str, list[int]]:
+    """``form -> line numbers`` of every inline copy in ``source``.
+
+    A ``read_text()`` call on anything named ``MANIFEST`` and any
+    ``cpu_count()`` call, wherever they sit (inside ``json.loads(...)`` or not).
+    """
+    sites: dict[str, list[int]] = {form: [] for form in SHARED_CLIUTIL_FORMS}
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call):
+            continue
+        if _last_name(node.func) == "cpu_count":
+            sites["cpu_count()"].append(node.lineno)
+        elif (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "read_text"
+            and _last_name(node.func.value) == "MANIFEST"
+        ):
+            sites["MANIFEST.read_text()"].append(node.lineno)
+    return sites
+
+
+class ControlCliutilGuardTests(unittest.TestCase):
+    """``load_manifest`` and ``default_jobs`` have exactly one home: harness.cliutil."""
+
+    def test_no_control_script_loads_the_manifest_or_counts_cores_itself(self):
+        for script in _control_scripts():
+            if script.name in PENDING_MIGRATION:
+                continue
+            with self.subTest(script=script.relative_to(SIM_DIR)):
+                sites = _inline_shared_cliutil_sites(script.read_text())
+                for form, (doing, home) in SHARED_CLIUTIL_FORMS.items():
+                    self.assertEqual(
+                        sites[form], [],
+                        f"{script.relative_to(SIM_DIR)} {doing} on line(s) "
+                        f"{sites[form]} -- {home} is its one home, so an "
+                        "inline copy is drift waiting to happen",
+                    )
+
+    def test_the_pending_migration_list_has_no_stale_entries(self):
+        """A listed script must still exist. Having already migrated is fine:
+        the migrating PR may land before this guard, and that merge order must
+        not turn ``main`` red. The detector's positive control is the boundary
+        test below."""
+        names = {script.name for script in _control_scripts()}
+        stale = sorted(PENDING_MIGRATION - names)
+        self.assertEqual(
+            stale, [],
+            "PENDING_MIGRATION lists script(s) that are not in the tree: "
+            f"{stale}. Remove them -- the ratchet only tightens.",
+        )
+
+    def test_the_detector_matches_the_inline_forms_and_nothing_else(self):
+        """Pins the boundary, so a refactor cannot silently neuter the guard."""
+        inline = {
+            "options = json.loads(MANIFEST.read_text())['options']": "MANIFEST.read_text()",
+            "manifest = json.loads(band.MANIFEST.read_text())": "MANIFEST.read_text()",
+            "workers = min(6, max(1, (os.cpu_count() or 4) // 2))": "cpu_count()",
+            "jobs = cpu_count()": "cpu_count()",
+        }
+        for source in (
+            *inline,
+            "manifest = cliutil.load_manifest(band.MANIFEST)",
+            "jobs = cliutil.default_jobs()",
+            "rows = json.loads(path.read_text())",
+            "# the default used to be os.cpu_count() // 2",
+            '"""Every deck is composed from MANIFEST.read_text() ..."""',
+        ):
+            with self.subTest(source=source):
+                sites = _inline_shared_cliutil_sites(source)
+                self.assertEqual(
+                    {form for form, lines in sites.items() if lines},
+                    {inline[source]} if source in inline else set(),
                 )
 
 

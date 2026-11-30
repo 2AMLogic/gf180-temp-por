@@ -930,6 +930,34 @@ def _cap_descend(
     _cap_via(b, VIA1, METAL1, METAL2, ax, ay)
 
 
+def _cap_island_descend(
+    b: CellBuilder, island_xy: tuple[float, float], anchor_xy: tuple[float, float],
+) -> None:
+    """The escape island a top plate's route lands on, and the shared descent
+    from it to ``anchor_xy`` -- the leg both top-plate routes below end with,
+    single-unit or strapped alike. Draws a fresh ``CAP_ROUTE_PAD_UM`` square
+    Metal4 island at ``island_xy``, its Via4 up to the Metal5 the caller has
+    already drawn onto it and its Via3 down to Metal3 (each via on its own
+    landing pad, :data:`CAP_ROUTE_VIA_OFFSET_UM` apart so the two never
+    coincide), then one vertical Metal3 leg to the anchor's own y and
+    :func:`_cap_descend`. The Metal5 that reaches the island is what tells
+    the two routes apart, so each caller draws that itself, first.
+    """
+    ix, iy = island_xy
+    half_off = CAP_ROUTE_VIA_OFFSET_UM / 2.0
+    via4_xy = (ix, iy + half_off)
+    via3_xy = (ix, iy - half_off)
+    pad = CAP_ROUTE_PAD_UM / 2.0
+    b.box(METAL4, ix - pad, iy - pad, ix + pad, iy + pad)
+    _cap_pad(b, METAL5, *via4_xy)
+    b.via(VIA4, *via4_xy)
+    _cap_pad(b, METAL3, *via3_xy)
+    b.via(VIA3, *via3_xy)
+    _ax, ay = anchor_xy
+    _cap_wire(b, METAL3, ix, iy - half_off, ix, ay)
+    _cap_descend(b, (ix, ay), anchor_xy)
+
+
 def _cap_bottom_route(
     b: CellBuilder, plate_xy: tuple[float, float], anchor_xy: tuple[float, float],
 ) -> None:
@@ -957,27 +985,18 @@ def _cap_top_route(
     """Route one drawn MiM top plate (``FuseTop``) up to ``anchor_xy`` the
     same way :func:`_cap_bottom_route` finishes, but starting with the extra
     hop only a top plate needs: Via4 (landing directly on the plate) ->
-    Metal5 -> a second Via4, onto a fresh ``CAP_ROUTE_PAD_UM`` square Metal4
-    "escape island" at ``island_xy`` (the caller's job to keep
-    :data:`MIM_SPACE_UM` clear of every bottom plate), then Via3 -> Metal3 ->
-    Via2 -> Metal2 -> Via1 exactly as the bottom plate does.
+    Metal5 -> a second Via4, onto the Metal4 "escape island" at ``island_xy``
+    (the caller's job to keep :data:`MIM_SPACE_UM` clear of every bottom
+    plate), which :func:`_cap_island_descend` draws and then takes down:
+    Via3 -> Metal3 -> Via2 -> Metal2 -> Via1 exactly as the bottom plate does.
     """
     px, py = plate_xy
     ix, iy = island_xy
     half_off = CAP_ROUTE_VIA_OFFSET_UM / 2.0
     via4_xy = (ix, iy + half_off)
-    via3_xy = (ix, iy - half_off)
     _cap_via(b, VIA4, FUSETOP, METAL5, px, py)
     _cap_wire(b, METAL5, px, py, *via4_xy)
-    pad = CAP_ROUTE_PAD_UM / 2.0
-    b.box(METAL4, ix - pad, iy - pad, ix + pad, iy + pad)
-    _cap_pad(b, METAL5, *via4_xy)
-    b.via(VIA4, *via4_xy)
-    _cap_pad(b, METAL3, *via3_xy)
-    b.via(VIA3, *via3_xy)
-    _ax, ay = anchor_xy
-    _cap_wire(b, METAL3, ix, iy - half_off, ix, ay)
-    _cap_descend(b, (ix, ay), anchor_xy)
+    _cap_island_descend(b, island_xy, anchor_xy)
 
 
 def _cap_strap_bottom_route(
@@ -1043,22 +1062,13 @@ def _cap_strap_top_route(
     half_off = CAP_ROUTE_VIA_OFFSET_UM / 2.0
     ix, iy = island_xy
     via4_xy = (ix, iy + half_off)
-    via3_xy = (ix, iy - half_off)
     points = list(plate_xys) + [via4_xy]
     xs = [x for x, _y in points]
     ys = [y for _x, y in points]
     b.box(METAL5, min(xs) - half, min(ys) - half, max(xs) + half, max(ys) + half)
     for px, py in plate_xys:
         _cap_via(b, VIA4, FUSETOP, METAL5, px, py)
-    pad = CAP_ROUTE_PAD_UM / 2.0
-    b.box(METAL4, ix - pad, iy - pad, ix + pad, iy + pad)
-    _cap_pad(b, METAL5, *via4_xy)
-    b.via(VIA4, *via4_xy)
-    _cap_pad(b, METAL3, *via3_xy)
-    b.via(VIA3, *via3_xy)
-    _ax, ay = anchor_xy
-    _cap_wire(b, METAL3, ix, iy - half_off, ix, ay)
-    _cap_descend(b, (ix, ay), anchor_xy)
+    _cap_island_descend(b, island_xy, anchor_xy)
 
 
 #: Poly space between two adjacent legs of a drawn serpentine resistor, in um
@@ -1564,6 +1574,23 @@ def _tap_riser(b: CellBuilder, channel: _Channel, net: str, x: float, y_from: fl
     _m1_to_m2(b, x, y_to)
 
 
+def _draw_vss_substrate_tap(
+    b: CellBuilder, gx0: float, comp_x1: float, vss_y0: float, vss_y1: float
+) -> None:
+    """Draw the contacted p+ COMP strip under the cell's VSS rail."""
+    comp_x0 = gx0 + 2.3
+    b.box(COMP, comp_x0, vss_y0, comp_x1, vss_y1)
+    # Extend Pplus to the guard ring's inner edge. Separate blankets across
+    # the 0.8 um COMP gap would sit 0.3 um apart, below pplus.space.1 (0.40 um).
+    b.blanket(
+        PPLUS,
+        [(gx0 + GUARD_RING_W_UM, vss_y0, comp_x1, vss_y1)],
+        IMPLANT_OVERHANG_UM,
+    )
+    for x in _span(comp_x0 + 0.5, comp_x1 - 0.5, TAP_PITCH_UM):
+        b.contact(x, (vss_y0 + vss_y1) / 2.0)
+
+
 def _draw_pmos_row_nwell_tie(
     b: CellBuilder, p_x0: float, p_x1: float, max_pw: float, vdd_y1: float
 ) -> None:
@@ -1911,18 +1938,7 @@ def bias_core(b: CellBuilder) -> None:
     # before #90/#264 drew anything out there.
     b.box(METAL1, gx0 + 2.5, vdd_y0, block_x1 + 1.0, vdd_y1)
     b.box(METAL1, gx0 + 1.0, vss_y0, block_x1 + 1.0, vss_y1)
-    b.box(COMP, gx0 + 2.3, vss_y0, block_x1 + 0.7, vss_y1)
-    # A p-substrate tap is p+ COMP (#516). The blanket's junction rect runs
-    # from the guard ring's edge so ring and strap are ONE implant shape: the
-    # 0.8 um COMP gap between them would leave two grown blankets 0.3 um
-    # apart, inside ``pplus.space.1``'s 0.40 um.
-    b.blanket(
-        PPLUS,
-        [(gx0 + GUARD_RING_W_UM, vss_y0, block_x1 + 0.7, vss_y1)],
-        IMPLANT_OVERHANG_UM,
-    )
-    for x in _span(gx0 + 2.8, block_x1 + 0.2, TAP_PITCH_UM):
-        b.contact(x, (vss_y0 + vss_y1) / 2.0)
+    _draw_vss_substrate_tap(b, gx0, block_x1 + 0.7, vss_y0, vss_y1)
 
     # --- guard ring: continuous, VSS-tied, contacted at 1 um ---------------
     # Tied to VSS by abutting the VSS rail's left end; no floating segment.
@@ -2247,16 +2263,7 @@ def por_output_chain(b: CellBuilder) -> None:
     # --- supply rails ------------------------------------------------------
     b.box(METAL1, gx0 + 2.5, vdd_y0, row_x1 + 2.0, vdd_y1)
     b.box(METAL1, gx0 + 1.0, vss_y0, row_x1 + 2.0, vss_y1)
-    b.box(COMP, gx0 + 2.3, vss_y0, row_x1 + 1.7, vss_y1)
-    # A p-substrate tap is p+ COMP (#516); the junction rect reaches the guard
-    # ring's own blanket so the two are one shape (see bias_core's strap).
-    b.blanket(
-        PPLUS,
-        [(gx0 + GUARD_RING_W_UM, vss_y0, row_x1 + 1.7, vss_y1)],
-        IMPLANT_OVERHANG_UM,
-    )
-    for x in _span(gx0 + 2.8, row_x1 + 1.2, TAP_PITCH_UM):
-        b.contact(x, (vss_y0 + vss_y1) / 2.0)
+    _draw_vss_substrate_tap(b, gx0, row_x1 + 1.7, vss_y0, vss_y1)
 
     # --- guard ring: continuous, VSS-tied, contacted at 1 um ---------------
     # This is the cell's edge of the always-on POR domain's ring; it is tied to
@@ -2929,17 +2936,7 @@ def por_comparator(b: CellBuilder) -> None:
     # and XRHYS's SNS/SNSB risers), removes the crossing entirely.
     b.box(METAL1, gx0 + 2.5, vdd_y0, div_terms["XRTOP"]["x1"] + 1.0, vdd_y1)
     b.box(METAL1, gx0 + 1.0, vss_y0, div_terms["XRHYS"]["a"][0] + 2.0, vss_y1)
-    b.box(COMP, gx0 + 2.3, vss_y0, inv_x1 + 1.7, vss_y1)
-    # A p-substrate tap is p+ COMP (#516); the junction rect reaches the
-    # guard ring's own blanket so the two are one shape (see bias_core's
-    # strap).
-    b.blanket(
-        PPLUS,
-        [(gx0 + GUARD_RING_W_UM, vss_y0, inv_x1 + 1.7, vss_y1)],
-        IMPLANT_OVERHANG_UM,
-    )
-    for x in _span(gx0 + 2.8, inv_x1 + 1.2, TAP_PITCH_UM):
-        b.contact(x, (vss_y0 + vss_y1) / 2.0)
+    _draw_vss_substrate_tap(b, gx0, inv_x1 + 1.7, vss_y0, vss_y1)
 
     # --- guard ring: continuous, VSS-tied, contacted at 1 um ----------------
     # Tied to VSS by abutting the VSS rail's left end; no floating segment.

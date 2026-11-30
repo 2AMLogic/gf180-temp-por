@@ -228,14 +228,18 @@ files](#mapping-the-proposals-spec-table-to-output-files)" below).
 | gf180mcu PDK | `open_pdks` commit `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` — the revision new `sim/` evidence and `.github/workflows/ci.yml` are taken against (older records were minted against the previous pinned build and name their own build; see [DR-032](spec/decision-records/DR-032-open-pdks-revision-for-sim-evidence.md)) | device models | `pip install ciel && ciel enable --pdk gf180mcu f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (installs into `~/.ciel/`), or an equivalent [`volare`](https://github.com/efabless/volare)/[IIC-OSIC-TOOLS](https://github.com/iic-jku/iic-osic-tools)-provisioned install |
 | `xschem` | ≥ 3.4.7 | schematic capture / netlist export — **not** needed to run `make check`/`make smoke`/`make characterize` below, which simulate the netlists already committed under `design/netlist/`; only needed to regenerate them | build from source per [`design/README.md`](design/README.md)'s Requirements note (Ubuntu's apt package below 3.4.7 has a netlisting regression) |
 | python3 | ≥ 3.9 | the simulation harness itself | stdlib only — no pip packages needed for `make check`/`make smoke`/`make characterize` (`make check` also needs `klt`, next row) |
-| `klayout-tools` (`klt`) 0.6.0, KLayout, Magic, Netgen | pinned in [`layout/toolchain.json`](layout/toolchain.json) | layout DRC/LVS/extraction | `uv tool install --force klayout-tools==0.6.0`; KLayout/Magic/Netgen themselves come bundled with a `ciel`/IIC-OSIC-TOOLS PDK install, or install separately per `klayout-tools`' own docs |
+| `klayout-tools` (`klt`) 0.6.0 | pinned in [`layout/toolchain.json`](layout/toolchain.json) | layout DRC/LVS/extraction | `uv tool install --force klayout-tools==0.6.0` — brings the KLayout engine `klt` runs on; the layout flow's full prerequisite list is in [`layout/README.md`](layout/README.md#prerequisites) |
 
 The last row is listed for completeness of the open-source flow this project
 uses end to end ([`layout/README.md`](layout/README.md)); it is **not**
 exercised by the three `make` targets below, which are simulation-only —
 layout DRC/LVS is `bash layout/run_checks.sh` (previous section), a separate
-entry point with its own toolchain pin. No tool anywhere in this flow is
-proprietary.
+entry point with its own toolchain pin. **That flow needs neither Magic nor
+Netgen**: it runs only `klt drc`, `klt extract` and `klt lvs`, and every
+`layout/cells/*.lvs.json` selects the KLayout engine, so there is no version
+of either tool to install
+([#708](https://github.com/2AMLogic/gf180-temp-por/issues/708)). No tool
+anywhere in this flow is proprietary.
 
 **PDK environment.** The harness never hardcodes a PDK path. Set **one** of
 `GF180_PDK_PATH=/path/to/gf180mcuD` (the variant directory itself) or

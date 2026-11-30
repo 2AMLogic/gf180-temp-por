@@ -661,8 +661,10 @@ def run_deck_trace(
     trace_name: str,
     n_probes: int,
     timeout_s: int | None = None,
+    backend: str = klt_batch.BACKEND_LOCAL,
+    batch: "klt_batch.BatchConfig | None" = None,
 ) -> tuple[str, str, list[tuple[float, ...]]]:
-    """Run a local deck that ``wrdata``-writes ``<deck_dir>/<trace_name>`` and
+    """Run a deck that ``wrdata``-writes ``<deck_dir>/<trace_name>`` and
     return ``(raw_output, trace_text, rows)``.
 
     Shared home for the scratch-file handling that four controls used to
@@ -672,11 +674,21 @@ def run_deck_trace(
     it is removed again after use. Raises :class:`TraceError` (message
     includes the tail of the ngspice output) when no waveform was written or
     it holds no parseable rows. Timeouts propagate as for ``run_deck_raw``.
+
+    ``backend="batch"`` (with a ``klt_batch.BatchConfig``) submits the deck
+    through ``klt sim --backend batch`` instead (#721): ``wrdata`` does not
+    run on the fleet, but klt returns the corner rawfile and
+    :func:`klt_batch.wrdata_text` recovers the trace from it into the same
+    scratch path, in the same format -- so the existence check, the parser
+    and the scratch cleanup below are the local ones, unchanged. Any batch
+    failure (including a corner that came back without a usable rawfile)
+    raises ``klt_batch.BatchError``, as for ``run_deck_raw``.
     """
     scratch = deck_dir / trace_name
     scratch.unlink(missing_ok=True)
     try:
-        output = run_deck_raw(name, text, control_dir, timeout_s=timeout_s)
+        output = run_deck_raw(name, text, control_dir, timeout_s=timeout_s,
+                              backend=backend, batch=batch)
         if not scratch.exists():
             raise TraceError(f"{name}: ngspice produced no {trace_name}\n{output[-4000:]}")
         trace_text = scratch.read_text()

@@ -38,12 +38,15 @@ temp_core.EN -> IBIAS path could not fix it. If it is a relaxation loop closed
 through the shared bias node, cutting that path -- in EITHER direction -- must
 kill it outright.
 
-Stdlib only, no virtualenv required.
+Stdlib only, no virtualenv required. `--backend batch` (or
+`$KLT_SIM_BACKEND=batch`) runs the decks on the `klt sim` batch fleet instead
+of a local ngspice, the trace then being recovered from the rawfile klt returns
+in the same format (sim/harness/README.md, "Batch backend", #721).
 """
 
 from __future__ import annotations
 
-import json
+import argparse
 import sys
 import textwrap
 from pathlib import Path
@@ -54,7 +57,7 @@ REPO_ROOT = CONTROL_DIR.parents[2]
 
 sys.path.insert(0, str(REPO_ROOT / "sim"))
 
-from harness import HARNESS_VERSION, cliutil, corners as corners_mod, runner  # noqa: E402
+from harness import HARNESS_VERSION, cliutil, corners as corners_mod, klt_batch, runner  # noqa: E402
 
 FRAGMENT = CONTROL_DIR / "chatter_probe.spice"
 DUT_NETLIST = REPO_ROOT / "design" / "netlist" / "temp_por_top.spice"
@@ -170,13 +173,20 @@ GENERATED = tuple(
 
 
 def main(argv: list[str] | None = None) -> int:
-    cliutil.parse_no_options(argv, __doc__)
-    toolchain = cliutil.locate_toolchain()
+    parser = argparse.ArgumentParser(description=__doc__)
+    klt_batch.add_backend_argument(parser)
+    args = parser.parse_args(argv)
+
+    toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt)
     if toolchain is None:
         return cliutil.EXIT_ENVIRONMENT
-    pdk, ngspice_version = toolchain
+    backend, pdk, ngspice_version = toolchain
+    batch = (
+        klt_batch.BatchConfig(pdk=pdk, stage_root=CONTROL_DIR / "batch", klt=args.klt)
+        if backend == klt_batch.BACKEND_BATCH else None
+    )
 
-    options = list(json.loads(MANIFEST.read_text()).get("options", []))
+    options = list(cliutil.load_manifest(MANIFEST).get("options", []))
     deck_dir = CONTROL_DIR / "decks"
     log_dir = CONTROL_DIR / "logs"
     trace_dir = CONTROL_DIR / "traces"
@@ -205,8 +215,10 @@ def main(argv: list[str] | None = None) -> int:
                     "trace.csv",
                     len(PROBES),
                     timeout_s=1800,
+                    backend=backend,
+                    batch=batch,
                 )
-            except runner.TraceError as e:
+            except (runner.TraceError, klt_batch.BatchError) as e:
                 print(e, file=sys.stderr)
                 return 2
             trace_path.write_text(trace_text)

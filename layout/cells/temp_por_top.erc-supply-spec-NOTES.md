@@ -6,7 +6,10 @@ itself as a top-level `_comment` key. `klt 0.7.0` rejects unknown spec keys
 comment convention, so the text moved here verbatim when the report was
 regenerated on the released tool. The spec file cannot even name this
 sidecar (any key outside the schema is a hard error); it is found by name.
-The text below is unchanged from the `_comment` block the #310-era run read.
+The text below is unchanged from the `_comment` block the #310-era run read,
+except for the one cross-reference in its closing "Toolchain note" paragraph,
+repointed to `layout/README.md`'s "Update (PR #351)" section when that file's
+two long-form toolchain notes were removed (#703).
 
 ---
 
@@ -309,9 +312,9 @@ Why each field is shaped this way:
   (`v0.6.0`, commit c622e8ad, 2026-09-22): neither key exists in that
   release's `erc.py`, confirmed by reading it directly at the tag. This
   run therefore answers to the same kind of newer-than-any-release build
-  `layout/README.md`'s 'Toolchain note' section already documents for
-  this report's first (`ties`-less) version -- see that section, updated
-  for this run, for the exact commit and why `layout/toolchain.json`'s
-  pin and `layout/run_checks.sh`'s `toolchain_gate` are unaffected (both
-  answer for `klt drc`'s curated deck, never for `klt erc`, which reads
-  only this spec's own declared layers).
+  `layout/README.md`'s 'Item 11' section records for this report's
+  first (`ties`-less) version -- see its "Update (PR #351)" section for
+  that history and for why `layout/toolchain.json`'s pin and
+  `layout/run_checks.sh`'s `toolchain_gate` are unaffected (both answer
+  for `klt drc`'s curated deck, never for `klt erc`, which reads only
+  this spec's own declared layers).

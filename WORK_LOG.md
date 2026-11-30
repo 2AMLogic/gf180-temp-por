@@ -6,8 +6,33 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+### 2026-11-30
+
+- **PR #718**: fix(sim): read the deglitch asymmetry probe's ablation shunts from the extracted netlist
+- **Issue #716** (closed): Derive run_deglitch_asym_probe.py's ablation shunt capacitances from layout/postlayout/por_output_chain.spice via postlayout_delta
+- **PR #715**: docs(layout): repoint the erc spec commentary references at the NOTES sidecar
+- **Issue #711** (closed): layout/README.md still points readers at the erc spec's removed inline _comment block
+
+### 2026-11-29
+
+- **PR #712**: docs(layout): drop superseded klt toolchain notes and fix the erc Reproducing recipe
+- **Issue #703** (closed): Remove superseded klt-build toolchain notes from layout/README.md and fix its stale Reproducing recipe
+- **PR #710**: docs: drop Magic and Netgen from the layout prerequisites
+- **Issue #708** (closed): Drop Magic and Netgen from the layout installation prerequisites
+
+### 2026-11-28
+
+- **PR #705**: refactor: replace inline cliutil/runner duplicates in control scripts
+- **Issue #704** (closed): Consolidate remaining control-script manifest loads, job defaults, and directory setup onto cliutil and runner
+
 ### 2026-11-26
 
+- **PR #693**: refactor: share the MiM escape-island descent across top-plate routes
+- **Issue #691** (closed): Share the MiM top-plate escape island between both routing functions
+- **PR #689**: refactor: share VSS substrate tap geometry across three cells
+- **Issue #688** (closed): Draw the VSS substrate tap once for the three guard-ring cells
+- **PR #681**: refactor(layout): share the PMOS-row Nwell and VDD tie drawing across cells
+- **Issue #678** (closed): Share the PMOS row Nwell and VDD tie drawing code across three layout cells
 - **PR #684**: sim: share the por-brownout-slew controls' dip-window helpers
 - **Issue #682** (closed): Consolidate duplicated dip-window, margin, and verdict helpers across por-brownout-slew controls
 - **PR #683**: fix(sim): derive the ok_bo_dip decay summary from its own samples

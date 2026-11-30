@@ -3,12 +3,14 @@
 Current workflow state, maintained by Guide.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-11-26T00:28:20Z (snapshot; compare against live labels)_
+_Generated: 2026-11-28T06:46:38Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
-Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — only a human merge decision is missing.
+Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-_None._
+- **#560**: fix: correct drifted LVS prose counts and police them against committed reports *(held: champion ratification hold)*
+- **#615**: layout: draw the missing substrate and well taps DF.13/DF.14 need *(held: champion ratification hold)*
+- **#701**: chore: resync installed Loom surfaces *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -27,9 +29,15 @@ _None._
 
 ## Ready
 
-Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues closed by an open `loom:pr` PR (listed under Approved).
+Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
 _None._
+
+## Issues with Open PRs (Not Dispatchable)
+
+`loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
+
+- **#510**: LVS net and pin counts quoted in prose drifted from the committed lvs.json reports — open PR #560 (held)
 
 ## In Progress
 
@@ -37,21 +45,24 @@ Issues currently being built (`loom:building`).
 
 - **#416**: POR threshold rows: N=500 cannot demonstrate the 99.73 % [3σ] yield; need a larger campaign
 - **#532**: temp_core and por_comparator_bias_okb_inv have no substrate or well tap within 20 um of their MOS rows (DF.13_LV / DF.14_LV)
-- **#672**: Correct the LVS topology warning descriptions for por_comparator and por_output_chain
+- **#696**: Consolidate duplicate DR-030 artifact-manifest validation onto sim/harness/evidence_store.py
+- **#699**: Consolidate duplicated batch toolchain resolution into sim/harness/cliutil.py
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#674**: docs: describe empty device classes in two POR LVS results
-- **#675**: fix: derive POR batch thresholds from one transient step
+_None._
 
 ## Approved (Awaiting Merge)
 
-PRs that passed review and are queued for Champion auto-merge (`loom:pr`).
+PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#560**: fix: correct drifted LVS prose counts and police them against committed reports *(DR-028 ratification pending)*
-- **#615**: layout: draw the missing substrate and well taps DF.13/DF.14 need *(target specification ratification pending)*
+- **#560**: fix: correct drifted LVS prose counts and police them against committed reports — closes #510 *(held: champion ratification hold)*
+- **#615**: layout: draw the missing substrate and well taps DF.13/DF.14 need — closes #532 *(held: champion ratification hold)*
+- **#697**: fix: validate artifact manifests before append-only installation — closes #696
+- **#700**: refactor: share the batch-aware toolchain preamble across the four --backend entry points — closes #699
+- **#701**: chore: resync installed Loom surfaces *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -71,11 +82,10 @@ Issues carrying `loom:curated`.
 - **#510**: LVS net and pin counts quoted in prose drifted from the committed lvs.json reports *(curated)*
 - **#532**: temp_core and por_comparator_bias_okb_inv have no substrate or well tap within 20 um of their MOS rows (DF.13_LV / DF.14_LV) *(curated)*
 - **#551**: Re-run temp_por_top PEX grid: pex.json still cites the pre-#518 GDS revision *(curated)* *(held)*
-- **#672**: Correct the LVS topology warning descriptions for por_comparator and por_output_chain *(curated)*
 
 ## Proposed (Architect / Hermit)
 
-- **#633**: Drop the unused native yield dependency from headless CI *(hermit)* *(held)*
+- **#633**: Drop the unused native yield dependency from headless CI *(hermit)*
 - **#673**: Cite the archived brownout interpretation instead of reprinting its measurements *(hermit)*
 
 ## Epics
@@ -86,14 +96,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 0 |
+| Operator merge-risk holds | 3 |
 | Very important | 1 |
 | Important | 4 |
-| Ready (`loom:issue`, net of holds/building/merge-pending) | 0 |
-| In Progress (`loom:building`) | 3 |
-| PRs awaiting review | 2 |
-| Approved PRs awaiting merge | 2 |
-| Curated | 15 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 4 |
+| Held, no other bucket | 10 |
+| PRs awaiting review | 0 |
+| Approved PRs awaiting merge | 5 |
+| Curated | 14 |
 | Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

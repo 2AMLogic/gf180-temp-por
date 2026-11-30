@@ -28,14 +28,16 @@ mechanism characterisation, not the corner-grid evidence for the por-glitch
 claim, which remains sim/por-glitch/records/. See sim/README.md, "Control
 experiments".
 
-Stdlib only, no virtualenv required.
+Stdlib only, no virtualenv required. `--backend batch` (or
+`$KLT_SIM_BACKEND=batch`) runs the decks on the `klt sim` batch fleet instead
+of a local ngspice, the trace then being recovered from the rawfile klt returns
+in the same format (sim/harness/README.md, "Batch backend", #721).
 """
 
 from __future__ import annotations
 
+import argparse
 import concurrent.futures
-import json
-import os
 import sys
 import textwrap
 from pathlib import Path
@@ -46,7 +48,7 @@ REPO_ROOT = CONTROL_DIR.parents[2]
 
 sys.path.insert(0, str(REPO_ROOT / "sim"))
 
-from harness import HARNESS_VERSION, cliutil, corners as corners_mod, runner  # noqa: E402
+from harness import HARNESS_VERSION, cliutil, corners as corners_mod, klt_batch, runner  # noqa: E402
 
 FRAGMENT = CONTROL_DIR / "depth_sweep.spice"
 DUT_NETLIST = REPO_ROOT / "design" / "netlist" / "temp_por_top.spice"
@@ -160,7 +162,7 @@ GENERATED = tuple(
 
 def run_one(args) -> tuple[str, dict]:
     (pdk, options, deck_dir, trace_dir, run_id, corner_name, temp_c, vdd, glitch_v,
-     hold_s, arm, dut_rel) = args
+     hold_s, arm, dut_rel, backend, batch) = args
     trace_name = f"{run_id}.csv"
     try:
         _, text, rows = runner.run_deck_trace(
@@ -174,8 +176,10 @@ def run_one(args) -> tuple[str, dict]:
             trace_name,
             len(PROBES),
             timeout_s=3600,
+            backend=backend,
+            batch=batch,
         )
-    except runner.TraceError as e:
+    except (runner.TraceError, klt_batch.BatchError) as e:
         raise SystemExit(f"{run_id}: {e}")
     (trace_dir / f"sweep_{run_id}.csv").write_text(text)
 
@@ -207,13 +211,20 @@ def run_one(args) -> tuple[str, dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    cliutil.parse_no_options(argv, __doc__)
-    toolchain = cliutil.locate_toolchain()
+    parser = argparse.ArgumentParser(description=__doc__)
+    klt_batch.add_backend_argument(parser)
+    args = parser.parse_args(argv)
+
+    toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt)
     if toolchain is None:
         return cliutil.EXIT_ENVIRONMENT
-    pdk, ngspice_version = toolchain
+    backend, pdk, ngspice_version = toolchain
+    batch = (
+        klt_batch.BatchConfig(pdk=pdk, stage_root=CONTROL_DIR / "batch", klt=args.klt)
+        if backend == klt_batch.BACKEND_BATCH else None
+    )
 
-    options = list(json.loads(MANIFEST.read_text()).get("options", []))
+    options = list(cliutil.load_manifest(MANIFEST).get("options", []))
     deck_dir = CONTROL_DIR / "decks"
     log_dir = CONTROL_DIR / "logs"
     trace_dir = CONTROL_DIR / "traces"
@@ -232,15 +243,15 @@ def main(argv: list[str] | None = None) -> int:
                 run_id = f"{point_id}_d{depth:g}v__{arm}"
                 order.append(("depth", arm, point_id, run_id))
                 jobs.append((pdk, options, deck_dir, trace_dir, run_id, corner_name,
-                             temp_c, vdd, depth, 100e-9, arm, dut_path.name))
+                             temp_c, vdd, depth, 100e-9, arm, dut_path.name, backend, batch))
             for hold in HOLDS_S:
                 run_id = f"{point_id}_h{hold * 1e9:g}ns__{arm}"
                 order.append(("duration", arm, point_id, run_id))
                 jobs.append((pdk, options, deck_dir, trace_dir, run_id, corner_name,
-                             temp_c, vdd, 0.2, hold, arm, dut_path.name))
+                             temp_c, vdd, 0.2, hold, arm, dut_path.name, backend, batch))
 
     results: dict[str, dict] = {}
-    workers = min(6, max(1, (os.cpu_count() or 4) // 2))
+    workers = min(6, cliutil.default_jobs())
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
         for run_id, summary in pool.map(run_one, jobs):
             results[run_id] = summary
