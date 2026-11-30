@@ -1920,8 +1920,8 @@ This repo had neither the spec nor the report until #300; both now exist —
   ([klayout-tools#2243](https://github.com/2AMLogic/klayout-tools/issues/2243))
   and has no comment convention, so that block moved verbatim to the sidecar
   [`layout/cells/temp_por_top.erc-supply-spec-NOTES.md`](cells/temp_por_top.erc-supply-spec-NOTES.md)
-  when the report was regenerated on the released tool (see the second
-  toolchain note below).
+  when the report was regenerated on the released tool (see "Update (PR #351)"
+  below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
   sha256:ae403395da1b0703a93a5c93e5c68abec7dcfe63a5f3a902f8196ceb7cb38ae4`,
@@ -1946,95 +1946,26 @@ Getting there took two passes, and the first one is worth keeping on the
 record: the original run of this spec (#303) reported one
 `erc.supply_short` naming `VDD`/`VSS`, which was *not* a power-delivery
 defect but a consequence of `klt erc` having no way to represent a drawn
-device body. The section after next explains what changed.
-
-### Toolchain note: why this report was not produced with the pinned `klt 0.5.0`
-
-`signoff/toolchain.json` pins `klt 0.5.0` as this repo's grader, and, **at the
-time this report was produced**, `layout/toolchain.json` pinned `klt 0.2.0` as
-the build the DRC/LVS evidence under `layout/reports/` answered to (#311/#312
-have since moved that pin to `klt 0.6.0` — see "The pinned toolchain" above —
-for reasons unrelated to `klt erc`; this report itself has not been
-re-examined against the new pin, and may or may not still need a build past
-it). This one report answered to neither pin in force at the time, and
-deliberately so — it needed two `klt erc` capabilities that postdated both:
-
-1. **`provenance`** (and `status`), added by `klayout-tools#1984`/`#2049`.
-   `klt 0.5.0`'s `klt erc` emits neither; its JSON is just
-   `{schema_version, file, spec, pdk, gate_role, gate_count, gates,
-   erc_findings, erc_finding_count}`, with no way to pin the report to the
-   GDS bytes it was run against. Item 11's own acceptance bar requires a
-   content-hash-pinned report, so the pinned grader cannot produce one.
-2. **`devices[]`**, added by
-   [klayout-tools#2205](https://github.com/2AMLogic/klayout-tools/pull/2205)
-   at commit `ddf47e78` (2026-09-20), closing
-   [klayout-tools#2183](https://github.com/2AMLogic/klayout-tools/issues/2183).
-   Without it this block's supply verdict is structurally unavailable, not
-   merely unpinned — see the next section.
-
-The committed report was therefore produced with `klayout-tools` built from
-`main` at commit `99a5716c` (`klt 0.5.0+g99a5716ccccb`, `klayout_version:
-"0.30.12"`), which is the first state of the tree carrying both. `klt
---version` cannot distinguish that build from the released `0.5.0` — the
-same identity trap #258 already cost this repo once — so the build is named
-here by git commit and echoed in the report's own
-`provenance.klt_version`, which carries the `+g99a5716ccccb` suffix.
-
-This mirrors the same class of gap `layout/toolchain.json` vs.
-`signoff/toolchain.json` already documents for `klt lvs`'s own missing
-`provenance.input` (worked around there by `lvs_reference.py
---check-gds-hash`) — a producer needing a newer, unreleased build than the
-grader it will eventually be read by. Nothing else under `layout/reports/`
-was regenerated against `99a5716c`; the deck-hash gates that protect the
-DRC/LVS evidence are untouched, and this report names no deck at all
-(`provenance.deck: null`) because `klt erc` reads only the spec's own declared
-layers, never a curated deck — restated, for both toolchain notes together, in
-the parenthetical that closes the next section.
-
-### Toolchain note (#310): why `ties[]` needed a build past `klt 0.6.0` too
-
-`layout/toolchain.json` now pins `klt 0.6.0` (moved there by #311/#312,
-unrelated to `klt erc`), and at first glance that release looks sufficient
-for `ties[]`: it already carries `tap_boxes` (#2234) and `well_layer: null` +
-`well_boxes` (#2255), both load-bearing for this spec's `substrate_tie`
-entry. It is **not** sufficient for the other three entries, confirmed by
-reading `klt erc`'s source directly at the `v0.6.0` tag (commit `c622e8ad`,
-2026-09-22): `well_requires`/`well_excludes` (issue #2339, the device-body/
-PNP-base class selector) and `well_requires_boxes`/`well_excludes_boxes`
-(issue #2540, the same selector for a tub with no marker layer to narrow by —
-needed for `nw2_tail_well`'s own well selection) both merged to `main` on
-2026-09-30, eight days after the tag. Running this spec against the released
-`v0.6.0` reproduces exactly the failure that absence predicts: 16 false
-`erc.missing_tie` findings, one per merged polygon the selector could not
-narrow, because the unrecognised selector key is accepted but has no effect —
-every tie grades every shape of its `well_layer`, the pre-#2339 behaviour.
-
-This re-run therefore answers to `klayout-tools` built from `main` at commit
-`af8d6c54312e` (`klt 0.6.0+gaf8d6c54312e`, `klayout_version: "0.30.12"`),
-echoed in `provenance.klt_version`, which carries the `+gaf8d6c54312e` suffix
-precisely so it is never mistaken for the tagged `v0.6.0` release. As before,
-nothing else under `layout/reports/` was regenerated against this build —
-`layout/run_checks.sh`'s `toolchain_gate` probes only `klt drc`'s curated
-deck (never `klt erc`, which reads only this spec's own declared layers and
-names no deck at all), and `layout/lvs_reference.py`'s `GDS_HASH_FIELDS` does
-not list `erc_supply.json`, so neither gate is affected by this report
-answering to a different build than the one that produced the DRC/LVS
-evidence beside it.
+device body. The section "How the false `erc.supply_short` was resolved"
+below explains what changed.
 
 ### Update (PR #351): the report now answers to the released `klt 0.7.0`
 
-The `af8d6c54312e` build above was the last `klt` that could grade this
-spec's `ties[]` declarations when they were written. `klt 0.7.0` has since
+Before that release this report answered to `klayout-tools` `main` builds:
+`99a5716c` for the original `ties`-less run (#303), which needed
+`provenance` and `devices[]`, then `af8d6c54312e` for the #310 re-run,
+which needed the `ties[]` selector families the `v0.6.0` tag lacked. The
+long-form account of both is in this file's git history — the two
+"Toolchain note" sections removed by #703 — not here. `klt 0.7.0` has since
 been released carrying both selector families (#2339 and #2540), and the
 operator ruling on
 [PR #351](https://github.com/2AMLogic/gf180-temp-por/pull/351) declined to
 keep item 11 graded on an unreleased build: the report was regenerated with
 the released `klt 0.7.0` (`provenance.klt_version: "0.7.0"`, no build
 suffix). The verdict is unchanged — zero findings, all four ties `checked`,
-same GDS pin — and the two notes above stand as the record of why the runs
-before this one answered to `main` builds. The regeneration did move the
-spec's content hash once more: `klt 0.7.0` enforces strict spec-key
-validation ([klayout-tools#2243](https://github.com/2AMLogic/klayout-tools/issues/2243))
+same GDS pin. The regeneration did move the spec's content hash once more:
+`klt 0.7.0` enforces strict spec-key validation
+([klayout-tools#2243](https://github.com/2AMLogic/klayout-tools/issues/2243))
 and the spec schema has no comment convention, so the inline `_comment`
 justification block moved verbatim to the sidecar
 [`temp_por_top.erc-supply-spec-NOTES.md`](cells/temp_por_top.erc-supply-spec-NOTES.md)
@@ -2043,7 +1974,7 @@ item 11 section carries the claim-side half of this account, including the
 spec-declaration coverage disclosure (`layers_in_stream_without_declaration`)
 that the `klt 0.7.0` tiers doc asks a `met` claim to quote.
 
-**A methodology note worth recording alongside the toolchain one.** Every
+**A methodology note worth recording alongside the toolchain history.** Every
 `tap_boxes` entry in the committed spec is a narrow, independently-verified
 assertion — never the bare, un-narrowed `tap_layer` a quick `tap_is_dedicated:
 true` probe would accept. This is not merely the `klayout-tools#2199`
@@ -2058,8 +1989,10 @@ throwaway two-tie probe against `bias_core.gds` with both taps
 `tap_is_dedicated: true` and no narrowing merged `BIAS_OK`/`IBIAS`/`VDD`/
 `VREF` into one electrical net and reported *every* declared well tied to
 *every* declared net, including a vertical-PNP base tub whose real tie is
-`VSS`, not `VDD`. Narrowing every `tap_boxes` entry to the specific comp this
-spec's own commentary names (never the whole device row, never a ring's
+`VSS`, not `VDD`. Narrowing every `tap_boxes` entry to the specific comp the
+spec's sidecar
+[`temp_por_top.erc-supply-spec-NOTES.md`](cells/temp_por_top.erc-supply-spec-NOTES.md)
+names (never the whole device row, never a ring's
 enclosing rectangle) is what keeps this report's `erc_status: clean` a
 statement about real taps rather than an artifact of how broadly they were
 declared — confirmed by deleting, one region at a time, the tap box(es) that
@@ -2098,10 +2031,12 @@ its tap — does report `erc.missing_tie`, under a different description
 NW2's own bbox. That is the independent check that `NT`, not the supply, really
 is that well's body tie.
 
-(The DRC/LVS evidence beside this report is untouched by either toolchain
-note above, and this report names no deck at all — `provenance.deck: null`
-— because `klt erc` reads only the spec's own declared layers, never a
-curated deck.)
+(The DRC/LVS evidence beside this report was not regenerated for any of the
+`klt` builds named above — `layout/run_checks.sh`'s `toolchain_gate` probes
+only `klt drc`'s curated deck, and `layout/lvs_reference.py`'s
+`GDS_HASH_FIELDS` does not list `erc_supply.json` — and this report names no
+deck at all, `provenance.deck: null`, because `klt erc` reads only the
+spec's own declared layers, never a curated deck.)
 
 ### How the false `erc.supply_short` was resolved: `devices[]`
 
@@ -2257,10 +2192,11 @@ The spec declared no `ties[]` until #310, per
 on the `klt` build this repo could reach at the time, declaring one collapsed
 a real design into one electrical island and reported a *different* false
 `erc.supply_short`. That bug is fixed upstream (the fix is in every `klt`
-build this repo can reach, including the released `v0.6.0` — see "Toolchain
-note (#310)" above for the *different* feature gap that build still has), so
-the spec now declares four `ties[]` entries and `erc.missing_tie` is
-**computed**: zero findings, every tie graded `checked` (none in
+build this repo can reach, including the released `v0.6.0`; the *different*
+gap that tag had — no `well_requires`/`well_excludes` selectors for
+`ties[]` — is why the report answers to `klt 0.7.0`, see "Update (PR #351)"
+above), so the spec now declares four `ties[]` entries and `erc.missing_tie`
+is **computed**: zero findings, every tie graded `checked` (none in
 `erc_coverage.skipped`), confirmed in the committed report.
 
 The four entries, and what each one is about:
@@ -2297,14 +2233,16 @@ The four entries, and what each one is about:
   perimeter ring that is within 1% of the whole top cell's own extent and
   would grade `degenerate_well_assertion`).
 
-See the spec's own `_comment` block for the full per-entry justification,
+See the spec's sidecar
+[`temp_por_top.erc-supply-spec-NOTES.md`](cells/temp_por_top.erc-supply-spec-NOTES.md)
+for the full per-entry justification,
 including the falsifiability checks run against this GDS before any of the
 above was combined into one spec (each class verified to produce a real
 `erc.missing_tie` finding when the tap box(es) tying one of its wells/tubs/
 rings are deliberately deleted, with every other declared tie unaffected —
 and the two near-miss probes that do *not* produce a finding, emptying a whole
 `tap_boxes` array and dropping a single segment of a multi-segment ring, which
-the methodology note under "Toolchain note (#310)" above spells out) and the
+the methodology note under "Update (PR #351)" above spells out) and the
 connectivity-corruption risk an unnarrowed tap would have posed on this
 specific, implant-free stream.
 
@@ -2324,21 +2262,16 @@ of the same vias are unaffected and still apply.
 ### Reproducing
 
 ```bash
-# The build this report answers to -- NOT the pinned `klt`, on purpose (see
-# "Toolchain note (#310)" above). Use a throwaway environment: this build
-# must not become the `klt` that layout/run_checks.sh sees on PATH.
-python3 -m venv /tmp/klt-erc && /tmp/klt-erc/bin/pip install \
-  "git+https://github.com/2AMLogic/klayout-tools.git@af8d6c54312e"
-
-/tmp/klt-erc/bin/klt erc layout/cells/temp_por_top.gds \
+# The released build this report answers to -- not the `klt` pinned in
+# layout/toolchain.json, which produces the DRC/LVS evidence. Throwaway
+# environment: it must not become the `klt` that layout/run_checks.sh sees
+# on PATH. klayout is pinned too: klayout-tools 0.7.0 depends on
+# `klayout>=0.30`, and a newer klayout moves provenance.klayout_version.
+uvx --from "klayout-tools==0.7.0" --with "klayout==0.30.13" \
+  klt erc layout/cells/temp_por_top.gds \
   layout/cells/temp_por_top.erc-supply-spec.json --format json \
   | diff -u layout/reports/temp_por_top/erc_supply.json - && echo reproduced
 ```
-
-(The original, `ties`-less version of this report instead answered to commit
-`99a5716c` — still the commit named in "Toolchain note: why this report was
-not produced with the pinned `klt 0.5.0`" above, which that paragraph's own
-history is about, not this one's.)
 
 Exit code `4` (`not_checked`) is expected and is not a failure of item 11 —
 see "Reading the `status` field" above. The assertions that matter are

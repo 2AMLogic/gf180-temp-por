@@ -132,6 +132,24 @@ for p in procs:
                           "tran simulation(s) aborted"]
             log = d / "run.log"
             log.write_bytes(("\n".join(lines) + "\n\xb5 raw \r\n").encode("latin-1"))
+            # A trace deck (#721) asks for the rawfile instead of scalar
+            # measurements: klt keeps `save <save_vectors>` (plus time) in an
+            # ASCII rawfile and reports it as artifacts.raw. Three points,
+            # vector k of point p reading (p+1)*0.25*(k+1) at t = p ms.
+            raw = None
+            if req.get("options", {}).get("waveforms") and mode != "no_raw":
+                names = ["time", *req["options"].get("save_vectors", [])]
+                pts = [[p * 1e-3] + [(p + 1) * 0.25 * (k + 1) for k in range(len(names) - 1)]
+                       for p in range(3)]
+                raw = d / "waveform.raw"
+                raw.write_text(
+                    "Title: fake\nPlotname: Transient Analysis\nFlags: real\n"
+                    f"No. Variables: {len(names)}\nNo. Points: {len(pts)}\nVariables:\n"
+                    + "".join(f"\t{i}\t{n}\t{'time' if i == 0 else 'voltage'}\n"
+                              for i, n in enumerate(names))
+                    + "Values:\n"
+                    + "".join(f" {i}\t" + "\n\t".join("%.15e" % v for v in pt) + "\n"
+                              for i, pt in enumerate(pts)))
             status, diags = "pass", []
             if mode == "failed_corner":
                 status, diags = "error", [{"severity": "error", "code": "netlist", "message": "boom"}]
@@ -143,7 +161,8 @@ for p in procs:
             corner = {"corner_id": cid, "process": p, "supply_v": {}, "temperature_c": t,
                        **({"params": row} if row else {}),
                        "status": status, "runtime_s": 1.5, "measurements": meas, "diagnostics": diags,
-                       "artifacts": {"log": None if mode == "no_log" else str(log), "raw": None,
+                       "artifacts": {"log": None if mode == "no_log" else str(log),
+                                      "raw": None if raw is None else str(raw),
                                       "waveform": None, "deck": None}}
             if "FAKE_KLT_FIRST_VALUE" in os.environ:   # value of the first measurement
                 meas[0]["value"] = json.loads(os.environ["FAKE_KLT_FIRST_VALUE"])
@@ -234,6 +253,29 @@ FILE_SCOPE_DECK = textwrap.dedent(
     .tran 2e-06 {{stop_s}}
     .meas tran t_trip when v(xdut.pgdg)=1.1 fall=1 td=1e-05
     .meas tran pgdg_end find v(xdut.pgdg) at=2e-05
+    .end
+    """
+)
+
+# The shape every `runner.run_deck_trace` caller composes (run_glitch_probe.py,
+# run_depth_sweep.py, run_chatter_probe.py, run_deglitch_asym_probe.py): a
+# file-scope `.tran`, then `run` + `wrdata <file> <vectors>` (#721).
+TRACE_DECK = textwrap.dedent(
+    """\
+    * trace deck
+    .param vdd_val=3.3
+    .param stop_s=0.0001
+    .include "{design}"
+    .lib "{lib}" tt
+    .temp 27.0
+    .options reltol=1e-4
+    .tran 1u {{stop_s}}
+    .control
+    set numdgt=10
+    set noaskquit
+    run
+    wrdata trace.csv v(vdd) v(xdut.por_raw) v(resetn)
+    .endc
     .end
     """
 )
@@ -634,6 +676,203 @@ class ArtifactTests(BatchTestCase):
             local = runner.run_deck("na-l", self.deck(), self.control)
         batch = runner.run_deck("na-b", self.deck(), self.control, backend="batch", batch=self.cfg())
         self.assertEqual(local, batch)
+
+
+class TraceTests(BatchTestCase):
+    """A ``wrdata`` deck on the batch backend (#721). ``klt sim`` owns the one
+    ``.control`` block, so the ``wrdata`` is never *run* on the fleet: the deck
+    is translated into a request that keeps exactly the probed vectors in the
+    corner rawfile, and the trace is recovered from that rawfile on return --
+    under the name the deck wrote, in ``wrdata``'s own text format."""
+
+    VECTORS = ("v(vdd)", "v(xdut.por_raw)", "v(resetn)")
+    WRDATA = "wrdata trace.csv v(vdd) v(xdut.por_raw) v(resetn)"
+    ROWS = [(0.0, 0.25, 0.5, 0.75), (1e-3, 0.5, 1.0, 1.5), (2e-3, 0.75, 1.5, 2.25)]
+
+    def trace_unit(self, key="tt_27c_2.97v", template=TRACE_DECK, **kw):
+        return self.unit(key, template=template, **kw)
+
+    def test_wrdata_deck_becomes_a_trace_unit(self):
+        u = self.trace_unit()
+        self.assertEqual(u.trace, klt_batch.TraceSpec(
+            path=self.control / "decks" / "trace.csv", vectors=self.VECTORS, numdgt=10))
+        self.assertEqual(u.measurements, ())
+        self.assertEqual(u.analysis, ("tran", "1u 0.0001"))
+        self.assertIn("set numdgt=10", u.init)
+        self.assertNotIn("wrdata", u.body)
+        self.assertNotIn("run", u.body)
+
+    def test_wrdata_precision_is_ngspice_default_then_spiceinit_then_deck(self):
+        no_set = TRACE_DECK.replace("set numdgt=10\n", "")
+        self.assertEqual(self.trace_unit(template=no_set).trace.numdgt, 8)
+        self.assertEqual(self.trace_unit(template=no_set, extra_init=("set numdgt=7",)).trace.numdgt, 7)
+        self.assertEqual(self.trace_unit(extra_init=("set numdgt=7",)).trace.numdgt, 10)
+
+    def test_wrdata_shapes_the_fleet_cannot_return_are_refused_before_submission(self):
+        cases = {
+            "no vectors": "wrdata trace.csv",
+            "derived expression": "wrdata trace.csv v(vdd)-v(resetn)",
+            "subdirectory": "wrdata sub/trace.csv v(resetn)",
+            "parent directory": "wrdata ../trace.csv v(resetn)",
+            "bare node": "wrdata trace.csv resetn",
+            "absolute path": "wrdata /tmp/trace.csv v(resetn)",
+            "two traces": "wrdata trace.csv v(resetn)\nwrdata other.csv v(vdd)",
+        }
+        for label, line in cases.items():
+            with self.subTest(label):
+                with self.assertRaises(klt_batch.BatchIncompatible):
+                    self.trace_unit(template=TRACE_DECK.replace(self.WRDATA, line))
+        # a second solve: klt refuses `options.waveforms` for analysis_steps
+        with self.assertRaises(klt_batch.BatchIncompatible):
+            self.trace_unit(template=TRACE_DECK.replace("run\n", "op\nrun\n"))
+        self.assertEqual(self.calls(), [])
+
+    def test_other_control_commands_beside_run_and_wrdata_are_still_refused(self):
+        for line in ("write out.raw", "alter r1 = 2k", "wrdata", "run v(x)"):
+            with self.subTest(line):
+                with self.assertRaises(klt_batch.BatchIncompatible):
+                    self.trace_unit(template=TRACE_DECK.replace("run\n", line + "\n"))
+        self.assertEqual(self.calls(), [])
+
+    def test_trace_request_asks_klt_for_the_probed_vectors_only(self):
+        req = klt_batch._build_request([self.trace_unit()], self.pdk, self.cfg())
+        self.assertEqual(req["measurements"], [])
+        self.assertTrue(req["options"]["keep_artifacts"])
+        self.assertTrue(req["options"]["waveforms"])
+        self.assertEqual(req["options"]["save_vectors"], list(self.VECTORS))
+        # a measurement deck's request is unchanged: no waveform, no save list
+        plain = klt_batch._build_request([self.unit()], self.pdk, self.cfg())
+        self.assertNotIn("waveforms", plain["options"])
+        self.assertNotIn("save_vectors", plain["options"])
+
+    def test_units_differing_only_in_trace_file_name_share_one_request(self):
+        a = self.trace_unit("a")
+        b = self.trace_unit("b", template=TRACE_DECK.replace("trace.csv", "b.csv"))
+        outs = klt_batch.run_units([a, b], self.cfg())
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        self.assertEqual(len(self.calls()), 1)
+        self.assertTrue((self.control / "decks" / "trace.csv").is_file())
+        self.assertTrue((self.control / "decks" / "b.csv").is_file())
+        (self.state / "calls.jsonl").unlink()
+        c = self.trace_unit("c", template=TRACE_DECK.replace("v(resetn)", "v(xdut.xpor.tim)"))
+        outs = klt_batch.run_units([a, c], self.cfg())
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        self.assertEqual(len(self.calls()), 2)      # different probes: different save list
+
+    def test_trace_is_returned_under_the_deck_written_name_in_wrdata_format(self):
+        (out,) = klt_batch.run_units([self.trace_unit()], self.cfg())
+        self.assertTrue(out.ok, out.message)
+        text = (self.control / "decks" / "trace.csv").read_text()
+        self.assertEqual(runner.parse_wrdata_trace(text, len(self.VECTORS)), self.ROWS)
+        # wrdata's own line shape -- " t v0  t v1  t v2 \n" -- at the deck's numdgt
+        self.assertEqual(
+            text.splitlines()[1],
+            " 1.0000000000e-03  5.0000000000e-01  1.0000000000e-03  1.0000000000e+00"
+            "  1.0000000000e-03  1.5000000000e+00 ")
+        self.assertEqual(out.log_path, self.control / "logs" / "tt_27c_2.97v.log")
+        self.assertTrue(out.log_path.is_file())       # the raw log still lands
+        self.assertNoLocalNgspice()
+
+    def test_a_corner_without_its_rawfile_is_an_error_and_leaves_no_trace(self):
+        stale = self.control / "decks" / "trace.csv"
+        stale.write_text("stale\n")
+        self.mode("no_raw")
+        (out,) = klt_batch.run_units([self.trace_unit()], self.cfg())
+        self.assertFalse(out.ok)
+        self.assertIn("raw", out.message)
+        self.assertFalse(stale.exists())
+        self.assertNoLocalNgspice()
+
+    def test_run_deck_trace_on_the_batch_backend(self):
+        deck_dir = self.control / "decks"
+        output, text, rows = runner.run_deck_trace(
+            "t1", self.deck(TRACE_DECK), self.control, deck_dir, "trace.csv", 3,
+            backend="batch", batch=self.cfg())
+        self.assertEqual(rows, self.ROWS)
+        self.assertEqual(text.splitlines()[1], " 1.0000000000e-03  5.0000000000e-01"
+                         "  1.0000000000e-03  1.0000000000e+00  1.0000000000e-03  1.5000000000e+00 ")
+        self.assertIn("stdout of", output)              # the copied raw log
+        self.assertFalse((deck_dir / "trace.csv").exists())   # scratch consumed as locally
+        self.assertTrue((deck_dir / "t1.spice").is_file())
+        self.assertNoLocalNgspice()
+
+    def test_run_deck_trace_on_the_batch_backend_without_a_rawfile_raises(self):
+        self.mode("no_raw")
+        with self.assertRaises(klt_batch.BatchError):
+            runner.run_deck_trace("t2", self.deck(TRACE_DECK), self.control,
+                                  self.control / "decks", "trace.csv", 3,
+                                  backend="batch", batch=self.cfg())
+        self.assertFalse((self.control / "decks" / "trace.csv").exists())
+        self.assertNoLocalNgspice()
+
+
+def ascii_rawfile(names, points, *, flags="real"):
+    """An ngspice ASCII rawfile in the exact layout ``set filetype=ascii`` +
+    ``write`` produces (verified against ngspice-47): a ``Variables:`` table
+    of ``<idx> <name> <type>`` rows, then ``Values:`` with one value per line,
+    each point opened by `` <idx>\\t<value>`` and no blank lines."""
+    return (
+        "Title: fixture\nPlotname: Transient Analysis\nFlags: " + flags + "\n"
+        f"No. Variables: {len(names)}\nNo. Points: {len(points)}\nVariables:\n"
+        + "".join(f"\t{i}\t{n}\t{'time' if i == 0 else 'voltage'}\n" for i, n in enumerate(names))
+        + "Values:\n"
+        + "".join(f" {i}\t" + "\n\t".join("%.15e" % v for v in pt) + "\n" for i, pt in enumerate(points))
+    )
+
+
+class WrdataTextTests(unittest.TestCase):
+    """:func:`klt_batch.wrdata_text` -- rawfile columns -> ``wrdata`` rows."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.raw = Path(tmp.name) / "waveform.raw"
+
+    def text(self, vectors, numdgt=8):
+        return klt_batch.wrdata_text(self.raw, vectors, numdgt)
+
+    def test_columns_follow_the_deck_order_not_the_rawfile_and_match_by_name(self):
+        self.raw.write_text(ascii_rawfile(
+            ["time", "V(VDD)", "v(xdut.por_raw)", "v(resetn)", "i(v1)"],
+            [[0.0, 1.0, 3.25, 2.0, -1e-12], [1e-6, 1.5, 3.5, 2.5, -2e-12]]))
+        self.assertEqual(
+            self.text(("v(resetn)", "v(vdd)")),
+            " 0.00000000e+00  2.00000000e+00  0.00000000e+00  1.00000000e+00 \n"
+            " 1.00000000e-06  2.50000000e+00  1.00000000e-06  1.50000000e+00 \n")
+        self.assertEqual(
+            self.text(("v(vdd)",), 10).splitlines()[1],
+            " 1.0000000000e-06  1.5000000000e+00 ")
+        self.assertEqual(
+            self.text(("i(v1)",)),
+            " 0.00000000e+00  -1.00000000e-12 \n 1.00000000e-06  -2.00000000e-12 \n")
+
+    def test_missing_vector_complex_flags_empty_and_malformed_rawfiles_are_errors(self):
+        good = ascii_rawfile(["time", "v(a)"], [[0.0, 1.0], [1e-6, 2.0]])
+        self.raw.write_text(good)
+        with self.assertRaises(klt_batch.BatchResultError) as cm:
+            self.text(("v(a)", "v(b)"))
+        self.assertIn("v(b)", str(cm.exception))
+        cases = {
+            "complex": ascii_rawfile(["time", "v(a)"], [[0.0, 1.0], [1e-6, 2.0]], flags="complex"),
+            "no points": ascii_rawfile(["time", "v(a)"], []),
+            "last value cut": good[: good.rindex("\t")],
+            "last point cut": good[: good.rindex(" 1\t")],
+            "index marker lost": good.replace("Values:\n 0\t", "Values:\n 7\t", 1),
+            "not a rawfile": "Title: fixture\nnothing else\n",
+            "variables header lost": good.replace("Variables:\n", "", 1),
+            "point count wrong": good.replace("No. Points: 2", "No. Points: 3"),
+            "point count absent": good.replace("No. Points: 2\n", ""),
+            "no time vector": ascii_rawfile(["scale", "v(a)"], [[0.0, 1.0]]),
+        }
+        for label, content in cases.items():
+            with self.subTest(label):
+                self.raw.write_text(content)
+                with self.assertRaises(klt_batch.BatchResultError):
+                    self.text(("v(a)",))
+
+    def test_a_missing_file_is_an_error(self):
+        with self.assertRaises(klt_batch.BatchResultError):
+            self.text(("v(a)",))
 
 
 class TbFixture(BatchTestCase):

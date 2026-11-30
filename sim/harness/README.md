@@ -405,6 +405,7 @@ instead, for hosts that must not run SPICE grids themselves.
 python3 sim/run_corners.py <testbench> --backend batch
 python3 sim/por-brownout-slew/control/run_net_attribution.py --backend batch
 python3 sim/por-output-chain-deglitch/control/run_dwell_sweep.py --backend batch
+python3 sim/por-glitch/control/run_glitch_probe.py --backend batch   # any wrdata trace control
 python3 sim/run_mc.py <mc-testbench> --backend batch
 ```
 
@@ -417,8 +418,27 @@ field names the batch backend and klt version instead of a local ngspice.
 * Selection: `--backend local|batch|auto`. `auto` (the default) reads
   `$KLT_SIM_BACKEND` (`local` or `batch`; anything else is an error) and
   otherwise means local. Library calls (`runner.run_grid`, `run_deck`,
-  `run_deck_raw`) are local unless called with `backend="batch"` and a
-  `klt_batch.BatchConfig`, so importing the harness never changes a caller.
+  `run_deck_raw`, `run_deck_trace`) are local unless called with
+  `backend="batch"` and a `klt_batch.BatchConfig`, so importing the harness
+  never changes a caller.
+* Trace decks (#721): the four controls that trace internal nodes through
+  `runner.run_deck_trace` (`run_glitch_probe.py`, `run_depth_sweep.py`,
+  `run_chatter_probe.py`, `run_deglitch_asym_probe.py`) compose a `wrdata`
+  deck. `wrdata` cannot run on the fleet -- `klt sim` owns the one `.control`
+  block and its `analysis.post_commands` is a `linearize`/`fft` allowlist --
+  so `translate_deck` re-expresses it: the request keeps exactly the probed
+  `v(node)` vectors in the corner rawfile (`options.waveforms` +
+  `options.save_vectors`, under the `keep_artifacts` every request sets), and
+  `klt_batch.wrdata_text` recovers the trace from the returned rawfile into
+  the deck's own `<deck_dir>/<file>`, in `wrdata`'s own text format at the
+  deck's `set numdgt`. `run_deck_trace`'s existence check, parser and scratch
+  cleanup are therefore the local ones, unchanged, and the control writes the
+  same `traces/*.csv` either way. A rawfile that is missing, malformed or
+  lacks a probed vector is an error (a `BatchError` out of `run_deck_trace`),
+  never a partial trace. Equivalence, measured on one `run_deglitch_asym_probe`
+  deck (schematic, tt/27 C/2.97 V, 51 350 rows) run both ways: identical time
+  grid, 308 099 of 308 100 values identical at `numdgt=10`, the one
+  difference in the 11th significant digit (max relative 7.7e-11).
 * Once batch is selected there is no local fallback: a missing `klt`, refused
   submission, invalid report, timeout, missing/duplicate/unrequested corner,
   non-`pass` corner, missing log or missing measurement is an `error` result

@@ -359,7 +359,7 @@ carve-out removes no gate region.
 
 **The unreleased-build caveat is retired; the spec-declaration gap it hid
 behind is now disclosed in its place.** The #310 caveat — that the report
-was produced by a `main` build (`klt 0.6.0+gaf8d6c54312e`) because the
+was produced by a post-`v0.6.0` `main` build because the
 released `v0.6.0` lacked `well_requires`/`well_excludes`
 ([klayout-tools#2339](https://github.com/2AMLogic/klayout-tools/issues/2339))
 and `well_requires_boxes`/`well_excludes_boxes`
