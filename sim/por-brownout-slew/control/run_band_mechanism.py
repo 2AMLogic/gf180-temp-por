@@ -343,7 +343,16 @@ def deck(pdk, options: list[str], vdd: float, slew_mvus: float,
     return "\n".join(lines)
 
 
-def variant_name(vdd: float, slew_mvus: float, part: str) -> str:
+def variant_name(vdd: float, slew_mvus: float, part: str = "a") -> str:
+    """The one spelling of a deck's name, which ``results.json``'s
+    ``variants`` keys and every ``decks/<variant>.spice`` are keyed by.
+
+    ``part`` defaults to the part-A ladder so a caller that only reads that
+    part -- ``../analyze_transition_band.py``'s event-timeline and
+    interpretation tables -- can look a variant up by (supply, slew) alone
+    instead of keeping a private copy of the format (#720); the part-B
+    resolution re-runs spell their part out.
+    """
     return f"{part}-{slew_mvus:g}mvus-{vdd:.2f}v"
 
 

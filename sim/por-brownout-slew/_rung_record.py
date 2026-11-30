@@ -10,9 +10,12 @@ place that grammar is parsed, rather than two independently-maintained
 copies.
 
 Exports ``CLAIM_RE``, ``ROW_RE``, ``TIMESTAMP_RE``, ``DERIVED_SUFFIXES``,
-``is_source_record()``, ``Rung``, and ``parse_record()`` -- nothing here runs
-a simulation or makes a measurement of its own; it only reduces the
-``pass/fail`` column and Claim text already written into each source record.
+``is_source_record()``, ``Rung``, ``parse_record()``, ``rungs_of()`` and --
+the reductions both derived records start from (#720) -- ``CornerBracket``,
+``corner_brackets()``, ``band_extent()`` and ``derived_from_lines()``.
+Nothing here runs a simulation or makes a measurement of its own; it only
+reduces the ``pass/fail`` column and Claim text already written into each
+source record.
 
 ``DERIVED_SUFFIXES`` / ``is_source_record()`` are the one shared place that
 knows which ``records/*.md`` filename stems are themselves derived records
@@ -31,6 +34,17 @@ two different circuits on one slew axis, and once a rung has been run at the
 same slew at both levels it also puts two contradictory verdicts at one x
 value. So every caller selects ONE provenance rather than globbing blindly,
 and the derived records say which one they are.
+
+``rungs_of()`` / ``corner_brackets()`` / ``band_extent()`` /
+``derived_from_lines()`` are the ladder-level half of that same idea (#720).
+Until #720 each derived-record script sorted the rungs by slew, checked that
+every rung carried the same corner set, reduced each corner to its PASS/FAIL
+bracket, measured the non-monotonic band and rendered the ``**Derived
+from**`` citation block for itself -- two hand-kept copies of each, and the
+non-monotonic predicate in particular is one a copy can silently change.
+``rungs_of()`` now hands the ladder back in slew order and already checked,
+and the rest are functions of that ladder, so both records reduce it
+identically or not at all.
 """
 
 from __future__ import annotations
@@ -38,6 +52,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 DERIVED_SUFFIXES = ("-boundary", "-transition-band")
 
@@ -129,11 +144,19 @@ def parse_record(path: Path) -> Rung:
 
 
 def rungs_of(records_dir: Path, provenance: str) -> list[Rung]:
-    """Every rung record under ``records_dir`` run at ``provenance``.
+    """The ``provenance`` ladder under ``records_dir``, in increasing-slew
+    order.
 
     The one place the ladder is assembled, so neither derived-record script
     can accidentally mix a schematic rung with an extracted one (#188) -- see
-    this module's docstring for why that would not be a ladder.
+    this module's docstring for why that would not be a ladder -- nor land a
+    superseded rung and its re-run on one slew.
+
+    Returned slowest-first, the order both derived records print rungs in
+    (#720: each used to sort for itself). Every rung must carry the same
+    corner set, too: a ladder whose rungs were swept on different grids has
+    no per-corner bracket to reduce to, so that is refused here rather than
+    in each caller.
     """
     if provenance not in PROVENANCES:
         raise ValueError(f"unknown provenance {provenance!r}; expected one of {PROVENANCES}")
@@ -157,4 +180,90 @@ def rungs_of(records_dir: Path, provenance: str) -> list[Rung]:
             f"{duplicates} -- a re-run of an existing rung supersedes it, so "
             "decide which record the ladder should carry before deriving from it"
         )
+    selected.sort(key=lambda r: r.slew_mvus)
+    corner_ids = sorted(selected[0].status)
+    for r in selected[1:]:
+        if sorted(r.status) != corner_ids:
+            raise ValueError(f"{r.record_id}: corner set does not match {selected[0].record_id}")
     return selected
+
+
+class CornerBracket(NamedTuple):
+    """One corner's verdicts across the tested ladder, reduced to a bracket.
+
+    ``max_pass`` is the fastest (highest mV/us) TESTED rung the corner
+    PASSED at and ``min_fail`` the slowest TESTED rung it FAILED at -- each
+    ``None`` when it never did the one. ``non_monotonic`` is true when some
+    FAIL rung is slower than some PASS rung, i.e. the verdict is not a
+    single PASS->FAIL step as slew rises (#74): a pattern observed near the
+    boundary and reported rather than smoothed over. A tuple, so a caller
+    can keep unpacking it positionally the way the boundary table always has.
+    """
+
+    corner_id: str
+    max_pass: float | None
+    min_fail: float | None
+    non_monotonic: bool
+
+
+def corner_brackets(rungs: list[Rung]) -> list[CornerBracket]:
+    """``rungs`` (as ``rungs_of()`` returns them) reduced per corner, in
+    corner-id order (#720).
+
+    The reduction both derived records open with: #60's boundary table
+    prints the two rungs, #74's ladder map prints the full P/F sequence and
+    names the corners this marks non-monotonic. One definition, so the
+    predicate cannot drift between the record that ratifies a bound and the
+    one that characterizes the band above it.
+    """
+    brackets = []
+    for cid in sorted(rungs[0].status):
+        passes = [r.slew_mvus for r in rungs if r.status[cid]]
+        fails = [r.slew_mvus for r in rungs if not r.status[cid]]
+        brackets.append(
+            CornerBracket(
+                corner_id=cid,
+                max_pass=max(passes) if passes else None,
+                min_fail=min(fails) if fails else None,
+                non_monotonic=bool(fails and passes)
+                and any(f < max(passes) for f in fails),
+            )
+        )
+    return brackets
+
+
+def band_extent(brackets: list[CornerBracket]) -> tuple[float | None, float | None]:
+    """The tested-slew span of the non-monotonic band, or ``(None, None)``.
+
+    ``band_lo`` is the lowest tested slew at which any non-monotonic corner
+    fails and ``band_hi`` the highest at which any of them still passes.
+    Taken over the non-monotonic corners only: a clean corner that fails
+    below the band or passes above it says nothing about where the verdict
+    stops being a function of slew alone. Every non-monotonic corner passes
+    at a rung above one it fails at, so ``band_hi`` is above ``band_lo``
+    whenever there is a band.
+    """
+    nm = [b for b in brackets if b.non_monotonic]
+    if not nm:
+        return None, None
+    return min(b.min_fail for b in nm), max(b.max_pass for b in nm)
+
+
+def derived_from_lines(rungs: list[Rung], script_name: str) -> list[str]:
+    """The ``**Derived from**`` bullet and one source line per rung, in the
+    order given.
+
+    The citation block both derived records open with (sim/README.md's
+    derived-record convention: cites its sources, makes no measurement of
+    its own). ``script_name`` is the script doing the deriving, so a reader
+    knows which one to re-run; every other word and number is read off the
+    rungs.
+    """
+    return [
+        "- **Derived from** (no new simulation; recombines each source "
+        f"record's own `pass/fail` column -- see `{script_name}`):"
+    ] + [
+        f"  - `{r.record_id}` -- rung `{r.label}`, {r.slew_mvus:.6g} mV/us -- "
+        f"{sum(r.status.values())}/81 PASS"
+        for r in rungs
+    ]
