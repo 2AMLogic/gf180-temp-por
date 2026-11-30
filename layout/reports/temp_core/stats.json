@@ -12,13 +12,13 @@
     "height": 213.005
   },
   "total": {
-    "area_um2": 81844.3114,
-    "density": 0.6749873935693416,
-    "polygon_count": 5747,
-    "vertex_count": 22988
+    "area_um2": 82057.435,
+    "density": 0.6767450690975654,
+    "polygon_count": 5811,
+    "vertex_count": 23248
   },
   "layers": null,
   "provenance": {
-    "gds_sha256": "ffcb31808d17884690bd646a4eaae61bd3f013cf73b7f9aa2a9b0690a4221cdd"
+    "gds_sha256": "bb959a85a179b16878f1eb28bccd4d18c37f02f5cf97dff38026b674bc1c70bb"
   }
 }

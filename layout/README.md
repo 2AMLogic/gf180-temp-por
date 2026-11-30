@@ -716,8 +716,8 @@ deck still has no tap/well-label layer and no ring-continuity rule, so **a
 mis-tied, untied, or physically broken ring would compare clean** in LVS —
 which is why, since #532, `_assert_tap_coverage` runs on every cell at build
 time and proves mechanically that every tap is contacted, reaches a labelled
-net through the drawn metal, carries every source/drain within the DRM's
-20 µm `DF.13_LV`/`DF.14_LV` distance, and — for substrate taps — sits on the
+net through the drawn metal, carries every point of every source/drain within the DRM's
+20 µm `DF.13_LV`/`DF.14_LV` distance (per point, except `bias_core` and the top cell, held to a recorded ceiling per [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733)), and — for substrate taps — sits on the
 `VSS` net; and why the resolved-well compare itself proves each well tie
 reaches the net the reference names. What stays a design-review claim is the
 one thing no geometry can name: that `VSS` is the *right* net for the
@@ -1162,8 +1162,22 @@ because the channel's horizontal Metal1 tracks cannot be crossed on Metal1;
 the `NW2` entry from the row table, so a source-net edit cannot leave the
 well bias stale) — and each well's `Nwell` box is extended to enclose its own
 tie straps. `_assert_tap_coverage` holds the whole contract at build time on
-every cell: distance (true polygon distance, per well), contacted, tied to a
-labelled net, substrate taps on `VSS`. With real taps in every well, the LVS
+every cell: distance (*per point*, true Euclidean, per well: every point of
+every source/drain is within 20 µm of a tap of its own kind, and what is left
+uncovered after growing the taps by 20 µm is reported as the offender),
+contacted, tied to a labelled net, substrate taps on `VSS`. A run deeper than
+19.3 µm (the 0.7 µm standoff plus its own depth would pass 20 µm) cannot be
+served by one edge strap: its far corners are `depth + 0.7` µm from it
+however the strap is drawn, so `_tap_side_post` extends that run's strap into
+an L down the run's end (the one 20 µm-deep input-pair finger in `NW2`'s
+well; `klt tap-distance` reads that island at 10.7 µm). The earlier per-polygon
+form of the assertion measured each finger's *nearest* point and read 0.7 µm
+for that finger; the per-point form is what caught it. `bias_core`'s two
+Nwells (41.2 µm and 29.0 µm, measured with `klt tap-distance`) fail the same
+per-point rule and are outside #532's scope: `_TAP_DISTANCE_CEILINGS` holds
+`bias_core` and the assembled top cell to those figures so they cannot get
+worse, and [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733) tracks
+the fix. With real taps in every well, the LVS
 compare proves the tie *nets* too: `temp_core`'s wells both resolve
 (`resolved_wells`), so a strap that reached the wrong net is a topology
 mismatch, not a silent pass.
@@ -1418,8 +1432,8 @@ recorded at `layout/reports/temp_por_top/stats.json`):
 ```
 top_cell: temp_por_top
 bbox_um: (-140.25, -540.25) - (1194.25, 254.25)  1334.5 x 794.5
-area_um2: 423728.7525
-density: 0.3996459855021444
+area_um2: 423941.8761
+density: 0.39984699615023767
 ```
 
 Three defensible numbers, all measured off the same committed GDS, differ by
@@ -1430,7 +1444,7 @@ not left implicit:
 | --- | ---: | --- |
 | **This cell's bounding-box footprint (the row's measurement convention)** | **1334.5 × 794.5 µm = 1 060 260.25 µm² (1.06026025 mm²)** | `stats.json`'s `bbox_um` |
 | Sum of the four sub-cells' own bounding boxes (`bias_core` 435.4 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.005 µm) | 343 709 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward |
-| Drawn-polygon area summed across layers | 423 728.8 µm² ≈ 0.423729 mm² | `stats.json`'s `total.area_um2` |
+| Drawn-polygon area summed across layers | 423 941.9 µm² ≈ 0.423942 mm² | `stats.json`'s `total.area_um2` |
 
 The footprint is ~3.1× the sum of the sub-cells' own boxes; the gap is
 floorplan spacing (`TOP_PLACEMENT`'s instance layout, the full-width rails,
@@ -1985,7 +1999,7 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:77b86ce2189ae17d6922c4940b981d8a9c6294c92a420cf55f013690272f188d`,
+  sha256:0ce98ca2442fb16a219d6db432cb959db8370a02a571f070737a0ffed6e43c3c`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
   sha256:efb62a55466a3fa83845071d4a2ea74f32a0e7e40ad9506690db947298500170`,

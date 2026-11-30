@@ -35,47 +35,6 @@ except ImportError:  # pragma: no cover - exercised on hosts without klayout
 
 
 @unittest.skipUnless(kdb is not None, "klayout python module not available")
-class PolygonDistanceTest(unittest.TestCase):
-    """``_polygon_distance_um`` is a *true* distance, not a bbox one.
-
-    ``layout/drc-newer-klt-triage.md`` 5.5 records both traps this file's
-    assertion must not fall into: bounding-box distance reads 0 for anything
-    inside a tap ring's bbox (the ring swallows its own array), and
-    ``Region.sized(20 um)`` + ``interacting`` grows square corners, up to
-    20*(sqrt(2)-1) ~= 8.3 um too permissive diagonally.
-    """
-
-    def _poly(self, box):
-        return kdb.Polygon(
-            kdb.Box(round(box[0] * 1000), round(box[1] * 1000),
-                    round(box[2] * 1000), round(box[3] * 1000))
-        )
-
-    def test_disjoint_rectangles_measure_the_gap(self):
-        self.assertEqual(
-            bc._polygon_distance_um(0.001, self._poly((0, 0, 1, 1)),
-                                    self._poly((1.5, 0, 2.5, 1))),
-            0.5,
-        )
-
-    def test_diagonal_offset_measures_euclidean_not_coordinate(self):
-        # A 3-4-5 offset: a bbox (Chebyshev) reading would say 4.
-        self.assertEqual(
-            bc._polygon_distance_um(0.001, self._poly((0, 0, 1, 1)),
-                                    self._poly((4, 5, 5, 6))),
-            5.0,
-        )
-
-    def test_a_ring_stands_its_hole_edge_from_material_inside_it(self):
-        ring = kdb.Polygon(kdb.Box(0, 0, 30000, 30000))
-        ring.insert_hole(kdb.Box(5000, 5000, 25000, 25000))
-        inside = self._poly((10, 10, 20, 20))
-        # The ring's bbox swallows `inside`, so a bbox distance reads 0; the
-        # true point-set distance is to the hole's edge, 5 um away.
-        self.assertEqual(bc._polygon_distance_um(0.001, ring, inside), 5.0)
-
-
-@unittest.skipUnless(kdb is not None, "klayout python module not available")
 class TapCoverageAssertionTest(unittest.TestCase):
     """The assertion itself, on synthetic bodies small enough to reason about.
 
@@ -148,6 +107,55 @@ class TapCoverageAssertionTest(unittest.TestCase):
         with self.assertRaises(AssertionError) as raised:
             bc._assert_tap_coverage(b, "tap_coverage_synthetic")
         self.assertIn("DF.14_LV", str(raised.exception))
+
+    def _deep_body(self, depth):
+        """A field NMOS ``depth`` um deep (gate poly near its foot) plus the
+        usual tapped in-well PMOS; the caller adds the substrate tap."""
+        b = bc.CellBuilder("tap_coverage_synthetic")
+        b.box(bc.COMP, 0.0, 0.0, 2.0, depth)
+        b.box(bc.POLY2, 0.0, 0.4, 2.0, 0.8)
+        b.box(bc.NWELL, 40.0, -1.0, 50.0, 12.0)
+        b.box(bc.COMP, 42.0, 0.0, 44.0, 1.0)
+        b.box(bc.POLY2, 42.0, 0.4, 44.0, 0.8)
+        self._well_tap(b, 42.0, 2.0, 44.0, 3.0)
+        return b
+
+    def test_a_deep_run_with_its_strap_off_one_edge_bites(self):
+        # The shape that escaped the nearest-point test: a strap 0.7 um off
+        # the run's near edge (so the nearest corner reads 0.7 um) while the
+        # run's far corner is 25.7 um away. A per-polygon minimum passes it;
+        # the per-point rule must not.
+        b = self._deep_body(25.0)
+        self._sub_tap(b, 0.0, -1.7, 2.0, -0.7)
+        with self.assertRaises(AssertionError) as raised:
+            bc._assert_tap_coverage(b, "tap_coverage_synthetic")
+        self.assertIn("DF.14_LV", str(raised.exception))
+        self.assertIn("per point", str(raised.exception))
+
+    def test_a_deep_run_with_a_post_down_its_end_passes(self):
+        # The same run, now with a tap post along its end: every point is
+        # within a couple of um of a tap.
+        b = self._deep_body(25.0)
+        self._sub_tap(b, 0.0, -1.7, 2.0, -0.7)
+        self._sub_tap(b, 2.7, -1.7, 3.7, 25.0)
+        bc._assert_tap_coverage(b, "tap_coverage_synthetic")  # no raise
+
+    def test_a_run_just_inside_the_limit_passes(self):
+        # 19.3 um deep + the 0.7 um standoff = 20.0 um to the far edge: at
+        # the limit, not past it.
+        b = self._deep_body(19.3)
+        self._sub_tap(b, 0.0, -1.7, 2.0, -0.7)
+        bc._assert_tap_coverage(b, "tap_coverage_synthetic")  # no raise
+
+    def test_the_post_rule_matches_the_limit(self):
+        self.assertFalse(bc._tap_depth_needs_post(19.3))
+        self.assertTrue(bc._tap_depth_needs_post(19.4))
+        self.assertTrue(bc._tap_depth_needs_post(20.0))
+
+    def test_only_recorded_cells_get_a_ceiling(self):
+        self.assertEqual(bc._tap_distance_ceiling_um("temp_core"), 20.0)
+        self.assertEqual(bc._tap_distance_ceiling_um("por_comparator"), 20.0)
+        self.assertGreater(bc._tap_distance_ceiling_um("bias_core"), 41.2)
 
     def test_a_floating_tap_bites(self):
         # Contacted, implanted, and metal-covered -- but its metal reaches no

@@ -912,8 +912,10 @@ CELLS = {
         # dummy* finger declares, whose well-biased body has no schematic
         # card to read it from. NW1 rides the VDD rail like every pfet
         # bulk in this block; NW2 rides NT, the input pair's tail node,
-        # because the pair's sources sit there -- tying that well to VDD
-        # would forward-bias its drain-well junction.
+        # because the schematic bulk of the pair is NT (design/netlist/
+        # temp_core.spice declares it so) and the drawn tie must follow the
+        # bulk the circuit was simulated with; a VDD tie would change the
+        # pair's body bias, not just its name.
         "well_ties": {"NW1": "VDD", "NW2": "NT"},
     },
     "por_output_chain": {

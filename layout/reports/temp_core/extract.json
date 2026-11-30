@@ -2089,7 +2089,7 @@
       "name": "EN",
       "pin": true,
       "device_count": 4,
-      "net_id": 14,
+      "net_id": 17,
       "pin_index": 1,
       "label_positions_um": [
         {
@@ -2103,7 +2103,7 @@
       "name": "ENB",
       "pin": true,
       "device_count": 8,
-      "net_id": 15,
+      "net_id": 16,
       "pin_index": 2,
       "label_positions_um": [
         {
@@ -2159,7 +2159,7 @@
       "name": "M3D",
       "pin": true,
       "device_count": 4,
-      "net_id": 22,
+      "net_id": 21,
       "pin_index": 6,
       "label_positions_um": [
         {
@@ -2229,7 +2229,7 @@
       "name": "NBG",
       "pin": true,
       "device_count": 5,
-      "net_id": 16,
+      "net_id": 18,
       "pin_index": 11,
       "label_positions_um": [
         {
@@ -2271,7 +2271,7 @@
       "name": "NR",
       "pin": true,
       "device_count": 4,
-      "net_id": 21,
+      "net_id": 22,
       "pin_index": 14,
       "label_positions_um": [
         {
@@ -2285,7 +2285,7 @@
       "name": "NT",
       "pin": true,
       "device_count": 18,
-      "net_id": 17,
+      "net_id": 14,
       "pin_index": 15,
       "label_positions_um": [
         {
@@ -2327,7 +2327,7 @@
       "name": "PCAS",
       "pin": true,
       "device_count": 9,
-      "net_id": 18,
+      "net_id": 15,
       "pin_index": 18,
       "label_positions_um": [
         {
@@ -2369,7 +2369,7 @@
       "name": "T0",
       "pin": true,
       "device_count": 4,
-      "net_id": 5,
+      "net_id": 6,
       "pin_index": 21,
       "label_positions_um": [
         {
@@ -2383,7 +2383,7 @@
       "name": "T1",
       "pin": true,
       "device_count": 4,
-      "net_id": 6,
+      "net_id": 7,
       "pin_index": 22,
       "label_positions_um": [
         {
@@ -2397,7 +2397,7 @@
       "name": "T2",
       "pin": true,
       "device_count": 4,
-      "net_id": 3,
+      "net_id": 4,
       "pin_index": 23,
       "label_positions_um": [
         {
@@ -2411,7 +2411,7 @@
       "name": "T3",
       "pin": true,
       "device_count": 4,
-      "net_id": 4,
+      "net_id": 5,
       "pin_index": 24,
       "label_positions_um": [
         {
@@ -2425,7 +2425,7 @@
       "name": "T4",
       "pin": true,
       "device_count": 4,
-      "net_id": 1,
+      "net_id": 2,
       "pin_index": 25,
       "label_positions_um": [
         {
@@ -2439,7 +2439,7 @@
       "name": "T5",
       "pin": true,
       "device_count": 3,
-      "net_id": 2,
+      "net_id": 3,
       "pin_index": 26,
       "label_positions_um": [
         {
@@ -4022,10 +4022,10 @@
       "released": false
     },
     "input": {
-      "content_hash": "sha256:ffcb31808d17884690bd646a4eaae61bd3f013cf73b7f9aa2a9b0690a4221cdd",
+      "content_hash": "sha256:bb959a85a179b16878f1eb28bccd4d18c37f02f5cf97dff38026b674bc1c70bb",
       "role": "layout"
     },
-    "gds_sha256": "ffcb31808d17884690bd646a4eaae61bd3f013cf73b7f9aa2a9b0690a4221cdd"
+    "gds_sha256": "bb959a85a179b16878f1eb28bccd4d18c37f02f5cf97dff38026b674bc1c70bb"
   },
   "parasitics": null,
   "spef_path": null,
