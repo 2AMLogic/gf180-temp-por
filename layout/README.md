@@ -1989,8 +1989,10 @@ throwaway two-tie probe against `bias_core.gds` with both taps
 `tap_is_dedicated: true` and no narrowing merged `BIAS_OK`/`IBIAS`/`VDD`/
 `VREF` into one electrical net and reported *every* declared well tied to
 *every* declared net, including a vertical-PNP base tub whose real tie is
-`VSS`, not `VDD`. Narrowing every `tap_boxes` entry to the specific comp this
-spec's own commentary names (never the whole device row, never a ring's
+`VSS`, not `VDD`. Narrowing every `tap_boxes` entry to the specific comp the
+spec's sidecar
+[`temp_por_top.erc-supply-spec-NOTES.md`](cells/temp_por_top.erc-supply-spec-NOTES.md)
+names (never the whole device row, never a ring's
 enclosing rectangle) is what keeps this report's `erc_status: clean` a
 statement about real taps rather than an artifact of how broadly they were
 declared — confirmed by deleting, one region at a time, the tap box(es) that
@@ -2231,7 +2233,9 @@ The four entries, and what each one is about:
   perimeter ring that is within 1% of the whole top cell's own extent and
   would grade `degenerate_well_assertion`).
 
-See the spec's own `_comment` block for the full per-entry justification,
+See the spec's sidecar
+[`temp_por_top.erc-supply-spec-NOTES.md`](cells/temp_por_top.erc-supply-spec-NOTES.md)
+for the full per-entry justification,
 including the falsifiability checks run against this GDS before any of the
 above was combined into one spec (each class verified to produce a real
 `erc.missing_tie` finding when the tap box(es) tying one of its wells/tubs/
