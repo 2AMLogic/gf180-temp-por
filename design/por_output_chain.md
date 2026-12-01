@@ -1217,10 +1217,10 @@ Decomposing each edge's dwell as `(V_trip − V0) / slope`
 | | `V0` (ramp's start) | slope | `V_trip` (`NDG` at `PGDG` = 1.0 V) | journey `V_trip − V0` | dwell |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | falling, schematic | 0.1012 V | +0.31625 V/µs | 0.7144 V | 0.6132 V | 2.009 µs |
-| falling, post-layout | 0.3630 V | +0.25249 V/µs | 0.7201 V | 0.3571 V | 1.445 µs |
+| falling, post-layout | 0.3631 V | +0.25241 V/µs | 0.7200 V | 0.3569 V | 1.445 µs |
 | | | −20.2 % | **+0.8 %** | −41.8 % | −28.1 % |
 | rising, schematic | 3.2269 V | −0.23840 V/µs | 0.7040 V | 2.5229 V | 10.719 µs |
-| rising, post-layout | 2.9588 V | −0.17201 V/µs | 0.7010 V | 2.2578 V | 13.252 µs |
+| rising, post-layout | 2.9588 V | −0.17201 V/µs | 0.7010 V | 2.2578 V | 13.253 µs |
 | | | −27.8 % | **−0.4 %** | −10.5 % | **+23.6 %** |
 
 **The `XMG1`/`XMG2` trip-point hypothesis is refuted.** `V_trip` moves by
@@ -1258,22 +1258,28 @@ capacitances onto the schematic netlist, one group at a time
 | variant | `V0` | slope | dwell |
 | --- | ---: | ---: | ---: |
 | `schematic` | 0.1012 V | +0.31625 V/µs | 2.009 µs |
-| `sch+cndg` — only the 38.58 fF on `NDG` | 0.0941 V | +0.26675 V/µs | **2.403 µs** |
+| `sch+cndg` — only the 52.68 fF on `NDG` | 0.0922 V | +0.25192 V/µs | **2.549 µs** |
 | `sch+ctail` — only the 34.12 / 34.26 fF on `NDGP` / `NDGN` | 0.3952 V | +0.32764 V/µs | **1.000 µs** |
-| `sch+call` — all three | 0.3478 V | +0.27768 V/µs | 1.356 µs |
-| `postlayout` (the real extracted netlist) | 0.3630 V | +0.25249 V/µs | 1.445 µs |
+| `sch+call` — all three | 0.3336 V | +0.26246 V/µs | 1.489 µs |
+| `postlayout` (the real extracted netlist) | 0.3631 V | +0.25241 V/µs | 1.445 µs |
 
 Clean separation: the `NDG` shunt moves the **slope** and nothing else, and on
-its own it *lengthens* the dwell by 20 %. The tail-node shunts move **`V0`**
+its own it *lengthens* the dwell by 27 %. The tail-node shunts move **`V0`**
 and nothing else, and on their own they *halve* it. `sch+call` lands within
-6.2 % of the real extracted netlist, so those three capacitances are
-essentially the whole story (the residual is the extraction's larger drawn
-junction areas and the other nets' parasitics).
+about 3 % of the real extracted netlist — 1.489 µs against 1.445 µs, on the long
+side — and within 0.5 % at `tt_27c_3.30v` and `ss_-40c_2.97v`, so those three
+capacitances are essentially the whole story. **The decomposition conclusion
+survives the corrected `NDG` shunt, and tightens** (#716, #719): with that
+shunt read from the extraction rather than from a hand copy 26.8 % light,
+`sch+call` moved from 6 % *short* of the netlist on this control's previous
+run to 3 % *long* of it. What is left over is what the three lumped shunts
+leave out — the extraction's larger drawn junction areas, the other nets'
+parasitics and the star model's series arms.
 
 The arithmetic is first-order but it closes: `NDGP` carries 34.1 fF and swings
 ~2.46 V when `XMDGPI` turns on (3.63 V down to the 1.17 V it tracks mid-ramp),
-so it dumps ~84 fC; the falling ramp itself only has to move ~172 fC (`CDG`
-242 fF plus the extraction's 38.6 fF on `NDG`, across the schematic's 0.613 V
+so it dumps ~84 fC; the falling ramp itself only has to move ~181 fC (`CDG`
+242 fF plus the extraction's 52.7 fF on `NDG`, across the schematic's 0.613 V
 journey). **A tail node carrying one seventh of `CDG` moves half the dwell**,
 because it swings four times as far as the ramp does.
 
@@ -1350,10 +1356,11 @@ Two observations that are worth more than any capacitor in this cell:
   read "the tail parasitic did this" as "route `NDGP`/`NDGN` shorter and the
   problem goes away". It does go away — and takes ceiling headroom with it, for
   exactly the same reason: `sch+cndg` (the `NDG` shunt with the tail shunts
-  removed) reads 5.101 µs at `ss_-40c_2.97v` against the post-layout netlist's
-  4.483 µs on the current extraction, which scales to ≈9.8 µs at half `IBIAS`,
-  i.e. ~2 % under the ceiling — the same ≈9.8 µs the pre-#314 numbers gave
-  (4.167 µs, 8.02 µs there). The two bounds move together whichever node is
+  removed) reads 5.355 µs at `ss_-40c_2.97v` against the post-layout netlist's
+  4.483 µs on the current extraction, which scales to ≈10.3 µs at half `IBIAS`,
+  i.e. ~3 % *over* the ceiling — where this control's previous run, with the
+  `NDG` shunt hand-copied at 38.58 fF, read 5.101 µs, ≈9.8 µs, ~2 % under it
+  (the pre-#314 post-layout netlist itself: 4.167 µs, 8.02 µs there). The two bounds move together whichever node is
   touched. Under the
   `IBIAS` tolerance assumed today there is no capacitance in this cell that
   separates them; a tighter `IBIAS` envelope is what creates the room.
