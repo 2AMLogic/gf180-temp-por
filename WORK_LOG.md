@@ -10,6 +10,8 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ### 2026-12-01
 
+- **PR #742**: test(sim): re-run deglitch-asymmetry probe on the corrected NDG shunt
+- **Issue #719** (closed): Re-run run_deglitch_asym_probe.py against the corrected NDG shunt: decks, results.md and design/por_output_chain.md still publish 38.58 fF
 - **PR #740**: feat(sim): add --use-record to settle a contested rung in the brownout-slew derived records
 - **PR #738**: refactor(sim): read MC sample logs back through one montecarlo.load_samples
 - **Issue #734** (closed): Consolidate Monte Carlo sample-log loading and derive-hook dispatch onto harness.montecarlo
