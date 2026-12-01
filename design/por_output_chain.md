@@ -1266,11 +1266,11 @@ capacitances onto the schematic netlist, one group at a time
 Clean separation: the `NDG` shunt moves the **slope** and nothing else, and on
 its own it *lengthens* the dwell by 27 %. The tail-node shunts move **`V0`**
 and nothing else, and on their own they *halve* it. `sch+call` lands within
-3.0 % of the real extracted netlist — 1.489 µs against 1.445 µs, on the long
+about 3 % of the real extracted netlist — 1.489 µs against 1.445 µs, on the long
 side — and within 0.5 % at `tt_27c_3.30v` and `ss_-40c_2.97v`, so those three
 capacitances are essentially the whole story. **The decomposition conclusion
 survives the corrected `NDG` shunt, and tightens** (#716, #719): with that
-shunt read from the extraction rather than from a hand copy 36.5 % light,
+shunt read from the extraction rather than from a hand copy 26.8 % light,
 `sch+call` moved from 6 % *short* of the netlist on this control's previous
 run to 3 % *long* of it. What is left over is what the three lumped shunts
 leave out — the extraction's larger drawn junction areas, the other nets'
@@ -1358,9 +1358,9 @@ Two observations that are worth more than any capacitor in this cell:
   exactly the same reason: `sch+cndg` (the `NDG` shunt with the tail shunts
   removed) reads 5.355 µs at `ss_-40c_2.97v` against the post-layout netlist's
   4.483 µs on the current extraction, which scales to ≈10.3 µs at half `IBIAS`,
-  i.e. ~3 % *over* the ceiling — where the pre-#314 run of this control read
-  5.101 µs, ≈9.8 µs, ~2 % under it (the post-layout netlist itself: 4.167 µs,
-  8.02 µs there). The two bounds move together whichever node is
+  i.e. ~3 % *over* the ceiling — where this control's previous run, with the
+  `NDG` shunt hand-copied at 38.58 fF, read 5.101 µs, ≈9.8 µs, ~2 % under it
+  (the pre-#314 post-layout netlist itself: 4.167 µs, 8.02 µs there). The two bounds move together whichever node is
   touched. Under the
   `IBIAS` tolerance assumed today there is no capacitance in this cell that
   separates them; a tighter `IBIAS` envelope is what creates the room.
