@@ -3,14 +3,12 @@
 Current workflow state, maintained by Guide.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-11-28T06:46:38Z (snapshot; compare against live labels)_
+_Generated: 2026-12-01T15:36:28Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#560**: fix: correct drifted LVS prose counts and police them against committed reports *(held: champion ratification hold)*
 - **#615**: layout: draw the missing substrate and well taps DF.13/DF.14 need *(held: champion ratification hold)*
-- **#701**: chore: resync installed Loom surfaces *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -37,7 +35,7 @@ _None._
 
 `loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
 
-- **#510**: LVS net and pin counts quoted in prose drifted from the committed lvs.json reports — open PR #560 (held)
+_None._
 
 ## In Progress
 
@@ -45,8 +43,6 @@ Issues currently being built (`loom:building`).
 
 - **#416**: POR threshold rows: N=500 cannot demonstrate the 99.73 % [3σ] yield; need a larger campaign
 - **#532**: temp_core and por_comparator_bias_okb_inv have no substrate or well tap within 20 um of their MOS rows (DF.13_LV / DF.14_LV)
-- **#696**: Consolidate duplicate DR-030 artifact-manifest validation onto sim/harness/evidence_store.py
-- **#699**: Consolidate duplicated batch toolchain resolution into sim/harness/cliutil.py
 
 ## PRs Awaiting Review
 
@@ -58,11 +54,7 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#560**: fix: correct drifted LVS prose counts and police them against committed reports — closes #510 *(held: champion ratification hold)*
 - **#615**: layout: draw the missing substrate and well taps DF.13/DF.14 need — closes #532 *(held: champion ratification hold)*
-- **#697**: fix: validate artifact manifests before append-only installation — closes #696
-- **#700**: refactor: share the batch-aware toolchain preamble across the four --backend entry points — closes #699
-- **#701**: chore: resync installed Loom surfaces *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -79,14 +71,14 @@ Issues carrying `loom:curated`.
 - **#417**: Item 6: sampled negative control for the Monte Carlo yield campaigns *(curated)* *(held)*
 - **#452**: temp_core: implement amplifier chop/auto-zero, gain mirror fix and trim re-balance (#415 step 2/3) *(curated)* *(held)*
 - **#508**: run_dwell_sweep.py's dwell_results.md carries no `- git:` provenance line (the fleet-scale fourth of the deglitch control set) *(curated)* *(held)*
-- **#510**: LVS net and pin counts quoted in prose drifted from the committed lvs.json reports *(curated)*
 - **#532**: temp_core and por_comparator_bias_okb_inv have no substrate or well tap within 20 um of their MOS rows (DF.13_LV / DF.14_LV) *(curated)*
 - **#551**: Re-run temp_por_top PEX grid: pex.json still cites the pre-#518 GDS revision *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
-- **#633**: Drop the unused native yield dependency from headless CI *(hermit)*
-- **#673**: Cite the archived brownout interpretation instead of reprinting its measurements *(hermit)*
+- **#633**: Drop the unused native yield dependency from headless CI *(hermit)* *(held)*
+- **#673**: Cite the archived brownout interpretation instead of reprinting its measurements *(hermit)* *(held)*
+- **#709**: Derive post-layout netlist provenance caveats from layout/postlayout/audit.json instead of 21 hand-copied tb.json notes *(hermit)* *(held)*
 
 ## Epics
 
@@ -96,15 +88,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 3 |
+| Operator merge-risk holds | 1 |
 | Very important | 1 |
 | Important | 4 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 4 |
-| Held, no other bucket | 10 |
+| In Progress (`loom:building`) | 2 |
+| Held, no other bucket | 13 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 5 |
-| Curated | 14 |
-| Architect / Hermit proposals | 2 |
+| Approved PRs awaiting merge | 1 |
+| Curated | 13 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
