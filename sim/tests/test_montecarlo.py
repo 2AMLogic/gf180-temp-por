@@ -10,10 +10,14 @@ same "no PDK required" bar sim/tests/test_harness.py holds itself to.
 
 from __future__ import annotations
 
+import importlib.util
+import json
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
@@ -258,6 +262,189 @@ class ParseSampleIdTests(unittest.TestCase):
         self.assertIsNone(montecarlo.parse_sample_id("nope_tt_27c_3.30v_s7", ["a", "b"]))
 
 
+class LoadSamplesTests(unittest.TestCase):
+    """``load_samples`` reads a record's raw logs back through the one stem
+    parser and the one derive-hook registry (#734) -- the loader both
+    ``signoff/yield_samples.py`` and ``analyze_breakdown.py`` used to
+    hand-roll, each with its own idea of what to do with a stray stem.
+    """
+
+    RECORD_ID = "rec1"
+    BINDING_POINTS = [
+        {"label": "a", "corner": "tt", "temp_c": 27, "vdd": 3.3},
+        {"label": "b", "corner": "ss", "temp_c": -40, "vdd": 3.63},
+    ]
+    TRIM_INPUTS = {
+        "vptat25_v": 4.3e-3 * 298.15,
+        "vptattgt_v": 4.3e-3 * 233.15 + 0.02,
+        "vtktgt_k": 233.15,
+    }
+
+    def _experiment(
+        self, tmp: Path, mc: dict, logs: dict[str, str], *, corners: Path | None = None
+    ) -> testbench.Testbench:
+        """A minimal MC experiment on disk: ``testbench/tb.json`` plus one
+        ``corners/<record-id>/<sample-id>.log`` per entry in ``logs``."""
+        experiment = tmp / "an-mc-experiment"
+        tb_dir = experiment / "testbench"
+        tb_dir.mkdir(parents=True)
+        (tb_dir / "x.spice").write_text("v1 out 0 dc {vdd_val}\n")
+        (tb_dir / "tb.json").write_text(
+            json.dumps({"name": "x", "netlist": "x.spice", "measure": {"vout": "v(out)"}, "mc": mc})
+        )
+        log_dir = (corners or experiment / "corners") / self.RECORD_ID
+        log_dir.mkdir(parents=True)
+        for stem, text in logs.items():
+            (log_dir / f"{stem}.log").write_text(text)
+        return testbench.load(tb_dir)
+
+    @staticmethod
+    def _log(**measurements: float) -> str:
+        return "".join(f"m_{name} = {value}\n" for name, value in measurements.items())
+
+    def test_samples_are_grouped_by_label_and_ordered_by_sample_index(self):
+        # Lexical stem order (s1, s10, s2) is not sample order.
+        with tempfile.TemporaryDirectory() as tmp:
+            tb = self._experiment(
+                Path(tmp),
+                {"binding_points": self.BINDING_POINTS},
+                {
+                    "a_tt_27c_3.30v_s10": self._log(vout=10.0),
+                    "a_tt_27c_3.30v_s2": self._log(vout=2.0),
+                    "b_ss_-40c_3.63v_s0": self._log(vout=0.0),
+                    "a_tt_27c_3.30v_s1": self._log(vout=1.0),
+                },
+            )
+            out = montecarlo.load_samples(tb, self.RECORD_ID)
+        self.assertEqual(list(out), ["a", "b"])  # every manifest label, in manifest order
+        self.assertEqual([s.sample for s in out["a"]], [1, 2, 10])
+        self.assertEqual([s.measurements["vout"] for s in out["a"]], [1.0, 2.0, 10.0])
+        self.assertEqual(
+            out["a"][0],
+            montecarlo.LoadedSample(
+                label="a",
+                corner="tt",
+                temp_c=27.0,
+                supply="3.30",  # verbatim, the way parse_sample_id returns it
+                sample=1,
+                measurements={"vout": 1.0},
+            ),
+        )
+        self.assertEqual([s.sample for s in out["b"]], [0])
+
+    def test_a_binding_point_that_left_no_log_comes_back_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tb = self._experiment(
+                Path(tmp),
+                {"binding_points": self.BINDING_POINTS},
+                {"a_tt_27c_3.30v_s0": self._log(vout=1.0)},
+            )
+            out = montecarlo.load_samples(tb, self.RECORD_ID)
+        self.assertEqual(list(out), ["a", "b"])
+        self.assertEqual(out["b"], [])
+
+    def test_the_manifest_derive_hook_is_applied_per_sample(self):
+        mc = {"binding_points": self.BINDING_POINTS, "derive": "temp_trim"}
+        with tempfile.TemporaryDirectory() as tmp:
+            tb = self._experiment(Path(tmp), mc, {"a_tt_27c_3.30v_s0": self._log(**self.TRIM_INPUTS)})
+            out = montecarlo.load_samples(tb, self.RECORD_ID)
+        self.assertEqual(
+            out["a"][0].measurements,
+            {**self.TRIM_INPUTS, **montecarlo.derive_temp_trim(self.TRIM_INPUTS)},
+        )
+
+    def test_without_a_derive_hook_nothing_is_derived(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tb = self._experiment(
+                Path(tmp),
+                {"binding_points": self.BINDING_POINTS},
+                {"a_tt_27c_3.30v_s0": self._log(**self.TRIM_INPUTS)},
+            )
+            out = montecarlo.load_samples(tb, self.RECORD_ID)
+        self.assertEqual(out["a"][0].measurements, self.TRIM_INPUTS)
+
+    def test_an_unknown_derive_hook_is_rejected_before_any_log_is_read(self):
+        # No logs at all under corners/: the manifest error still wins, so
+        # the hook is resolved once up front rather than per sample.
+        mc = {"binding_points": self.BINDING_POINTS, "derive": "not-a-real-hook"}
+        with tempfile.TemporaryDirectory() as tmp:
+            tb = self._experiment(Path(tmp), mc, {})
+            with self.assertRaises(ManifestError):
+                montecarlo.load_samples(tb, self.RECORD_ID)
+
+    def test_strict_rejects_a_stem_no_binding_point_accounts_for(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tb = self._experiment(
+                Path(tmp),
+                {"binding_points": self.BINDING_POINTS},
+                {
+                    "a_tt_27c_3.30v_s0": self._log(vout=1.0),
+                    "zz_tt_27c_3.30v_s0": self._log(vout=2.0),
+                },
+            )
+            with self.assertRaisesRegex(ValueError, "zz_tt_27c_3.30v_s0"):
+                montecarlo.load_samples(tb, self.RECORD_ID)
+
+    def test_duplicate_index_is_rejected_in_strict_mode_and_keeps_first_in_lenient_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tb = self._experiment(
+                Path(tmp),
+                {"binding_points": self.BINDING_POINTS},
+                {
+                    "a_tt_27c_3.30v_s1": self._log(vout=1.0),
+                    "a_tt_27c_3.30v_s01": self._log(vout=2.0),
+                },
+            )
+            with self.assertRaisesRegex(ValueError, "sample 1"):
+                montecarlo.load_samples(tb, self.RECORD_ID)
+            out = montecarlo.load_samples(tb, self.RECORD_ID, strict=False)
+        # load_points reads s01 before s1 in filename order.
+        self.assertEqual([(s.sample, s.measurements) for s in out["a"]], [(1, {"vout": 2.0})])
+
+    def test_lenient_skips_foreign_stems_and_empty_logs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tb = self._experiment(
+                Path(tmp),
+                {"binding_points": self.BINDING_POINTS},
+                {
+                    "a_tt_27c_3.30v_s0": self._log(vout=1.0),
+                    "a_tt_27c_3.30v_s1": "* nothing measurable came out of this one\n",
+                    "zz_tt_27c_3.30v_s2": self._log(vout=2.0),
+                },
+            )
+            out = montecarlo.load_samples(tb, self.RECORD_ID, strict=False)
+        self.assertEqual([s.sample for s in out["a"]], [0])
+
+    def test_a_caller_may_point_at_another_corners_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            elsewhere = Path(tmp) / "elsewhere"
+            tb = self._experiment(
+                Path(tmp),
+                {"binding_points": self.BINDING_POINTS},
+                {"a_tt_27c_3.30v_s0": self._log(vout=1.0)},
+                corners=elsewhere,
+            )
+            with self.assertRaises(FileNotFoundError):
+                montecarlo.load_samples(tb, self.RECORD_ID)
+            out = montecarlo.load_samples(tb, self.RECORD_ID, corners_dir=elsewhere)
+        self.assertEqual(len(out["a"]), 1)
+
+    def test_errors_is_passed_through_to_the_log_reader(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tb = self._experiment(
+                Path(tmp),
+                {"binding_points": self.BINDING_POINTS},
+                {"a_tt_27c_3.30v_s0": self._log(vout=1.0)},
+            )
+            # A hand note with a non-UTF-8 degree sign beside the samples.
+            log_dir = tb.directory.parent / "corners" / self.RECORD_ID
+            (log_dir / "a_tt_27c_3.30v_s1.log").write_bytes(b"\xb0\n")
+            with self.assertRaises(UnicodeDecodeError):
+                montecarlo.load_samples(tb, self.RECORD_ID)
+            out = montecarlo.load_samples(tb, self.RECORD_ID, errors="replace", strict=False)
+        self.assertEqual([s.sample for s in out["a"]], [0])
+
+
 class DeckCompositionTests(unittest.TestCase):
     def setUp(self):
         import json
@@ -434,6 +621,89 @@ class SharedTrimModelTests(unittest.TestCase):
             src = script.read_text()
             self.assertIn("from harness.montecarlo import", src, str(script))
             self.assertIn("temp_trim_terms(", src, str(script))
+
+
+class SharedSampleLoaderTests(unittest.TestCase):
+    """A record's raw MC logs are read back through one loader (#734).
+
+    ``montecarlo.load_samples`` owns the stem -> ``(label, sample)`` split
+    and the ``mc.derive`` dispatch for every script that re-reads a record.
+    A hand-rolled copy in a script is how signoff evidence and a derived
+    analysis quietly stop agreeing on which samples belong to which binding
+    point, or on what the trimmed error is -- the drift #630 and #648
+    closed for the parser and the formula, reopened at the loader.
+    """
+
+    SCRIPTS = [
+        SIM_DIR.parent / "signoff" / "yield_samples.py",
+        SIM_DIR / "temp-accuracy-mc" / "analyze_breakdown.py",
+    ]
+
+    def test_scripts_do_not_parse_stems_or_apply_the_trim_hook_themselves(self):
+        for script in self.SCRIPTS:
+            src = script.read_text()
+            for call in ("parse_sample_id(", "derive_temp_trim("):
+                self.assertNotIn(
+                    call,
+                    src,
+                    f"{script} calls {call[:-1]}() locally instead of reading "
+                    "through montecarlo.load_samples",
+                )
+
+    def test_scripts_route_through_the_shared_loader(self):
+        for script in self.SCRIPTS:
+            self.assertIn("montecarlo.load_samples(", script.read_text(), str(script))
+
+
+class BreakdownRegenerationTests(unittest.TestCase):
+    """``analyze_breakdown.py``'s committed derived records regenerate
+    byte-for-byte, headlessly (#734).
+
+    The breakdown is a derivation from committed raw logs, so its loader
+    being consolidated must not move a number: the same logs through the
+    same derive hook give the same table. The timestamp and author are read
+    back from the committed record -- they are the only inputs ``render``
+    takes that the logs do not determine.
+    """
+
+    RECORD_IDS = ("20260811-090721-3ec259f", "20260819-171829-b403a17")
+
+    def setUp(self):
+        script = SIM_DIR / "temp-accuracy-mc" / "analyze_breakdown.py"
+        spec = importlib.util.spec_from_file_location("analyze_breakdown_regen", script)
+        self.breakdown = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.breakdown)
+
+    def test_manifest_point_added_after_the_record_leaves_the_breakdown_unchanged(self):
+        record_id = self.RECORD_IDS[0]
+        expected = self.breakdown.derive_record(record_id)
+        tb = testbench.load(self.breakdown.EXPERIMENT_DIR)
+        tb.mc["binding_points"].append({"label": "new_point", "corner": "tt", "temp_c": 25, "vdd": 3.3})
+        with patch.object(testbench, "load", return_value=tb):
+            self.assertEqual(self.breakdown.derive_record(record_id), expected)
+
+    def test_empty_record_and_populated_point_with_too_few_samples_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.breakdown.CORNERS_DIR = Path(tmp)
+            logs = Path(tmp) / "rec1"
+            logs.mkdir()
+            (logs / "note.log").write_text("no measurements\n")
+            with self.assertRaisesRegex(ValueError, "no parseable per-sample logs"):
+                self.breakdown.derive_record("rec1")
+            (logs / "temp_hi_vdd_hi_tt_125c_3.63v_s1.log").write_text("m_only_partial = 1\n")
+            with self.assertRaisesRegex(ValueError, "temp_hi_vdd_hi: fewer than 2 usable samples"):
+                self.breakdown.derive_record("rec1")
+
+    def test_committed_breakdown_records_regenerate_byte_for_byte(self):
+        mod = self.breakdown
+        for record_id in self.RECORD_IDS:
+            with self.subTest(record_id=record_id):
+                committed = (mod.RECORDS_DIR / f"{record_id}-breakdown.md").read_text()
+                when, author = re.search(
+                    r"\*\*Timestamp / author\*\*: (\S+), (\S+)", committed
+                ).groups()
+                text = mod.render(record_id, mod.derive_record(record_id), when, author)
+                self.assertEqual(text, committed)
 
 
 class SummarizeTests(unittest.TestCase):
