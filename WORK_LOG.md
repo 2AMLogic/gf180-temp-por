@@ -6,6 +6,15 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+## Entries
+
+### 2026-12-01
+
+- **PR #740**: feat(sim): add --use-record to settle a contested rung in the brownout-slew derived records
+- **PR #738**: refactor(sim): read MC sample logs back through one montecarlo.load_samples
+- **Issue #734** (closed): Consolidate Monte Carlo sample-log loading and derive-hook dispatch onto harness.montecarlo
+- **Issue #723** (closed): parse_record() cannot read the #251 re-run rung records, so the derived-record scripts crash on the live records/ directory
+
 ### 2026-11-30
 
 - **PR #737**: fix(sim): refuse a rung-record Claim that spells more than one slew rate
