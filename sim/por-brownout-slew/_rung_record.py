@@ -52,11 +52,23 @@ supersession names the superseded rung's rate as well as the record's own;
 a positional read took the first and returned a plausible-looking wrong
 slew, where #723's unreadable Claim at least crashed. A Claim that spells
 more than one rate is now refused; the same rate repeated is not.
+
+``USE_RECORD_FLAG`` / ``add_use_record_argument()`` / ``use_record_lines()``
+are the CLI face of the one decision ``rungs_of()`` refuses to make itself
+(#723). A rung and its re-run sit at the same slew, and a ladder carries one
+rung per slew; which record the ladder carries there is an operator's
+per-run choice (the #723 ruling, option a), made through a repeatable
+``--use-record <record-id>`` on both scripts and handed to
+``rungs_of(chosen=...)``. Nothing is inferred from any record's ``Supersedes``
+field, and the flag is defined here once so the refusal that points at it
+names a flag the scripts really take.
 """
 
 from __future__ import annotations
 
+import argparse
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
@@ -98,6 +110,12 @@ PROVENANCE_RE = re.compile(r"^- \*\*Netlist provenance\*\*:\s*(\w+)")
 
 #: the two values sim/README.md defines for that field.
 PROVENANCES = ("schematic", "extracted")
+
+#: The repeatable flag both derived-record scripts expose for
+#: ``rungs_of(chosen=...)``: one rung record id per contested slew (#723).
+#: Defined here, next to the refusal that points at it, so the flag a
+#: refusal names is the one the scripts really take.
+USE_RECORD_FLAG = "--use-record"
 
 
 @dataclass
@@ -180,7 +198,30 @@ def parse_record(path: Path) -> Rung:
     )
 
 
-def rungs_of(records_dir: Path, provenance: str) -> list[Rung]:
+def add_use_record_argument(parser: argparse.ArgumentParser) -> None:
+    """Give ``parser`` the repeatable ``--use-record RECORD-ID`` flag.
+
+    The one definition of the flag (#723), so both derived-record scripts
+    expose the same surface and neither carries selection logic of its own:
+    each hands ``args.use_record`` straight to ``rungs_of(chosen=...)``.
+    """
+    parser.add_argument(
+        USE_RECORD_FLAG,
+        action="append",
+        default=[],
+        metavar="RECORD-ID",
+        help="where more than one rung record of the ladder's provenance "
+        "sits at the same slew, carry RECORD-ID there and drop the others at "
+        "that slew; repeat once per contested slew. An operator's per-run "
+        "choice (#723): nothing is read from any record's Supersedes field. "
+        "A record of the other provenance is ignored, so the same values can "
+        "be passed for both ladders.",
+    )
+
+
+def rungs_of(
+    records_dir: Path, provenance: str, chosen: Iterable[str] = ()
+) -> list[Rung]:
     """The ``provenance`` ladder under ``records_dir``, in increasing-slew
     order.
 
@@ -194,6 +235,18 @@ def rungs_of(records_dir: Path, provenance: str) -> list[Rung]:
     corner set, too: a ladder whose rungs were swept on different grids has
     no per-corner bracket to reduce to, so that is refused here rather than
     in each caller.
+
+    ``chosen`` settles the one thing this function refuses to decide itself
+    (#723): a slew at which the provenance has more than one rung record, a
+    rung and its re-run. Where a contested slew has exactly one id from
+    ``chosen`` among its records, that record is carried and the others at
+    that slew are dropped; nothing is read from any record's ``Supersedes``
+    field. Uncontested slews are untouched, an id of the other provenance is
+    ignored (so one ``chosen`` list serves both ladders), and with ``chosen``
+    empty the ladder -- and every refusal -- is exactly what it was without
+    it. Refused, each naming ``--use-record``: an id that is no rung record;
+    two ids at one slew; an id at a slew with no contest (an ignored flag
+    value is a silent mistake); and a contested slew no id settles.
     """
     if provenance not in PROVENANCES:
         raise ValueError(f"unknown provenance {provenance!r}; expected one of {PROVENANCES}")
@@ -210,19 +263,75 @@ def rungs_of(records_dir: Path, provenance: str) -> list[Rung]:
     by_slew: dict[float, list[str]] = {}
     for r in selected:
         by_slew.setdefault(r.slew_mvus, []).append(r.record_id)
-    duplicates = {slew: ids for slew, ids in by_slew.items() if len(ids) > 1}
-    if duplicates:
+    contested = {slew: ids for slew, ids in by_slew.items() if len(ids) > 1}
+    keep = _chosen_for_ladder(rungs, selected, contested, chosen)
+    unresolved = {
+        slew: ids for slew, ids in contested.items() if not keep & set(ids)
+    }
+    if unresolved:
         raise SystemExit(
             f"{provenance} ladder has more than one rung at the same slew: "
-            f"{duplicates} -- a re-run of an existing rung supersedes it, so "
-            "decide which record the ladder should carry before deriving from it"
+            f"{unresolved} -- a re-run of an existing rung supersedes it, so "
+            "decide which record the ladder should carry before deriving from "
+            f"it, and name it with {USE_RECORD_FLAG} <record-id> (once per "
+            "contested slew)"
         )
+    selected = [
+        r for r in selected if r.record_id in keep or r.slew_mvus not in contested
+    ]
     selected.sort(key=lambda r: r.slew_mvus)
     corner_ids = sorted(selected[0].status)
     for r in selected[1:]:
         if sorted(r.status) != corner_ids:
             raise ValueError(f"{r.record_id}: corner set does not match {selected[0].record_id}")
     return selected
+
+
+def _chosen_for_ladder(
+    rungs: list[Rung],
+    selected: list[Rung],
+    contested: dict[float, list[str]],
+    chosen: Iterable[str],
+) -> set[str]:
+    """The ``chosen`` ids that settle a contest on this ladder (#723).
+
+    Every way an id can fail to be a choice is refused rather than quietly
+    ignored, since an ignored flag value is a silent mistake. The one thing
+    left out without a word is an id of the other provenance: it is not this
+    ladder's to carry, and passing one flag value list for both ladders is
+    the point.
+    """
+    chosen = list(dict.fromkeys(chosen))
+    source_ids = {r.record_id for r in rungs}
+    unknown = [c for c in chosen if c not in source_ids]
+    if unknown:
+        raise SystemExit(
+            f"{USE_RECORD_FLAG} {unknown[0]}: no rung record with that id "
+            "-- a record id is the `Record <id>` first line of a rung "
+            "record, not of a derived one"
+        )
+    slew_of = {r.record_id: r.slew_mvus for r in selected}
+    here = [c for c in chosen if c in slew_of]
+    at_slew: dict[float, list[str]] = {}
+    for c in here:
+        at_slew.setdefault(slew_of[c], []).append(c)
+    twice = {slew: ids for slew, ids in at_slew.items() if len(ids) > 1}
+    if twice:
+        raise SystemExit(
+            f"{USE_RECORD_FLAG} names more than one record at the same slew: "
+            f"{twice} -- a ladder carries one rung per slew; keep only the "
+            "record it should carry"
+        )
+    provenance = selected[0].provenance
+    stray = [c for c in here if slew_of[c] not in contested]
+    if stray:
+        c = stray[0]
+        raise SystemExit(
+            f"{USE_RECORD_FLAG} {c}: that is the only {provenance} rung at "
+            f"{slew_of[c]:g} mV/us, so there is nothing to choose -- drop "
+            "the flag value"
+        )
+    return set(here)
 
 
 class CornerBracket(NamedTuple):
@@ -303,4 +412,33 @@ def derived_from_lines(rungs: list[Rung], script_name: str) -> list[str]:
         f"  - `{r.record_id}` -- rung `{r.label}`, {r.slew_mvus:.6g} mV/us -- "
         f"{sum(r.status.values())}/81 PASS"
         for r in rungs
+    ]
+
+
+def use_record_lines(rungs: list[Rung], chosen: Iterable[str]) -> list[str]:
+    """The ``**Rung selection**`` bullet, or nothing when ``chosen`` carried
+    no rung of this ladder (#723).
+
+    ``Derived from`` names the script to re-run; this names the
+    ``--use-record`` value the re-run needs, since without it the script
+    refuses on the same records. Only the records ``chosen`` actually
+    carried -- those present in ``rungs`` -- are named, so an id of the other
+    provenance leaves no trace in this ladder's record, and a ladder derived
+    without the flag renders exactly as it did before the flag existed.
+    """
+    carried = [r for r in rungs if r.record_id in set(chosen)]
+    if not carried:
+        return []
+    return [
+        (
+            "- **Rung selection**: where more than one rung record of this "
+            "ladder's provenance sits at the same slew, the ladder carries the "
+            "record named below and not the others at that slew -- an "
+            "operator's per-run choice through "
+            f"`{USE_RECORD_FLAG}` on the deriving script (#723), with nothing "
+            "read from any record's `Supersedes` field:"
+        )
+    ] + [
+        f"  - `{r.record_id}` -- rung `{r.label}`, {r.slew_mvus:.6g} mV/us"
+        for r in carried
     ]

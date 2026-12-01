@@ -2,6 +2,7 @@
 """Aggregate the #60 falling-slew ladder into a per-corner boundary table.
 
     python3 sim/por-brownout-slew/analyze_boundary.py
+    python3 sim/por-brownout-slew/analyze_boundary.py --use-record <record-id>
 
 Reads every existing ``records/*.md`` full-81-point-grid record under this
 experiment directory (each one is a single ladder "rung" -- a fixed falling
@@ -21,6 +22,11 @@ source record's own table.
 Writes ``records/<latest-record-id>-boundary.md``, citing every source
 record it read. Does not supersede any of them (a derived record is not a
 correction).
+
+Where a rung and its re-run both sit at one slew, the ladder is refused
+until ``--use-record`` names the one to carry (repeat it once per contested
+slew) -- an operator's per-run choice, recorded in the output; see
+``_rung_record.py`` (#723).
 """
 
 from __future__ import annotations
@@ -37,7 +43,8 @@ RECORDS_DIR = EXPERIMENT_DIR / "records"
 sys.path.insert(0, str(EXPERIMENT_DIR))
 
 from _rung_record import (  # noqa: E402
-    PROVENANCES, band_extent, corner_brackets, derived_from_lines, rungs_of,
+    PROVENANCES, add_use_record_argument, band_extent, corner_brackets,
+    derived_from_lines, rungs_of, use_record_lines,
 )
 
 
@@ -52,9 +59,10 @@ def main(argv: list[str] | None = None) -> int:
         "may not mix the two (#188); the default keeps this script's output "
         "the #60 schematic-level ladder it was written for.",
     )
+    add_use_record_argument(parser)
     args = parser.parse_args(argv)
 
-    rungs = rungs_of(RECORDS_DIR, args.provenance)
+    rungs = rungs_of(RECORDS_DIR, args.provenance, chosen=args.use_record)
     # Chronologically last source record (record-ids sort lexically the same
     # as chronologically, YYYYMMDD-HHMMSS-<sha>) supplies this derived
     # record's own id suffix -- not the highest-slew rung, which is an
@@ -110,6 +118,10 @@ def main(argv: list[str] | None = None) -> int:
             "not mix provenances (#188)."
         )
     lines.extend(derived_from_lines(rungs, "analyze_boundary.py"))
+    # Only when --use-record carried a rung of this ladder, for the same
+    # reason as the provenance line above: a default run renders exactly
+    # the committed record.
+    lines.extend(use_record_lines(rungs, args.use_record))
     lines.append("")
     lines.append(
         f"- **Binding corner**: `{binding[0]}` -- the lowest tested slew at "

@@ -2,6 +2,7 @@
 """Map the shape of the non-monotonic SS/-40 C transition band (#74).
 
     python3 sim/por-brownout-slew/analyze_transition_band.py
+    python3 sim/por-brownout-slew/analyze_transition_band.py --use-record <record-id>
 
 ``analyze_boundary.py`` answers "where is the bound?" and reduces every
 corner to a two-number bracket (fastest PASS, slowest FAIL). That reduction
@@ -39,13 +40,20 @@ DR-011's rule that it must sit on the safe side of the ENTIRE transition
 band is precisely what makes "some rung above it passed 81/81" not an
 argument for moving it. #74 characterizes the band; it does not touch the
 bound.
+
+Where a rung and its re-run both sit at one slew, the ladder is refused
+until ``--use-record`` names the one to carry (repeat it once per contested
+slew) -- an operator's per-run choice, recorded in the output; see
+``_rung_record.py`` (#723).
 """
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
@@ -57,7 +65,8 @@ CONTROL_JSON = EXPERIMENT_DIR / "control" / "results.json"
 sys.path.insert(0, str(EXPERIMENT_DIR))
 
 from _rung_record import (  # noqa: E402
-    Rung, band_extent, corner_brackets, derived_from_lines, rungs_of,
+    Rung, add_use_record_argument, band_extent, corner_brackets,
+    derived_from_lines, rungs_of, use_record_lines,
 )
 
 # control/run_band_mechanism.py is not an importable module name from here
@@ -73,7 +82,7 @@ band = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(band)
 
 
-def load_rungs() -> list[Rung]:
+def load_rungs(chosen: Iterable[str] = ()) -> list[Rung]:
     """The schematic ladder this record characterizes.
 
     Pinned to `schematic` rather than globbing every rung record, because
@@ -81,9 +90,10 @@ def load_rungs() -> list[Rung]:
     and a ladder may not mix the two (#188) -- and because `control/` below,
     whose event timings this record joins against the ladder, is itself a
     schematic-netlist control. Comes back in slew order, every rung checked
-    against the same corner set (#720).
+    against the same corner set (#720). ``chosen`` is the ``--use-record``
+    list, passed straight through (#723).
     """
-    return rungs_of(RECORDS_DIR, "schematic")
+    return rungs_of(RECORDS_DIR, "schematic", chosen=chosen)
 
 
 def load_control() -> dict | None:
@@ -92,8 +102,12 @@ def load_control() -> dict | None:
     return json.loads(CONTROL_JSON.read_text())
 
 
-def main() -> int:
-    rungs = load_rungs()
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_use_record_argument(parser)
+    args = parser.parse_args(argv)
+
+    rungs = load_rungs(args.use_record)
     ctl = load_control()
 
     corner_ids = sorted(rungs[0].status)
@@ -130,6 +144,7 @@ def main() -> int:
         "reads is at or above it."
     )
     L.extend(derived_from_lines(rungs, "analyze_transition_band.py"))
+    L.extend(use_record_lines(rungs, args.use_record))
     L.append("")
     L.append(
         "- **Netlist provenance**: derived -- none of its own; each source "

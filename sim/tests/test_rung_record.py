@@ -13,7 +13,7 @@ whose Claim spells the slew in a grammar ``CLAIM_RE`` cannot read takes down
 ``records/`` directory, for either ``--provenance``. That is what the two #251
 re-run records did: they spell the slew as ``<n> mV/us rung`` -- the number
 before the word "rung" -- while every earlier record spells it
-``rung '<letter>-slew-<n>mvus'`` or ``rung <n> mV/us``. These tests pin all
+``rung '<letter>-slew-<n>mvus'`` or ``rung <n> mV/us``. The tests below pin all
 three spellings against the committed records, and that the third alternative
 did not move how the first two parse.
 
@@ -22,15 +22,32 @@ The parser reads every rate the Claim spells, not the first it can find
 supersession -- is refused, the same rate repeated is not, and every committed
 record is pinned to the slew its rung is at.
 
+Past the grammar, the same records and the same scripts hit one more wall
+(#723, remainder): ``rungs_of()`` deliberately refuses a ladder with two rungs
+at one slew (#217), and both #251 records re-run the 2.30 mV/us rung at their
+provenance, so every derived-record script stops at that refusal on the live
+directory. The operator ruling on #723 chose explicit per-run selection:
+``rungs_of(..., chosen=[...])`` behind a repeatable ``--use-record`` on both
+scripts, naming the record the ladder carries at a contested slew, with
+nothing inferred from any record's ``Supersedes`` field. ``ChosenRungTests``
+pins that contract on synthetic ladders, ``CommittedLadderChoiceTests`` on the
+live ``records/``, and ``DerivedRecordChoiceTests`` on both scripts end to end
+-- over a copy of the rungs, so the live ``records/`` directory is never
+written to.
+
     python3 -m unittest discover -s sim/tests -t sim/tests -v
 """
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
+import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parents[1]
@@ -94,8 +111,33 @@ EXPECTED_SLEW = {
     "20260811-211601-431ce50": 2.3,
 }
 
+#: The record each #251 re-run contests at 2.30 mV/us at its provenance: the
+#: ladder's original rung there, which a choice of the re-run drops.
+CONTESTED_BY_RERUN = {
+    "schematic": "20260802-113700-3c3e728",
+    "extracted": "20260811-111437-88888f3",
+}
 
-def _write_record(records_dir: Path, record_id: str, claim: str) -> Path:
+
+#: Spelled here rather than imported, so the tests pin the CLI surface a
+#: reader of the refusal message is pointed at, not whatever the module
+#: currently calls it.
+USE_RECORD_FLAG = "--use-record"
+
+
+def _load(path: Path, name: str):
+    """Import a derived-record script by path -- it is a script, not a
+    module; the same way test_control_shared_helpers.py loads it (#720)."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _write_record(
+    records_dir: Path, record_id: str, claim: str, provenance: str = "schematic"
+) -> Path:
     """A minimal rung record in the grammar ``parse_record`` reads: the
     timestamp line, the given Claim, a provenance field and one PASS row per
     corner -- 81, because ``parse_record`` insists."""
@@ -105,11 +147,20 @@ def _write_record(records_dir: Path, record_id: str, claim: str) -> Path:
         f"# Record {record_id}\n"
         f"- **Record ID**: {record_id}\n"
         f"- **Claim**: {claim}\n"
-        "- **Netlist provenance**: schematic\n"
+        f"- **Netlist provenance**: {provenance}\n"
         "\n| corner | x | status |\n|---|---|---|\n"
         f"{rows}\n"
     )
     return path
+
+
+def _write_rung(
+    records_dir: Path, record_id: str, slew_mvus: float, provenance: str = "schematic"
+) -> None:
+    """A rung record at ``slew_mvus``, in the older bare-number spelling."""
+    _write_record(
+        records_dir, record_id, f"clause (c) -- rung {slew_mvus:g} mV/us", provenance
+    )
 
 
 class CommittedRecordTests(unittest.TestCase):
@@ -172,6 +223,15 @@ class CommittedRecordTests(unittest.TestCase):
             BARE_NUMBER_RECORD,
         }
         self.assertTrue(named <= seen, f"missing from {RECORDS_DIR}: {named - seen}")
+
+
+def _committed_sources() -> list:
+    """Every committed source rung record, parsed."""
+    return [
+        rr.parse_record(p)
+        for p in sorted(RECORDS_DIR.glob("*.md"))
+        if rr.is_source_record(p)
+    ]
 
 
 class ClaimGrammarTests(unittest.TestCase):
@@ -284,6 +344,345 @@ class ClaimGrammarTests(unittest.TestCase):
             ),
             3.46,
         )
+
+
+class ChosenRungTests(unittest.TestCase):
+    """``rungs_of(..., chosen=...)``: explicit per-run selection at a
+    contested slew (#723, operator ruling option a).
+
+    The ladder is assembled from synthetic rungs -- schematic at 2.3 (``A``,
+    and its re-run ``B``) and 3.4 (``C``); extracted at 2.3 (``D``, and its
+    re-run ``E``) and 2.5 (``F``) -- so each resolution and each refusal is
+    pinned on its own, without touching the live records.
+    """
+
+    A = "20260802-113700-0000001"  # schematic 2.3, contested by B
+    B = "20260811-211339-0000002"  # schematic 2.3, the re-run
+    C = "20260802-120940-0000003"  # schematic 3.4, uncontested
+    D = "20260811-111437-0000004"  # extracted 2.3, contested by E
+    E = "20260811-211601-0000005"  # extracted 2.3, the re-run
+    F = "20260811-110956-0000006"  # extracted 2.5, uncontested
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.records = Path(tmp.name)
+        for record_id, slew_mvus, provenance in (
+            (self.A, 2.3, "schematic"),
+            (self.B, 2.3, "schematic"),
+            (self.C, 3.4, "schematic"),
+            (self.D, 2.3, "extracted"),
+            (self.E, 2.3, "extracted"),
+            (self.F, 2.5, "extracted"),
+        ):
+            _write_rung(self.records, record_id, slew_mvus, provenance)
+
+    def _ladder(self, provenance: str, *chosen: str) -> list:
+        return rr.rungs_of(self.records, provenance, chosen=list(chosen))
+
+    def _ids(self, provenance: str, *chosen: str) -> list:
+        return [r.record_id for r in self._ladder(provenance, *chosen)]
+
+    def _refusal(self, provenance: str, *chosen: str) -> str:
+        with self.assertRaises(SystemExit) as cm:
+            self._ladder(provenance, *chosen)
+        self.assertIsInstance(cm.exception.code, str, "refusal must carry a message")
+        return cm.exception.code
+
+    # -- resolving a contest ----------------------------------------------
+
+    def test_the_chosen_record_is_carried_and_the_other_at_that_slew_dropped(self):
+        self.assertEqual(self._ids("schematic", self.B), [self.B, self.C])
+        self.assertEqual(self._ids("schematic", self.A), [self.A, self.C])
+        self.assertEqual(self._ids("extracted", self.E), [self.E, self.F])
+
+    def test_a_contest_is_resolved_whichever_record_is_chosen(self):
+        """The choice is the operator's: neither the older nor the newer
+        record is preferred by the code."""
+        for chosen in (self.A, self.B):
+            with self.subTest(chosen=chosen):
+                ladder = self._ladder("schematic", chosen)
+                self.assertEqual(
+                    [(r.record_id, r.slew_mvus) for r in ladder],
+                    [(chosen, 2.3), (self.C, 3.4)],
+                )
+
+    def test_the_dropped_record_is_absent_from_the_derived_from_lines(self):
+        lines = rr.derived_from_lines(self._ladder("schematic", self.B), "x.py")
+        text = "\n".join(lines)
+        self.assertIn(f"`{self.B}`", text)
+        self.assertNotIn(self.A, text)
+
+    def test_the_same_id_named_twice_is_one_choice(self):
+        self.assertEqual(self._ids("schematic", self.B, self.B), [self.B, self.C])
+
+    # -- one flag value list serves both ladders ---------------------------
+
+    def test_a_chosen_id_of_the_other_provenance_is_ignored_here(self):
+        """So the same values can be passed for both ladders."""
+        self.assertEqual(self._ids("schematic", self.B, self.E), [self.B, self.C])
+        self.assertEqual(self._ids("extracted", self.B, self.E), [self.E, self.F])
+
+    def test_an_other_provenance_id_at_an_uncontested_slew_is_not_a_mistake(self):
+        """The uncontested-slew refusal is about this ladder only."""
+        self.assertEqual(self._ids("schematic", self.B, self.F), [self.B, self.C])
+
+    def test_an_other_provenance_id_does_not_resolve_a_contest_here(self):
+        """Ignored is not mistaken for a choice."""
+        message = self._refusal("schematic", self.E)
+        self.assertIn("more than one rung at the same slew", message)
+
+    # -- refusals ----------------------------------------------------------
+
+    def test_without_a_choice_a_contest_is_refused_naming_the_flag(self):
+        """The #217 refusal, kept word for word and now pointing at the
+        flag that settles it."""
+        message = self._refusal("schematic")
+        self.assertIn("more than one rung at the same slew", message)
+        self.assertIn(f"{{2.3: ['{self.A}', '{self.B}']}}", message)
+        self.assertIn(USE_RECORD_FLAG, message)
+
+    def test_an_unknown_chosen_id_is_refused(self):
+        message = self._refusal("schematic", "20260811-999999-0000000")
+        self.assertIn(f"{USE_RECORD_FLAG} 20260811-999999-0000000", message)
+        self.assertIn("no rung record", message)
+
+    def test_a_derived_record_id_is_not_a_rung_record_to_choose(self):
+        message = self._refusal("schematic", f"{self.C}-boundary")
+        self.assertIn("no rung record", message)
+
+    def test_a_chosen_id_at_an_uncontested_slew_is_refused(self):
+        """An ignored flag value is a silent mistake, so it is not ignored."""
+        message = self._refusal("schematic", self.C)
+        self.assertIn(f"{USE_RECORD_FLAG} {self.C}", message)
+        self.assertIn("3.4", message)
+
+    def test_two_chosen_ids_at_one_slew_are_refused(self):
+        message = self._refusal("schematic", self.A, self.B)
+        self.assertIn(USE_RECORD_FLAG, message)
+        self.assertIn(self.A, message)
+        self.assertIn(self.B, message)
+
+    def test_only_the_contests_left_unresolved_are_refused(self):
+        """One of two contests settled: the refusal names the other one, not
+        the slew the operator already settled."""
+        rerun_c = "20260811-211400-0000007"
+        _write_rung(self.records, rerun_c, 3.4)
+        message = self._refusal("schematic", self.B)
+        self.assertIn(self.C, message)
+        self.assertIn(rerun_c, message)
+        self.assertNotIn(self.A, message)
+        self.assertNotIn(self.B, message)
+        self.assertEqual(self._ids("schematic", self.B, rerun_c), [self.B, rerun_c])
+
+    def test_a_ladder_without_a_contest_needs_no_choice(self):
+        for record_id in (self.A, self.B):
+            (self.records / f"{record_id}.md").unlink()
+        self.assertEqual(self._ids("schematic"), [self.C])
+
+
+class CommittedLadderChoiceTests(unittest.TestCase):
+    """``rungs_of()`` over the live ``records/``, read only, with a choice.
+
+    Both #251 records re-run the 2.30 mV/us rung at their provenance, so
+    without a choice both live ladders refuse (#217). The operator ruling on
+    #723 names no record as permanently current -- it lets an operator say so
+    per run -- so these tests pass the #251 records as that per-run choice
+    and pin that each ladder then carries the chosen record, every other rung
+    of its provenance, and not the record the choice drops. A later re-run at
+    another slew makes the refusal surface again: that is the contract
+    working, not a test to loosen.
+    """
+
+    def test_each_ladder_carries_the_chosen_record_at_the_contested_slew(self):
+        for provenance, chosen in RUNG_BEFORE_NUMBER_RECORDS.items():
+            with self.subTest(provenance=provenance):
+                ladder = rr.rungs_of(RECORDS_DIR, provenance, chosen=[chosen])
+                self.assertEqual(
+                    [r.record_id for r in ladder if r.slew_mvus == 2.3], [chosen]
+                )
+                self.assertNotIn(
+                    CONTESTED_BY_RERUN[provenance], [r.record_id for r in ladder]
+                )
+
+    def test_every_other_rung_of_the_provenance_is_still_carried(self):
+        for provenance, chosen in RUNG_BEFORE_NUMBER_RECORDS.items():
+            with self.subTest(provenance=provenance):
+                committed = {
+                    r.record_id for r in _committed_sources()
+                    if r.provenance == provenance
+                }
+                ladder = rr.rungs_of(RECORDS_DIR, provenance, chosen=[chosen])
+                self.assertEqual(
+                    {r.record_id for r in ladder},
+                    committed - {CONTESTED_BY_RERUN[provenance]},
+                )
+                self.assertEqual(
+                    [r.slew_mvus for r in ladder],
+                    sorted(r.slew_mvus for r in ladder),
+                )
+
+    def test_without_a_choice_both_live_ladders_still_refuse(self):
+        for provenance in rr.PROVENANCES:
+            with self.subTest(provenance=provenance):
+                with self.assertRaises(SystemExit) as cm:
+                    rr.rungs_of(RECORDS_DIR, provenance)
+                message = cm.exception.code
+                self.assertIn("more than one rung at the same slew", message)
+                self.assertIn(RUNG_BEFORE_NUMBER_RECORDS[provenance], message)
+                self.assertIn(CONTESTED_BY_RERUN[provenance], message)
+                self.assertIn(USE_RECORD_FLAG, message)
+
+
+class DerivedRecordChoiceTests(unittest.TestCase):
+    """Both derived-record scripts, end to end, over a COPY of the live rungs.
+
+    #720's ``DerivedRecordRegenerationTests`` (test_control_shared_helpers.py)
+    pin that each committed derived record reproduces byte for byte from the
+    rungs up to its own id. These pin the other side of #723: on the live
+    ladder, where the 2.30 mV/us rung is contested at both provenances, the
+    scripts refuse without ``--use-record`` exactly as before and write
+    nothing; with it they write a NEW derived record -- named after the
+    chronologically last source they carried, so never a committed one's name
+    -- that cites the chosen rung and not the record it contests, and say
+    which flag value reproduces it. The rungs are copied to a temporary
+    directory first: the live ``records/`` is append-only evidence and is
+    never written to.
+    """
+
+    BOUNDARY = "analyze_boundary.py"
+    TRANSITION_BAND = "analyze_transition_band.py"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.records = Path(tmp.name)
+        for p in sorted(RECORDS_DIR.glob("*.md")):
+            if rr.is_source_record(p):
+                shutil.copy(p, self.records / p.name)
+        self.before = self._snapshot()
+
+    def _snapshot(self) -> dict:
+        return {p.name: p.read_bytes() for p in sorted(self.records.glob("*.md"))}
+
+    def _run(self, script: str, argv: list) -> int:
+        mod = _load(EXPERIMENT_DIR / script, script[:-3])
+        with unittest.mock.patch.object(mod, "RECORDS_DIR", self.records), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return mod.main(argv)
+
+    def _refusal(self, script: str, argv: list) -> str:
+        with self.assertRaises(SystemExit) as cm:
+            self._run(script, argv)
+        return cm.exception.code
+
+    def _field(self, derived: str, field: str) -> str:
+        """The bullet block ``- **<field>**: ...`` and its indented lines."""
+        text = (self.records / derived).read_text()
+        bullet = f"- **{field}**"
+        self.assertIn(bullet, text, f"{derived} has no {field} field")
+        return text.split(bullet, 1)[1].split("\n\n", 1)[0]
+
+    def _assert_only_new_file(self, derived: str) -> None:
+        after = self._snapshot()
+        self.assertEqual(set(after) - set(self.before), {derived})
+        self.assertEqual(
+            {name: after[name] for name in self.before}, self.before,
+            "a source record was rewritten",
+        )
+
+    def test_without_the_flag_each_invocation_refuses_as_before(self):
+        """#217 contract kept, message additionally naming the flag; nothing
+        written."""
+        for script, argv in (
+            (self.BOUNDARY, []),
+            (self.BOUNDARY, ["--provenance", "extracted"]),
+            (self.TRANSITION_BAND, []),
+        ):
+            with self.subTest(script=script, argv=argv):
+                message = self._refusal(script, argv)
+                self.assertIn("more than one rung at the same slew", message)
+                self.assertIn(USE_RECORD_FLAG, message)
+                self.assertEqual(self._snapshot(), self.before)
+
+    def test_boundary_writes_a_new_record_citing_the_chosen_schematic_rung(self):
+        chosen = RUNG_BEFORE_NUMBER_RECORDS["schematic"]
+        self.assertEqual(self._run(self.BOUNDARY, ["--use-record", chosen]), 0)
+        derived = f"{chosen}-boundary.md"
+        self._assert_only_new_file(derived)
+        derived_from = self._field(derived, "Derived from")
+        self.assertIn(f"`{chosen}`", derived_from)
+        self.assertNotIn(CONTESTED_BY_RERUN["schematic"], derived_from)
+
+    def test_boundary_writes_a_new_record_citing_the_chosen_extracted_rung(self):
+        chosen = RUNG_BEFORE_NUMBER_RECORDS["extracted"]
+        argv = ["--provenance", "extracted", "--use-record", chosen]
+        self.assertEqual(self._run(self.BOUNDARY, argv), 0)
+        derived = f"{chosen}-boundary.md"
+        self._assert_only_new_file(derived)
+        derived_from = self._field(derived, "Derived from")
+        self.assertIn(f"`{chosen}`", derived_from)
+        self.assertNotIn(CONTESTED_BY_RERUN["extracted"], derived_from)
+
+    def test_transition_band_writes_a_new_record_citing_the_chosen_schematic_rung(self):
+        chosen = RUNG_BEFORE_NUMBER_RECORDS["schematic"]
+        self.assertEqual(self._run(self.TRANSITION_BAND, ["--use-record", chosen]), 0)
+        derived = f"{chosen}-transition-band.md"
+        self._assert_only_new_file(derived)
+        derived_from = self._field(derived, "Derived from")
+        self.assertIn(f"`{chosen}`", derived_from)
+        self.assertNotIn(CONTESTED_BY_RERUN["schematic"], derived_from)
+
+    def test_each_new_record_says_which_flag_value_reproduces_it(self):
+        """``Derived from`` names the script to re-run; the record must also
+        carry the ``--use-record`` value the re-run needs, since without it
+        the script refuses on the same records."""
+        schematic = RUNG_BEFORE_NUMBER_RECORDS["schematic"]
+        extracted = RUNG_BEFORE_NUMBER_RECORDS["extracted"]
+        for script, argv, suffix in (
+            (self.BOUNDARY, ["--use-record", schematic], "boundary"),
+            (self.BOUNDARY, ["--provenance", "extracted", "--use-record", extracted],
+             "boundary"),
+            (self.TRANSITION_BAND, ["--use-record", schematic], "transition-band"),
+        ):
+            with self.subTest(script=script, argv=argv):
+                self.assertEqual(self._run(script, argv), 0)
+                chosen = argv[-1]
+                selection = self._field(f"{chosen}-{suffix}.md", "Rung selection")
+                self.assertIn(USE_RECORD_FLAG, selection)
+                self.assertIn(f"`{chosen}`", selection)
+
+    def test_the_other_ladders_choice_leaves_no_trace_in_this_record(self):
+        """The same two values passed to the schematic record: only the
+        schematic one is named."""
+        schematic = RUNG_BEFORE_NUMBER_RECORDS["schematic"]
+        extracted = RUNG_BEFORE_NUMBER_RECORDS["extracted"]
+        argv = ["--use-record", schematic, "--use-record", extracted]
+        self.assertEqual(self._run(self.BOUNDARY, argv), 0)
+        selection = self._field(f"{schematic}-boundary.md", "Rung selection")
+        self.assertIn(schematic, selection)
+        self.assertNotIn(extracted, selection)
+
+    def test_the_flag_is_repeatable_on_both_scripts(self):
+        schematic = RUNG_BEFORE_NUMBER_RECORDS["schematic"]
+        extracted = RUNG_BEFORE_NUMBER_RECORDS["extracted"]
+        argv = ["--use-record", schematic, "--use-record", extracted]
+        for script, derived in (
+            (self.BOUNDARY, f"{schematic}-boundary.md"),
+            (self.TRANSITION_BAND, f"{schematic}-transition-band.md"),
+        ):
+            with self.subTest(script=script):
+                self.assertEqual(self._run(script, argv), 0)
+                self.assertTrue((self.records / derived).exists())
+
+    def test_the_scripts_refusals_reach_the_command_line(self):
+        """A bad flag value stops the script with the message, not a trace."""
+        for script in (self.BOUNDARY, self.TRANSITION_BAND):
+            with self.subTest(script=script):
+                unknown = "20260811-999999-0000000"
+                message = self._refusal(script, ["--use-record", unknown])
+                self.assertIn("no rung record", message)
+                self.assertEqual(self._snapshot(), self.before)
 
 
 if __name__ == "__main__":
