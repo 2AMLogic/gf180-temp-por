@@ -484,8 +484,8 @@ class TestbenchTests(unittest.TestCase):
             "layout -- reserved floor area, so it is spliced in ideal and any claim that "
             "rests on it is a schematic claim, not a post-layout one; "
             "parasitic R/C on 9/10 nets across 40 cards (ΣR 1235 Ω, ΣC 98.8 fF, of which "
-            "0.123 fF is net-to-net coupling), the 1 without being nets with no drawn "
-            "interconnect of their own; "
+            "0.123 fF is net-to-net coupling), the 1 without is a net with no drawn "
+            "interconnect of its own; "
             "2 body/well/plate ties (NW1->VDD, vsubs->VSS) tied where the SCHEMATIC puts "
             "them rather than where the extraction found them, because the extraction "
             "deck's connectivity stack does not reach them; "
@@ -499,6 +499,13 @@ class TestbenchTests(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             testbench.postlayout_caveat(["with_ideal", "gone"], audit)
         self.assertIn("gone", str(ctx.exception))
+
+    def test_extracted_provenance_fails_closed_when_the_audit_is_not_an_object(self):
+        audit = self.dir / "audit.json"
+        audit.write_text("[]")
+        with self.assertRaises(ValueError) as ctx:
+            testbench.postlayout_caveat(["temp_por_top"], audit)
+        self.assertIn("malformed", str(ctx.exception))
 
 
 class DeckTests(unittest.TestCase):

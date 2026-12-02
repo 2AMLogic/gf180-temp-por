@@ -198,9 +198,11 @@ def _cell_caveat(entry: dict) -> str:
         f"{stats['coupling_capacitance_ff']:.3f} fF is net-to-net coupling)"
     )
     without = stats["nets_total"] - stats["nets_with_parasitics"]
-    if without:
+    if without == 1:
+        coverage += ", the 1 without is a net with no drawn interconnect of its own"
+    elif without:
         coverage += (
-            f", the {without} without being nets with no drawn interconnect of "
+            f", the {without} without are nets with no drawn interconnect of "
             "their own"
         )
     clauses.append(coverage)
@@ -245,7 +247,16 @@ def postlayout_caveat(cells: list[str], audit_path: Path | None = None) -> str:
             f"{audit_path} could not be read ({error}) -- an 'extracted' record's "
             "caveat is derived from it, so refusing to load without it"
         ) from error
-    by_cell = {entry.get("cell"): entry for entry in audit.get("cells", [])}
+    if not isinstance(audit, dict) or not isinstance(audit.get("cells"), list):
+        raise ValueError(
+            f"{audit_path} is malformed (expected a JSON object with a 'cells' list) -- "
+            "an 'extracted' record's caveat is derived from it, so refusing to load without it"
+        )
+    by_cell = {
+        entry.get("cell"): entry
+        for entry in audit["cells"]
+        if isinstance(entry, dict)
+    }
     missing = [cell for cell in cells if cell not in by_cell]
     if missing:
         raise ValueError(
