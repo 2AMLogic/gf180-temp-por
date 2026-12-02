@@ -8,6 +8,12 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-02
+
+- **PR #746**: Bump Repo Skills 0.26.1 -> 0.27.3
+- **PR #745**: fix(sim): derive the extracted-netlist caveat from layout/postlayout/audit.json
+- **Issue #709** (closed): Derive post-layout netlist provenance caveats from layout/postlayout/audit.json instead of 21 hand-copied tb.json notes
+
 ### 2026-12-01
 
 - **PR #742**: test(sim): re-run deglitch-asymmetry probe on the corrected NDG shunt
