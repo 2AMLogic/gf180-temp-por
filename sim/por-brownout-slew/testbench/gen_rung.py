@@ -108,7 +108,8 @@ POSTLAYOUT_CLAIM_SUFFIX = (
     " Post-layout run on the #86/#87 extracted-netlist harness (under #18) against "
     "layout/postlayout/temp_por_top.spice "
     "(#82/PR #180 -- direct klt extraction, 'klt extract --parasitics' plus klt lvs's "
-    "net correspondence, 159/159 nets paired): the same four-cell assembly with the real "
+    "net correspondence, every net paired -- see Netlist provenance below): the same "
+    "four-cell assembly with the real "
     "drawn interconnect R/C in the loop, including the cross-domain routing over the "
     "temp-sensing/always-on domain seam (IBIAS, RESETn/EN, VDD, VSS) that a schematic "
     "netlist cannot see at all."
@@ -116,24 +117,6 @@ POSTLAYOUT_CLAIM_SUFFIX = (
 POSTLAYOUT_SUPERSEDES_SUFFIX = (
     " Supersedes the schematic-level record {record_id}; the schematic-vs-extracted "
     "delta is written up in design/temp_por_top.md."
-)
-# Verbatim quote of layout/postlayout/AUDIT.md's temp_por_top row, as
-# sim/README.md's "Netlist provenance" field requires ("quoting its row for
-# the cell under test is enough"). Re-quote it here if that row changes.
-POSTLAYOUT_PROVENANCE_NOTE = (
-    "temp_por_top: 238 drawn devices, 1 ideal -- instance xtemp's XCC "
-    "(cap_mim_2f0_m3m4_noshield, on xtemp__PG/xtemp__NZ) is not drawn in temp_core's "
-    "layout (reserved floor area, #177), so it is spliced in ideal and any claim that "
-    "rests on it is a schematic claim, not a post-layout one. 136/159 nets carry "
-    "parasitic R/C across 272 cards (SigmaR 280923 Ohm, SigmaC 5880.2 fF); the 23 nets "
-    "without are isolated well/plate nets and the substrate global. 23 body/well/plate "
-    "ties (vsubs->VSS, the four sub-cells' NW*/NWQ and MiM-plate nets) are tied where "
-    "the schematic puts them rather than where the extraction found them, because the "
-    "extraction deck's connectivity stack does not reach them. 27 resistors extracted "
-    "as ppolyf_u_1k are emitted as ppolyf_u_3k (klayout-tools#323) and 7 MiM caps "
-    "extracted as cap_mim_2f0_m4m5_noshield are emitted as cap_mim_2f0_m3m4_noshield "
-    "(klayout-tools#315) -- the drawn geometry is the schematic's in both cases, only "
-    "the deck's name for it differs. Per layout/postlayout/AUDIT.md."
 )
 
 
@@ -420,10 +403,12 @@ def render_postlayout_manifest(manifest: dict, supersedes: str | None) -> dict:
             out[key] = claim
         elif key == "netlist":
             # key order matters only for readability of the committed JSON;
-            # the provenance pair follows "netlist", as #87 wrote it.
+            # the provenance follows "netlist", as #87 wrote it. No
+            # netlist_provenance_note: the harness derives the record's
+            # caveat from layout/postlayout/audit.json for the cell the
+            # fragment's header cites (#709).
             out[key] = POSTLAYOUT_NETLIST
             out["netlist_provenance"] = "extracted"
-            out["netlist_provenance_note"] = POSTLAYOUT_PROVENANCE_NOTE
         else:
             out[key] = value
     return out

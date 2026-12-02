@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
-import re
 import sys
 import unittest
 from pathlib import Path
@@ -36,25 +35,12 @@ REPO_ROOT = SIM_DIR.parent
 sys.path.insert(0, str(SIM_DIR))
 
 from build_tb import POSTLAYOUT_FRAGMENTS  # noqa: E402
+from harness.testbench import POSTLAYOUT_CITATION, flattened  # noqa: E402
 from postlayout_delta import POSTLAYOUT_TESTBENCH_DIRNAME  # noqa: E402
-
-#: ``layout/postlayout/<cell>.spice  (sha256 <64 hex>)``, in either of the two
-#: spellings in use: ``build_tb.py``'s generated "Sources:" block and a
-#: hand-maintained fork's "Forked from" line. Matched against the comment
-#: block flattened onto one line first, so a digest wrapped across a ``*``
-#: continuation still matches.
-CITATION = re.compile(
-    r"layout/postlayout/(?P<cell>\S+?\.spice)[^\S\n]*\(sha256\s+(?P<digest>[0-9a-f]{64})"
-)
 
 
 def fragments() -> list[Path]:
     return sorted(REPO_ROOT.glob(f"sim/*/{POSTLAYOUT_TESTBENCH_DIRNAME}/*.spice"))
-
-
-def flattened(path: Path) -> str:
-    """``path``'s text with ``*`` comment continuations joined onto one line."""
-    return re.sub(r"\n\*\s*", " ", path.read_text())
 
 
 class PostlayoutFragmentProvenanceTests(unittest.TestCase):
@@ -72,7 +58,7 @@ class PostlayoutFragmentProvenanceTests(unittest.TestCase):
         stale = []
         checked = 0
         for fragment in fragments():
-            for match in CITATION.finditer(flattened(fragment)):
+            for match in POSTLAYOUT_CITATION.finditer(flattened(fragment)):
                 source = REPO_ROOT / "layout" / "postlayout" / match.group("cell")
                 self.assertTrue(source.is_file(), f"{fragment}: cites missing {source}")
                 current = hashlib.sha256(source.read_bytes()).hexdigest()
@@ -106,7 +92,7 @@ class PostlayoutFragmentProvenanceTests(unittest.TestCase):
             experiment = fragment.parent.parent.name
             if experiment in POSTLAYOUT_FRAGMENTS:
                 continue
-            if not CITATION.search(flattened(fragment)):
+            if not POSTLAYOUT_CITATION.search(flattened(fragment)):
                 missing.append(str(fragment.relative_to(REPO_ROOT)))
         self.assertEqual(
             missing,

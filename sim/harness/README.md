@@ -225,15 +225,21 @@ distinct claim under test, kebab-case.
 `claim` is the default for the record's **Claim** field — the ratified spec
 line this experiment substantiates. `--claim` overrides it per run.
 
-`netlist_provenance` (optional, default `"schematic"`) and
-`netlist_provenance_note` (required, non-empty, when `netlist_provenance` is
-`"extracted"`) set the record's **Netlist provenance** field and its caveat —
-see `sim/README.md`'s "Netlist provenance" for the convention and what the
-note must say. A post-layout re-run of an existing testbench (issues #86,
-#84) lives in a sibling `<experiment-slug>/testbench-postlayout/` directory
-rather than editing `testbench/` in place — a `POSTLAYOUT_FRAGMENTS` entry in
-`sim/build_tb.py` builds its fragment from `layout/postlayout/<cell>.spice`
-(sharing the schematic sibling's `testbench/stimulus.spice`), and
+`netlist_provenance` (optional, default `"schematic"`) sets the record's
+**Netlist provenance** field. For `"extracted"` the loader derives the
+field's caveat from `layout/postlayout/audit.json` — one sentence per
+`layout/postlayout/<cell>.spice (sha256 …)` the fragment's header cites — and
+refuses to load (`ValueError`) when that audit is unreadable or has no entry
+for a cited cell. `netlist_provenance_note` (optional) is an
+experiment-specific addendum appended after the derived caveat; it is required
+only when the fragment cites no `layout/postlayout/<cell>.spice` at all (an
+out-of-tree fixture), so that no `"extracted"` record ever renders without a
+caveat — see `sim/README.md`'s "Netlist provenance" for the convention. A
+post-layout re-run of an existing testbench (issues #86, #84) lives in a
+sibling `<experiment-slug>/testbench-postlayout/` directory rather than editing
+`testbench/` in place — a `POSTLAYOUT_FRAGMENTS` entry in `sim/build_tb.py`
+builds its fragment from `layout/postlayout/<cell>.spice` (sharing the
+schematic sibling's `testbench/stimulus.spice`), and
 `sim/run_corners.py sim/<slug>/testbench-postlayout` (a testbench *directory*
 argument, not the bare slug, since `--list`/`discover()` only walk
 `testbench/`) runs it.
