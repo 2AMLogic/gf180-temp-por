@@ -124,9 +124,21 @@ fields:
   tied where the *schematic* says rather than where the extraction found them
   (the deck's connectivity stack does not reach them), and which devices, if
   any, are still ideal because the layout does not draw them. The per-cell
-  list is `layout/postlayout/AUDIT.md`; quoting its row for the cell under
-  test is enough. A record that says `extracted` without that caveat overstates
-  what the netlist proves.
+  list is `layout/postlayout/AUDIT.md`. A record that says `extracted`
+  without that caveat overstates what the netlist proves.
+
+  **The caveat is derived, never hand-copied** (#709). The harness renders it
+  from `layout/postlayout/audit.json` — the one CI-enforced source
+  (`layout/postlayout.py --check`), of which `AUDIT.md` is the Markdown
+  rendering — for every `layout/postlayout/<cell>.spice` the fragment's header
+  cites (`layout/postlayout/<cell>.spice (sha256 <64 hex>)`, the same line
+  `sim/tests/test_postlayout_forks.py` pins to the committed netlist): drawn
+  and ideal device counts, parasitic coverage, ties, deck substitutions and
+  the `klt` version, per cited cell. A cited cell missing from `audit.json`,
+  or an unreadable `audit.json`, refuses to load. Nothing is transcribed by
+  hand, so the figures cannot drift from the extraction — which every one of
+  the 21 hand-written copies this replaced had done, so that new append-only
+  records were being stamped with stale counts.
 
   **Mechanism** (issues #86, #84): add the experiment to
   `sim/build_tb.py`'s `POSTLAYOUT_FRAGMENTS` dict (the post-layout sibling of
@@ -140,12 +152,15 @@ fields:
   stimulus is *shared*, read from the schematic sibling's
   `testbench/stimulus.spice`: same DUT ports, so the same stimulus drives
   either netlist unedited.) That directory's own hand-authored `tb.json` sets
-  `"netlist_provenance": "extracted"` and a non-empty
-  `"netlist_provenance_note"` (the caveat above — `sim/harness/testbench.py`
-  refuses to load `"extracted"` without one); `sim/run_corners.py
-  <path-to-testbench-postlayout-dir>` runs it and the harness renders both
-  fields into the record automatically (`sim/harness/README.md` "Writing a
-  testbench" has the full manifest shape).
+  `"netlist_provenance": "extracted"` and names the fragment in `"netlist"`;
+  `sim/harness/testbench.py` derives the caveat above from the fragment's
+  citations. An optional `"netlist_provenance_note"` is an experiment-specific
+  **addendum** appended after the derived caveat — for what the fragment does
+  beyond inlining the cell verbatim (a loop break, a splice), never a
+  restatement of the audit. `sim/run_corners.py
+  <path-to-testbench-postlayout-dir>` runs it and the harness renders the
+  provenance and its caveat into the record automatically
+  (`sim/harness/README.md` "Writing a testbench" has the full manifest shape).
 - **Corner matrix run** — explicit list of (process corner, temperature,
   supply) points actually executed. Must be the full PVT matrix from
   CLAUDE.md (−40/27/125 °C, ±10% supply, process corners) unless the record

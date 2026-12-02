@@ -120,6 +120,5 @@
       "description": "Iq with BIAS_OK held low throughout (pre-bias-core-valid state), at this point's rail. Also the worst-case DIVIDER state: BIAS_OK low clamps CMPO low, so N1 is high, so MHSW shorts RHYS out -- the divider's low-resistance (higher-current) configuration -- while the rail is at its maximum."
     }
   },
-  "netlist_provenance": "extracted",
-  "netlist_provenance_note": "layout/postlayout/por_comparator.spice (klt 0.2.0, klt lvs net correspondence match 18/18 nets -- #82/#180). layout/postlayout/AUDIT.md's por_comparator row: 3 body/plate net(s) (NW1, NW2 -> VDD; vsubs -> VSS) tied to the net the schematic puts them on -- the extraction deck's connectivity stack does not reach an Nwell or the substrate ring, so those 3 nets carry no drawn-interconnect parasitic; every one of the 21 drawn devices (12 nfet_03v3 + 6 pfet_03v3 + 3 ppolyf_u_1k, including RTOP/RBOT/RHYS) is real, no ideal device. The 3 ppolyf_u_1k resistors extract under the deck's ppolyf_u_3k sheet-rho option (klayout-tools#323, deck naming only -- same drawn geometry either way). SNS/SNSB (the VDD-SNS-SNSB-VSS sense divider taps) extract as anonymous nets and are reattached by klt lvs's net correspondence, not by a drawn label -- see PR #180's smoke table (sns_v/snsb_v: 0.00% delta vs. schematic) for the connectivity check this record's threshold numbers rely on."
+  "netlist_provenance": "extracted"
 }
