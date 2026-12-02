@@ -3,7 +3,7 @@
 Current workflow state, maintained by Guide.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-01T15:36:28Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T17:47:05Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -78,7 +78,6 @@ Issues carrying `loom:curated`.
 
 - **#633**: Drop the unused native yield dependency from headless CI *(hermit)* *(held)*
 - **#673**: Cite the archived brownout interpretation instead of reprinting its measurements *(hermit)* *(held)*
-- **#709**: Derive post-layout netlist provenance caveats from layout/postlayout/audit.json instead of 21 hand-copied tb.json notes *(hermit)* *(held)*
 
 ## Epics
 
@@ -97,6 +96,6 @@ _None._
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 1 |
 | Curated | 13 |
-| Architect / Hermit proposals | 3 |
+| Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
