@@ -231,28 +231,281 @@ class TestbenchTests(unittest.TestCase):
         self.assertIn("netlist_provenance", str(ctx.exception))
 
     def test_every_postlayout_experiment_declares_extracted_provenance(self):
-        """#86: sim/README.md requires an extracted record to say so and carry
-        the layout/postlayout/AUDIT.md caveat -- this is the manifest half of
-        that requirement, checked for every testbench-postlayout/ directory
-        the repo commits (independent of testbench.discover(), which only
-        looks under the schematic "testbench" dirname)."""
+        """#86/#709: sim/README.md requires an extracted record to say so and carry
+        the layout/postlayout/AUDIT.md caveat -- derived from audit.json, never
+        hand-copied. This is the manifest half of that requirement, checked for
+        every testbench-postlayout/ directory the repo commits (independent of
+        testbench.discover(), which only looks under the schematic "testbench"
+        dirname): every committed manifest is extracted, loads, and its caveat
+        carries each cited cell's live audit figures."""
         postlayout_dirs = sorted(SIM_DIR.glob("*/testbench-postlayout/tb.json"))
         self.assertTrue(postlayout_dirs, "no testbench-postlayout/ manifests found under sim/")
+        audit = {
+            entry["cell"]: entry
+            for entry in json.loads(testbench.POSTLAYOUT_AUDIT.read_text())["cells"]
+        }
         for manifest_path in postlayout_dirs:
             with self.subTest(experiment=manifest_path.parent.parent.name):
                 tb = testbench.load(manifest_path)
                 self.assertEqual(tb.netlist_provenance, "extracted")
                 self.assertIn("layout/postlayout/AUDIT.md", tb.netlist_provenance_note)
+                cited = testbench.cited_postlayout_cells(tb.netlist.read_text())
+                self.assertTrue(cited, f"{tb.netlist} cites no layout/postlayout/<cell>.spice")
+                for cell in cited:
+                    entry = audit[cell]
+                    note = tb.netlist_provenance_note
+                    self.assertIn(f"{cell} -- {entry['device_total']} drawn devices", note)
+                    self.assertIn(f"across {entry['parasitic_cards']} cards", note)
+                    self.assertIn(f"klt {entry['provenance']['klt_version']}", note)
+
+    def test_no_postlayout_manifest_carries_a_hand_copied_audit_note(self):
+        """#709: the audit figures live in layout/postlayout/audit.json and are
+        derived at load; a manifest's ``netlist_provenance_note`` is only an
+        experiment-specific addendum. Every one of the 21 hand-written copies
+        had drifted from the extraction, so nothing may restate the audit."""
+        for manifest_path in sorted(SIM_DIR.glob("*/testbench-postlayout/tb.json")):
+            note = json.loads(manifest_path.read_text()).get("netlist_provenance_note")
+            if note is None:
+                continue
+            with self.subTest(experiment=manifest_path.parent.parent.name):
+                self.assertNotIn("drawn devices", note)
+                self.assertNotIn("body/well/plate", note)
+                self.assertNotIn("klt 0.", note)
 
     def test_extracted_provenance_requires_a_caveat_note(self):
         """sim/README.md: an 'extracted' record must carry the netlist header's caveat,
-        so the manifest is rejected outright when the note is missing (#84) rather
-        than silently rendering a bare 'extracted' provenance line."""
+        so a manifest whose fragment cites no audit cell is rejected outright
+        when the note is missing (#84) rather than silently rendering a bare
+        'extracted' provenance line."""
         with self.assertRaises(ValueError) as ctx:
             testbench.load(
                 self._write("v1 out 0 dc {vdd_val}\n", {"netlist_provenance": "extracted"})
             )
         self.assertIn("netlist_provenance_note", str(ctx.exception))
+
+    #: A generated fragment's "Sources:" line and a hand-maintained fork's
+    #: "Forked from" line -- the two spellings of the citation the harness
+    #: reads (and sim/tests/test_postlayout_forks.py pins to the netlist).
+    _CITES_TEMP_CORE = (
+        "*   layout/postlayout/temp_core.spice  (sha256 "
+        "267756ab3bcde0c257a0aa7034b6a66d3ebf38e4c0f7d67d1e8c7bc92842f9e6)\n"
+    )
+    _CITES_TEMP_CORE_WRAPPED = (
+        "* Forked from layout/postlayout/temp_core.spice (sha256\n"
+        "* 267756ab3bcde0c257a0aa7034b6a66d3ebf38e4c0f7d67d1e8c7bc92842f9e6)\n"
+    )
+    _CITES_COMPARATOR = (
+        "*   layout/postlayout/por_comparator.spice  (sha256 "
+        "f1351692f8aff67207b0dfc243f4d8293822a6687535f099c13d9f501f275729)\n"
+    )
+
+    def _audit(self) -> dict:
+        return {
+            entry["cell"]: entry
+            for entry in json.loads(testbench.POSTLAYOUT_AUDIT.read_text())["cells"]
+        }
+
+    def test_cited_postlayout_cells_reads_both_citation_spellings(self):
+        self.assertEqual(testbench.cited_postlayout_cells(self._CITES_TEMP_CORE), ["temp_core"])
+        self.assertEqual(
+            testbench.cited_postlayout_cells(self._CITES_TEMP_CORE_WRAPPED), ["temp_core"]
+        )
+
+    def test_cited_postlayout_cells_keeps_first_citation_order_and_dedupes(self):
+        header = self._CITES_TEMP_CORE + self._CITES_COMPARATOR + self._CITES_TEMP_CORE
+        self.assertEqual(
+            testbench.cited_postlayout_cells(header), ["temp_core", "por_comparator"]
+        )
+
+    def test_cited_postlayout_cells_ignores_a_plain_mention_without_a_digest(self):
+        """``layout/postlayout/AUDIT.md`` and prose mentions are not citations."""
+        text = "* NOT FROM THE LAYOUT -- see layout/postlayout/AUDIT.md:\n" \
+               "* if layout/postlayout/temp_core.spice is regenerated\n"
+        self.assertEqual(testbench.cited_postlayout_cells(text), [])
+
+    def test_extracted_provenance_caveat_is_derived_from_audit_json(self):
+        """#709: the caveat an extracted record carries is rendered from
+        layout/postlayout/audit.json for the cells the fragment cites, so its
+        figures are the extraction's, by construction."""
+        tb = testbench.load(
+            self._write(self._CITES_TEMP_CORE + "v1 out 0 dc {vdd_val}\n",
+                        {"netlist_provenance": "extracted"})
+        )
+        entry = self._audit()["temp_core"]
+        note = tb.netlist_provenance_note
+        self.assertTrue(note.startswith("Per layout/postlayout/AUDIT.md: temp_core -- "))
+        self.assertIn(f"{entry['device_total']} drawn devices", note)
+        self.assertIn(f"across {entry['parasitic_cards']} cards", note)
+        stats = entry["coverage"]
+        self.assertIn(
+            f"parasitic R/C on {stats['nets_with_parasitics']}/{stats['nets_total']} nets", note
+        )
+        self.assertIn(f"ΣR {stats['total_resistance_ohm']:.0f} Ω", note)
+        self.assertIn(f"ΣC {stats['total_capacitance_ff']:.1f} fF", note)
+        for net, tied in entry["ties"].items():
+            self.assertIn(f"{net}->{tied}", note)
+        for item in entry["substitutions"]:
+            self.assertIn(f"{item['extracted_as']} emitted as {item['emitted_as']}", note)
+        self.assertIn(f"extracted with klt {entry['provenance']['klt_version']}", note)
+        self.assertEqual(tb.provenance()["netlist_provenance_note"], note)
+
+    def test_a_multi_cell_fragment_gets_one_caveat_per_cited_cell(self):
+        tb = testbench.load(
+            self._write(
+                self._CITES_TEMP_CORE + self._CITES_COMPARATOR + "v1 out 0 dc {vdd_val}\n",
+                {"netlist_provenance": "extracted"},
+            )
+        )
+        note = tb.netlist_provenance_note
+        temp_core_at = note.index(" temp_core -- ")
+        comparator_at = note.index(" por_comparator -- ")
+        self.assertLess(temp_core_at, comparator_at)
+        self.assertEqual(note.count(" drawn devices, "), 2)
+
+    def test_an_explicit_note_is_kept_as_an_addendum_after_the_derived_caveat(self):
+        addendum = "PG_FB is not a drawn net and carries no interconnect model of its own."
+        tb = testbench.load(
+            self._write(
+                self._CITES_TEMP_CORE + "v1 out 0 dc {vdd_val}\n",
+                {"netlist_provenance": "extracted", "netlist_provenance_note": addendum},
+            )
+        )
+        self.assertTrue(tb.netlist_provenance_note.startswith("Per layout/postlayout/AUDIT.md: "))
+        self.assertTrue(tb.netlist_provenance_note.endswith(" " + addendum))
+
+    def test_the_loop_stability_addendum_survives_derivation(self):
+        """The one committed manifest with an addendum: its PG_FB loop-break
+        paragraph follows the derived temp_core caveat, verbatim."""
+        manifest_path = SIM_DIR / "temp-core-loop-stability" / "testbench-postlayout" / "tb.json"
+        addendum = json.loads(manifest_path.read_text())["netlist_provenance_note"]
+        tb = testbench.load(manifest_path)
+        self.assertTrue(tb.netlist_provenance_note.startswith("Per layout/postlayout/AUDIT.md: temp_core -- "))
+        self.assertTrue(tb.netlist_provenance_note.endswith(" " + addendum))
+        self.assertIn("PG_FB", addendum)
+
+    def test_extracted_provenance_fails_closed_when_a_cited_cell_is_not_in_the_audit(self):
+        header = (
+            "*   layout/postlayout/no_such_cell.spice  (sha256 "
+            + "0" * 64 + ")\n"
+        )
+        with self.assertRaises(ValueError) as ctx:
+            testbench.load(self._write(header + "v1 out 0 dc {vdd_val}\n",
+                                      {"netlist_provenance": "extracted"}))
+        self.assertIn("no_such_cell", str(ctx.exception))
+        self.assertIn("audit.json", str(ctx.exception))
+
+    def test_extracted_provenance_fails_closed_when_the_audit_is_unreadable(self):
+        with mock.patch.object(
+            testbench, "POSTLAYOUT_AUDIT", self.dir / "nowhere" / "audit.json"
+        ):
+            with self.assertRaises(ValueError) as ctx:
+                testbench.load(
+                    self._write(self._CITES_TEMP_CORE + "v1 out 0 dc {vdd_val}\n",
+                                {"netlist_provenance": "extracted",
+                                 "netlist_provenance_note": "a note cannot stand in for the audit"})
+                )
+        self.assertIn("audit.json", str(ctx.exception))
+
+    def test_a_schematic_testbench_never_consults_the_audit(self):
+        """Provenance 'schematic' with a citation in the header (a fragment that
+        quotes a post-layout netlist for reference) derives nothing."""
+        tb = testbench.load(self._write(self._CITES_TEMP_CORE + "v1 out 0 dc {vdd_val}\n"))
+        self.assertEqual(tb.netlist_provenance_note, "")
+
+    def test_caveat_renders_ideal_devices_ties_and_substitutions_from_a_synthetic_audit(self):
+        """No committed cell has an ideal device today, so the branch that
+        names one -- the caveat sim/README.md most insists on -- is exercised
+        here against a synthetic audit: ideal devices, partial and full
+        coverage, with and without ties."""
+        audit = self.dir / "audit.json"
+        audit.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "cells": [
+                        {
+                            "cell": "with_ideal",
+                            "device_total": 7,
+                            "parasitic_cards": 40,
+                            "coverage": {
+                                "nets_total": 10,
+                                "nets_with_parasitics": 9,
+                                "total_resistance_ohm": 1234.56,
+                                "total_capacitance_ff": 98.76,
+                                "coupling_capacitance_ff": 0.1234,
+                            },
+                            "ties": {"NW1": "VDD", "vsubs": "VSS"},
+                            "ideal_devices": [
+                                {
+                                    "name": "XCC",
+                                    "instance": "xtemp",
+                                    "model": "cap_mim_2f0_m3m4_noshield",
+                                    "nodes": ["PG", "NZ"],
+                                    "units": 1,
+                                    "why": "not drawn in this cell's layout -- reserved floor area",
+                                }
+                            ],
+                            "substitutions": [
+                                {
+                                    "extracted_as": "ppolyf_u_1k",
+                                    "emitted_as": "ppolyf_u_3k",
+                                    "count": 2,
+                                    "why": "klayout-tools#323 -- deck naming only",
+                                }
+                            ],
+                            "provenance": {"klt_version": "9.9.9"},
+                        },
+                        {
+                            "cell": "full_cover",
+                            "device_total": 3,
+                            "parasitic_cards": 12,
+                            "coverage": {
+                                "nets_total": 4,
+                                "nets_with_parasitics": 4,
+                                "total_resistance_ohm": 10.0,
+                                "total_capacitance_ff": 1.0,
+                                "coupling_capacitance_ff": 0.0,
+                            },
+                            "ties": {},
+                            "ideal_devices": [],
+                            "substitutions": [],
+                            "provenance": {"klt_version": "9.9.9"},
+                        },
+                    ],
+                }
+            )
+        )
+        note = testbench.postlayout_caveat(["with_ideal", "full_cover"], audit)
+        self.assertEqual(
+            note,
+            "Per layout/postlayout/AUDIT.md: "
+            "with_ideal -- 7 drawn devices, 1 ideal; "
+            "instance xtemp's XCC (cap_mim_2f0_m3m4_noshield) is not drawn in this cell's "
+            "layout -- reserved floor area, so it is spliced in ideal and any claim that "
+            "rests on it is a schematic claim, not a post-layout one; "
+            "parasitic R/C on 9/10 nets across 40 cards (ΣR 1235 Ω, ΣC 98.8 fF, of which "
+            "0.123 fF is net-to-net coupling), the 1 without is a net with no drawn "
+            "interconnect of its own; "
+            "2 body/well/plate ties (NW1->VDD, vsubs->VSS) tied where the SCHEMATIC puts "
+            "them rather than where the extraction found them, because the extraction "
+            "deck's connectivity stack does not reach them; "
+            "2 ppolyf_u_1k emitted as ppolyf_u_3k (klayout-tools#323 -- deck naming only); "
+            "extracted with klt 9.9.9. "
+            "full_cover -- 3 drawn devices, 0 ideal; "
+            "parasitic R/C on 4/4 nets across 12 cards (ΣR 10 Ω, ΣC 1.0 fF, of which "
+            "0.000 fF is net-to-net coupling); "
+            "extracted with klt 9.9.9.",
+        )
+        with self.assertRaises(ValueError) as ctx:
+            testbench.postlayout_caveat(["with_ideal", "gone"], audit)
+        self.assertIn("gone", str(ctx.exception))
+
+    def test_extracted_provenance_fails_closed_when_the_audit_is_not_an_object(self):
+        audit = self.dir / "audit.json"
+        audit.write_text("[]")
+        with self.assertRaises(ValueError) as ctx:
+            testbench.postlayout_caveat(["temp_por_top"], audit)
+        self.assertIn("malformed", str(ctx.exception))
 
 
 class DeckTests(unittest.TestCase):
@@ -1412,6 +1665,55 @@ class ExtractedProvenanceRenderingTests(unittest.TestCase):
             text,
         )
         self.assertIn("0 ideal devices, per layout/postlayout/AUDIT.md", text)
+
+    def test_a_derived_caveat_reaches_the_record_line(self):
+        """#709: with no note in the manifest at all, the record's provenance
+        line still carries the audit.json-derived caveat for the cited cell."""
+        tb_dir = Path(self.tmp.name) / "temp-core-startup" / "testbench-postlayout"
+        tb_dir.mkdir(parents=True)
+        (tb_dir / "y.spice").write_text(
+            "*   layout/postlayout/temp_core.spice  (sha256 "
+            "267756ab3bcde0c257a0aa7034b6a66d3ebf38e4c0f7d67d1e8c7bc92842f9e6)\n"
+            "v1 out 0 dc {vdd_val}\n"
+        )
+        (tb_dir / "tb.json").write_text(
+            json.dumps(
+                {
+                    "name": "temp-core-startup",
+                    "netlist": "y.spice",
+                    "measure": {"vout": "v(out)"},
+                    "checks": {"vout": {"min": 0.0, "max": 10.0}},
+                    "netlist_provenance": "extracted",
+                }
+            )
+        )
+        tb = testbench.load(tb_dir)
+        points = corners.build_grid(
+            corners.resolve_corners(["mos"]), (-40, 27, 125), corners.supply_points(3.3, 0.10)
+        )
+        results = [
+            runner.PointResult(point=p, status="ok", measurements={"vout": 1.0}) for p in points
+        ]
+        record = published(report.build_record(
+            tb=tb,
+            pdk=self.pdk,
+            points=points,
+            results=results,
+            ngspice="ngspice-46",
+            repo_root=SIM_DIR,
+            record_id="20260811-000000-1a7ef75",
+            started_utc="2026-08-11T00:00:00+00:00",
+            wall_seconds=1.0,
+            claim="spec/target-spec.md#temp-accuracy",
+            git={"commit": "f" * 40, "short": "fffffff", "branch": "main", "dirty": False},
+        ), "temp-core-startup")
+        text = report.render_record(record, "temp-core-startup")
+        self.assertIn(
+            "**Netlist provenance**: extracted "
+            "(`sim/temp-core-startup/testbench-postlayout/y.spice`) "
+            "— Per layout/postlayout/AUDIT.md: temp_core -- ",
+            text,
+        )
 
     def test_links_use_the_actual_testbench_subdirectory_not_the_schematic_default(self):
         text = report.render_record(self.record, "por-output-chain-pulse")

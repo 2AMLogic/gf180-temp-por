@@ -164,3 +164,28 @@ line is not a transcription of the schematic one.
   (also derived; reads the rung records above plus
   [`control/results.json`](../control/results.json)) →
   `sim/por-brownout-slew/records/<latest-record-id>-transition-band.md`.
+
+**A rung and its re-run at one slew: `--use-record`.** `_rung_record.py`
+refuses a ladder with two rungs at one slew (#217) rather than silently
+choosing between a rung and its re-run, and since #251 re-ran the 2.30 mV/µs
+rung at both provenances, both scripts stop at that refusal on the live
+`records/`. Each takes a repeatable `--use-record <record-id>` naming the
+record the ladder carries at a contested slew — once per contested slew, an
+operator's per-run choice (#723); nothing is read from any record's
+`Supersedes` field, and the derived record says which value it was derived
+under:
+
+```bash
+python3 sim/por-brownout-slew/analyze_boundary.py \
+    --use-record 20260811-211339-551a860
+python3 sim/por-brownout-slew/analyze_boundary.py --provenance extracted \
+    --use-record 20260811-211601-431ce50
+python3 sim/por-brownout-slew/analyze_transition_band.py \
+    --use-record 20260811-211339-551a860
+```
+
+A record of the other provenance is ignored, so the same values can be
+passed for both ladders. An id that is no rung record, two ids at one slew,
+or an id at a slew with no contest is refused. The flag only lets an
+operator say which record is current *per run*: whether to commit the
+derived records these produce stays a separate decision.

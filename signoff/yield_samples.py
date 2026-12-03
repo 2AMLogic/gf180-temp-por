@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -36,7 +37,7 @@ OUT_DIR = REPO_ROOT / "signoff" / "evidence" / "yield"
 
 sys.path.insert(0, str(SIM_DIR))
 
-from harness import montecarlo, runner  # noqa: E402
+from harness import montecarlo, testbench  # noqa: E402
 
 #: A `[3sigma]` claim: mean +/- 3 sigma inside the limits is 99.73 % of a
 #: Gaussian (erf(3/sqrt 2) = 0.99730). spec/target-spec.md section 2.
@@ -63,46 +64,28 @@ CAMPAIGNS = {
 }
 
 
-def _tb(experiment: str) -> dict:
-    return json.loads((SIM_DIR / experiment / "testbench" / "tb.json").read_text())
-
-
-def load_samples(experiment: str) -> dict[str, dict[str, list[float]]]:
+def by_measurement(
+    loaded: dict[str, list[montecarlo.LoadedSample]], names: Iterable[str]
+) -> dict[str, dict[str, list[float]]]:
     """binding label -> measurement -> values, ordered by sample index."""
-    cfg = CAMPAIGNS[experiment]
-    labels = [bp["label"] for bp in _tb(experiment)["mc"]["binding_points"]]
-    points = runner.load_points(SIM_DIR / experiment / "corners", cfg["record_id"])
-    by_label: dict[str, dict[int, dict[str, float]]] = {label: {} for label in labels}
-    for stem, measurements in points.items():
-        parsed = montecarlo.parse_sample_id(stem, labels)
-        if parsed is None:
-            # A stem no binding point accounts for is bad raw data, not a
-            # name to skip silently -- this is signoff evidence.
-            raise ValueError(f"log {stem!r} matches no binding point in tb.json")
-        label, _corner, _temp_c, _supply, sample = parsed
-        values = dict(measurements)
-        if _tb(experiment)["mc"].get("derive") == "temp_trim":
-            values.update(montecarlo.derive_temp_trim(values))
-        by_label[label][sample] = values
-    out: dict[str, dict[str, list[float]]] = {}
-    for label, samples in by_label.items():
-        out[label] = {}
-        for name in cfg["rows"]:
-            out[label][name] = [
-                samples[i][name] for i in sorted(samples) if name in samples[i]
-            ]
-    return out
+    return {
+        label: {
+            name: [s.measurements[name] for s in samples if name in s.measurements]
+            for name in names
+        }
+        for label, samples in loaded.items()
+    }
 
 
 def build_sample_set(experiment: str) -> dict:
     cfg = CAMPAIGNS[experiment]
-    tb = _tb(experiment)
-    mc = tb["mc"]
-    samples = load_samples(experiment)
+    tb = testbench.load(SIM_DIR / experiment)
+    mc = tb.mc
+    samples = by_measurement(montecarlo.load_samples(tb, cfg["record_id"]), cfg["rows"])
     measurements = []
     for bp in mc["binding_points"]:
         for name, row in cfg["rows"].items():
-            check = tb["checks"][name]
+            check = tb.checks[name]
             measurements.append(
                 {
                     "name": f"{name}@{bp['label']}",

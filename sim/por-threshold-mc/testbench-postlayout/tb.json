@@ -54,6 +54,5 @@
       "description": "spec/target-spec.md#por-hysteresis ([3sigma], 100/150/250 mV). Both edges measured on the SAME die (one xdut instance, one triangle-wave ramp) -- see stimulus.spice for why that is load-bearing under mismatch."
     }
   },
-  "netlist_provenance": "extracted",
-  "netlist_provenance_note": "layout/postlayout/por_comparator.spice (klt 0.2.0, klt lvs net correspondence match 18/18 nets -- #82/#180). layout/postlayout/AUDIT.md's por_comparator row: 3 body/plate net(s) (NW1, NW2 -> VDD; vsubs -> VSS) tied to the net the schematic puts them on -- not drawn interconnect; every one of the 21 drawn devices (12 nfet_03v3 + 6 pfet_03v3 + 3 ppolyf_u_1k, including RTOP/RBOT/RHYS) is real, no ideal device. The 3 ppolyf_u_1k resistors extract under the deck's ppolyf_u_3k sheet-rho option (klayout-tools#323, deck naming only -- same drawn geometry either way). SNS (the divider tap this record's comp_offs_*_mv measurements probe) extracts as an anonymous net and is reattached by klt lvs's net correspondence, not by a drawn label -- see PR #180's smoke table (sns_v: 0.00% delta vs. schematic) for the connectivity check this record relies on."
+  "netlist_provenance": "extracted"
 }

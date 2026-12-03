@@ -106,9 +106,10 @@ FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
 #: either overwriting the other -- see sim/README.md's "Netlist provenance"
 #: field and issue #86. Each entry here also needs a hand-written
 #: ``testbench-postlayout/tb.json`` (this script only assembles the netlist
-#: fragment, not the manifest): set ``"netlist_provenance": "extracted"``,
-#: a ``"netlist_provenance_note"`` quoting the cell's row in
-#: layout/postlayout/AUDIT.md, and ``"netlist"`` naming the fragment below.
+#: fragment, not the manifest): set ``"netlist_provenance": "extracted"`` and
+#: ``"netlist"`` naming the fragment below. No provenance note: the harness
+#: derives the record's caveat from layout/postlayout/audit.json for the
+#: cells the generated "Sources:" header cites (#709).
 #: The stimulus is shared with the schematic sibling (same DUT ports), read
 #: from FRAGMENTS' own ``testbench/stimulus.spice`` rather than duplicated.
 POSTLAYOUT_FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {

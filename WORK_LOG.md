@@ -6,8 +6,31 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+## Entries
+
+### 2026-12-02
+
+- **PR #746**: Bump Repo Skills 0.26.1 -> 0.27.3
+- **PR #745**: fix(sim): derive the extracted-netlist caveat from layout/postlayout/audit.json
+- **Issue #709** (closed): Derive post-layout netlist provenance caveats from layout/postlayout/audit.json instead of 21 hand-copied tb.json notes
+
+### 2026-12-01
+
+- **PR #742**: test(sim): re-run deglitch-asymmetry probe on the corrected NDG shunt
+- **Issue #719** (closed): Re-run run_deglitch_asym_probe.py against the corrected NDG shunt: decks, results.md and design/por_output_chain.md still publish 38.58 fF
+- **PR #740**: feat(sim): add --use-record to settle a contested rung in the brownout-slew derived records
+- **PR #738**: refactor(sim): read MC sample logs back through one montecarlo.load_samples
+- **Issue #734** (closed): Consolidate Monte Carlo sample-log loading and derive-hook dispatch onto harness.montecarlo
+- **Issue #723** (closed): parse_record() cannot read the #251 re-run rung records, so the derived-record scripts crash on the live records/ directory
+
 ### 2026-11-30
 
+- **PR #737**: fix(sim): refuse a rung-record Claim that spells more than one slew rate
+- **PR #726**: fix(sim): parse the '<n> mV/us rung' Claim spelling in rung records
+- **PR #732**: test(sim): drop PENDING_MIGRATION so the cliutil guard covers run_dwell_sweep.py
+- **Issue #727** (closed): Rung-record Claim grammar reads the slew positionally: a second rate on the Claim line would parse silently wrong
+- **Issue #706** (closed): Delete the PENDING_MIGRATION exemption for run_dwell_sweep.py from the cliutil guard
+- **Issue #731** (closed): Installed .loom/roles/ lacks judge-docs-only-fast-path.md, so Guide's marked docs-only PRs always get a full review
 - **PR #729**: refactor: carry StagedRequest through klt --batch-set submission
 - **PR #724**: refactor(sim): consolidate the derived-record scripts' ladder and control-formatting helpers
 - **PR #722**: feat(sim): run the wrdata trace controls on the klt batch backend
