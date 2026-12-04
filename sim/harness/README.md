@@ -542,25 +542,29 @@ klt sim /tmp/por-vth-req/requests/<group>/<group>.json --dry-run --format json
 # -> {"status": "valid", "unit_count": 27, "warnings": []}
 ```
 
-* The request shape is always the batch backend's, whatever `--backend` says:
-  it is `--backend batch`'s request without the submit. `--corners` /
-  `--corner-set` / `--temps` / `--supply` / `--supply-tol` select the grid
-  exactly as they do for a run; a grid narrower than the mandated PVT matrix
-  is reported (`subset :`) rather than refused, because nothing is recorded.
+* The request format is always the batch backend's, whatever `--backend`
+  says: it is written in the `klt sim` request schema `--backend batch`
+  submits, and nothing is submitted. `--corners` / `--corner-set` / `--temps`
+  / `--supply` / `--supply-tol` select the grid exactly as they do for a run;
+  a grid narrower than the mandated PVT matrix is reported (`subset :`)
+  rather than refused, because nothing is recorded.
 * Packaging is the submit path's, not a second one: `klt_batch.group_units()`
-  and `klt_batch.stage_requests()` do the grouping and staging for both, so a
-  staged request is byte-for-byte what a submit would have sent. For `por-vth`
+  and `klt_batch.stage_requests()` do the grouping and staging for both, so
+  decks, corner axes and grouping cannot drift between them. For `por-vth`
   that is **81 units in 3 request files** — one request per temperature (a
   `klt sim` request carries one `corners.temperature_c`), each a 9-process ×
-  3-supply matrix.
-* Each request's `measurements[]` carries the ratified bounds the manifest's
-  `checks` declare as `limits` (`min`/`max`, each present only where `tb.json`
-  declares it — never a `null`), so the fleet grades every corner itself:
-  klt returns a per-corner `status` plus a signed `margin`, and in the rollup
-  the binding corner (`worst_case.corner_id`) and the true `min`/`max`
-  extremes. A check with neither bound (a grid-level `max_spread_pct`)
-  contributes no `limits` at all — an empty `limits` would read as "never
-  fails".
+  3-supply matrix. The staged file is **not** the request an ordinary
+  `--backend batch` run sends: it carries the `limits` and `spec_row` the
+  next two bullets describe, and a submit attaches neither. Who grades each
+  path is the paragraph after this list.
+* Each staged request's `measurements[]` carries the ratified bounds the
+  manifest's `checks` declare as `limits` (`min`/`max`, each present only
+  where `tb.json` declares it — never a `null`): submitted as-is, klt would
+  grade every corner against them, returning a per-corner `status` plus a
+  signed `margin`, and in the rollup the binding corner
+  (`worst_case.corner_id`) and the true `min`/`max` extremes. A check with
+  neither bound (a grid-level `max_spread_pct`) contributes no `limits` at
+  all — an empty `limits` would read as "never fails".
 * A measurement that substantiates a ratified spec row also carries
   `spec_row`, which klt consumes for row coverage. The row id is read from the
   **leading** `spec/target-spec.md#<row-id>` reference of the check's
