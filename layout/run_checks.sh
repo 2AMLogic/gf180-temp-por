@@ -16,13 +16,19 @@
 #   4. runs `klt lvs` against the schematic-derived reference and requires
 #      a match,
 #   5. runs `klt stats` and records the cell's bounding-box footprint and
-#      total drawn (union-of-layers) polygon area -- the regenerable source
+#      total polygon area summed over every layer -- the regenerable source
 #      of truth for spec/target-spec.md#area, so that row's number can never
 #      drift from the committed GDS the way a hand-typed one would,
 #   6. re-runs LVS against deliberately-corrupted references (one topology
 #      defect, one MOS device-parameter defect, and -- on a cell that has
 #      passives -- one resistor/bipolar parameter defect) and requires every
 #      applicable one to be reported as a mismatch.
+#
+# A run whose scope includes temp_por_top then re-renders, after the loop,
+# layout/reports/area-breakdown.md (layout/area_breakdown.py): the top cell's
+# footprint -- the number step 5 records -- split by contributor, so an area
+# figure can never drift from the GDS it describes any further than that
+# number can.
 #
 # Step 6 is not decoration. A mis-wired LVS invocation that silently compares
 # nothing also reports "match", so a clean run on its own is not evidence; the
@@ -544,6 +550,20 @@ sys.stdout.write("\n")
 PY
   rm -rf "$control_dir"
 done
+
+# --- per-contributor area breakdown ------------------------------------------
+# Scoped like the staleness gate: it describes temp_por_top.gds, so it is
+# re-rendered only when that cell is in this run's scope.
+
+if [ -n "$KLAYOUT_PY" ] && printf '%s\n' "${CELLS[@]}" | grep -qx temp_por_top; then
+  info "==> area breakdown"
+  if $KLAYOUT_PY layout/area_breakdown.py; then
+    green "    AREA  ok      ($REPORTS/area-breakdown.md)"
+  else
+    red "    AREA  FAILED  (python3 layout/area_breakdown.py)"
+    status=1
+  fi
+fi
 
 # --- deferred deck-hash assertion, and the GDS-hash one beside it -------------
 #     (--regen-all only)

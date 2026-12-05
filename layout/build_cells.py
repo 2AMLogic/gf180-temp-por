@@ -4494,8 +4494,16 @@ def _top_guard_ring(routes: _TopRoutes, x0: float, y0: float, x1: float, y1: flo
         )
 
 
-def temp_por_top(b: CellBuilder) -> None:
+def temp_por_top(
+    b: CellBuilder, routes_sink: list[_TopRoutes] | None = None
+) -> None:
     """The block-level assembly (#72): the four sub-circuits, wired.
+
+    ``routes_sink`` is an optional out-parameter for readers that need this
+    cell's own wires tagged with their nets (``layout/area_breakdown.py``):
+    the finished :class:`_TopRoutes` is appended to it after the build-time
+    checks pass. A GDS stream carries no net names on its shapes, so this is
+    the only place a net tag can be had without re-deriving the routing.
 
     Instances ``bias_core`` (#68), ``por_comparator`` (#69),
     ``por_output_chain`` (#70) and ``temp_core``'s MOS network (#71)
@@ -4745,6 +4753,8 @@ def temp_por_top(b: CellBuilder) -> None:
     # --- build-time checks (see this function's docstring) ------------------
     routes.check()
     _top_assert_connected(b)
+    if routes_sink is not None:
+        routes_sink.append(routes)
 
 
 def _top_assert_connected(b: CellBuilder) -> None:
