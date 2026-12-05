@@ -8,7 +8,8 @@ tests cross it with every tool that derives a record from another record's raw
 logs -- ``analyze_derived.py``, ``analyze_por_iq.py``, ``analyze_breakdown.py``
 and ``postlayout_delta.py`` -- because each ``main()`` has to derive from such
 a record and, with no broker, fail with the fleet-worker hint rather than a
-traceback.
+traceback, and with one cite the manifest it fetched the logs through rather
+than a ``corners/<record-id>/`` directory that does not exist (#769).
 
     python3 -m unittest discover -s sim/tests -t sim/tests -v
 """
@@ -55,6 +56,7 @@ class Tool(NamedTuple):
     experiment: str
     logs: dict
     rendered: str
+    citations: int
 
 
 TOOLS = {
@@ -64,6 +66,7 @@ TOOLS = {
         experiment="temp-accuracy-vt",
         logs={"tt_27c_3.30v.log": "m_vptat_v = 1.2\nm_vctat_v = 0.6\n"},
         rendered="| PTAT output range over the grid (V) | 1.2 (`tt_27c_3.30v`) | 1.2 (`tt_27c_3.30v`) |",
+        citations=2,
     ),
     "analyze_por_iq": Tool(
         script="por-iq/analyze_por_iq.py",
@@ -71,6 +74,7 @@ TOOLS = {
         experiment="temp-accuracy-vt",
         logs={"tt_27c_3.30v.log": "m_iq_por_ua = 2.0\nm_iq_total_ua = 12.0\n"},
         rendered="| `tt_27c_3.30v` | 2.000000 | PASS |",
+        citations=2,
     ),
     "analyze_breakdown": Tool(
         script="temp-accuracy-mc/analyze_breakdown.py",
@@ -81,6 +85,7 @@ TOOLS = {
             "temp_hi_vdd_hi_tt_125c_3.63v_s2.log": _mc_sample(200.0, 1.5),
         },
         rendered="| `temp_hi_vdd_hi` |",
+        citations=1,
     ),
 }
 
@@ -161,6 +166,38 @@ class DerivedToolTests(unittest.TestCase):
                 self.assertEqual(rc, 2)
                 self.assertRegex(err.getvalue(), HINT)
 
+    def test_each_tool_cites_the_manifest_and_no_corners_directory(self):
+        """#769: the record rendered over a stored source names the manifest
+        that was actually read, never a `corners/<record-id>/` that does not
+        exist -- a derived record is append-only, so the link cannot be
+        corrected once written."""
+        for name, tool in TOOLS.items():
+            with self.subTest(tool=name):
+                out = io.StringIO()
+                with tempfile.TemporaryDirectory() as tmp:
+                    record = StoredRecord(Path(tmp), tool.experiment, tool.logs)
+                    module = _load(name)
+                    setattr(module, tool.corners_attr, record.corners)
+                    with mock.patch.object(
+                        evidence_store, "fetch_logs", record.fetch_logs()
+                    ):
+                        with contextlib.redirect_stdout(out):
+                            with contextlib.redirect_stderr(io.StringIO()):
+                                rc = module.main([RECORD_ID])
+                    self.assertFalse((record.corners / RECORD_ID).exists())
+                self.assertEqual(rc, 0)
+                text = out.getvalue()
+                manifest = evidence_store.manifest_relpath(
+                    tool.experiment, RECORD_ID
+                ).as_posix()
+                self.assertEqual(text.count(f"`{manifest}`"), tool.citations)
+                self.assertIn(
+                    f"  - Raw logs derived from: `{manifest}` "
+                    "(fetched from the artifact store it names)",
+                    text,
+                )
+                self.assertNotIn(f"corners/{RECORD_ID}/", text)
+
 
 class PostlayoutDeltaTests(unittest.TestCase):
     """The issue's own reproduction: the schematic-vs-extracted delta over a
@@ -209,6 +246,28 @@ class PostlayoutDeltaTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn(f"- **Record ID**: `{RECORD_ID}-postlayout-delta`", out)
         self.assertIn("| `vptat` | 1.2…1.2 | 1.3…1.3 |", out)
+
+    def test_each_source_is_cited_where_its_logs_are(self):
+        """#769: the extracted record by the manifest its logs were fetched
+        through, the schematic-level one by its committed directory -- the
+        only `corners/` the delta names."""
+        with tempfile.TemporaryDirectory() as tmp:
+            record = self.repo(Path(tmp))
+            rc, out, _ = self.run_tool(record)
+        self.assertEqual(rc, 0)
+        manifest = evidence_store.manifest_relpath(self.EXPERIMENT, RECORD_ID).as_posix()
+        self.assertIn(
+            f"  - Extracted source record: `sim/{self.EXPERIMENT}/records/{RECORD_ID}.md` "
+            f"(raw logs `{manifest}`, fetched from the artifact store it names)",
+            out,
+        )
+        self.assertIn(
+            f"  - Schematic-level source record: "
+            f"`sim/{self.EXPERIMENT}/records/{self.SCHEMATIC_ID}.md` "
+            f"(raw logs `sim/{self.EXPERIMENT}/corners/{self.SCHEMATIC_ID}/`)",
+            out,
+        )
+        self.assertNotIn(f"corners/{RECORD_ID}/", out)
 
     def test_without_a_broker_it_fails_with_the_hint_naming_the_stored_record(self):
         with tempfile.TemporaryDirectory() as tmp:

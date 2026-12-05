@@ -12,6 +12,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 from . import evidence_store, klt_batch
 from .corners import Corner, PvtPoint
@@ -314,6 +315,54 @@ def parse_measurements(text: str) -> dict[str, float]:
     return found
 
 
+class RawLogs(NamedTuple):
+    """A record's raw logs: which of the two kinds they are, and the path a
+    record citing them names.
+
+    ``citation`` is repository-relative, what a **Links** field names for the
+    logs: the tracked ``sim/<experiment-slug>/corners/<record-id>/`` directory
+    (trailing slash included) of a record committed before DR-030, or the
+    ``manifests/artifacts/<experiment-slug>-<record-id>.manifest.json`` that
+    names a stored record's logs in the artifact store. ``stored`` is True for
+    the latter.
+    """
+
+    citation: str
+    stored: bool
+
+
+def raw_logs_for(corners_dir: Path, record_id: str) -> RawLogs:
+    """Whether ``record_id``'s raw logs are committed or stored.
+
+    The one test that decides which of the two a record is, asked by
+    :func:`log_dir_for` (where to read them from) and by every tool that
+    derives a record from them (what to cite): a derived record is
+    append-only, so a link it renders naming a directory that does not exist
+    cannot be corrected once it is written. ``corners_dir`` is as in
+    :func:`log_dir_for`. Touches nothing -- no fetch, no scratch -- so a
+    renderer can ask it freely.
+
+    Raises ``FileNotFoundError`` when the record has neither a log directory
+    nor a manifest.
+    """
+    log_dir = corners_dir / record_id
+    if log_dir.is_dir():
+        experiment_dir = corners_dir.parent
+        return RawLogs(
+            f"{experiment_dir.parent.name}/{experiment_dir.name}/{corners_dir.name}"
+            f"/{record_id}/",
+            stored=False,
+        )
+    manifest = evidence_store.manifest_relpath(corners_dir.parent.name, record_id)
+    manifest_path = corners_dir.parent.parent.parent / manifest
+    if not manifest_path.is_file():
+        raise FileNotFoundError(
+            f"no raw logs at {log_dir} and no artifact manifest at {manifest_path}"
+            f" -- run 'python3 sim/run_corners.py {corners_dir.parent.name}' first"
+        )
+    return RawLogs(manifest.as_posix(), stored=True)
+
+
 def log_dir_for(corners_dir: Path, record_id: str) -> Path:
     """The directory ``record_id``'s raw per-point logs are read from.
 
@@ -325,24 +374,18 @@ def log_dir_for(corners_dir: Path, record_id: str) -> Path:
     under the repository root, names its logs in the artifact store, and they
     are fetched into the git-ignored ``sim/.work/evidence-fetch/`` scratch tree
     (:func:`evidence_store.fetch_logs`) and read from there -- never written
-    back under the tracked, append-only ``corners_dir``.
+    back under the tracked, append-only ``corners_dir``. Which of the two the
+    record is (:func:`raw_logs_for`) is the same answer a derived record cites.
 
     Raises ``FileNotFoundError`` when the record has neither a log directory
     nor a manifest, and ``evidence_store.EvidenceStoreError`` when the store
     cannot be used (no broker, no ``klt artifact get``, a failed or unverifiable
     fetch).
     """
-    log_dir = corners_dir / record_id
-    if log_dir.is_dir():
-        return log_dir
+    if not raw_logs_for(corners_dir, record_id).stored:
+        return corners_dir / record_id
     experiment_dir = corners_dir.parent
     sim_dir = experiment_dir.parent
-    manifest = evidence_store.manifest_relpath(experiment_dir.name, record_id)
-    if not (sim_dir.parent / manifest).is_file():
-        raise FileNotFoundError(
-            f"no raw logs at {log_dir} and no artifact manifest at {sim_dir.parent / manifest}"
-            f" -- run 'python3 sim/run_corners.py {experiment_dir.name}' first"
-        )
     return evidence_store.fetch_logs(
         sim_dir.parent, sim_dir / ".work", experiment_dir.name, record_id
     )

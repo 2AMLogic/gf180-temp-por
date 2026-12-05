@@ -87,6 +87,7 @@ from harness import evidence_store, montecarlo, testbench  # noqa: E402
 from harness.cliutil import add_author_arg, now_iso, write_derived_record  # noqa: E402
 from harness.montecarlo import TRIM_REFERENCE_K, temp_trim_terms  # noqa: E402
 from harness.report import RecordExists, source_provenance  # noqa: E402
+from harness.runner import raw_logs_for  # noqa: E402
 
 #: design/temp_core.md "V(T) transfer and output range": the declared nominal
 #: transfer constant K0 = 4.308842 mV/K (tt, 25 C). Same constant the deck's
@@ -265,6 +266,10 @@ def derive_point(samples: list[montecarlo.LoadedSample]) -> dict:
 
 
 def render(record_id: str, points: dict[str, dict], when: str, author: str) -> str:
+    logs = raw_logs_for(CORNERS_DIR, record_id)
+    raw_logs_link = f"`{logs.citation}`" + (
+        " (fetched from the artifact store it names)" if logs.stored else ""
+    )
     out = [
         f"# Record {record_id}-breakdown (derived)",
         "",
@@ -444,7 +449,7 @@ def render(record_id: str, points: dict[str, dict], when: str, author: str) -> s
         "",
         "- **Links**:",
         f"  - Source record: `sim/temp-accuracy-mc/records/{record_id}.md`",
-        f"  - Raw logs derived from: `sim/temp-accuracy-mc/corners/{record_id}/`",
+        f"  - Raw logs derived from: {raw_logs_link}",
         "  - Derivation script: `sim/temp-accuracy-mc/analyze_breakdown.py`",
         "  - Testbench: `sim/temp-accuracy-mc/testbench/tb.json`, "
         "`sim/temp-accuracy-mc/testbench/tb_temp_accuracy_mc.spice`",

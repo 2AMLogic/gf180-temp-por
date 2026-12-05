@@ -23,8 +23,10 @@ from pathlib import Path
 SIM_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = SIM_DIR.parent
 sys.path.insert(0, str(SIM_DIR / "por-iq"))
+sys.path.insert(0, str(SIM_DIR))
 
 import analyze_por_iq  # noqa: E402
+from harness import runner  # noqa: E402
 
 SPEC_PATH = REPO_ROOT / "spec" / "target-spec.md"
 
@@ -81,6 +83,13 @@ def _fake_rows(por_iq_ua: float, temp_iq_ua: float = 10.0) -> list[dict]:
     ]
 
 
+def _committed_logs(_corners_dir, record_id):
+    """``raw_logs_for`` answered for a record committed before DR-030:
+    ``RenderRegressionTests`` renders ``fake-id``, which exists nowhere, so
+    the lookup of what to cite cannot be run against the tree (#769)."""
+    return runner.RawLogs(f"sim/temp-accuracy-vt/corners/{record_id}/", stored=False)
+
+
 class RenderRegressionTests(unittest.TestCase):
     """Guards the render() text against the specific #207 regression: a
     hardcoded "expected FAIL" narrative that goes stale once the target
@@ -92,6 +101,11 @@ class RenderRegressionTests(unittest.TestCase):
         analyze_por_iq.source_provenance = lambda *_a, **_kw: "schematic (fake)"
         self.addCleanup(
             setattr, analyze_por_iq, "source_provenance", self._orig_source_provenance
+        )
+        self._orig_raw_logs_for = analyze_por_iq.raw_logs_for
+        analyze_por_iq.raw_logs_for = _committed_logs
+        self.addCleanup(
+            setattr, analyze_por_iq, "raw_logs_for", self._orig_raw_logs_for
         )
 
     def test_a_passing_por_iq_result_says_pass_not_expected_fail(self):
