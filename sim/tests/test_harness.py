@@ -736,7 +736,9 @@ class LoadPointsTests(unittest.TestCase):
 class ManifestOnlyRecordTests(unittest.TestCase):
     """#765: a record minted under DR-030 keeps its logs in the artifact store,
     so ``load_points`` finds nothing committed and resolves the record through
-    its artifact manifest instead -- into scratch, never into the tracked tree."""
+    its artifact manifest instead -- into scratch, never into the tracked tree.
+    #769: ``raw_logs_for`` says which of the two a record is, so a derived
+    record cites that manifest rather than the ``corners/`` it never had."""
 
     RECORD_ID = "20261205-100529-2de05f7"
     EXPERIMENT = "an-experiment"
@@ -814,6 +816,47 @@ class ManifestOnlyRecordTests(unittest.TestCase):
             rf" and no artifact manifest at .*/an-experiment-{missing}\.manifest\.json",
         ):
             runner.load_points(self.corners, missing)
+
+    def test_a_stored_record_is_cited_by_its_manifest_without_being_fetched(self):
+        with mock.patch.object(
+            evidence_store, "fetch_logs", side_effect=AssertionError("fetched to cite")
+        ):
+            self.assertEqual(
+                runner.raw_logs_for(self.corners, self.RECORD_ID),
+                runner.RawLogs(
+                    "manifests/artifacts/"
+                    f"{self.EXPERIMENT}-{self.RECORD_ID}.manifest.json",
+                    stored=True,
+                ),
+            )
+        self.assertFalse((self.root / "sim" / ".work").exists())
+
+    def test_a_committed_record_is_cited_by_its_directory_as_it_is_read(self):
+        """The reader and the citer agree, manifest or no manifest (#769)."""
+        (self.corners / self.RECORD_ID).mkdir()
+        with mock.patch.object(
+            evidence_store, "fetch_logs", side_effect=AssertionError("fetched a committed record")
+        ):
+            logs = runner.raw_logs_for(self.corners, self.RECORD_ID)
+            self.assertEqual(
+                runner.log_dir_for(self.corners, self.RECORD_ID),
+                self.corners / self.RECORD_ID,
+            )
+        self.assertEqual(
+            logs,
+            runner.RawLogs(
+                f"sim/{self.EXPERIMENT}/corners/{self.RECORD_ID}/", stored=False
+            ),
+        )
+
+    def test_a_record_with_neither_logs_nor_a_manifest_cannot_be_cited(self):
+        missing = "20260101-000000-abcdef0"
+        with self.assertRaisesRegex(
+            FileNotFoundError,
+            rf"no raw logs at .*/an-experiment/corners/{missing}"
+            rf" and no artifact manifest at .*/an-experiment-{missing}\.manifest\.json",
+        ):
+            runner.raw_logs_for(self.corners, missing)
 
     def test_errors_is_passed_through_to_the_fetched_logs(self):
         self.manifest.write_text(

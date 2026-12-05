@@ -85,7 +85,12 @@ from build_tb import POSTLAYOUT_DIR, POSTLAYOUT_FRAGMENTS  # noqa: E402
 from harness import evidence_store, report  # noqa: E402
 from harness.cliutil import add_author_arg, fmt, now_iso, write_derived_record  # noqa: E402
 from harness.corners import CORNERS, PvtPoint, parse_corner_id  # noqa: E402
-from harness.runner import PointResult, load_points  # noqa: E402
+from harness.runner import (  # noqa: E402
+    PointResult,
+    RawLogs,
+    load_points,
+    raw_logs_for,
+)
 from harness.testbench import TESTBENCH_DIRNAME  # noqa: E402
 from harness.testbench import load as load_testbench  # noqa: E402
 
@@ -367,6 +372,14 @@ def _fmt_f(value: float | None) -> str:
     return "n/a" if value is None else fmt(value)
 
 
+def _raw_logs_citation(logs: RawLogs) -> str:
+    """A source record's raw logs as its link names them: where they are
+    committed, or the manifest they were fetched through."""
+    return f"`{logs.citation}`" + (
+        ", fetched from the artifact store it names" if logs.stored else ""
+    )
+
+
 def render(
     experiment: str,
     extracted_id: str,
@@ -382,6 +395,9 @@ def render(
     regressions = [r for r in delta["rows"] if r["transition"] == "ok -> MISS"]
     carried = [r for r in delta["rows"] if r["transition"] == "MISS -> MISS"]
     improved = [r for r in delta["rows"] if r["transition"] == "MISS -> ok"]
+    corners_dir = SIM_DIR / experiment / report.CORNERS_DIR
+    schematic_logs = raw_logs_for(corners_dir, schematic_id)
+    extracted_logs = raw_logs_for(corners_dir, extracted_id)
 
     lines = [
         f"# Record {extracted_id}-postlayout-delta",
@@ -540,9 +556,9 @@ def render(
         "- **Links**:",
         f"  - Schematic-level source record: "
         f"`sim/{experiment}/records/{schematic_id}.md` "
-        f"(raw logs `sim/{experiment}/corners/{schematic_id}/`)",
+        f"(raw logs {_raw_logs_citation(schematic_logs)})",
         f"  - Extracted source record: `sim/{experiment}/records/{extracted_id}.md` "
-        f"(raw logs `sim/{experiment}/corners/{extracted_id}/`)",
+        f"(raw logs {_raw_logs_citation(extracted_logs)})",
         "  - Extracted netlist: " + ", ".join(f"`{s}`" for s in sources),
         f"  - Testbench manifest (the checks re-evaluated above): "
         f"`sim/{experiment}/testbench/tb.json`",

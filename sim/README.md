@@ -439,7 +439,11 @@ all do this, minting `<record-id>-derived` / `<record-id>-breakdown` /
 makes no measurement of its own, and does not supersede the record it reads.
 For a source record minted under DR-030 the raw logs are fetched from the
 artifact store first (see "New records" above); a source record committed
-before it is read in place.
+before it is read in place. Its **Links** field names what was read in the
+same terms — that record's artifact manifest for the former, its committed
+`corners/<record-id>/` for the latter, decided by `sim/harness/runner.py`'s
+`raw_logs_for()` (the one test the reading and the citing share) — never a
+`corners/` directory a stored record does not have.
 Its own **Netlist provenance** field quotes what its *source record* says
 about itself (`sim/harness/report.py`'s `source_provenance()`) rather than
 restating a manifest: since #86 an experiment has two manifests, and a record

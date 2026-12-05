@@ -19,17 +19,26 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
 import postlayout_delta as pld  # noqa: E402
+from harness.runner import RawLogs  # noqa: E402
 
 CHECKS = {"vout": {"min": 0.0, "max": 1.0}}
 
 
 def _points(values: dict[str, float]) -> dict[str, dict[str, float]]:
     return {corner_id: {"vout": v} for corner_id, v in values.items()}
+
+
+def _committed_logs(_corners_dir, record_id):
+    """``raw_logs_for`` answered for a record committed before DR-030:
+    ``RenderingTests`` renders record ids that exist nowhere, so the lookup
+    of what to cite cannot be run against the tree (#769)."""
+    return RawLogs(f"sim/an-experiment/corners/{record_id}/", stored=False)
 
 
 GOOD = _points({"tt_27c_3.30v": 0.5, "ss_-40c_2.97v": 0.4, "ff_125c_3.63v": 0.6})
@@ -188,20 +197,21 @@ class MonteCarloRefusalTests(unittest.TestCase):
 
 class RenderingTests(unittest.TestCase):
     def _render(self, schematic, extracted, high_z=("OUT",)) -> str:
-        return pld.render(
-            experiment="an-experiment",
-            extracted_id="20260811-000000-abcdef1",
-            schematic_id="20260801-000000-1234567",
-            delta=pld.compare(schematic, extracted, CHECKS),
-            parasitics={
-                "OUT": {"c_f": 1e-14, "r_ohm": 200.0, "c_coupling_f": 2e-16}
-            },
-            high_z=list(high_z),
-            sources=["layout/postlayout/cell.spice"],
-            when="2026-08-11T00:00:00+00:00",
-            author="tests",
-            argv=["sim/postlayout_delta.py"],
-        )
+        with mock.patch.object(pld, "raw_logs_for", _committed_logs):
+            return pld.render(
+                experiment="an-experiment",
+                extracted_id="20260811-000000-abcdef1",
+                schematic_id="20260801-000000-1234567",
+                delta=pld.compare(schematic, extracted, CHECKS),
+                parasitics={
+                    "OUT": {"c_f": 1e-14, "r_ohm": 200.0, "c_coupling_f": 2e-16}
+                },
+                high_z=list(high_z),
+                sources=["layout/postlayout/cell.spice"],
+                when="2026-08-11T00:00:00+00:00",
+                author="tests",
+                argv=["sim/postlayout_delta.py"],
+            )
 
     def test_a_regression_is_called_out_by_name(self):
         text = self._render(GOOD, BAD)
