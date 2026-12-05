@@ -574,6 +574,22 @@ klt version instead of a local ngspice.
   Measured on `por-output-chain-pulse` post-layout at `tt_27c_3.30v`: the eight
   `m_*` lines of the batch log and of a local `ngspice -b` run of the same deck
   are byte-for-byte identical.
+* A `.control` `if`/`else`/`end` is not expressible either: a request has no
+  control flow. `por-brownout-slew` branched on a measured value to run one of
+  three per-supply measurement window sets, which kept it off the fleet (#766);
+  its generator now measures all three window sets unconditionally under
+  distinct names and the manifest's `measure` expression selects among them.
+  A `measure` expression is an ngspice `let`, so it can select with ngspice's
+  ternary (`vdd_settled gt 3.465 ? x_hi : x_lo`). Spell the comparison
+  `gt`/`lt`/`ge`/`le`/`eq`/`ne`: klt refuses a bare `<`/`>` in a request
+  expression (I/O redirection in the control language). None of the window
+  sets comes back absent -- every card is a `min` over a window or a `find` at
+  an instant inside the transient -- so `run_grid`'s strictness about absent
+  measurements is unchanged. Measured on the 2.30 mV/µs rung post-layout
+  (2026-12-05, client and runner klt `0.9.0`, three fleet jobs): the seven
+  `m_*` lines of the batch log, of a local run of the same deck, and of a
+  local run of the deck that carried the `if` are byte-for-byte identical at
+  all 81 corners.
 * `klt sim` runs the analysis as a `.control` command, where ngspice does not
   expand `.param` braces (`tran 2e-06 {stop_s}` is a TSTOP of zero there). A
   `{name}` in the analysis line is therefore replaced with the deck's own

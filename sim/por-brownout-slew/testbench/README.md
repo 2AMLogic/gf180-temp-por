@@ -39,9 +39,15 @@ python3 sim/run_corners.py por-brownout-slew -j 16 \
     --claim "spec/target-spec.md#por-brownout clause (c) -- dVDD/dt|fall,max characterization, rung k-slew-3.40mvus"
 
 # 3b. …or the same rung against the EXTRACTED netlist (#86/#87), which reads
-#     testbench-postlayout/tb.json rather than testbench/tb.json
-python3 sim/run_corners.py sim/por-brownout-slew/testbench-postlayout -j 16 \
-    --supersedes 20260802-120940-3c3e728
+#     testbench-postlayout/tb.json rather than testbench/tb.json. The grid
+#     goes to the batch fleet (#766): the deck measures all three per-supply
+#     window sets and `measure` selects among them, which a `klt sim` request
+#     can carry. --klt-pin names the fleet runner's klt build (the harness
+#     passes --wait-for-capacity 600 on every submission), and --supersedes
+#     names the record that described the previous netlist.
+python3 sim/run_corners.py sim/por-brownout-slew/testbench-postlayout \
+    --backend batch --klt-pin 0.9.0 \
+    --supersedes 20260811-211601-431ce50
 ```
 
 Each record's own `Claim` line embeds the rung label and slew rate it ran,
@@ -140,6 +146,22 @@ against the +108.8 µs the outgoing bound carried on the schematic netlist.
 The binding corner also shifts inside the same family, from `ss_-40c_3.30v`
 to `ss_-40c_2.97v`, so the extracted boundary record's own binding-corner
 line is not a transcription of the schematic one.
+
+**The ratified rung on the committed netlist (#766).** The ladder above was
+taken on the August 2026 extraction. Record
+[`20261205-124849-4f1c558`](../records/20261205-124849-4f1c558.md) re-runs
+the 2.30 mV/µs rung on the netlist as committed (klt 0.8.0) and reads
+**77/81**: `ss_-40c_2.97v` no longer brings `RESETn` to valid-low inside the
+dip (`resetn_ratio_min_in_dip` = 0.9987 against ≤ 0.1), and the three
+`ff_125c_*` points keep `BIAS_OK`/VDD at the rail through it (0.9989 against
+≤ 0.5). It is the netlist that moved, not the deck or the engine: the
+superseded record's deck, run today on that record's own netlist, passes at
+all four corners. `dVDD/dt|fall,max = 2.30 mV/µs` stands as ratified until
+DR-019 is re-costed from the committed netlist
+([#777](https://github.com/2AMLogic/gf180-temp-por/issues/777)); the re-run
+changes neither the bound nor the table above, and three extracted records
+now sit at 2.30 mV/µs, so `--use-record` (below) says which one the derived
+records carry.
 
 ## Where the result lands
 

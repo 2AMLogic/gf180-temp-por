@@ -366,7 +366,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:b5d761005e022683e9055f7fdb0b41b508198e19f0591b48478dcc4c2b3a0f03",
+        "content_hash": "sha256:7ffd3823b677517b4a2fbb91156a6f6d2962dc8b12c356f2ee24fad276c66c98",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -375,7 +375,7 @@
             "path": "signoff/evidence/inventory-testbenches.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:b5d761005e022683e9055f7fdb0b41b508198e19f0591b48478dcc4c2b3a0f03",
+          "content_hash": "sha256:7ffd3823b677517b4a2fbb91156a6f6d2962dc8b12c356f2ee24fad276c66c98",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 9 (Testbenches shipped): the committed testbench files of 24 sim/ experiments mapped to all 29 spec rows, the cold-start invocation and the pinned PDK revision. Every member file is listed with its sha256 and signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-testbenches.json"
