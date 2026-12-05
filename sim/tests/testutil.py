@@ -90,10 +90,21 @@ def fake_klt_get(objects: dict[str, str | bytes], fail_on: str | None = None):
     return run
 
 
-def fetch_logs_through(run, env: dict[str, str] | None = None) -> functools.partial:
+# A broker address the fake ``klt`` never contacts; the preflight only checks
+# that one is set, so tests must not depend on the runner's ambient value.
+FAKE_BROKER_ENV = {"KLT_ARTIFACT_BROKER": "https://broker.invalid"}
+
+
+def fetch_logs_through(
+    run, env: dict[str, str] | None = None
+) -> functools.partial:
     """``evidence_store.fetch_logs`` spawning ``run`` instead of ``klt``, for
     patching into readers (``runner.load_points``) that take no injection
-    point of their own. ``env`` is the environment its preflight sees."""
+    point of their own. ``env`` is the environment its preflight sees; ``None``
+    means a broker is configured (never the ambient environment)."""
     return functools.partial(
-        evidence_store.fetch_logs, klt=sys.executable, env=env, run=run
+        evidence_store.fetch_logs,
+        klt=sys.executable,
+        env=FAKE_BROKER_ENV if env is None else env,
+        run=run,
     )
