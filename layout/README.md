@@ -2075,7 +2075,7 @@ This repo had neither the spec nor the report until #300; both now exist —
   sha256:5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
-  sha256:efb62a55466a3fa83845071d4a2ea74f32a0e7e40ad9506690db947298500170`,
+  sha256:13b90e855b1caf22dc52e783772b48cea4bd216bb0f6af0856a74fafb77ab1dc`,
   matching the committed spec (first recorded for #300, moved by #310's
   `ties[]` additions, by the `_comment` removal, and again by #532 — see
   "`erc.missing_tie`: now computed" below for what #310 changed and why the
@@ -2119,7 +2119,7 @@ same GDS pin. The regeneration did move the spec's content hash once more:
 and the spec schema has no comment convention, so the inline `_comment`
 justification block moved verbatim to the sidecar
 [`temp_por_top.erc-supply-spec-NOTES.md`](cells/temp_por_top.erc-supply-spec-NOTES.md)
-(`provenance.spec.content_hash` is now `sha256:efb62a55…`; it was `sha256:773047b1…` before #532 re-stamped the spec). `signoff/README.md`'s
+(`provenance.spec.content_hash` is now `sha256:13b90e85…`; it was `sha256:efb62a55…` before #755 moved the spec's absolute boxes with the floorplan, and `sha256:773047b1…` before #532 re-stamped the spec). `signoff/README.md`'s
 item 11 section carries the claim-side half of this account, including the
 spec-declaration coverage disclosure (`layers_in_stream_without_declaration`)
 that the `klt 0.7.0` tiers doc asks a `met` claim to quote.
