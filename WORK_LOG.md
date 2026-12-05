@@ -11,6 +11,8 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ### 2026-12-04
 
+- **PR #754**: docs(sim): drop the byte-for-byte submit equivalence from the emit-request guide
+- **Issue #753** (closed): Remove the byte-for-byte equivalence claim from the batch request guide
 - **PR #751**: Bump Repo Skills 0.27.3 -> 0.27.4
 
 ### 2026-12-02
