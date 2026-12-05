@@ -668,15 +668,19 @@ step for every cell, recorded at `layout/reports/<cell>/stats.json`, and
 [DR-022](../spec/decision-records/DR-022-area-post-layout-measurement.md)
 ratifies which of the three defensible area conventions the row means (the
 assembled top cell's own bounding-box footprint) and records the original
-measurement; the box has since grown by 0.5 µm in each dimension, and
-[`area`](../spec/target-spec.md#area) now carries the re-stamped result:
-**1334.5 × 794.5 µm = 1.06026 mm²**, ~21× the ≤0.05 mm² planning bound (the
-sum of the four sub-cells' own boxes, 0.342 mm², is ~7× it) — consistent with
-the poly-ladder area [`layout/floorplan.md`](../layout/floorplan.md) already
-predicted would consume "essentially the whole block's ≤0.05 mm² wave-1
-planning budget" on its own. The planning bound is retained, unchanged, and
-recorded as **not met** rather than deleted or silently relaxed; no circuit
-or layout change resulted from settling this.
+measurement; the box has since grown by 0.5 µm in each dimension and, with
+#755's floorplan compaction
+([DR-033](../spec/decision-records/DR-033-compact-floorplan-and-lease-whitespace.md)),
+shrunk to **954.5 × 602.5 µm = 0.575086 mm²**, which
+[`area`](../spec/target-spec.md#area) now carries — ~11.5× the ≤0.05 mm²
+planning bound (1.060 mm², ~21×, before the compaction; the sum of the four
+sub-cells' own boxes, 0.344 mm², is ~7× it and did not move) — consistent
+with the poly-ladder area [`layout/floorplan.md`](../layout/floorplan.md)
+already predicted would consume "essentially the whole block's ≤0.05 mm²
+wave-1 planning budget" on its own. The planning bound is retained,
+unchanged, and recorded as **not met** rather than deleted or silently
+relaxed; no circuit change and no sub-cell layout change resulted from
+settling this.
 
 ### 6. Provenance: five records in this set were stamped "not citable as a clean-tree result" — audited and resolved by #209
 
