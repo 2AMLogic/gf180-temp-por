@@ -4108,38 +4108,35 @@ def _temp_core_pnp_array(b: CellBuilder, channel: _Channel, x0: float, y0: float
 # at its own x. Nothing in this cell is drawn on Metal1 except the two guard
 # rings.
 
-#: Where each sub-circuit's own origin lands in the assembled block, in the
-#: order the floorplan sketch reads: ``temp_core`` alone on top (the
-#: temp-sensor domain), then the always-on POR domain left to right below the
-#: seam with ``bias_core`` at its seam-facing left edge.
+#: Where each sub-circuit's own origin lands in the assembled block:
+#: ``temp_core`` alone on top (the temp-sensor domain), then the always-on POR
+#: domain below the seam with ``bias_core`` at its seam-facing left edge and a
+#: ``por_comparator`` / ``por_output_chain`` column at its right edge (#755).
 #:
-#: ``por_output_chain``'s ``dx`` moved 820 -> 920 for #97: #91 grew
-#: ``por_comparator`` from its #69-era 313 um-wide placeholder to a real
-#: 445.0 um (``-5.5..439.5`` local, landing at absolute x 444.5..889.5 at its
-#: own ``dx=450``), which ate all 57 um of the original gap to
-#: ``por_output_chain`` at ``dx=820`` (absolute left 814.5) and then some --
-#: a 75 um instance-boundary overlap that DRC'd dirty at 92 violations
-#: (``contact.space.1`` x79, ``poly2.enclosing.contact.1`` x9 of them at the
-#: overlap -- the other 2 are ``por_comparator``'s own pre-existing,
-#: independent divider-contact violations, tracked separately in #102/#103,
-#: not a placement defect -- and ``contact.width.1`` x2). ``bias_core``'s own
-#: #90 growth (to 434.9 um wide) still clears ``por_comparator``'s left edge
-#: at ``dx=450`` with a 15.1 um gap, so that boundary needed no change. The
-#: new ``dx=920`` reopens a clean ~25 um gap past ``por_comparator``'s grown
-#: right edge (889.5 -> instance left 914.5), confirmed DRC-clean at the
-#: instance boundary by sweeping the gap from 0 to 105 um past the old value
-#: and taking a point with comfortable margin on both sides (90-105 um all
-#: verified clean of placement-collision violations) rather than the
-#: narrowest value that merely stops complaining. This only widens the gap
-#: between ``por_comparator`` and ``por_output_chain``; every other adjacency
-#: floorplan.md's ranked plan asks for (``temp_core`` alone above the seam,
-#: ``bias_core`` at the POR row's seam-facing left edge, ``por_output_chain``
-#: at the row's ``RESETn``-facing right edge) is unchanged.
+#: The POR domain is as wide as ``bias_core`` beside ``por_comparator`` and no
+#: wider. ``por_output_chain`` (225.8 um wide, 106.4 tall) sits under the right
+#: end of ``por_comparator`` (445.5 um wide), sharing ``bias_core``'s bottom
+#: edge, in the 120.5 um ``por_comparator`` leaves below ``bias_core``'s top;
+#: the three cells fill one 895.5 x 286.2 um band where they had filled a
+#: 1145.8 um row. Every adjacency layout/floorplan.md's ranked plan asks for
+#: survives -- ``temp_core`` alone above the seam, ``bias_core`` at the row's
+#: seam-facing left edge, ``por_output_chain`` at the right edge beside
+#: ``RESETn`` -- and the two cells' pins stay out of each other's way:
+#: ``por_comparator``'s six sit at local x = 15.15 .. 72.6, far left of
+#: ``por_output_chain``, whose ``RESETn`` / supply pins sit on its right side
+#: (local x = 212.95), next to the pad. ``por_output_chain``'s ``dx`` is what
+#: right-aligns the two cells: 450 + 439.75 - 220.05.
+#:
+#: ``por_comparator``'s ``dy`` tops it up with ``bias_core``:
+#: -340 + 276.25 - 155.75 = -219.5. Before #755 it shared the row's ``dy`` and
+#: ``por_output_chain`` stood in a third column at ``dx = 920`` -- a gap #97
+#: widened from 820 when #91 grew ``por_comparator`` from a 313 um placeholder
+#: to 445.0 um, pushing the perimeter out by the same +100 um.
 TOP_PLACEMENT = (
     ("temp_core", "temp_por_top_temp_core", 0.0, 0.0),
-    ("bias_core", "temp_por_top_bias_core", 0.0, -400.0),
-    ("por_comparator", "temp_por_top_por_comparator", 450.0, -400.0),
-    ("por_output_chain", "temp_por_top_por_output_chain", 920.0, -400.0),
+    ("bias_core", "temp_por_top_bias_core", 0.0, -340.0),
+    ("por_comparator", "temp_por_top_por_comparator", 450.0, -219.5),
+    ("por_output_chain", "temp_por_top_por_output_chain", 669.7, -340.0),
 )
 
 #: Which pin of which instance each crossing net has to reach. Names are the
@@ -4172,16 +4169,16 @@ TOP_NET_PINS = {
 }
 
 #: y of each crossing net's own horizontal Metal2 trunk, in the open band
-#: between the POR row's bottom (-409.7) and the VSS rail. ``VSS`` has none:
+#: between the POR row's bottom (-349.95) and the VSS rail. ``VSS`` has none:
 #: its trunk *is* the bottom rail, which is also the guard-ring tie net
 #: (``layout/floorplan.md`` -> "Pin placement").
 TOP_TRUNK_Y = {
-    "POR_RAW": -420.0,
-    "BIAS_OK": -425.0,
-    "RESETn": -430.0,
-    "VREF": -435.0,
-    "IBIAS": -440.0,
-    "VDD": -445.0,
+    "POR_RAW": -360.0,
+    "BIAS_OK": -365.0,
+    "RESETn": -370.0,
+    "VREF": -375.0,
+    "IBIAS": -380.0,
+    "VDD": -385.0,
 }
 
 #: Left-margin Metal3 columns, clear in x of both domains and of the seam
@@ -4192,25 +4189,28 @@ TOP_TRUNK_Y = {
 #: and the ``VDD_POR`` riser -- passes *over* the moat on Metal3 (``VDD``,
 #: which reaches the top rail, is the one that does not). None is drawn on
 #: Metal1/COMP, so none of them notches it.
+#:
+#: 18 um nearer ``temp_core``'s pin column than before #755 (x = -48 .. -64,
+#: when the perimeter stood at -140): the jogs at the pins only have to reach
+#: the columns, and the columns only have to clear the leftmost instance at
+#: x = -5.75. ``_top_assert_leased`` holds that clearance to its lease.
 TOP_MARGIN_X = {
-    "VSS": -48.0,
-    "VDD": -52.0,
-    "RESETn": -56.0,
-    "IBIAS": -60.0,
-    "VDD_POR": -64.0,
+    "VSS": -30.0,
+    "VDD": -26.0,
+    "RESETn": -22.0,
+    "IBIAS": -18.0,
+    "VDD_POR": -14.0,
 }
 
 #: Where the domain-seam moat is strapped down to the VSS rail. Three ties,
 #: spread across its length: the moat is one continuous shape, so one tie is
 #: electrically sufficient -- the other two exist so a single broken via
 #: cannot silently float the whole seam (which no automated check in this flow
-#: would catch; see ``layout/README.md`` -> "Known deck limits"). Unchanged by
-#: #97's ``por_output_chain`` move: 960 still sits comfortably inside the
-#: widened seam (``TOP_SEAM_X1`` is now 1188) and clear of every escape
-#: column ``_top_escape_columns`` allocates near the shifted instance (the
-#: nearest, ``POR_RAW``'s, lands at x = 980.45 -- 20+ um away, verified by
-#: rebuilding with the new placement).
-TOP_SEAM_TIE_X = (-68.0, 420.0, 960.0)
+#: would catch; see ``layout/README.md`` -> "Known deck limits"). The left one
+#: stands between the ring and the margin columns; the other two are 47+ um
+#: from every escape column and clear of the Metal2/Metal3 the MiM escapes
+#: draw in ``bias_core`` (x <= 295.65) and ``por_output_chain`` (x >= 663.95).
+TOP_SEAM_TIE_X = (-34.0, 300.0, 620.0)
 
 TOP_WIRE_W = 0.44  # Metal2/Metal3 route width (>= metal2/3.width.1's 0.28)
 TOP_PAD_HALF = 0.22  # half-size of a Metal2/Metal3 via landing pad
@@ -4219,34 +4219,73 @@ TOP_RING_W = 4.0  # guard-ring / moat COMP+Metal1 width
 TOP_RAIL_HALF = 2.0  # half-height of the VDD rail
 TOP_VSS_RAIL_HALF = 1.5  # half-height of the VSS rail (inside the ring)
 
-#: The outer perimeter guard ring, and the VDD/VSS rails it frames. The top
-#: edge moved out from y = 114 to y = 254 when #93 folded ``temp_core``'s
-#: passives into the cell: the resistor bank and the PNP array stand above the
-#: device rows, so the temp-sensor domain is ~125 um taller than it was. The
-#: right edge moved out from x = 1094 to x = 1194 for #97, the same +100 um
-#: as ``por_output_chain``'s ``dx`` above, so the ring/rail keep the same
-#: margin past that instance's grown-gap right edge that they held before.
-#: Every other edge, and the whole POR domain floor, is untouched.
-TOP_PERIM = (-140.0, -540.0, 1194.0, 254.0)
-TOP_RAIL_X0, TOP_RAIL_X1 = -134.0, 1188.0
-TOP_VDD_RAIL_Y = 240.0
-TOP_VSS_RAIL_Y = -538.0
+#: The outer perimeter guard ring, and the VDD/VSS rails it frames. Every edge
+#: here is read off what it encloses by :data:`TOP_LEASES` (#755): the top edge
+#: is 8 um above the VDD rail, which clears ``temp_core``'s top; the bottom
+#: edge is the ring's own width below the VSS rail, which runs along that
+#: segment; the left edge carries the pad column and the five margin columns;
+#: the right edge clears the POR domain by 16 um. Before #755 the same
+#: rectangle was (-140, -540, 1194, 254), 1334 x 794 um: its right edge had
+#: followed ``por_output_chain`` into a third column (+100 um, #97) and its
+#: bottom edge sat 91 um below the last trunk for no reason any constant
+#: records.
+TOP_PERIM = (-44.0, -394.0, 910.0, 208.0)
+TOP_RAIL_X0, TOP_RAIL_X1 = -38.0, 904.0
+TOP_VDD_RAIL_Y = 194.0
+TOP_VSS_RAIL_Y = -392.0
 
 #: The domain-seam moat: one continuous VSS-tied p-substrate strip along the
 #: full seam between the two domains, unbroken (see the module comment above
-#: on why it needs no notch). ``TOP_SEAM_X1`` moves with ``TOP_RAIL_X1`` (#97)
-#: so the moat still reaches the same margin past the perimeter ring's right
-#: segment that it did before ``por_output_chain`` moved.
-TOP_SEAM_Y = -108.0
-TOP_SEAM_X0, TOP_SEAM_X1 = -134.0, 1188.0
+#: on why it needs no notch). ``TOP_SEAM_X0`` / ``TOP_SEAM_X1`` are the rails'
+#: ends, so the moat stops 2 um short of the ring on either side, as it always
+#: has.
+TOP_SEAM_Y = -47.0
+TOP_SEAM_X0, TOP_SEAM_X1 = -38.0, 904.0
 
 #: ``PTAT``/``CTAT`` leave ``temp_core`` westward on their own Metal2 tracks
 #: and stop here, just inside the perimeter ring's left segment.
-TOP_LEFT_PAD_X = -120.0
-#: ``RESETn``'s pad, just inside the perimeter ring's right segment. Moves
-#: with ``TOP_RAIL_X1``/``TOP_PERIM`` (#97) to keep the same 8 um margin
-#: inside the rail edge.
-TOP_RIGHT_PAD_X = 1180.0
+TOP_LEFT_PAD_X = -36.0
+#: ``RESETn``'s pad, just inside the perimeter ring's right segment: the end
+#: of its own trunk, 8 um inside the rail edge as before #755.
+TOP_RIGHT_PAD_X = 896.0
+
+#: The floorplan's whitespace leases (#755), in um: ``(what is measured,
+#: least, most)``. :func:`_top_assert_leased` measures each one on the placed
+#: instances at build time and fails outside its band.
+#:
+#: The band is two-sided on purpose. The *upper* bound is what keeps this
+#: floorplan compact: every edge here was once a hand-typed number that only
+#: ever moved outward as a sub-cell grew (#97 pushed the perimeter +100 um to
+#: keep ``por_output_chain``'s gap; the VSS rail ended up 91 um below the last
+#: trunk), which is how 64 % of the footprint came to be empty. A change that
+#: widens a gap past its lease has to re-derive the lease, in this table,
+#: where a reviewer reads it next to the number. The *lower* bound is the
+#: collision guard: a sub-cell that grows into a gap by a few microns is
+#: fine, and one that outgrows the band fails here rather than as a DRC
+#: violation three constants away.
+#:
+#: This is the tool gap filed as klayout-tools#8991: ``klt economy``'s
+#: AREA-EFF bounds are whole-bbox (each edge's dead margin, utilization, the
+#: largest empty region) and cannot hold one interior gap to its band. When
+#: the tool can judge a named clearance, that is where these belong.
+TOP_LEASES: tuple[tuple[str, float, float], ...] = (
+    ("VDD rail above temp_core", 8.0, 16.0),
+    ("VDD rail below the perimeter ring", 6.0, 10.0),
+    ("domain-seam moat below temp_core", 8.0, 16.0),
+    ("bias_core below the domain-seam moat", 8.0, 18.0),
+    ("por_comparator beside bias_core", 8.0, 18.0),
+    ("por_output_chain below por_comparator", 8.0, 18.0),
+    ("por_output_chain's right edge beside por_comparator's", -0.5, 0.5),
+    ("temp_core short of the rail's right end", 0.0, 340.0),
+    ("POR domain short of the rail's right end", 12.0, 20.0),
+    ("rail's right end inside the perimeter ring", 1.5, 3.0),
+    ("rail's left end inside the perimeter ring", 1.5, 3.0),
+    ("leftmost instance clear of the rail's left end", 30.0, 40.0),
+    ("POR row above the first trunk", 8.0, 14.0),
+    ("last trunk above the VSS rail", 4.0, 10.0),
+    ("VSS rail above the ring's bottom edge", 0.25, 1.5),
+    ("ring's bottom segment above the VSS rail", 0.25, 1.5),
+)
 
 #: The ratified 5-pad pinout, in ``design/netlist/temp_por_top.spice``'s own
 #: ``.subckt temp_por_top`` order. ``design/netlist.py --check`` asserts this
@@ -4496,8 +4535,95 @@ def _top_guard_ring(routes: _TopRoutes, x0: float, y0: float, x1: float, y1: flo
         )
 
 
-def temp_por_top(b: CellBuilder) -> None:
+def _top_clearances(placed: dict[str, object]) -> dict[str, float]:
+    """The whitespace leases of :data:`TOP_LEASES`, measured in um.
+
+    ``placed`` maps each sub-circuit's name to its placed bounding box
+    (``left`` / ``bottom`` / ``right`` / ``top`` in DBU, as
+    :func:`_placed_box` returns). Returns one value per lease, keyed by its
+    name: a clearance edge to edge, positive while the two things are apart.
+    Pure arithmetic on the constants, so it reads without ``klayout``.
+    """
+    um = DBU_UM
+    left = {name: box.left * um for name, box in placed.items()}
+    right = {name: box.right * um for name, box in placed.items()}
+    bottom = {name: box.bottom * um for name, box in placed.items()}
+    top = {name: box.top * um for name, box in placed.items()}
+    x0, y0, x1, y1 = TOP_PERIM
+    trunks = list(TOP_TRUNK_Y.values())
+    por = [name for name in placed if name != "temp_core"]
+    moat_top = TOP_SEAM_Y + TOP_RING_W / 2.0 + IMPLANT_OVERHANG_UM
+    moat_bottom = TOP_SEAM_Y - TOP_RING_W / 2.0 - IMPLANT_OVERHANG_UM
+    half = TOP_WIRE_W / 2.0
+    return {
+        "VDD rail above temp_core": TOP_VDD_RAIL_Y - TOP_RAIL_HALF - top["temp_core"],
+        "VDD rail below the perimeter ring": (
+            y1 - TOP_RING_W - (TOP_VDD_RAIL_Y + TOP_RAIL_HALF)
+        ),
+        "domain-seam moat below temp_core": bottom["temp_core"] - moat_top,
+        "bias_core below the domain-seam moat": moat_bottom - top["bias_core"],
+        "por_comparator beside bias_core": left["por_comparator"] - right["bias_core"],
+        "por_output_chain below por_comparator": (
+            bottom["por_comparator"] - top["por_output_chain"]
+        ),
+        "por_output_chain's right edge beside por_comparator's": (
+            right["por_comparator"] - right["por_output_chain"]
+        ),
+        "temp_core short of the rail's right end": TOP_RAIL_X1 - right["temp_core"],
+        "POR domain short of the rail's right end": TOP_RAIL_X1 - max(right[n] for n in por),
+        "rail's right end inside the perimeter ring": x1 - TOP_RING_W - TOP_RAIL_X1,
+        "rail's left end inside the perimeter ring": TOP_RAIL_X0 - (x0 + TOP_RING_W),
+        "leftmost instance clear of the rail's left end": min(left.values()) - TOP_RAIL_X0,
+        "POR row above the first trunk": min(bottom[n] for n in por) - (max(trunks) + half),
+        "last trunk above the VSS rail": (
+            (min(trunks) - half) - (TOP_VSS_RAIL_Y + TOP_VSS_RAIL_HALF)
+        ),
+        "VSS rail above the ring's bottom edge": TOP_VSS_RAIL_Y - TOP_VSS_RAIL_HALF - y0,
+        "ring's bottom segment above the VSS rail": (
+            (y0 + TOP_RING_W) - (TOP_VSS_RAIL_Y + TOP_VSS_RAIL_HALF)
+        ),
+    }
+
+
+def _top_assert_leased(placed: dict[str, object]) -> None:
+    """Fail unless every clearance of :data:`TOP_LEASES` is inside its band.
+
+    The build-time half of the lease table: a gap that has grown past its
+    lease, or closed to less than it, is named here with both numbers, at
+    generator time, instead of showing up as footprint (``klt stats``) or as
+    a DRC violation three constants away. See the table for why the band is
+    two-sided.
+    """
+    measured = _top_clearances(placed)
+    problems = []
+    for name, least, most in TOP_LEASES:
+        value = measured[name]
+        if not least - 1e-9 <= value <= most + 1e-9:
+            problems.append(f"{name}: {value:.3f} um, leased [{least:g}, {most:g}]")
+    if problems:
+        raise AssertionError(
+            "temp_por_top's floorplan is outside its whitespace leases "
+            "(TOP_LEASES):\n  " + "\n  ".join(problems)
+        )
+
+
+def _placed_box(b: CellBuilder, child, dx: float, dy: float):
+    """``child``'s bounding box as placed at ``dx, dy``, in DBU."""
+    return child.bbox().transformed(
+        b._kdb.Trans(round(dx / DBU_UM), round(dy / DBU_UM))
+    )
+
+
+def temp_por_top(
+    b: CellBuilder, routes_sink: list[_TopRoutes] | None = None
+) -> None:
     """The block-level assembly (#72): the four sub-circuits, wired.
+
+    ``routes_sink`` is an optional out-parameter for readers that need this
+    cell's own wires tagged with their nets (``layout/area_breakdown.py``):
+    the finished :class:`_TopRoutes` is appended to it after the build-time
+    checks pass. A GDS stream carries no net names on its shapes, so this is
+    the only place a net tag can be had without re-deriving the routing.
 
     Instances ``bias_core`` (#68), ``por_comparator`` (#69),
     ``por_output_chain`` (#70) and ``temp_core``'s MOS network (#71)
@@ -4517,11 +4643,17 @@ def temp_por_top(b: CellBuilder) -> None:
     - ``temp_core`` alone above the seam (the temp-sensor domain), its pin
       column facing the ``PTAT``/``CTAT`` pads on the left edge.
     - ``bias_core``, ``por_comparator``, ``por_output_chain`` below it (the
-      always-on POR domain), left to right, with ``bias_core`` at the
-      domain's seam-facing left edge -- it is what both domains consume, so
-      the two shared-net feedthroughs (``IBIAS`` up to ``temp_core``;
-      ``IBIAS``/``VREF``/``BIAS_OK`` rightward inside the POR domain) start
-      there -- and ``por_output_chain`` at the right edge, beside ``RESETn``.
+      always-on POR domain) in a band as wide as ``bias_core`` beside
+      ``por_comparator`` (#755): ``bias_core`` at the domain's seam-facing
+      left edge -- it is what both domains consume, so the two shared-net
+      feedthroughs (``IBIAS`` up to ``temp_core``; ``IBIAS``/``VREF``/
+      ``BIAS_OK`` rightward inside the POR domain) start there --
+      ``por_comparator`` beside it, topped up with it, and
+      ``por_output_chain`` under ``por_comparator``'s right end, at the right
+      edge beside ``RESETn``. The ring, rails and moat hug that band:
+      :data:`TOP_LEASES` names every clearance and :func:`_top_assert_leased`
+      holds the placed instances to it, so the footprint cannot drift back
+      out one sub-cell growth at a time.
     - ``VDD`` and ``VSS`` are full-width rails at the top and bottom. Each
       domain taps each rail on its own riser: ``temp_core`` through the left
       margin, the POR row through its own trunk. No domain's supply is
@@ -4591,8 +4723,10 @@ def temp_por_top(b: CellBuilder) -> None:
         "por_output_chain": por_output_chain,
     }
     anchors: dict[str, dict[str, tuple[float, float]]] = {}
+    placed: dict[str, object] = {}
     for cell_name, inst_name, dx, dy in TOP_PLACEMENT:
         child = b.instance(inst_name, bodies[cell_name], dx, dy)
+        placed[cell_name] = _placed_box(b, child, dx, dy)
         # A pin label is a point inside a Metal1 shape on that net. Where a
         # sub-circuit carries more than one label for a net (por_comparator's
         # VDD/VSS: one on its own rail, one inside the instanced BIAS_OKB
@@ -4747,6 +4881,9 @@ def temp_por_top(b: CellBuilder) -> None:
     # --- build-time checks (see this function's docstring) ------------------
     routes.check()
     _top_assert_connected(b)
+    _top_assert_leased(placed)
+    if routes_sink is not None:
+        routes_sink.append(routes)
 
 
 def _top_assert_connected(b: CellBuilder) -> None:

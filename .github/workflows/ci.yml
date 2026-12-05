@@ -220,6 +220,13 @@ jobs:
         # import raises and this step fails -- it cannot pass vacuously.
         run: python3 layout/build_cells.py --check
 
+      - name: layout/area_breakdown.py --check (area breakdown matches the committed GDS)
+        if: matrix.python-version == '3.11'
+        # #755. Re-renders layout/reports/area-breakdown.md from the committed
+        # GDS and byte-compares: the per-contributor split of the footprint
+        # stats.json records, bound to the same GDS the way that number is.
+        run: python3 layout/area_breakdown.py --check
+
       - name: signoff/check.py (re-grade the T1 manifest; fail on evidence rot)
         if: matrix.python-version == '3.11'
         run: python3 signoff/check.py

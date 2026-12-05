@@ -177,7 +177,7 @@
     "engine": "klayout",
     "engine_version": "0.30.12",
     "netgen_binary": null,
-    "layout_sha256": "0ce98ca2442fb16a219d6db432cb959db8370a02a571f070737a0ffed6e43c3c",
+    "layout_sha256": "5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561",
     "reference_sha256": "2d9d899046443ded4faddcd2902b761ffb931b5f7156a729268cb7063226883e",
     "extracted_netlist": null
   },
@@ -202,7 +202,7 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:0ce98ca2442fb16a219d6db432cb959db8370a02a571f070737a0ffed6e43c3c",
+      "content_hash": "sha256:5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -344,32 +344,32 @@
       "pin": true
     },
     {
-      "layout": "\\$46",
+      "layout": "\\$40",
       "reference": "XBIAS_EC",
       "pin": false
     },
     {
-      "layout": "\\$60",
+      "layout": "\\$41",
       "reference": "XBIAS_ER",
       "pin": false
     },
     {
-      "layout": "\\$41",
+      "layout": "\\$19",
       "reference": "XBIAS_KS1",
       "pin": false
     },
     {
-      "layout": "\\$42",
+      "layout": "\\$20",
       "reference": "XBIAS_KS2",
       "pin": false
     },
     {
-      "layout": "\\$43",
+      "layout": "\\$21",
       "reference": "XBIAS_KS3",
       "pin": false
     },
     {
-      "layout": "\\$44",
+      "layout": "\\$22",
       "reference": "XBIAS_KS4",
       "pin": false
     },
@@ -384,12 +384,12 @@
       "pin": false
     },
     {
-      "layout": "\\$59",
+      "layout": "\\$50",
       "reference": "XBIAS_NA",
       "pin": false
     },
     {
-      "layout": "\\$18",
+      "layout": "\\$24",
       "reference": "XBIAS_NB",
       "pin": false
     },
@@ -399,32 +399,32 @@
       "pin": false
     },
     {
-      "layout": "\\$7",
+      "layout": "\\$6",
       "reference": "XBIAS_NBTOP",
       "pin": false
     },
     {
-      "layout": "\\$17",
+      "layout": "\\$23",
       "reference": "XBIAS_NKG",
       "pin": false
     },
     {
-      "layout": "\\$39",
+      "layout": "\\$14",
       "reference": "XBIAS_NKM",
       "pin": false
     },
     {
-      "layout": "\\$16",
+      "layout": "\\$17",
       "reference": "XBIAS_NOKL",
       "pin": false
     },
     {
-      "layout": "\\$15",
+      "layout": "\\$16",
       "reference": "XBIAS_NOKO",
       "pin": false
     },
     {
-      "layout": "\\$40",
+      "layout": "\\$18",
       "reference": "XBIAS_NOKX",
       "pin": false
     },
@@ -434,7 +434,7 @@
       "pin": false
     },
     {
-      "layout": "\\$45",
+      "layout": "\\$39",
       "reference": "XBIAS_NZ",
       "pin": false
     },
@@ -444,107 +444,107 @@
       "pin": false
     },
     {
-      "layout": "\\$6",
+      "layout": "\\$5",
       "reference": "XBIAS_PG",
       "pin": false
     },
     {
-      "layout": "\\$14",
+      "layout": "\\$15",
       "reference": "XBIAS_TOK",
       "pin": false
     },
     {
-      "layout": "\\$63",
+      "layout": "\\$61",
       "reference": "XBIAS_XR1_1",
       "pin": false
     },
     {
-      "layout": "\\$71",
+      "layout": "\\$66",
       "reference": "XBIAS_XR2_1",
       "pin": false
     },
     {
-      "layout": "\\$54",
+      "layout": "\\$45",
       "reference": "XBIAS_XR2_10",
       "pin": false
     },
     {
-      "layout": "\\$66",
+      "layout": "\\$68",
       "reference": "XBIAS_XR2_11",
       "pin": false
     },
     {
-      "layout": "\\$55",
+      "layout": "\\$44",
       "reference": "XBIAS_XR2_12",
       "pin": false
     },
     {
-      "layout": "\\$65",
+      "layout": "\\$67",
       "reference": "XBIAS_XR2_13",
       "pin": false
     },
     {
-      "layout": "\\$56",
+      "layout": "\\$43",
       "reference": "XBIAS_XR2_14",
       "pin": false
     },
     {
-      "layout": "\\$64",
+      "layout": "\\$71",
       "reference": "XBIAS_XR2_15",
       "pin": false
     },
     {
-      "layout": "\\$50",
+      "layout": "\\$48",
       "reference": "XBIAS_XR2_2",
       "pin": false
     },
     {
-      "layout": "\\$70",
+      "layout": "\\$65",
       "reference": "XBIAS_XR2_3",
       "pin": false
     },
     {
-      "layout": "\\$51",
+      "layout": "\\$49",
       "reference": "XBIAS_XR2_4",
       "pin": false
     },
     {
-      "layout": "\\$69",
+      "layout": "\\$64",
       "reference": "XBIAS_XR2_5",
       "pin": false
     },
     {
-      "layout": "\\$52",
+      "layout": "\\$47",
       "reference": "XBIAS_XR2_6",
       "pin": false
     },
     {
-      "layout": "\\$68",
+      "layout": "\\$70",
       "reference": "XBIAS_XR2_7",
       "pin": false
     },
     {
-      "layout": "\\$53",
+      "layout": "\\$46",
       "reference": "XBIAS_XR2_8",
       "pin": false
     },
     {
-      "layout": "\\$67",
+      "layout": "\\$69",
       "reference": "XBIAS_XR2_9",
       "pin": false
     },
     {
-      "layout": "\\$58",
+      "layout": "\\$51",
       "reference": "XBIAS_XRT_1",
       "pin": false
     },
     {
-      "layout": "\\$61",
+      "layout": "\\$63",
       "reference": "XBIAS_XRZ_1",
       "pin": false
     },
     {
-      "layout": "\\$57",
+      "layout": "\\$42",
       "reference": "XBIAS_XRZ_2",
       "pin": false
     },
@@ -559,57 +559,57 @@
       "pin": false
     },
     {
-      "layout": "\\$21",
+      "layout": "\\$54",
       "reference": "XCMP_CMPO",
       "pin": false
     },
     {
-      "layout": "\\$23",
+      "layout": "\\$56",
       "reference": "XCMP_N1",
       "pin": false
     },
     {
-      "layout": "\\$20",
+      "layout": "\\$53",
       "reference": "XCMP_NA",
       "pin": false
     },
     {
-      "layout": "\\$26",
+      "layout": "\\$59",
       "reference": "XCMP_NBG",
       "pin": false
     },
     {
-      "layout": "\\$25",
+      "layout": "\\$58",
       "reference": "XCMP_SNS",
       "pin": false
     },
     {
-      "layout": "\\$27",
+      "layout": "\\$60",
       "reference": "XCMP_SNSB",
       "pin": false
     },
     {
-      "layout": "\\$24",
+      "layout": "\\$57",
       "reference": "XCMP_TN",
       "pin": false
     },
     {
-      "layout": "\\$19",
+      "layout": "\\$52",
       "reference": "XCMP_VDDA",
       "pin": false
     },
     {
-      "layout": "\\$33",
+      "layout": "\\$32",
       "reference": "XPOR_ND1",
       "pin": false
     },
     {
-      "layout": "\\$47",
+      "layout": "\\$28",
       "reference": "XPOR_NDG",
       "pin": false
     },
     {
-      "layout": "\\$30",
+      "layout": "\\$27",
       "reference": "XPOR_NDGN",
       "pin": false
     },
@@ -619,7 +619,7 @@
       "pin": false
     },
     {
-      "layout": "\\$29",
+      "layout": "\\$26",
       "reference": "XPOR_NDL",
       "pin": false
     },
@@ -634,17 +634,17 @@
       "pin": false
     },
     {
-      "layout": "\\$28",
+      "layout": "\\$25",
       "reference": "XPOR_PDN",
       "pin": false
     },
     {
-      "layout": "\\$31",
+      "layout": "\\$29",
       "reference": "XPOR_PGDG",
       "pin": false
     },
     {
-      "layout": "\\$32",
+      "layout": "\\$30",
       "reference": "XPOR_PGDGB",
       "pin": false
     },
@@ -654,12 +654,12 @@
       "pin": false
     },
     {
-      "layout": "\\$48",
+      "layout": "\\$31",
       "reference": "XPOR_TIM",
       "pin": false
     },
     {
-      "layout": "\\$49",
+      "layout": "\\$33",
       "reference": "XPOR_TRIP",
       "pin": false
     },

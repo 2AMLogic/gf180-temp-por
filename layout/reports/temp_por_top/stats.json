@@ -4,26 +4,26 @@
   "dbu_um": 0.001,
   "top_cell": "temp_por_top",
   "bbox_um": {
-    "left": -140.25,
-    "bottom": -540.25,
-    "right": 1194.25,
-    "top": 254.25,
-    "width": 1334.5,
-    "height": 794.5
+    "left": -44.25,
+    "bottom": -394.25,
+    "right": 910.25,
+    "top": 208.25,
+    "width": 954.5,
+    "height": 602.5
   },
   "total": {
-    "area_um2": 423941.87610000005,
-    "density": 0.39984699615023767,
-    "merged_area_um2": 423037.1636,
-    "merged_density": 0.39899370329124384,
-    "polygon_count": 19601,
-    "vertex_count": 78436,
-    "flattened_polygon_count": 19601,
-    "flattened_vertex_count": 78436
+    "area_um2": 401425.1605,
+    "density": 0.6980260100115417,
+    "merged_area_um2": 400523.352,
+    "merged_density": 0.6964578826219545,
+    "polygon_count": 18047,
+    "vertex_count": 72220,
+    "flattened_polygon_count": 18047,
+    "flattened_vertex_count": 72220
   },
   "layers": null,
   "density_windows": null,
   "provenance": {
-    "gds_sha256": "0ce98ca2442fb16a219d6db432cb959db8370a02a571f070737a0ffed6e43c3c"
+    "gds_sha256": "5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561"
   }
 }

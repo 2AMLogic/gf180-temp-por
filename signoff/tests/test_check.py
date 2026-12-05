@@ -813,6 +813,14 @@ class TapDistanceDisclosureTest(unittest.TestCase):
             dst = self.tmp / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO_ROOT / rel, dst)
+        islands = json.loads((REPO_ROOT / self.report).read_text())["islands"]
+        failing = sorted(int(i["index"]) for i in islands if i["status"] == "fail")
+        passing = sorted(int(i["index"]) for i in islands if i["status"] == "pass")
+        assert len(failing) == 2 and passing, failing
+        # Islands are numbered by position, so a placement change renumbers
+        # them; these are read from the report rather than typed.
+        self.worst, self.second = (str(n) for n in failing)
+        self.passing = str(passing[-1])
 
     def run_check(self) -> tuple[bool, str]:
         out, err = io.StringIO(), io.StringIO()
@@ -892,18 +900,20 @@ class TapDistanceDisclosureTest(unittest.TestCase):
         self.assert_fails(self.doc, "unreadable")
 
     def test_drifted_measured_distance_fails(self):
-        self.edit_doc("| 3 | 41.201 µm |", "| 3 | 41.200 µm |")
-        self.assert_fails(self.doc, "'41.200 µm'", "41.201", "island 3")
+        self.edit_doc(f"| {self.worst} | 41.201 µm |", f"| {self.worst} | 41.200 µm |")
+        self.assert_fails(self.doc, "'41.200 µm'", "41.201", f"island {self.worst}")
 
     def test_drifted_lower_bound_fails(self):
-        self.edit_doc(
-            "| 4 | 29.001 µm | 28.963 µm |", "| 4 | 29.001 µm | 28.960 µm |"
-        )
-        self.assert_fails(self.doc, "'28.960 µm'", "28.963", "island 4")
+        row = f"| {self.second} | 29.001 µm |"
+        self.edit_doc(f"{row} 28.963 µm |", f"{row} 28.960 µm |")
+        self.assert_fails(self.doc, "'28.960 µm'", "28.963", f"island {self.second}")
 
     def test_rounded_distance_passes(self):
         """A figure is the report's value rounded to its own decimals."""
-        self.edit_doc("| 3 | 41.201 µm | 41.148 µm |", "| 3 | 41.2 µm | 41.15 µm |")
+        self.edit_doc(
+            f"| {self.worst} | 41.201 µm | 41.148 µm |",
+            f"| {self.worst} | 41.2 µm | 41.15 µm |",
+        )
         self.assert_passes()
 
     def test_untraceable_distance_fails(self):
@@ -911,14 +921,13 @@ class TapDistanceDisclosureTest(unittest.TestCase):
         self.assert_fails(self.doc, "'41.25 µm'", "no limit or island")
 
     def test_omitted_island_fails(self):
-        self.edit_doc("| 4 | 29.001 µm | 28.963 µm |\n", "")
-        self.assert_fails(self.doc, "island 4", "no row")
+        self.edit_doc(f"| {self.second} | 29.001 µm | 28.963 µm |\n", "")
+        self.assert_fails(self.doc, f"island {self.second}", "no row")
 
     def test_row_naming_a_passing_island_fails(self):
-        self.edit_doc(
-            "| 4 | 29.001 µm | 28.963 µm |", "| 5 | 29.001 µm | 28.963 µm |"
-        )
-        self.assert_fails(self.doc, "island 5", "does not fail")
+        row = "29.001 µm | 28.963 µm |"
+        self.edit_doc(f"| {self.second} | {row}", f"| {self.passing} | {row}")
+        self.assert_fails(self.doc, f"island {self.passing}", "does not fail")
 
     def test_drifted_violation_count_fails(self):
         self.edit_doc("6 violations", "7 violations")
@@ -957,11 +966,13 @@ class TapDistanceDisclosureTest(unittest.TestCase):
         start = text.index("**One of those gaps is a measured failure")
         end = text.index("### Item 4")
         path.write_text(text[:start] + f"See `{self.report}`.\n\n" + text[end:])
-        self.assert_fails("island 3", "island 4", "no row")
+        self.assert_fails(f"island {self.worst}", f"island {self.second}", "no row")
 
     def test_passing_report_with_stale_disclosure_fails(self):
         self.edit_report(self.as_passing)
-        self.assert_fails(self.doc, "island 3", "does not fail", "'status: fail'")
+        self.assert_fails(
+            self.doc, f"island {self.worst}", "does not fail", "'status: fail'"
+        )
 
     def test_passing_report_needs_no_disclosure(self):
         self.edit_report(self.as_passing)

@@ -8,8 +8,8 @@
   "top": "temp_por_top",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/temp_por_top/extracted.spice",
-  "netlist_sha256": "07e358c42510ab355422a742cba979430fc00f0803acbb60d8c9407d1d292e14",
-  "netlist_normalized_sha256": "6f3fc53284af8a743913e719ed081a241df5f5b0dc5cf745b467d49c226f92bb",
+  "netlist_sha256": "223cf578a028e7aa69253f461b17d38aa997405390409dd7a8b04ac7bc6421cb",
+  "netlist_normalized_sha256": "259b1226774186f5bf4c0a4665e5abd0ec3afef84b1da0b02eaaa74541d64bb1",
   "status": "extracted",
   "device_count": 239,
   "net_count": 136,
@@ -111,9 +111,9 @@
       "name": "$10",
       "class": "nfet",
       "nets": {
-        "s": "\\$17",
-        "g": "\\$44",
-        "d": "\\$44",
+        "s": "\\$23",
+        "g": "\\$22",
+        "d": "\\$22",
         "b": "VSS"
       },
       "params": {
@@ -133,126 +133,6 @@
     },
     {
       "name": "$100",
-      "class": "pfet",
-      "nets": {
-        "s": "VDD",
-        "g": "\\$31",
-        "d": "\\$32",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$101",
-      "class": "pfet",
-      "nets": {
-        "s": "\\$36",
-        "g": "\\$32",
-        "d": "\\$48",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 1.0,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$102",
-      "class": "pfet",
-      "nets": {
-        "s": "VDD",
-        "g": "\\$48",
-        "d": "\\$33",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 1.0,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$103",
-      "class": "pfet",
-      "nets": {
-        "s": "VDD",
-        "g": "\\$49",
-        "d": "\\$37",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$104",
-      "class": "pfet",
-      "nets": {
-        "s": "VDD",
-        "g": "\\$31",
-        "d": "\\$37",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$105",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -276,7 +156,7 @@
       ]
     },
     {
-      "name": "$106",
+      "name": "$101",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -295,6 +175,126 @@
       "instance_path": [
         {
           "cell": "temp_por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$102",
+      "class": "pfet",
+      "nets": {
+        "s": "NT",
+        "g": "NT",
+        "d": "NT",
+        "b": "NT"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 16.0,
+        "as_um2": 12.8,
+        "ad_um2": 12.8,
+        "ps_um": 33.6,
+        "pd_um": 33.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$103",
+      "class": "pfet",
+      "nets": {
+        "s": "NT",
+        "g": "NA",
+        "d": "N1",
+        "b": "NT"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 16.0,
+        "as_um2": 12.8,
+        "ad_um2": 12.8,
+        "ps_um": 33.6,
+        "pd_um": 33.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$104",
+      "class": "pfet",
+      "nets": {
+        "s": "NT",
+        "g": "NB",
+        "d": "N2",
+        "b": "NT"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 16.0,
+        "as_um2": 12.8,
+        "ad_um2": 12.8,
+        "ps_um": 33.6,
+        "pd_um": 33.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$105",
+      "class": "pfet",
+      "nets": {
+        "s": "NT",
+        "g": "NB",
+        "d": "N2",
+        "b": "NT"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 16.0,
+        "as_um2": 12.8,
+        "ad_um2": 12.8,
+        "ps_um": 33.6,
+        "pd_um": 33.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$106",
+      "class": "pfet",
+      "nets": {
+        "s": "NT",
+        "g": "NA",
+        "d": "N1",
+        "b": "NT"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 16.0,
+        "as_um2": 12.8,
+        "ad_um2": 12.8,
+        "ps_um": 33.6,
+        "pd_um": 33.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
           "array_index": null
         }
       ]
@@ -327,150 +327,6 @@
       "name": "$108",
       "class": "pfet",
       "nets": {
-        "s": "NT",
-        "g": "NA",
-        "d": "N1",
-        "b": "NT"
-      },
-      "params": {
-        "l_um": 4.0,
-        "w_um": 16.0,
-        "as_um2": 12.8,
-        "ad_um2": 12.8,
-        "ps_um": 33.6,
-        "pd_um": 33.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$109",
-      "class": "pfet",
-      "nets": {
-        "s": "NT",
-        "g": "NB",
-        "d": "N2",
-        "b": "NT"
-      },
-      "params": {
-        "l_um": 4.0,
-        "w_um": 16.0,
-        "as_um2": 12.8,
-        "ad_um2": 12.8,
-        "ps_um": 33.6,
-        "pd_um": 33.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$11",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "\\$39",
-        "d": "\\$39",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 4.0,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_bias_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$110",
-      "class": "pfet",
-      "nets": {
-        "s": "NT",
-        "g": "NB",
-        "d": "N2",
-        "b": "NT"
-      },
-      "params": {
-        "l_um": 4.0,
-        "w_um": 16.0,
-        "as_um2": 12.8,
-        "ad_um2": 12.8,
-        "ps_um": 33.6,
-        "pd_um": 33.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$111",
-      "class": "pfet",
-      "nets": {
-        "s": "NT",
-        "g": "NA",
-        "d": "N1",
-        "b": "NT"
-      },
-      "params": {
-        "l_um": 4.0,
-        "w_um": 16.0,
-        "as_um2": 12.8,
-        "ad_um2": 12.8,
-        "ps_um": 33.6,
-        "pd_um": 33.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$112",
-      "class": "pfet",
-      "nets": {
-        "s": "NT",
-        "g": "NT",
-        "d": "NT",
-        "b": "NT"
-      },
-      "params": {
-        "l_um": 4.0,
-        "w_um": 16.0,
-        "as_um2": 12.8,
-        "ad_um2": 12.8,
-        "ps_um": 33.6,
-        "pd_um": 33.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$113",
-      "class": "pfet",
-      "nets": {
         "s": "VDD",
         "g": "PB",
         "d": "NT",
@@ -492,7 +348,7 @@
       ]
     },
     {
-      "name": "$114",
+      "name": "$109",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -516,7 +372,31 @@
       ]
     },
     {
-      "name": "$115",
+      "name": "$11",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$14",
+        "d": "\\$14",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$110",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -540,7 +420,7 @@
       ]
     },
     {
-      "name": "$116",
+      "name": "$111",
       "class": "pfet",
       "nets": {
         "s": "M1D",
@@ -564,12 +444,132 @@
       ]
     },
     {
-      "name": "$117",
+      "name": "$112",
       "class": "pfet",
       "nets": {
         "s": "VDD",
         "g": "PG",
         "d": "M2D",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$113",
+      "class": "pfet",
+      "nets": {
+        "s": "M2D",
+        "g": "PCAS",
+        "d": "NB",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$114",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "PG",
+        "d": "M3D",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$115",
+      "class": "pfet",
+      "nets": {
+        "s": "M3D",
+        "g": "PCAS",
+        "d": "PTAT",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$116",
+      "class": "pfet",
+      "nets": {
+        "s": "M3D",
+        "g": "PCAS",
+        "d": "PTAT",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$117",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "PG",
+        "d": "M3D",
         "b": "VDD"
       },
       "params": {
@@ -617,7 +617,7 @@
       "nets": {
         "s": "VDD",
         "g": "PG",
-        "d": "M3D",
+        "d": "M2D",
         "b": "VDD"
       },
       "params": {
@@ -640,8 +640,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$39",
-        "d": "\\$17",
+        "g": "\\$14",
+        "d": "\\$23",
         "b": "VSS"
       },
       "params": {
@@ -661,126 +661,6 @@
     },
     {
       "name": "$120",
-      "class": "pfet",
-      "nets": {
-        "s": "M3D",
-        "g": "PCAS",
-        "d": "PTAT",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 1.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$121",
-      "class": "pfet",
-      "nets": {
-        "s": "M3D",
-        "g": "PCAS",
-        "d": "PTAT",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 1.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$122",
-      "class": "pfet",
-      "nets": {
-        "s": "VDD",
-        "g": "PG",
-        "d": "M3D",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 4.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$123",
-      "class": "pfet",
-      "nets": {
-        "s": "M2D",
-        "g": "PCAS",
-        "d": "NB",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 1.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$124",
-      "class": "pfet",
-      "nets": {
-        "s": "VDD",
-        "g": "PG",
-        "d": "M2D",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 4.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$125",
       "class": "pfet",
       "nets": {
         "s": "M1D",
@@ -804,7 +684,7 @@
       ]
     },
     {
-      "name": "$126",
+      "name": "$121",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -828,7 +708,7 @@
       ]
     },
     {
-      "name": "$127",
+      "name": "$122",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -852,7 +732,7 @@
       ]
     },
     {
-      "name": "$128",
+      "name": "$123",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -876,7 +756,7 @@
       ]
     },
     {
-      "name": "$129",
+      "name": "$124",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -900,31 +780,7 @@
       ]
     },
     {
-      "name": "$13",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "\\$17",
-        "d": "\\$6",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 4.0,
-        "w_um": 1.0,
-        "as_um2": 0.8,
-        "ad_um2": 0.8,
-        "ps_um": 3.6,
-        "pd_um": 3.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_bias_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$130",
+      "name": "$125",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -948,7 +804,7 @@
       ]
     },
     {
-      "name": "$131",
+      "name": "$126",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -972,7 +828,7 @@
       ]
     },
     {
-      "name": "$132",
+      "name": "$127",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -996,7 +852,7 @@
       ]
     },
     {
-      "name": "$133",
+      "name": "$128",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -1020,7 +876,7 @@
       ]
     },
     {
-      "name": "$134",
+      "name": "$129",
       "class": "pfet",
       "nets": {
         "s": "VDD",
@@ -1039,6 +895,150 @@
       "instance_path": [
         {
           "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$13",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$23",
+        "d": "\\$5",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$130",
+      "class": "pfet",
+      "nets": {
+        "s": "\\$52",
+        "g": "\\$53",
+        "d": "\\$53",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$131",
+      "class": "pfet",
+      "nets": {
+        "s": "\\$52",
+        "g": "\\$53",
+        "d": "\\$54",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$132",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "BIAS_OKB",
+        "d": "\\$52",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$133",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$54",
+        "d": "\\$56",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$134",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$56",
+        "d": "POR_RAW",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
           "array_index": null
         }
       ]
@@ -1077,7 +1077,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$46"
+        "e": "\\$40"
       },
       "params": {},
       "instance_path": [
@@ -1093,7 +1093,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$46"
+        "e": "\\$40"
       },
       "params": {},
       "instance_path": [
@@ -1109,7 +1109,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$46"
+        "e": "\\$40"
       },
       "params": {},
       "instance_path": [
@@ -1125,7 +1125,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$46"
+        "e": "\\$40"
       },
       "params": {},
       "instance_path": [
@@ -1140,8 +1140,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$16",
-        "d": "\\$16",
+        "g": "\\$17",
+        "d": "\\$17",
         "b": "VSS"
       },
       "params": {
@@ -1165,7 +1165,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$59"
+        "e": "\\$50"
       },
       "params": {},
       "instance_path": [
@@ -1181,7 +1181,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$46"
+        "e": "\\$40"
       },
       "params": {},
       "instance_path": [
@@ -1197,7 +1197,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$60"
+        "e": "\\$41"
       },
       "params": {},
       "instance_path": [
@@ -1213,7 +1213,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$46"
+        "e": "\\$40"
       },
       "params": {},
       "instance_path": [
@@ -1229,7 +1229,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$46"
+        "e": "\\$40"
       },
       "params": {},
       "instance_path": [
@@ -1245,7 +1245,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$46"
+        "e": "\\$40"
       },
       "params": {},
       "instance_path": [
@@ -1324,8 +1324,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$16",
-        "d": "\\$15",
+        "g": "\\$17",
+        "d": "\\$16",
         "b": "VSS"
       },
       "params": {
@@ -1427,7 +1427,7 @@
       "name": "$155",
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
-        "a": "\\$47",
+        "a": "\\$28",
         "b": "VSS"
       },
       "params": {
@@ -1446,7 +1446,7 @@
       "name": "$156",
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
-        "a": "\\$48",
+        "a": "\\$31",
         "b": "VSS"
       },
       "params": {
@@ -1465,7 +1465,7 @@
       "name": "$157",
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
-        "a": "\\$48",
+        "a": "\\$31",
         "b": "VSS"
       },
       "params": {
@@ -1485,7 +1485,7 @@
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
         "a": "VDD",
-        "b": "\\$40"
+        "b": "\\$18"
       },
       "params": {
         "c_f": 7.73592e-14,
@@ -1503,8 +1503,8 @@
       "name": "$159",
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
-        "a": "\\$6",
-        "b": "\\$45"
+        "a": "\\$5",
+        "b": "\\$39"
       },
       "params": {
         "c_f": 8.15064e-13,
@@ -1523,8 +1523,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$17",
-        "d": "\\$15",
+        "g": "\\$23",
+        "d": "\\$16",
         "b": "VSS"
       },
       "params": {
@@ -1546,7 +1546,7 @@
       "name": "$160",
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
-        "a": "\\$48",
+        "a": "\\$31",
         "b": "VSS"
       },
       "params": {
@@ -1565,7 +1565,7 @@
       "name": "$161",
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
-        "a": "\\$48",
+        "a": "\\$31",
         "b": "VSS"
       },
       "params": {
@@ -1758,8 +1758,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$15",
-        "d": "\\$40",
+        "g": "\\$16",
+        "d": "\\$18",
         "b": "VSS"
       },
       "params": {
@@ -2002,7 +2002,7 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$40",
+        "g": "\\$18",
         "d": "BIAS_OK",
         "b": "VSS"
       },
@@ -2245,22 +2245,22 @@
       "name": "$19",
       "class": "nfet",
       "nets": {
-        "s": "\\$24",
-        "g": "\\$25",
-        "d": "\\$20",
+        "s": "VSS",
+        "g": "IBIAS",
+        "d": "IBIAS",
         "b": "VSS"
       },
       "params": {
-        "l_um": 1.0,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
+        "l_um": 4.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -2513,22 +2513,22 @@
       "name": "$20",
       "class": "nfet",
       "nets": {
-        "s": "\\$24",
-        "g": "VREF",
-        "d": "\\$21",
+        "s": "VSS",
+        "g": "IBIAS",
+        "d": "\\$25",
         "b": "VSS"
       },
       "params": {
-        "l_um": 1.0,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
+        "l_um": 25.0,
+        "w_um": 0.5,
+        "as_um2": 0.4,
+        "ad_um2": 0.4,
+        "ps_um": 2.6,
+        "pd_um": 2.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -2759,20 +2759,20 @@
       "nets": {
         "s": "VSS",
         "g": "\\$26",
-        "d": "\\$24",
+        "d": "\\$26",
         "b": "VSS"
       },
       "params": {
         "l_um": 10.0,
-        "w_um": 1.0,
-        "as_um2": 0.8,
-        "ad_um2": 0.8,
-        "ps_um": 3.6,
-        "pd_um": 3.6
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -2847,20 +2847,20 @@
       "name": "$213",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$27",
-        "b": "\\$25",
+        "a": "VREF",
+        "b": "\\$66",
         "w": "VSS"
       },
       "params": {
-        "r_ohm": 3384615.0,
-        "l_um": 6769.23,
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
         "w_um": 2.0,
-        "area_um2": 13538.46,
-        "perimeter_um": 13542.46
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_bias_core",
           "array_index": null
         }
       ]
@@ -2869,20 +2869,20 @@
       "name": "$214",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "VSS",
-        "b": "\\$27",
+        "a": "\\$48",
+        "b": "\\$66",
         "w": "VSS"
       },
       "params": {
-        "r_ohm": 387500.0,
-        "l_um": 775.0,
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
         "w_um": 2.0,
-        "area_um2": 1550.0,
-        "perimeter_um": 1554.0
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_bias_core",
           "array_index": null
         }
       ]
@@ -2891,20 +2891,20 @@
       "name": "$215",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$25",
-        "b": "VDD",
+        "a": "\\$48",
+        "b": "\\$65",
         "w": "VSS"
       },
       "params": {
-        "r_ohm": 3948720.0,
-        "l_um": 7897.44,
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
         "w_um": 2.0,
-        "area_um2": 15794.88,
-        "perimeter_um": 15798.88
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_bias_core",
           "array_index": null
         }
       ]
@@ -2913,8 +2913,8 @@
       "name": "$216",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "VREF",
-        "b": "\\$71",
+        "a": "\\$49",
+        "b": "\\$65",
         "w": "VSS"
       },
       "params": {
@@ -2935,8 +2935,8 @@
       "name": "$217",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$50",
-        "b": "\\$71",
+        "a": "\\$49",
+        "b": "\\$64",
         "w": "VSS"
       },
       "params": {
@@ -2957,8 +2957,8 @@
       "name": "$218",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$50",
-        "b": "\\$70",
+        "a": "\\$47",
+        "b": "\\$64",
         "w": "VSS"
       },
       "params": {
@@ -2979,7 +2979,7 @@
       "name": "$219",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$51",
+        "a": "\\$47",
         "b": "\\$70",
         "w": "VSS"
       },
@@ -3003,20 +3003,20 @@
       "nets": {
         "s": "VSS",
         "g": "\\$26",
-        "d": "IBIAS",
+        "d": "\\$27",
         "b": "VSS"
       },
       "params": {
-        "l_um": 2.0,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
+        "l_um": 10.0,
+        "w_um": 10.0,
+        "as_um2": 8.0,
+        "ad_um2": 8.0,
+        "ps_um": 21.6,
+        "pd_um": 21.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -3025,8 +3025,8 @@
       "name": "$220",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$51",
-        "b": "\\$69",
+        "a": "\\$46",
+        "b": "\\$70",
         "w": "VSS"
       },
       "params": {
@@ -3047,7 +3047,7 @@
       "name": "$221",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$52",
+        "a": "\\$46",
         "b": "\\$69",
         "w": "VSS"
       },
@@ -3069,8 +3069,8 @@
       "name": "$222",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$52",
-        "b": "\\$68",
+        "a": "\\$45",
+        "b": "\\$69",
         "w": "VSS"
       },
       "params": {
@@ -3091,7 +3091,7 @@
       "name": "$223",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$53",
+        "a": "\\$45",
         "b": "\\$68",
         "w": "VSS"
       },
@@ -3113,8 +3113,8 @@
       "name": "$224",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$53",
-        "b": "\\$67",
+        "a": "\\$44",
+        "b": "\\$68",
         "w": "VSS"
       },
       "params": {
@@ -3135,7 +3135,7 @@
       "name": "$225",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$54",
+        "a": "\\$44",
         "b": "\\$67",
         "w": "VSS"
       },
@@ -3157,8 +3157,8 @@
       "name": "$226",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$54",
-        "b": "\\$66",
+        "a": "\\$43",
+        "b": "\\$67",
         "w": "VSS"
       },
       "params": {
@@ -3179,8 +3179,8 @@
       "name": "$227",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$55",
-        "b": "\\$66",
+        "a": "\\$43",
+        "b": "\\$71",
         "w": "VSS"
       },
       "params": {
@@ -3201,8 +3201,8 @@
       "name": "$228",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$55",
-        "b": "\\$65",
+        "a": "\\$41",
+        "b": "\\$71",
         "w": "VSS"
       },
       "params": {
@@ -3223,16 +3223,16 @@
       "name": "$229",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$56",
-        "b": "\\$65",
+        "a": "\\$39",
+        "b": "\\$63",
         "w": "VSS"
       },
       "params": {
-        "r_ohm": 128250.0,
-        "l_um": 256.5,
+        "r_ohm": 127000.0,
+        "l_um": 254.0,
         "w_um": 2.0,
-        "area_um2": 513.0,
-        "perimeter_um": 517.0
+        "area_um2": 508.0,
+        "perimeter_um": 512.0
       },
       "instance_path": [
         {
@@ -3245,22 +3245,22 @@
       "name": "$23",
       "class": "nfet",
       "nets": {
-        "s": "\\$26",
-        "g": "BIAS_OK",
-        "d": "IBIAS",
+        "s": "\\$27",
+        "g": "POR_RAW",
+        "d": "\\$28",
         "b": "VSS"
       },
       "params": {
         "l_um": 0.5,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -3269,16 +3269,16 @@
       "name": "$230",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$56",
-        "b": "\\$64",
+        "a": "\\$42",
+        "b": "\\$63",
         "w": "VSS"
       },
       "params": {
-        "r_ohm": 128250.0,
-        "l_um": 256.5,
+        "r_ohm": 127000.0,
+        "l_um": 254.0,
         "w_um": 2.0,
-        "area_um2": 513.0,
-        "perimeter_um": 517.0
+        "area_um2": 508.0,
+        "perimeter_um": 512.0
       },
       "instance_path": [
         {
@@ -3291,73 +3291,7 @@
       "name": "$231",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$60",
-        "b": "\\$64",
-        "w": "VSS"
-      },
-      "params": {
-        "r_ohm": 128250.0,
-        "l_um": 256.5,
-        "w_um": 2.0,
-        "area_um2": 513.0,
-        "perimeter_um": 517.0
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_bias_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$232",
-      "class": "ppolyf_u_1k",
-      "nets": {
-        "a": "\\$45",
-        "b": "\\$61",
-        "w": "VSS"
-      },
-      "params": {
-        "r_ohm": 127000.0,
-        "l_um": 254.0,
-        "w_um": 2.0,
-        "area_um2": 508.0,
-        "perimeter_um": 512.0
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_bias_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$233",
-      "class": "ppolyf_u_1k",
-      "nets": {
-        "a": "\\$57",
-        "b": "\\$61",
-        "w": "VSS"
-      },
-      "params": {
-        "r_ohm": 127000.0,
-        "l_um": 254.0,
-        "w_um": 2.0,
-        "area_um2": 508.0,
-        "perimeter_um": 512.0
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_bias_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$234",
-      "class": "ppolyf_u_1k",
-      "nets": {
-        "a": "\\$57",
+        "a": "\\$42",
         "b": "\\$62",
         "w": "VSS"
       },
@@ -3376,7 +3310,7 @@
       ]
     },
     {
-      "name": "$235",
+      "name": "$232",
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$13",
@@ -3398,11 +3332,11 @@
       ]
     },
     {
-      "name": "$236",
+      "name": "$233",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$18",
-        "b": "\\$63",
+        "a": "\\$24",
+        "b": "\\$61",
         "w": "VSS"
       },
       "params": {
@@ -3411,6 +3345,72 @@
         "w_um": 2.0,
         "area_um2": 350.0,
         "perimeter_um": 354.0
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$234",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$40",
+        "b": "\\$61",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 87500.0,
+        "l_um": 175.0,
+        "w_um": 2.0,
+        "area_um2": 350.0,
+        "perimeter_um": 354.0
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$235",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$6",
+        "b": "\\$51",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 4375.0,
+        "l_um": 8.75,
+        "w_um": 2.0,
+        "area_um2": 17.5,
+        "perimeter_um": 21.5
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$236",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$24",
+        "b": "\\$51",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 4375.0,
+        "l_um": 8.75,
+        "w_um": 2.0,
+        "area_um2": 17.5,
+        "perimeter_um": 21.5
       },
       "instance_path": [
         {
@@ -3423,20 +3423,20 @@
       "name": "$237",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$46",
-        "b": "\\$63",
+        "a": "\\$58",
+        "b": "VDD",
         "w": "VSS"
       },
       "params": {
-        "r_ohm": 87500.0,
-        "l_um": 175.0,
+        "r_ohm": 3948720.0,
+        "l_um": 7897.44,
         "w_um": 2.0,
-        "area_um2": 350.0,
-        "perimeter_um": 354.0
+        "area_um2": 15794.88,
+        "perimeter_um": 15798.88
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_bias_core",
+          "cell": "temp_por_top_por_comparator",
           "array_index": null
         }
       ]
@@ -3445,20 +3445,20 @@
       "name": "$238",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$7",
+        "a": "\\$60",
         "b": "\\$58",
         "w": "VSS"
       },
       "params": {
-        "r_ohm": 4375.0,
-        "l_um": 8.75,
+        "r_ohm": 3384615.0,
+        "l_um": 6769.23,
         "w_um": 2.0,
-        "area_um2": 17.5,
-        "perimeter_um": 21.5
+        "area_um2": 13538.46,
+        "perimeter_um": 13542.46
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_bias_core",
+          "cell": "temp_por_top_por_comparator",
           "array_index": null
         }
       ]
@@ -3467,20 +3467,20 @@
       "name": "$239",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$18",
-        "b": "\\$58",
+        "a": "VSS",
+        "b": "\\$60",
         "w": "VSS"
       },
       "params": {
-        "r_ohm": 4375.0,
-        "l_um": 8.75,
+        "r_ohm": 387500.0,
+        "l_um": 775.0,
         "w_um": 2.0,
-        "area_um2": 17.5,
-        "perimeter_um": 21.5
+        "area_um2": 1550.0,
+        "perimeter_um": 1554.0
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_bias_core",
+          "cell": "temp_por_top_por_comparator",
           "array_index": null
         }
       ]
@@ -3490,8 +3490,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "BIAS_OKB",
-        "d": "\\$26",
+        "g": "\\$28",
+        "d": "\\$29",
         "b": "VSS"
       },
       "params": {
@@ -3504,7 +3504,7 @@
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -3514,21 +3514,21 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "BIAS_OKB",
-        "d": "IBIAS",
+        "g": "\\$29",
+        "d": "\\$30",
         "b": "VSS"
       },
       "params": {
-        "l_um": 1.0,
-        "w_um": 1.0,
-        "as_um2": 0.8,
-        "ad_um2": 0.8,
-        "ps_um": 3.6,
-        "pd_um": 3.6
+        "l_um": 2.0,
+        "w_um": 0.5,
+        "as_um2": 0.4,
+        "ad_um2": 0.4,
+        "ps_um": 2.6,
+        "pd_um": 2.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -3538,21 +3538,21 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$23",
-        "d": "\\$27",
+        "g": "\\$30",
+        "d": "\\$31",
         "b": "VSS"
       },
       "params": {
-        "l_um": 0.5,
-        "w_um": 10.0,
-        "as_um2": 8.0,
-        "ad_um2": 8.0,
-        "ps_um": 21.6,
-        "pd_um": 21.6
+        "l_um": 1.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -3562,21 +3562,21 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "BIAS_OKB",
-        "d": "\\$21",
+        "g": "\\$26",
+        "d": "\\$32",
         "b": "VSS"
       },
       "params": {
-        "l_um": 1.0,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
+        "l_um": 10.0,
+        "w_um": 0.5,
+        "as_um2": 0.4,
+        "ad_um2": 0.4,
+        "ps_um": 2.6,
+        "pd_um": 2.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -3586,12 +3586,12 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$21",
-        "d": "\\$23",
+        "g": "\\$32",
+        "d": "\\$33",
         "b": "VSS"
       },
       "params": {
-        "l_um": 0.5,
+        "l_um": 1.0,
         "w_um": 1.0,
         "as_um2": 0.8,
         "ad_um2": 0.8,
@@ -3600,7 +3600,7 @@
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -3610,12 +3610,12 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$23",
-        "d": "POR_RAW",
+        "g": "EN|RESETn",
+        "d": "\\$32",
         "b": "VSS"
       },
       "params": {
-        "l_um": 0.5,
+        "l_um": 1.0,
         "w_um": 1.0,
         "as_um2": 0.8,
         "ad_um2": 0.8,
@@ -3624,7 +3624,7 @@
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -3657,89 +3657,13 @@
       "name": "$30",
       "class": "nfet",
       "nets": {
-        "s": "VSS",
-        "g": "BIAS_OK",
-        "d": "BIAS_OKB",
+        "s": "\\$34",
+        "g": "\\$33",
+        "d": "\\$37",
         "b": "VSS"
       },
       "params": {
         "l_um": 0.5,
-        "w_um": 1.0,
-        "as_um2": 0.5,
-        "ad_um2": 0.8,
-        "ps_um": 3.0,
-        "pd_um": 3.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_comparator",
-          "array_index": null
-        },
-        {
-          "cell": "por_comparator_bias_okb_inv",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$31",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "IBIAS",
-        "d": "IBIAS",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 4.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$32",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "IBIAS",
-        "d": "\\$28",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 25.0,
-        "w_um": 0.5,
-        "as_um2": 0.4,
-        "ad_um2": 0.4,
-        "ps_um": 2.6,
-        "pd_um": 2.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$33",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "\\$29",
-        "d": "\\$29",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 10.0,
         "w_um": 2.0,
         "as_um2": 1.6,
         "ad_um2": 1.6,
@@ -3754,16 +3678,40 @@
       ]
     },
     {
-      "name": "$34",
+      "name": "$31",
       "class": "nfet",
       "nets": {
         "s": "VSS",
         "g": "\\$29",
-        "d": "\\$30",
+        "d": "\\$34",
         "b": "VSS"
       },
       "params": {
-        "l_um": 10.0,
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$32",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$37",
+        "d": "EN|RESETn",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
         "w_um": 10.0,
         "as_um2": 8.0,
         "ad_um2": 8.0,
@@ -3778,25 +3726,73 @@
       ]
     },
     {
-      "name": "$35",
+      "name": "$33",
       "class": "nfet",
       "nets": {
-        "s": "\\$30",
-        "g": "POR_RAW",
-        "d": "\\$47",
+        "s": "VSS",
+        "g": "VSS",
+        "d": "VSS",
         "b": "VSS"
       },
       "params": {
-        "l_um": 0.5,
-        "w_um": 1.0,
-        "as_um2": 0.8,
-        "ad_um2": 0.8,
-        "ps_um": 3.6,
-        "pd_um": 3.6
+        "l_um": 8.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_output_chain",
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$34",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "N1",
+        "d": "N1",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 8.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$35",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "N1",
+        "d": "N2",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 8.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
           "array_index": null
         }
       ]
@@ -3806,21 +3802,21 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$47",
-        "d": "\\$31",
+        "g": "N1",
+        "d": "N2",
         "b": "VSS"
       },
       "params": {
-        "l_um": 0.5,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
+        "l_um": 8.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_output_chain",
+          "cell": "temp_por_top_temp_core",
           "array_index": null
         }
       ]
@@ -3830,21 +3826,21 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$31",
-        "d": "\\$32",
+        "g": "N1",
+        "d": "N1",
         "b": "VSS"
       },
       "params": {
-        "l_um": 2.0,
-        "w_um": 0.5,
-        "as_um2": 0.4,
-        "ad_um2": 0.4,
-        "ps_um": 2.6,
-        "pd_um": 2.6
+        "l_um": 8.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_output_chain",
+          "cell": "temp_por_top_temp_core",
           "array_index": null
         }
       ]
@@ -3854,21 +3850,21 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$32",
-        "d": "\\$48",
+        "g": "VSS",
+        "d": "VSS",
         "b": "VSS"
       },
       "params": {
-        "l_um": 1.0,
-        "w_um": 1.0,
-        "as_um2": 0.8,
-        "ad_um2": 0.8,
-        "ps_um": 3.6,
-        "pd_um": 3.6
+        "l_um": 8.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_output_chain",
+          "cell": "temp_por_top_temp_core",
           "array_index": null
         }
       ]
@@ -3878,21 +3874,21 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$29",
-        "d": "\\$33",
+        "g": "N2",
+        "d": "PG",
         "b": "VSS"
       },
       "params": {
-        "l_um": 10.0,
-        "w_um": 0.5,
-        "as_um2": 0.4,
-        "ad_um2": 0.4,
-        "ps_um": 2.6,
-        "pd_um": 2.6
+        "l_um": 8.0,
+        "w_um": 8.0,
+        "as_um2": 6.4,
+        "ad_um2": 6.4,
+        "ps_um": 17.6,
+        "pd_um": 17.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_output_chain",
+          "cell": "temp_por_top_temp_core",
           "array_index": null
         }
       ]
@@ -3926,318 +3922,6 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$33",
-        "d": "\\$49",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 1.0,
-        "w_um": 1.0,
-        "as_um2": 0.8,
-        "ad_um2": 0.8,
-        "ps_um": 3.6,
-        "pd_um": 3.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$41",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "EN|RESETn",
-        "d": "\\$33",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 1.0,
-        "w_um": 1.0,
-        "as_um2": 0.8,
-        "ad_um2": 0.8,
-        "ps_um": 3.6,
-        "pd_um": 3.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$42",
-      "class": "nfet",
-      "nets": {
-        "s": "\\$34",
-        "g": "\\$49",
-        "d": "\\$37",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$43",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "\\$31",
-        "d": "\\$34",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$44",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "\\$37",
-        "d": "EN|RESETn",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 10.0,
-        "as_um2": 8.0,
-        "ad_um2": 8.0,
-        "ps_um": 21.6,
-        "pd_um": 21.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$45",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "VSS",
-        "d": "VSS",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 8.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$46",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "N1",
-        "d": "N1",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 8.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$47",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "N1",
-        "d": "N2",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 8.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$48",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "N1",
-        "d": "N2",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 8.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$49",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "N1",
-        "d": "N1",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 8.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$5",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "\\$13",
-        "d": "\\$6",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 8.0,
-        "w_um": 8.0,
-        "as_um2": 6.4,
-        "ad_um2": 6.4,
-        "ps_um": 17.6,
-        "pd_um": 17.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_bias_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$50",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "VSS",
-        "d": "VSS",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 8.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$51",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "N2",
-        "d": "PG",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 8.0,
-        "w_um": 8.0,
-        "as_um2": 6.4,
-        "ad_um2": 6.4,
-        "ps_um": 17.6,
-        "pd_um": 17.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$52",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
         "g": "NBG",
         "d": "IBIAS",
         "b": "VSS"
@@ -4258,7 +3942,7 @@
       ]
     },
     {
-      "name": "$53",
+      "name": "$41",
       "class": "nfet",
       "nets": {
         "s": "NBG",
@@ -4282,7 +3966,7 @@
       ]
     },
     {
-      "name": "$54",
+      "name": "$42",
       "class": "nfet",
       "nets": {
         "s": "VSS",
@@ -4306,7 +3990,7 @@
       ]
     },
     {
-      "name": "$55",
+      "name": "$43",
       "class": "nfet",
       "nets": {
         "s": "VSS",
@@ -4330,7 +4014,7 @@
       ]
     },
     {
-      "name": "$56",
+      "name": "$44",
       "class": "nfet",
       "nets": {
         "s": "VSS",
@@ -4354,31 +4038,7 @@
       ]
     },
     {
-      "name": "$57",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "EN|RESETn",
-        "d": "ENB",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 1.0,
-        "as_um2": 0.8,
-        "ad_um2": 0.8,
-        "ps_um": 3.6,
-        "pd_um": 3.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$58",
+      "name": "$45",
       "class": "nfet",
       "nets": {
         "s": "VSS",
@@ -4402,7 +4062,7 @@
       ]
     },
     {
-      "name": "$59",
+      "name": "$46",
       "class": "nfet",
       "nets": {
         "s": "VSS",
@@ -4426,10 +4086,346 @@
       ]
     },
     {
+      "name": "$47",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "NR",
+        "d": "NR",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 2.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$48",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "ENB",
+        "d": "ND",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$49",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "ENB",
+        "d": "N2",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$5",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$13",
+        "d": "\\$5",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 8.0,
+        "w_um": 8.0,
+        "as_um2": 6.4,
+        "ad_um2": 6.4,
+        "ps_um": 17.6,
+        "pd_um": 17.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$50",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "ENB",
+        "d": "NT",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$51",
+      "class": "nfet",
+      "nets": {
+        "s": "T4",
+        "g": "VDD",
+        "d": "T5",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 32.0,
+        "as_um2": 25.6,
+        "ad_um2": 25.6,
+        "ps_um": 65.6,
+        "pd_um": 65.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$52",
+      "class": "nfet",
+      "nets": {
+        "s": "T2",
+        "g": "VSS",
+        "d": "T3",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 32.0,
+        "as_um2": 25.6,
+        "ad_um2": 25.6,
+        "ps_um": 65.6,
+        "pd_um": 65.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$53",
+      "class": "nfet",
+      "nets": {
+        "s": "T0",
+        "g": "VSS",
+        "d": "T1",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 32.0,
+        "as_um2": 25.6,
+        "ad_um2": 25.6,
+        "ps_um": 65.6,
+        "pd_um": 65.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$54",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "VSS",
+        "d": "T0",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 32.0,
+        "as_um2": 25.6,
+        "ad_um2": 25.6,
+        "ps_um": 65.6,
+        "pd_um": 65.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$55",
+      "class": "nfet",
+      "nets": {
+        "s": "T1",
+        "g": "VSS",
+        "d": "T2",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 32.0,
+        "as_um2": 25.6,
+        "ad_um2": 25.6,
+        "ps_um": 65.6,
+        "pd_um": 65.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$56",
+      "class": "nfet",
+      "nets": {
+        "s": "T3",
+        "g": "VSS",
+        "d": "T4",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 32.0,
+        "as_um2": 25.6,
+        "ad_um2": 25.6,
+        "ps_um": 65.6,
+        "pd_um": 65.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$57",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$57",
+        "g": "\\$58",
+        "d": "\\$53",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$58",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$57",
+        "g": "VREF",
+        "d": "\\$54",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$59",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$59",
+        "d": "\\$57",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 10.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
       "name": "$6",
       "class": "nfet",
       "nets": {
-        "s": "\\$41",
+        "s": "\\$19",
         "g": "VDD",
         "d": "VDD",
         "b": "VSS"
@@ -4454,8 +4450,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "NR",
-        "d": "NR",
+        "g": "\\$59",
+        "d": "IBIAS",
         "b": "VSS"
       },
       "params": {
@@ -4468,7 +4464,7 @@
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_temp_core",
+          "cell": "temp_por_top_por_comparator",
           "array_index": null
         }
       ]
@@ -4477,9 +4473,9 @@
       "name": "$61",
       "class": "nfet",
       "nets": {
-        "s": "VSS",
-        "g": "ENB",
-        "d": "ND",
+        "s": "\\$59",
+        "g": "BIAS_OK",
+        "d": "IBIAS",
         "b": "VSS"
       },
       "params": {
@@ -4492,13 +4488,233 @@
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_temp_core",
+          "cell": "temp_por_top_por_comparator",
           "array_index": null
         }
       ]
     },
     {
       "name": "$62",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "BIAS_OKB",
+        "d": "\\$59",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$63",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "BIAS_OKB",
+        "d": "IBIAS",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$64",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$56",
+        "d": "\\$60",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 10.0,
+        "as_um2": 8.0,
+        "ad_um2": 8.0,
+        "ps_um": 21.6,
+        "pd_um": 21.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$65",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "BIAS_OKB",
+        "d": "\\$54",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$66",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$54",
+        "d": "\\$56",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$67",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$56",
+        "d": "POR_RAW",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$68",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "BIAS_OK",
+        "d": "BIAS_OKB",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 1.0,
+        "as_um2": 0.5,
+        "ad_um2": 0.8,
+        "ps_um": 3.0,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_comparator",
+          "array_index": null
+        },
+        {
+          "cell": "por_comparator_bias_okb_inv",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$69",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "EN|RESETn",
+        "d": "ENB",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_temp_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$7",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$20",
+        "g": "\\$19",
+        "d": "\\$19",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 8.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$70",
       "class": "nfet",
       "nets": {
         "s": "VSS",
@@ -4522,7 +4738,7 @@
       ]
     },
     {
-      "name": "$63",
+      "name": "$71",
       "class": "nfet",
       "nets": {
         "s": "VSS",
@@ -4546,228 +4762,12 @@
       ]
     },
     {
-      "name": "$64",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "ENB",
-        "d": "N2",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 1.0,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$65",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "ENB",
-        "d": "NT",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 1.0,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$66",
-      "class": "nfet",
-      "nets": {
-        "s": "T4",
-        "g": "VDD",
-        "d": "T5",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 32.0,
-        "as_um2": 25.6,
-        "ad_um2": 25.6,
-        "ps_um": 65.6,
-        "pd_um": 65.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$67",
-      "class": "nfet",
-      "nets": {
-        "s": "T2",
-        "g": "VSS",
-        "d": "T3",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 32.0,
-        "as_um2": 25.6,
-        "ad_um2": 25.6,
-        "ps_um": 65.6,
-        "pd_um": 65.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$68",
-      "class": "nfet",
-      "nets": {
-        "s": "T0",
-        "g": "VSS",
-        "d": "T1",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 32.0,
-        "as_um2": 25.6,
-        "ad_um2": 25.6,
-        "ps_um": 65.6,
-        "pd_um": 65.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$69",
-      "class": "nfet",
-      "nets": {
-        "s": "VSS",
-        "g": "VSS",
-        "d": "T0",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 32.0,
-        "as_um2": 25.6,
-        "ad_um2": 25.6,
-        "ps_um": 65.6,
-        "pd_um": 65.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$7",
-      "class": "nfet",
-      "nets": {
-        "s": "\\$42",
-        "g": "\\$41",
-        "d": "\\$41",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 8.0,
-        "w_um": 1.0,
-        "as_um2": 0.8,
-        "ad_um2": 0.8,
-        "ps_um": 3.6,
-        "pd_um": 3.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_bias_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$70",
-      "class": "nfet",
-      "nets": {
-        "s": "T1",
-        "g": "VSS",
-        "d": "T2",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 32.0,
-        "as_um2": 25.6,
-        "ad_um2": 25.6,
-        "ps_um": 65.6,
-        "pd_um": 65.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$71",
-      "class": "nfet",
-      "nets": {
-        "s": "T3",
-        "g": "VSS",
-        "d": "T4",
-        "b": "VSS"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 32.0,
-        "as_um2": 25.6,
-        "ad_um2": 25.6,
-        "ps_um": 65.6,
-        "pd_um": 65.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_temp_core",
-          "array_index": null
-        }
-      ]
-    },
-    {
       "name": "$72",
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$6",
-        "d": "\\$59",
+        "g": "\\$5",
+        "d": "\\$50",
         "b": "VDD"
       },
       "params": {
@@ -4790,8 +4790,8 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$6",
-        "d": "\\$7",
+        "g": "\\$5",
+        "d": "\\$6",
         "b": "VDD"
       },
       "params": {
@@ -4814,7 +4814,7 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$6",
+        "g": "\\$5",
         "d": "VREF",
         "b": "VDD"
       },
@@ -4838,7 +4838,7 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$6",
+        "g": "\\$5",
         "d": "\\$8",
         "b": "VDD"
       },
@@ -4934,7 +4934,7 @@
       "class": "pfet",
       "nets": {
         "s": "\\$11",
-        "g": "\\$59",
+        "g": "\\$50",
         "d": "\\$12",
         "b": "VDD"
       },
@@ -4957,9 +4957,9 @@
       "name": "$8",
       "class": "nfet",
       "nets": {
-        "s": "\\$43",
-        "g": "\\$42",
-        "d": "\\$42",
+        "s": "\\$21",
+        "g": "\\$20",
+        "d": "\\$20",
         "b": "VSS"
       },
       "params": {
@@ -4982,7 +4982,7 @@
       "class": "pfet",
       "nets": {
         "s": "\\$11",
-        "g": "\\$18",
+        "g": "\\$24",
         "d": "\\$13",
         "b": "VDD"
       },
@@ -5007,7 +5007,7 @@
       "nets": {
         "s": "VDD",
         "g": "\\$9",
-        "d": "\\$6",
+        "d": "\\$5",
         "b": "VDD"
       },
       "params": {
@@ -5031,7 +5031,7 @@
       "nets": {
         "s": "VDD",
         "g": "\\$9",
-        "d": "\\$39",
+        "d": "\\$14",
         "b": "VDD"
       },
       "params": {
@@ -5055,7 +5055,7 @@
       "nets": {
         "s": "VDD",
         "g": "\\$9",
-        "d": "\\$14",
+        "d": "\\$15",
         "b": "VDD"
       },
       "params": {
@@ -5077,9 +5077,9 @@
       "name": "$84",
       "class": "pfet",
       "nets": {
-        "s": "\\$14",
-        "g": "\\$59",
-        "d": "\\$15",
+        "s": "\\$15",
+        "g": "\\$50",
+        "d": "\\$16",
         "b": "VDD"
       },
       "params": {
@@ -5101,9 +5101,9 @@
       "name": "$85",
       "class": "pfet",
       "nets": {
-        "s": "\\$14",
-        "g": "\\$7",
-        "d": "\\$16",
+        "s": "\\$15",
+        "g": "\\$6",
+        "d": "\\$17",
         "b": "VDD"
       },
       "params": {
@@ -5127,7 +5127,7 @@
       "nets": {
         "s": "VDD",
         "g": "\\$9",
-        "d": "\\$40",
+        "d": "\\$18",
         "b": "VDD"
       },
       "params": {
@@ -5150,7 +5150,7 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$40",
+        "g": "\\$18",
         "d": "BIAS_OK",
         "b": "VDD"
       },
@@ -5173,22 +5173,22 @@
       "name": "$88",
       "class": "pfet",
       "nets": {
-        "s": "\\$19",
-        "g": "\\$20",
-        "d": "\\$20",
+        "s": "VDD",
+        "g": "\\$25",
+        "d": "\\$25",
         "b": "VDD"
       },
       "params": {
-        "l_um": 1.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
+        "l_um": 10.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -5197,22 +5197,22 @@
       "name": "$89",
       "class": "pfet",
       "nets": {
-        "s": "\\$19",
-        "g": "\\$20",
-        "d": "\\$21",
+        "s": "VDD",
+        "g": "\\$25",
+        "d": "\\$26",
         "b": "VDD"
       },
       "params": {
-        "l_um": 1.0,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
+        "l_um": 10.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
       },
       "instance_path": [
         {
-          "cell": "temp_por_top_por_comparator",
+          "cell": "temp_por_top_por_output_chain",
           "array_index": null
         }
       ]
@@ -5221,9 +5221,9 @@
       "name": "$9",
       "class": "nfet",
       "nets": {
-        "s": "\\$44",
-        "g": "\\$43",
-        "d": "\\$43",
+        "s": "\\$22",
+        "g": "\\$21",
+        "d": "\\$21",
         "b": "VSS"
       },
       "params": {
@@ -5246,127 +5246,7 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "BIAS_OKB",
-        "d": "\\$19",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 4.0,
-        "as_um2": 3.2,
-        "ad_um2": 3.2,
-        "ps_um": 9.6,
-        "pd_um": 9.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_comparator",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$91",
-      "class": "pfet",
-      "nets": {
-        "s": "VDD",
-        "g": "\\$21",
-        "d": "\\$23",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_comparator",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$92",
-      "class": "pfet",
-      "nets": {
-        "s": "VDD",
-        "g": "\\$23",
-        "d": "POR_RAW",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 0.5,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_comparator",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$93",
-      "class": "pfet",
-      "nets": {
-        "s": "VDD",
-        "g": "\\$28",
-        "d": "\\$28",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 10.0,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$94",
-      "class": "pfet",
-      "nets": {
-        "s": "VDD",
-        "g": "\\$28",
-        "d": "\\$29",
-        "b": "VDD"
-      },
-      "params": {
-        "l_um": 10.0,
-        "w_um": 2.0,
-        "as_um2": 1.6,
-        "ad_um2": 1.6,
-        "ps_um": 5.6,
-        "pd_um": 5.6
-      },
-      "instance_path": [
-        {
-          "cell": "temp_por_top_por_output_chain",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$95",
-      "class": "pfet",
-      "nets": {
-        "s": "VDD",
-        "g": "\\$28",
+        "g": "\\$25",
         "d": "\\$35",
         "b": "VDD"
       },
@@ -5386,11 +5266,11 @@
       ]
     },
     {
-      "name": "$96",
+      "name": "$91",
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$28",
+        "g": "\\$25",
         "d": "\\$36",
         "b": "VDD"
       },
@@ -5410,12 +5290,12 @@
       ]
     },
     {
-      "name": "$97",
+      "name": "$92",
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$28",
-        "d": "\\$49",
+        "g": "\\$25",
+        "d": "\\$33",
         "b": "VDD"
       },
       "params": {
@@ -5434,12 +5314,12 @@
       ]
     },
     {
-      "name": "$98",
+      "name": "$93",
       "class": "pfet",
       "nets": {
         "s": "\\$35",
         "g": "POR_RAW",
-        "d": "\\$47",
+        "d": "\\$28",
         "b": "VDD"
       },
       "params": {
@@ -5458,12 +5338,12 @@
       ]
     },
     {
-      "name": "$99",
+      "name": "$94",
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$47",
-        "d": "\\$31",
+        "g": "\\$28",
+        "d": "\\$29",
         "b": "VDD"
       },
       "params": {
@@ -5480,6 +5360,126 @@
           "array_index": null
         }
       ]
+    },
+    {
+      "name": "$95",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$29",
+        "d": "\\$30",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$96",
+      "class": "pfet",
+      "nets": {
+        "s": "\\$36",
+        "g": "\\$30",
+        "d": "\\$31",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$97",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$31",
+        "d": "\\$32",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$98",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$33",
+        "d": "\\$37",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$99",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$29",
+        "d": "\\$37",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "temp_por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
     }
   ],
   "nets": [
@@ -5487,18 +5487,18 @@
       "name": "BIAS_OK",
       "pin": false,
       "device_count": 5,
-      "net_id": 3,
+      "net_id": 2,
       "pin_index": null,
       "label_positions_um": [
         {
           "text": "BIAS_OK",
           "x_um": 104.25,
-          "y_um": -340.2
+          "y_um": -280.2
         },
         {
           "text": "BIAS_OK",
           "x_um": 522.6,
-          "y_um": -398.0
+          "y_um": -217.5
         }
       ]
     },
@@ -5506,13 +5506,13 @@
       "name": "BIAS_OKB",
       "pin": false,
       "device_count": 6,
-      "net_id": 22,
+      "net_id": 55,
       "pin_index": null,
       "label_positions_um": [
         {
           "text": "BIAS_OKB",
           "x_um": 524.0,
-          "y_um": -398.0
+          "y_um": -217.5
         }
       ]
     },
@@ -5520,12 +5520,12 @@
       "name": "CTAT",
       "pin": true,
       "device_count": 2,
-      "net_id": 90,
+      "net_id": 92,
       "pin_index": 0,
       "label_positions_um": [
         {
           "text": "CTAT",
-          "x_um": -119.0,
+          "x_um": -35.0,
           "y_um": 22.0
         },
         {
@@ -5539,7 +5539,7 @@
       "name": "ENB",
       "pin": false,
       "device_count": 8,
-      "net_id": 84,
+      "net_id": 82,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5563,13 +5563,13 @@
         },
         {
           "text": "RESETn",
-          "x_um": 1132.95,
-          "y_um": -375.0
+          "x_um": 882.65,
+          "y_um": -315.0
         },
         {
           "text": "RESETn",
-          "x_um": 1180.0,
-          "y_um": -430.0
+          "x_um": 896.0,
+          "y_um": -370.0
         }
       ]
     },
@@ -5588,17 +5588,17 @@
         {
           "text": "IBIAS",
           "x_um": 38.25,
-          "y_um": -349.0
+          "y_um": -289.0
         },
         {
           "text": "IBIAS",
           "x_um": 493.55,
-          "y_um": -379.8
+          "y_um": -199.3
         },
         {
           "text": "IBIAS",
-          "x_um": 925.25,
-          "y_um": -385.4
+          "x_um": 674.95,
+          "y_um": -325.4
         }
       ]
     },
@@ -5606,7 +5606,7 @@
       "name": "M1D",
       "pin": false,
       "device_count": 4,
-      "net_id": 88,
+      "net_id": 89,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5620,7 +5620,7 @@
       "name": "M2D",
       "pin": false,
       "device_count": 4,
-      "net_id": 93,
+      "net_id": 91,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5634,7 +5634,7 @@
       "name": "M3D",
       "pin": false,
       "device_count": 4,
-      "net_id": 92,
+      "net_id": 88,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5648,7 +5648,7 @@
       "name": "N1",
       "pin": false,
       "device_count": 8,
-      "net_id": 85,
+      "net_id": 87,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5690,7 +5690,7 @@
       "name": "NB",
       "pin": false,
       "device_count": 5,
-      "net_id": 87,
+      "net_id": 84,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5704,7 +5704,7 @@
       "name": "NBG",
       "pin": false,
       "device_count": 5,
-      "net_id": 81,
+      "net_id": 83,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5732,7 +5732,7 @@
       "name": "ND",
       "pin": false,
       "device_count": 4,
-      "net_id": 74,
+      "net_id": 75,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5746,7 +5746,7 @@
       "name": "NR",
       "pin": false,
       "device_count": 4,
-      "net_id": 91,
+      "net_id": 74,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5760,7 +5760,7 @@
       "name": "NT",
       "pin": false,
       "device_count": 18,
-      "net_id": 83,
+      "net_id": 85,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5802,7 +5802,7 @@
       "name": "PCAS",
       "pin": false,
       "device_count": 9,
-      "net_id": 82,
+      "net_id": 86,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5816,7 +5816,7 @@
       "name": "PG",
       "pin": false,
       "device_count": 12,
-      "net_id": 86,
+      "net_id": 90,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5830,18 +5830,18 @@
       "name": "POR_RAW",
       "pin": false,
       "device_count": 4,
-      "net_id": 4,
+      "net_id": 3,
       "pin_index": null,
       "label_positions_um": [
         {
           "text": "POR_RAW",
           "x_um": 465.15,
-          "y_um": -381.4
+          "y_um": -200.9
         },
         {
           "text": "POR_RAW",
-          "x_um": 980.45,
-          "y_um": -384.6
+          "x_um": 730.15,
+          "y_um": -324.6
         }
       ]
     },
@@ -5849,12 +5849,12 @@
       "name": "PTAT",
       "pin": true,
       "device_count": 4,
-      "net_id": 89,
+      "net_id": 93,
       "pin_index": 2,
       "label_positions_um": [
         {
           "text": "PTAT",
-          "x_um": -119.0,
+          "x_um": -35.0,
           "y_um": 23.0
         },
         {
@@ -5868,7 +5868,7 @@
       "name": "T0",
       "pin": false,
       "device_count": 4,
-      "net_id": 79,
+      "net_id": 80,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5882,7 +5882,7 @@
       "name": "T1",
       "pin": false,
       "device_count": 4,
-      "net_id": 80,
+      "net_id": 81,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5896,7 +5896,7 @@
       "name": "T2",
       "pin": false,
       "device_count": 4,
-      "net_id": 77,
+      "net_id": 78,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5910,7 +5910,7 @@
       "name": "T3",
       "pin": false,
       "device_count": 4,
-      "net_id": 78,
+      "net_id": 79,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5924,7 +5924,7 @@
       "name": "T4",
       "pin": false,
       "device_count": 4,
-      "net_id": 75,
+      "net_id": 76,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5938,7 +5938,7 @@
       "name": "T5",
       "pin": false,
       "device_count": 3,
-      "net_id": 76,
+      "net_id": 77,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5952,7 +5952,7 @@
       "name": "VDD",
       "pin": true,
       "device_count": 111,
-      "net_id": 5,
+      "net_id": 4,
       "pin_index": 3,
       "label_positions_um": [
         {
@@ -5963,27 +5963,27 @@
         {
           "text": "VDD",
           "x_um": 0.0,
-          "y_um": 240.0
+          "y_um": 194.0
         },
         {
           "text": "VDD",
           "x_um": 252.9,
-          "y_um": -337.3
+          "y_um": -277.3
         },
         {
           "text": "VDD",
           "x_um": 516.6,
-          "y_um": -374.5
+          "y_um": -194.0
         },
         {
           "text": "VDD",
           "x_um": 522.6,
-          "y_um": -396.0
+          "y_um": -215.5
         },
         {
           "text": "VDD",
-          "x_um": 1133.3,
-          "y_um": -372.1
+          "x_um": 883.0,
+          "y_um": -312.1
         }
       ]
     },
@@ -5991,18 +5991,18 @@
       "name": "VREF",
       "pin": false,
       "device_count": 3,
-      "net_id": 2,
+      "net_id": 7,
       "pin_index": null,
       "label_positions_um": [
         {
           "text": "VREF",
           "x_um": 18.45,
-          "y_um": -349.8
+          "y_um": -289.8
         },
         {
           "text": "VREF",
           "x_um": 475.4,
-          "y_um": -385.4
+          "y_um": -204.9
         }
       ]
     },
@@ -6021,27 +6021,27 @@
         {
           "text": "VSS",
           "x_um": 0.0,
-          "y_um": -538.0
+          "y_um": -392.0
         },
         {
           "text": "VSS",
           "x_um": 252.9,
-          "y_um": -404.7
+          "y_um": -344.7
         },
         {
           "text": "VSS",
           "x_um": 516.6,
-          "y_um": -404.7
+          "y_um": -224.2
         },
         {
           "text": "VSS",
           "x_um": 522.6,
-          "y_um": -399.5
+          "y_um": -219.0
         },
         {
           "text": "VSS",
-          "x_um": 1133.3,
-          "y_um": -404.7
+          "x_um": 883.0,
+          "y_um": -344.7
         }
       ]
     },
@@ -6248,7 +6248,7 @@
     {
       "name": "\\$14",
       "pin": false,
-      "device_count": 3,
+      "device_count": 4,
       "net_id": 14,
       "pin_index": null,
       "label_positions_um": []
@@ -6336,7 +6336,7 @@
     {
       "name": "\\$15",
       "pin": false,
-      "device_count": 4,
+      "device_count": 3,
       "net_id": 15,
       "pin_index": null,
       "label_positions_um": []
@@ -6384,7 +6384,7 @@
     {
       "name": "\\$18",
       "pin": false,
-      "device_count": 3,
+      "device_count": 5,
       "net_id": 18,
       "pin_index": null,
       "label_positions_um": []
@@ -6400,7 +6400,7 @@
     {
       "name": "\\$20",
       "pin": false,
-      "device_count": 4,
+      "device_count": 3,
       "net_id": 20,
       "pin_index": null,
       "label_positions_um": []
@@ -6408,15 +6408,23 @@
     {
       "name": "\\$21",
       "pin": false,
-      "device_count": 5,
+      "device_count": 3,
       "net_id": 21,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$22",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 22,
       "pin_index": null,
       "label_positions_um": []
     },
     {
       "name": "\\$23",
       "pin": false,
-      "device_count": 5,
+      "device_count": 4,
       "net_id": 23,
       "pin_index": null,
       "label_positions_um": []
@@ -6432,7 +6440,7 @@
     {
       "name": "\\$25",
       "pin": false,
-      "device_count": 3,
+      "device_count": 7,
       "net_id": 25,
       "pin_index": null,
       "label_positions_um": []
@@ -6440,7 +6448,7 @@
     {
       "name": "\\$26",
       "pin": false,
-      "device_count": 4,
+      "device_count": 5,
       "net_id": 26,
       "pin_index": null,
       "label_positions_um": []
@@ -6448,7 +6456,7 @@
     {
       "name": "\\$27",
       "pin": false,
-      "device_count": 3,
+      "device_count": 2,
       "net_id": 27,
       "pin_index": null,
       "label_positions_um": []
@@ -6456,7 +6464,7 @@
     {
       "name": "\\$28",
       "pin": false,
-      "device_count": 7,
+      "device_count": 5,
       "net_id": 28,
       "pin_index": null,
       "label_positions_um": []
@@ -6464,7 +6472,7 @@
     {
       "name": "\\$29",
       "pin": false,
-      "device_count": 5,
+      "device_count": 6,
       "net_id": 29,
       "pin_index": null,
       "label_positions_um": []
@@ -6472,7 +6480,7 @@
     {
       "name": "\\$30",
       "pin": false,
-      "device_count": 2,
+      "device_count": 4,
       "net_id": 30,
       "pin_index": null,
       "label_positions_um": []
@@ -6480,7 +6488,7 @@
     {
       "name": "\\$31",
       "pin": false,
-      "device_count": 6,
+      "device_count": 7,
       "net_id": 31,
       "pin_index": null,
       "label_positions_um": []
@@ -6536,7 +6544,7 @@
     {
       "name": "\\$39",
       "pin": false,
-      "device_count": 4,
+      "device_count": 2,
       "net_id": 39,
       "pin_index": null,
       "label_positions_um": []
@@ -6544,7 +6552,7 @@
     {
       "name": "\\$40",
       "pin": false,
-      "device_count": 5,
+      "device_count": 9,
       "net_id": 40,
       "pin_index": null,
       "label_positions_um": []
@@ -6552,7 +6560,7 @@
     {
       "name": "\\$41",
       "pin": false,
-      "device_count": 3,
+      "device_count": 2,
       "net_id": 41,
       "pin_index": null,
       "label_positions_um": []
@@ -6560,7 +6568,7 @@
     {
       "name": "\\$42",
       "pin": false,
-      "device_count": 3,
+      "device_count": 2,
       "net_id": 42,
       "pin_index": null,
       "label_positions_um": []
@@ -6568,7 +6576,7 @@
     {
       "name": "\\$43",
       "pin": false,
-      "device_count": 3,
+      "device_count": 2,
       "net_id": 43,
       "pin_index": null,
       "label_positions_um": []
@@ -6576,7 +6584,7 @@
     {
       "name": "\\$44",
       "pin": false,
-      "device_count": 3,
+      "device_count": 2,
       "net_id": 44,
       "pin_index": null,
       "label_positions_um": []
@@ -6592,7 +6600,7 @@
     {
       "name": "\\$46",
       "pin": false,
-      "device_count": 9,
+      "device_count": 2,
       "net_id": 46,
       "pin_index": null,
       "label_positions_um": []
@@ -6600,7 +6608,7 @@
     {
       "name": "\\$47",
       "pin": false,
-      "device_count": 5,
+      "device_count": 2,
       "net_id": 47,
       "pin_index": null,
       "label_positions_um": []
@@ -6608,7 +6616,7 @@
     {
       "name": "\\$48",
       "pin": false,
-      "device_count": 7,
+      "device_count": 2,
       "net_id": 48,
       "pin_index": null,
       "label_positions_um": []
@@ -6616,15 +6624,23 @@
     {
       "name": "\\$49",
       "pin": false,
-      "device_count": 4,
+      "device_count": 2,
       "net_id": 49,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$5",
+      "pin": false,
+      "device_count": 8,
+      "net_id": 5,
       "pin_index": null,
       "label_positions_um": []
     },
     {
       "name": "\\$50",
       "pin": false,
-      "device_count": 2,
+      "device_count": 4,
       "net_id": 50,
       "pin_index": null,
       "label_positions_um": []
@@ -6640,7 +6656,7 @@
     {
       "name": "\\$52",
       "pin": false,
-      "device_count": 2,
+      "device_count": 3,
       "net_id": 52,
       "pin_index": null,
       "label_positions_um": []
@@ -6648,7 +6664,7 @@
     {
       "name": "\\$53",
       "pin": false,
-      "device_count": 2,
+      "device_count": 4,
       "net_id": 53,
       "pin_index": null,
       "label_positions_um": []
@@ -6656,23 +6672,15 @@
     {
       "name": "\\$54",
       "pin": false,
-      "device_count": 2,
+      "device_count": 5,
       "net_id": 54,
-      "pin_index": null,
-      "label_positions_um": []
-    },
-    {
-      "name": "\\$55",
-      "pin": false,
-      "device_count": 2,
-      "net_id": 55,
       "pin_index": null,
       "label_positions_um": []
     },
     {
       "name": "\\$56",
       "pin": false,
-      "device_count": 2,
+      "device_count": 5,
       "net_id": 56,
       "pin_index": null,
       "label_positions_um": []
@@ -6680,7 +6688,7 @@
     {
       "name": "\\$57",
       "pin": false,
-      "device_count": 2,
+      "device_count": 3,
       "net_id": 57,
       "pin_index": null,
       "label_positions_um": []
@@ -6688,7 +6696,7 @@
     {
       "name": "\\$58",
       "pin": false,
-      "device_count": 2,
+      "device_count": 3,
       "net_id": 58,
       "pin_index": null,
       "label_positions_um": []
@@ -6704,7 +6712,7 @@
     {
       "name": "\\$6",
       "pin": false,
-      "device_count": 8,
+      "device_count": 3,
       "net_id": 6,
       "pin_index": null,
       "label_positions_um": []
@@ -6712,7 +6720,7 @@
     {
       "name": "\\$60",
       "pin": false,
-      "device_count": 2,
+      "device_count": 3,
       "net_id": 60,
       "pin_index": null,
       "label_positions_um": []
@@ -6786,14 +6794,6 @@
       "pin": false,
       "device_count": 2,
       "net_id": 69,
-      "pin_index": null,
-      "label_positions_um": []
-    },
-    {
-      "name": "\\$7",
-      "pin": false,
-      "device_count": 3,
-      "net_id": 7,
       "pin_index": null,
       "label_positions_um": []
     },
@@ -6884,189 +6884,189 @@
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -357.2,
+        "bottom": -297.2,
         "right": 253.9,
-        "top": -356.8
+        "top": -296.8
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -356.4,
+        "bottom": -296.4,
         "right": 253.9,
-        "top": -356.0
+        "top": -296.0
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -355.6,
+        "bottom": -295.6,
         "right": 253.9,
-        "top": -355.2
+        "top": -295.2
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -354.8,
+        "bottom": -294.8,
         "right": 256.5,
-        "top": -354.4
+        "top": -294.4
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -354.0,
+        "bottom": -294.0,
         "right": 258.5,
-        "top": -353.6
+        "top": -293.6
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -353.2,
+        "bottom": -293.2,
         "right": 260.5,
-        "top": -352.8
+        "top": -292.8
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -352.4,
+        "bottom": -292.4,
         "right": 253.9,
-        "top": -352.0
+        "top": -292.0
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -351.6,
+        "bottom": -291.6,
         "right": 253.9,
-        "top": -351.2
+        "top": -291.2
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -350.8,
+        "bottom": -290.8,
         "right": 262.5,
-        "top": -350.4
+        "top": -290.4
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -350.0,
+        "bottom": -290.0,
         "right": 264.5,
-        "top": -349.6
+        "top": -289.6
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -348.4,
+        "bottom": -288.4,
         "right": 253.9,
-        "top": -348.0
+        "top": -288.0
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -347.6,
+        "bottom": -287.6,
         "right": 253.9,
-        "top": -347.2
+        "top": -287.2
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -346.8,
+        "bottom": -286.8,
         "right": 253.9,
-        "top": -346.4
+        "top": -286.4
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -346.0,
+        "bottom": -286.0,
         "right": 253.9,
-        "top": -345.6
+        "top": -285.6
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -345.2,
+        "bottom": -285.2,
         "right": 253.9,
-        "top": -344.8
+        "top": -284.8
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -344.4,
+        "bottom": -284.4,
         "right": 253.9,
-        "top": -344.0
+        "top": -284.0
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -343.6,
+        "bottom": -283.6,
         "right": 253.9,
-        "top": -343.2
+        "top": -283.2
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -342.8,
+        "bottom": -282.8,
         "right": 253.9,
-        "top": -342.4
+        "top": -282.4
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -342.0,
+        "bottom": -282.0,
         "right": 253.9,
-        "top": -341.6
+        "top": -281.6
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -341.2,
+        "bottom": -281.2,
         "right": 253.9,
-        "top": -340.8
+        "top": -280.8
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -340.4,
+        "bottom": -280.4,
         "right": 253.9,
-        "top": -340.0
+        "top": -280.0
       },
       "reason": "unmarked"
     },
@@ -7847,9 +7847,9 @@
     {
       "bbox_um": {
         "left": 255.3,
-        "bottom": -403.2,
+        "bottom": -343.2,
         "right": 424.9,
-        "top": -402.8
+        "top": -342.8
       },
       "reason": "unmarked"
     },
@@ -7874,9 +7874,9 @@
     {
       "bbox_um": {
         "left": 257.3,
-        "bottom": -402.4,
+        "bottom": -342.4,
         "right": 424.9,
-        "top": -402.0
+        "top": -342.0
       },
       "reason": "unmarked"
     },
@@ -7892,9 +7892,9 @@
     {
       "bbox_um": {
         "left": 259.3,
-        "bottom": -401.6,
+        "bottom": -341.6,
         "right": 424.9,
-        "top": -401.2
+        "top": -341.2
       },
       "reason": "unmarked"
     },
@@ -7919,9 +7919,9 @@
     {
       "bbox_um": {
         "left": 261.3,
-        "bottom": -400.8,
+        "bottom": -340.8,
         "right": 424.9,
-        "top": -400.4
+        "top": -340.4
       },
       "reason": "unmarked"
     },
@@ -7937,9 +7937,9 @@
     {
       "bbox_um": {
         "left": 263.3,
-        "bottom": -400.0,
+        "bottom": -340.0,
         "right": 424.9,
-        "top": -399.6
+        "top": -339.6
       },
       "reason": "unmarked"
     },
@@ -7955,27 +7955,27 @@
     {
       "bbox_um": {
         "left": 265.3,
-        "bottom": -399.2,
+        "bottom": -339.2,
         "right": 424.9,
-        "top": -398.8
+        "top": -338.8
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 265.3,
-        "bottom": -398.4,
+        "bottom": -338.4,
         "right": 424.9,
-        "top": -398.0
+        "top": -338.0
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 265.3,
-        "bottom": -397.6,
+        "bottom": -337.6,
         "right": 424.9,
-        "top": -397.2
+        "top": -337.2
       },
       "reason": "unmarked"
     },
@@ -8135,252 +8135,252 @@
     {
       "bbox_um": {
         "left": 449.0,
-        "bottom": -387.2,
+        "bottom": -206.7,
         "right": 517.6,
-        "top": -386.8
+        "top": -206.3
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 449.0,
-        "bottom": -386.4,
+        "bottom": -205.9,
         "right": 517.8,
-        "top": -386.0
+        "top": -205.5
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 449.0,
-        "bottom": -384.8,
+        "bottom": -204.3,
         "right": 517.6,
-        "top": -384.4
+        "top": -203.9
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 449.0,
-        "bottom": -384.0,
+        "bottom": -203.5,
         "right": 517.6,
-        "top": -383.6
+        "top": -203.1
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 449.0,
-        "bottom": -383.2,
+        "bottom": -202.7,
         "right": 517.6,
-        "top": -382.8
+        "top": -202.3
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 449.0,
-        "bottom": -382.4,
+        "bottom": -201.9,
         "right": 517.6,
-        "top": -382.0
+        "top": -201.5
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 449.0,
-        "bottom": -381.6,
+        "bottom": -201.1,
         "right": 517.6,
-        "top": -381.2
+        "top": -200.7
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 449.0,
-        "bottom": -380.8,
+        "bottom": -200.3,
         "right": 517.6,
-        "top": -380.4
+        "top": -199.9
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 449.0,
-        "bottom": -380.0,
+        "bottom": -199.5,
         "right": 517.6,
-        "top": -379.6
+        "top": -199.1
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 449.0,
-        "bottom": -379.2,
+        "bottom": -198.7,
         "right": 520.0,
-        "top": -378.8
+        "top": -198.3
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 449.0,
-        "bottom": -378.4,
+        "bottom": -197.9,
         "right": 524.4,
-        "top": -378.0
+        "top": -197.5
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
         "left": 449.0,
-        "bottom": -377.6,
+        "bottom": -197.1,
         "right": 517.8,
-        "top": -377.2
+        "top": -196.7
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -387.2,
-        "right": 1134.3,
-        "top": -386.8
+        "left": 668.7,
+        "bottom": -327.2,
+        "right": 884.0,
+        "top": -326.8
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -386.4,
-        "right": 1134.3,
-        "top": -386.0
+        "left": 668.7,
+        "bottom": -326.4,
+        "right": 884.0,
+        "top": -326.0
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -385.6,
-        "right": 1134.3,
-        "top": -385.2
+        "left": 668.7,
+        "bottom": -325.6,
+        "right": 884.0,
+        "top": -325.2
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -384.8,
-        "right": 1134.3,
-        "top": -384.4
+        "left": 668.7,
+        "bottom": -324.8,
+        "right": 884.0,
+        "top": -324.4
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -384.0,
-        "right": 1134.3,
-        "top": -383.6
+        "left": 668.7,
+        "bottom": -324.0,
+        "right": 884.0,
+        "top": -323.6
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -383.2,
-        "right": 1134.3,
-        "top": -382.8
+        "left": 668.7,
+        "bottom": -323.2,
+        "right": 884.0,
+        "top": -322.8
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -382.4,
-        "right": 1134.3,
-        "top": -382.0
+        "left": 668.7,
+        "bottom": -322.4,
+        "right": 884.0,
+        "top": -322.0
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -381.6,
-        "right": 1134.3,
-        "top": -381.2
+        "left": 668.7,
+        "bottom": -321.6,
+        "right": 884.0,
+        "top": -321.2
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -380.8,
-        "right": 1134.3,
-        "top": -380.4
+        "left": 668.7,
+        "bottom": -320.8,
+        "right": 884.0,
+        "top": -320.4
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -380.0,
-        "right": 1134.3,
-        "top": -379.6
+        "left": 668.7,
+        "bottom": -320.0,
+        "right": 884.0,
+        "top": -319.6
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -379.2,
-        "right": 1134.3,
-        "top": -378.8
+        "left": 668.7,
+        "bottom": -319.2,
+        "right": 884.0,
+        "top": -318.8
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -378.4,
-        "right": 1134.3,
-        "top": -378.0
+        "left": 668.7,
+        "bottom": -318.4,
+        "right": 884.0,
+        "top": -318.0
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -377.6,
-        "right": 1134.3,
-        "top": -377.2
+        "left": 668.7,
+        "bottom": -317.6,
+        "right": 884.0,
+        "top": -317.2
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -376.8,
-        "right": 1134.3,
-        "top": -376.4
+        "left": 668.7,
+        "bottom": -316.8,
+        "right": 884.0,
+        "top": -316.4
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -376.0,
-        "right": 1134.3,
-        "top": -375.6
+        "left": 668.7,
+        "bottom": -316.0,
+        "right": 884.0,
+        "top": -315.6
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 919.0,
-        "bottom": -375.2,
-        "right": 1134.3,
-        "top": -374.8
+        "left": 668.7,
+        "bottom": -315.2,
+        "right": 884.0,
+        "top": -314.8
       },
       "reason": "unmarked"
     }
@@ -8640,10 +8640,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:0ce98ca2442fb16a219d6db432cb959db8370a02a571f070737a0ffed6e43c3c",
+      "content_hash": "sha256:5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561",
       "role": "layout"
     },
-    "gds_sha256": "0ce98ca2442fb16a219d6db432cb959db8370a02a571f070737a0ffed6e43c3c"
+    "gds_sha256": "5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561"
   },
   "parasitics": null,
   "spef_path": null,
@@ -8656,13 +8656,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.003,
-      "device_extraction": 0.831,
+      "device_extraction": 0.755,
       "diagnostics": 0.0,
       "netlist_write": 0.004,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.004
     },
-    "total_seconds": 0.987,
-    "unattributed_seconds": 0.145
+    "total_seconds": 0.901,
+    "unattributed_seconds": 0.135
   }
 }
