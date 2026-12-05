@@ -338,7 +338,7 @@ report (`stats.json`'s spliced-in `provenance.gds_sha256`, same convention as
 `run_checks.sh` also records [`klt economy`](https://github.com/2AMLogic/klayout-tools)
 (`reports/temp_por_top/economy.json`, #755): its PASS/FAIL against the area
 budget (`--budget-um2`, the number read from `area_breakdown.py`), the union
-of drawn layers over the bounding box, the largest exactly empty rectangles,
+of drawn layers over the bounding box, the largest empty regions (`largest_empty_regions`),
 and the dead margin on each edge. It exits 0 whether the budget passes or
 fails — the verdict is in the report's `budget` block — and the report names
 its GDS in `provenance.input.content_hash`, so the GDS-hash gate covers it:
@@ -1463,7 +1463,7 @@ workarounds for tool gaps, filed as
 (a leaf cell's area by device class) and
 [klayout-tools#8991](https://github.com/2AMLogic/klayout-tools/issues/8991)
 (a named clearance check); `klt economy --attribute` already makes the
-top-level partition and is not in the pinned 0.6.0.
+top-level partition and is not in the pinned 0.8.0.
 [DR-033](../spec/decision-records/DR-033-compact-floorplan-and-lease-whitespace.md)
 records the decision, what the `area` budget covers, and what still separates
 the footprint from it.

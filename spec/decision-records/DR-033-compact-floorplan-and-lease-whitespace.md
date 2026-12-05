@@ -157,9 +157,9 @@ closing the band under the trunks) over the new 954.5 µm width.
    was drawn ("of order 0.045 mm² ... essentially the whole block's ≤0.05 mm²
    planning budget"); the wave-1 budget predates the divider's size.
 3. **What the assembly still leaves empty is 206 179 µm².** The largest part
-   is forced by the two-domain plan: the POR domain is 895.5 µm wide and
-   `temp_core` 569.25 µm, so 337.75 × 213.0 µm (71 941 µm², 12.5 %) beside
-   `temp_core` stays empty above the seam. The rest is the leased clearances.
+   is forced by the two-domain plan: `temp_core`'s right edge is at
+   x = 566.25 µm and the top rail ends at x = 904.0 µm, so 337.75 × 213.0 µm
+   (71 941 µm², 12.5 %) beside `temp_core` stays empty above the seam. The rest is the leased clearances.
 
 Reaching 0.05 mm² therefore needs smaller devices and denser sub-cells — a
 circuit decision with its own re-verification — not more floorplan work. That
@@ -172,14 +172,15 @@ the earlier pin lacked; LVS match, 239 devices / 136 nets / 5 pins, all three
 negative controls detected; every committed GDS vertex on the manufacturing
 grid. `klt economy --budget-um2 50000` judges the compacted cell `fail`,
 margin −525 086 µm², with `utilization` 0.243 — up from 0.141, and still under
-the 0.30–0.50 range typical of the declared `analog` kind: the largest single
-empty region is 197 519 µm², 34.3 % of the bounding box (the whitespace above
-the seam, below). The five sub-cells' reports reproduce byte for byte, so the
+the 0.30–0.50 range typical of the declared `analog` kind: the largest empty
+region is the interior of the perimeter guard ring across both domains,
+945.5 × 593.5 µm = 197 519 µm² (`fill_fraction` 0.352). The five sub-cells' reports reproduce byte for byte, so the
 top cell's are the only evidence that moved. The supply-ERC report is re-run
-on `klt 0.7.0` with its spec's 91 absolute boxes moved rigidly with their
+on `klt 0.8.0` with its spec's 91 absolute boxes moved rigidly with their
 owners. The per-point `klt tap-distance` report that item 3's disclosure
 rests on (#735) is re-run on the pinned grader: `bias_core`'s two wells
-still fail at 41.148 µm and 28.963 µm, exactly as before — the compaction
+still fail at `measured_max_distance_um` 41.201 µm and 29.001 µm (lower bounds
+41.148 µm and 28.963 µm), exactly as before — the compaction
 moves every sub-cell rigidly, so it changes no distance inside one — and only
 their island numbering moves with the placement. The re-extracted top-level
 parasitic capacitance sum falls 7 285.4 → 6 772.2 fF (−7.0 %), shorter wires;
@@ -189,7 +190,8 @@ that is an observation from the extraction, not a performance result.
 
 - **The seam separation shrinks and no evidence bounds the cost.**
   `por_comparator` moves from 210.3 to 29.8 µm below `temp_core` (`dy` −400 →
-  −219.5 µm): the `temp_core` trim-switch row and `por_comparator`'s
+  −219.5 µm), and `bias_core`'s separation falls from 89.8 to 29.8 µm (its top
+  moved −123.75 → −63.75 µm against `temp_core`'s bottom at −33.95 µm): the `temp_core` trim-switch row and `por_comparator`'s
   core/`SNS`, the pair `layout/floorplan.md`'s isolation plan names, sit 7×
   closer. The moat width and the ties are unchanged, so the structure holds,
   but the coupling it must attenuate grew. `klt pex` models no substrate
