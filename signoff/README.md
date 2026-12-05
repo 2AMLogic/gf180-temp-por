@@ -111,8 +111,8 @@ islands break the DRM's 20 µm `DF.13_LV` limit:
 
 | Nwell island | `measured_max_distance_um` | `lower_bound_um` |
 |---|---|---|
-| 3 | 41.201 µm | 41.148 µm |
-| 4 | 29.001 µm | 28.963 µm |
+| 1 | 41.201 µm | 41.148 µm |
+| 2 | 29.001 µm | 28.963 µm |
 
 Each lower bound is itself over the limit — the tool's inscribed-polygon
 measurement brackets the true worst distance from both sides — so neither

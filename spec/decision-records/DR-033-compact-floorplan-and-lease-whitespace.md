@@ -176,7 +176,11 @@ The supply-ERC report is re-run on `klt 0.7.0` with its spec's 91 absolute
 boxes moved rigidly with their owners. Out of band, on the `klt 0.8.0` deck,
 which carries the tap-distance and on-grid rules the pinned deck lacks, the
 compacted top cell is clean — 0 violations of every rule, as `main`'s is after
-#532. The re-extracted top-level parasitic capacitance sum falls 7 260.3 →
+#532. The per-point `klt tap-distance` report that item 3's disclosure rests
+on (#735) is re-run on the pinned grader: `bias_core`'s two wells still fail
+at 41.201 µm and 29.001 µm, exactly as before — the compaction moves every
+sub-cell rigidly, so it changes no distance inside one — and only their island
+numbering moves with the placement. The re-extracted top-level parasitic capacitance sum falls 7 260.3 →
 6 747.4 fF (−7.1 %), shorter wires; that is an observation from the
 extraction, not a performance result.
 
