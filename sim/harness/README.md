@@ -574,6 +574,26 @@ klt version instead of a local ngspice.
   Measured on `por-output-chain-pulse` post-layout at `tt_27c_3.30v`: the eight
   `m_*` lines of the batch log and of a local `ngspice -b` run of the same deck
   are byte-for-byte identical.
+* A deck that solves more than once and measures a later solve with `meas`
+  lines — `sim/temp-core-loop-stability`, `op` then `ac dec 30 1 10g` — is an
+  `analysis_steps[]` request in which every control-block line rides the solve
+  it follows (#768; before that, `translate_deck` refused the deck and the
+  bench could not run on the fleet). A `meas` card is its own step's `spice`
+  measurement, a helper `let` nobody prints is an `intermediate` of its own
+  step, and a printed `let` is that step's `expr`. ngspice resolves a bare
+  name in the current plot alone, so the deck reaches the first solve's
+  helpers only plot-qualified (`op1.dc_vptat`); that reference is rewritten to
+  the step (`s1.dc_vptat`), which klt binds to the plot it captured for the
+  step. A later solve that reads an earlier solve's vector by bare name, a
+  `print` after a further solve, a name defined twice, a file-scope card and
+  a card whose `.meas` type differs from the solve it follows are rejected
+  before submission rather than inlined: the local deck fails the same way
+  (`RHS "<name>" invalid`), where the inlining would silently re-evaluate the
+  expression in the later solve's plot. Measured on the post-layout bench's
+  81-point grid (record `20261205-125404-ec9477f`, client and runner klt
+  `0.9.0`): at `tt_27c_3.30v` the ten `m_*` lines of the fleet log and of a
+  local `ngspice -b` run of the byte-identical deck are byte-for-byte
+  identical.
 * A `.control` `if`/`else`/`end` is not expressible either: a request has no
   control flow. `por-brownout-slew` branched on a measured value to run one of
   three per-supply measurement window sets, which kept it off the fleet (#766);
