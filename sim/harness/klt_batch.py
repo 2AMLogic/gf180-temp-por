@@ -79,10 +79,13 @@ becomes a one-step ``analysis_steps[]`` request instead. klt runs a
 step-scoped card as a ``meas`` control command right after the step's
 analysis, the step's ``expr`` lets then read it by bare name exactly as the
 local deck does, and the printed names come back as klt-derived top-level
-``expr`` measurements (``s1.raw_<name>``). Every testbench whose ``measure``
-block derives a quantity from ``.meas`` results -- most of this repo's --
-takes that route; before it existed the batch backend could run only
-``let``/``print``-only testbenches (found by #761's post-layout re-run).
+``expr`` measurements (``s1.raw_<name>``). The step keeps the control block's
+own line order, so a helper ``let`` a card reads is sent as an ``intermediate``
+and the card keeps the text the deck wrote: control mode reads the scalar
+route's ``par('...')`` inlining as a vector name. Every testbench whose
+``measure`` block derives a quantity from ``.meas`` results -- most of this
+repo's -- takes that route; before it existed the batch backend could run
+only ``let``/``print``-only testbenches (found by #761's post-layout re-run).
 
 Trace decks (#721). The one further shape is the ``wrdata`` deck the
 ``runner.run_deck_trace`` controls compose: a file-scope analysis, then ``run``
@@ -455,12 +458,14 @@ class BatchUnit:
     measurements: tuple[tuple[str, str, str], ...]  # (name, "spice"|"expr", text)
     init: tuple[str, ...]          # .spiceinit lines
     timeout_s: int = DEFAULT_TIMEOUT_S
-    #: Several solves of one corner (route (a), #440): ordered
+    #: Several solves of one corner (route (a), #440), or one solve whose
+    #: ``meas`` results are read back by ``let``s (route (c)): ordered
     #: ``(step name, (kind, args), step measurements)`` rows sent as klt's
     #: ``analysis_steps[]``. Empty for the ordinary single-analysis unit. In a
     #: stepped unit ``measurements`` are the *derived* top-level entries
     #: (``expr`` over ``<step>.<measurement>``), named as the deck's own
-    #: ``print``ed vectors, so callers read the same names either way.
+    #: ``print``ed vectors, so callers read the same names either way. A step
+    #: measurement's form is ``spice``, ``expr`` or ``intermediate``.
     steps: tuple[tuple[str, tuple[str, str], tuple[tuple[str, str, str], ...]], ...] = ()
     #: Ratified pass/fail envelopes for this unit's measurements, sorted by
     #: name (#496): what ``measurements[].limits`` / ``.spec_row`` carry, so
@@ -615,6 +620,8 @@ def translate_deck(
     meas: list[tuple[str, str, str]] = []
     meas_names: set[str] = set()       # results of the deck's own control-block `meas` lines
     order: dict[str, int] = {}         # control-block `meas` / `let` name -> line position
+    cards: dict[str, str] = {}         # control-block `meas` name -> its card as the deck wrote it
+    control_order: list[tuple[str, str]] = []   # ("meas" | "let", name) in deck order
     lifted: dict[str, float] = {}
     params: dict[str, str] = {}        # plain-number .param cards kept in the body
     trace_file: str | None = None
@@ -685,6 +692,7 @@ def translate_deck(
                 m = _LET_RE.match(stripped)
                 lets[m.group(1)] = _inline(m.group(2).strip(), lets, lambda e: f"({e})")
                 order.setdefault(m.group(1), position)
+                control_order.append(("let", m.group(1)))
             elif low.startswith("print "):
                 for name in stripped.split()[1:]:
                     if name not in lets:
@@ -698,10 +706,16 @@ def translate_deck(
                     raise BatchIncompatible(f"{key}: unsupported measurement command: {stripped}")
                 head = stripped.split(None, 3)
                 tail = head[3] if len(head) > 3 else ""
+                card = f".meas {m.group(1).lower()} {m.group(2)} {tail}".rstrip()
                 tail = _inline(tail, lets, lambda e: f"par('{e}')")
                 add_meas(m.group(2), "spice", f".meas {m.group(1).lower()} {m.group(2)} {tail}".rstrip())
+                # The step form (below) runs the card in control mode, where
+                # the deck's own `let` names are vectors and `par('...')` is
+                # not: there the card keeps the text the deck wrote.
+                cards[m.group(2)] = card
                 meas_names.add(m.group(2))
                 order.setdefault(m.group(2), position)
+                control_order.append(("meas", m.group(2)))
             else:
                 raise BatchIncompatible(
                     f"{key}: control command not expressible in a klt sim request: {stripped}"
@@ -849,9 +863,23 @@ def translate_deck(
         # `analysis_steps[]` restores the deck's own order: klt runs a
         # step-scoped card "as a `meas` control command right after that
         # step's analysis", and the step's `expr`s then read it by bare name
-        # -- the same semantics the local deck has.
-        step_meas = tuple(meas) + tuple((f"raw_{n}", "expr", lets[n]) for n, _ in printed)
-        steps = (("s1", analysis, step_meas),)
+        # -- the same semantics the local deck has. That also rules out the
+        # `par('...')` inlining of the scalar route here: control mode reads
+        # `par(...)` as a vector name (`no such vector as 'par(...)'`, every
+        # card of por-brownout-spurious on the fleet), so each helper `let`
+        # a card reads is sent as an `intermediate` and the card keeps the
+        # text the deck wrote.
+        step_meas = []
+        printed_names = {name for name, _ in printed}
+        for kind, name in control_order:
+            if kind == "meas":
+                step_meas.append((name, "spice", cards[name]))
+            elif name in printed_names:
+                step_meas.append((f"raw_{name}", "expr", lets[name]))
+            else:
+                # a helper vector a `meas` reads: `let` only, as in the deck
+                step_meas.append((name, "intermediate", lets[name]))
+        steps = (("s1", analysis, tuple(step_meas)),)
         meas = []
         for name, _ in printed:
             add_meas(name, "expr", f"s1.raw_{name}")
@@ -1037,6 +1065,17 @@ def _request_measurements(
     return out
 
 
+def _step_measurement(name: str, form: str, text: str) -> dict:
+    # One `analysis_steps[].measurements[]` entry. `form` is `spice` (a .meas
+    # card klt runs as a control-mode `meas` right after the step's analysis),
+    # `expr`, or `intermediate`: a helper vector the deck `let` and a later
+    # card or `expr` reads by name, which klt `let`s into the step's plot
+    # without printing, grading or reporting it.
+    if form == "intermediate":
+        return {"name": name, "expr": text, "intermediate": True}
+    return {"name": name, form: text}
+
+
 def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
     first = units[0]
     process_names: list[str] = []
@@ -1100,7 +1139,7 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
     if first.steps:
         request["analysis_steps"] = [
             {"name": sname, "analysis": {"kind": kind, "args": args},
-             "measurements": [{"name": n, form: txt} for n, form, txt in smeas]}
+             "measurements": [_step_measurement(n, form, txt) for n, form, txt in smeas]}
             for sname, (kind, args), smeas in first.steps
         ]
     else:

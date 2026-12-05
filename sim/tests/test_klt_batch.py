@@ -482,15 +482,15 @@ class TranslationTests(BatchTestCase):
         self.assertEqual(len(u.steps), 1)
         name, analysis, step_meas = u.steps[0]
         self.assertEqual((name, analysis), ("s1", ("tran", "10u 20m")))
-        self.assertEqual(step_meas[:3], (
+        # the control block's own order, line for line: a card, the helper
+        # `let` the next card reads, then that card
+        self.assertEqual(step_meas, (
             ("iasrt1", "spice", ".meas tran iasrt1 avg i(vd1) from=0.5m to=0.95m"),
-            # a helper `let` a card reads is inlined exactly as on the scalar route
-            ("rst_min", "spice",
-             ".meas tran rst_min min par('v(resetn)/(v(vdd)+0.001)') from=1m to=2m"),
+            ("rst_r", "intermediate", "v(resetn)/(v(vdd)+0.001)"),
+            # control mode reads `par(...)` as a vector name, so the card keeps
+            # the text the deck wrote and reads the intermediate by its name
+            ("rst_min", "spice", ".meas tran rst_min min rst_r from=1m to=2m"),
             ("trel1", "spice", ".meas tran trel1 when v(resetn)=1.0 rise=1 td=1.002m"),
-        ))
-        # the cards run first, then the `let`s read them by bare name
-        self.assertEqual(step_meas[3:], (
             ("raw_m_iq_na", "expr", "iasrt1*1e9"),
             ("raw_m_pulse_ms", "expr", "(trel1-1.001e-3)*1e3"),
             ("raw_m_ratio", "expr", "rst_min"),
@@ -511,11 +511,16 @@ class TranslationTests(BatchTestCase):
                          ["s1.raw_m_iq_na", "s1.raw_m_pulse_ms", "s1.raw_m_ratio", "s1.raw_m_vdd"])
         (step,) = req["analysis_steps"]
         self.assertEqual(step["analysis"], {"kind": "tran", "args": "10u 20m"})
-        self.assertEqual([m["name"] for m in step["measurements"]],
-                         ["iasrt1", "rst_min", "trel1", "raw_m_iq_na", "raw_m_pulse_ms",
-                          "raw_m_ratio", "raw_m_vdd"])
-        self.assertEqual([m.get("spice", m.get("expr")) for m in step["measurements"]],
-                         [text for _, _, text in step_meas])
+        self.assertEqual(step["measurements"], [
+            {"name": "iasrt1", "spice": ".meas tran iasrt1 avg i(vd1) from=0.5m to=0.95m"},
+            {"name": "rst_r", "expr": "v(resetn)/(v(vdd)+0.001)", "intermediate": True},
+            {"name": "rst_min", "spice": ".meas tran rst_min min rst_r from=1m to=2m"},
+            {"name": "trel1", "spice": ".meas tran trel1 when v(resetn)=1.0 rise=1 td=1.002m"},
+            {"name": "raw_m_iq_na", "expr": "iasrt1*1e9"},
+            {"name": "raw_m_pulse_ms", "expr": "(trel1-1.001e-3)*1e3"},
+            {"name": "raw_m_ratio", "expr": "rst_min"},
+            {"name": "raw_m_vdd", "expr": "v(vdd)[0]"},
+        ])
 
     def test_ratified_limits_ride_the_derived_name_of_a_meas_derived_deck(self):
         u = self.unit(
