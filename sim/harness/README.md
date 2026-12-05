@@ -463,8 +463,9 @@ klt version instead of a local ngspice.
   `.spiceinit` as a deck input, so the fleet's ngspice reads `set
   num_threads=1` (#216) where it runs. That is a staged input and not
   `options.ngspice_init` on purpose: the fleet image in service (klt `0.9.0`,
-  2026-12-05) predates that option on deck requests and ignores it silently,
-  and a runner that does know it refuses the two together.
+  2026-12-05) predates that option on deck requests and ignores it silently
+  — reproduced and reported as klayout-tools#9024 — and a client that does
+  know it refuses the two together.
   `klt_batch.group_decks` groups by binding point and `klt_batch.run_decks`
   submits through the same seam as the corner path — one `klt sim
   --batch-set` per run, a `klt-<binding-point>.request.json` / `.report.json`

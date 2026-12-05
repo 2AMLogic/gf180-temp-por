@@ -1009,8 +1009,9 @@ def deck_spiceinit_text() -> str:
     does. It goes as a deck *input* rather than as ``options.ngspice_init``
     on purpose: a runner that predates that option on deck requests (klt
     #5738; 0.9.0, the fleet image measured for #767) ignores it silently,
-    while a staged file is honoured by every runner -- and a runner that
+    while a staged file is honoured by every runner -- and a client that
     does know the option refuses the two together, so it is one or the other.
+    klayout-tools#9024 records the silent drop.
     """
     from .runner import spiceinit_text
 
