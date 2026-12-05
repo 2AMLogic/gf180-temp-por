@@ -16,7 +16,7 @@ for where this sits in the flow.
 | `por_comparator` | 21 | 0 | 102 | 15/15 (100.0 %) | 18283 Ω | 526.8 fF | 0.057 fF |
 | `por_output_chain` | 33 | 0 | 159 | 18/18 (100.0 %) | 66418 Ω | 901.4 fF | 81.195 fF |
 | `temp_core` | 115 | 0 | 587 | 69/69 (100.0 %) | 66110 Ω | 1747.0 fF | 3.071 fF |
-| `temp_por_top` | 239 | 0 | 1150 | 136/136 (100.0 %) | 283502 Ω | 7260.3 fF | 87.084 fF |
+| `temp_por_top` | 239 | 0 | 1152 | 136/136 (100.0 %) | 283176 Ω | 6747.4 fF | 85.631 fF |
 
 `nets with parasitics` is the klayout-tools#283 sanity check: a run
 that silently loaded nothing reads 0 here, and `--extract` refuses to
