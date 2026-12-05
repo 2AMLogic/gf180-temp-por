@@ -928,6 +928,10 @@ class TranslationTests(BatchTestCase):
             "analysis expression": FILE_SCOPE_DECK.replace("{{stop_s}}", "{{stop_s*2}}"),
             "non-numeric analysis param": FILE_SCOPE_DECK.replace(
                 ".param stop_s=0.0026200999999999998", ".param stop_s={{t0+1m}}"),
+            # the per-supply window branch por-brownout-slew used to carry (#766)
+            "control if": CONTROL_DECK.replace(
+                ".endc",
+                "if vdd_pre > 3.465\nmeas tran vsg_hi min vsg from=0.02 to=0.03\nelse\nend\n.endc"),
         }
         for label, template in cases.items():
             with self.subTest(label):
@@ -2626,6 +2630,75 @@ class EmitRequestCliTests(BatchTestCase):
         self.assertIn("81 unit(s) total", text)
         self.assertEqual(self.calls(), [])
         self.assertNoLocalNgspice()
+
+    #: por-brownout-slew's one step, in control-block order (#766): the two
+    #: cards and three helper vectors every supply point shares, then each of
+    #: the three per-supply window sets, then the printed `measure` lets.
+    SLEW_SHARED = ["vrst_pre", "bok_r", "rst_r", "praw_r", "rst_r_min_overall", "vdd_settled"]
+    SLEW_CARDS = [f"{base}_{supply}" for supply in ("hi", "nom", "lo")
+                  for base in ("bok_r_min", "rst_r_min", "praw_r_min", "vrst_floor", "vdd_dip")]
+    SLEW_KEYS = ["resetn_pre_dip_v", "vdd_dip_v", "bias_ok_ratio_min_in_dip",
+                 "resetn_ratio_min_in_dip", "por_raw_ratio_min_in_dip",
+                 "resetn_ratio_min_overall", "resetn_floor_in_dip_mv"]
+
+    def test_por_brownout_slew_stages_again(self):
+        """#766: the rung's deck picked one of three per-supply measurement
+        window sets with a `.control` `if`/`else` on a measured value, which
+        `translate_deck` refuses (the `control if` case in
+        `test_unsupported_constructs_fail_before_submission`), so neither
+        manifest could leave this host. With all three window sets measured
+        unconditionally and `measure` selecting among them, the 81-point grid
+        of each manifest stages as one one-step request per temperature, and
+        nothing a request carries holds a conditional or a bare `<`/`>`
+        (klt refuses the latter in an `expr`)."""
+        for name, manifest in (
+            ("schematic", "por-brownout-slew"),
+            ("extracted", str(SIM_DIR / "por-brownout-slew" / "testbench-postlayout")),
+        ):
+            with self.subTest(manifest=name):
+                out = self.root / f"slew-{name}"
+                code, text = self.emit(testbench=manifest, out=out)
+                self.assertEqual(code, cli.EXIT_OK, text)
+                paths = self.requests(out)
+                self.assertEqual(len(paths), 3)                      # -40, 27, 125 C
+                for path in paths:
+                    request = json.loads(path.read_text())
+                    self.assertEqual(len(request["corners"]["process"]), 9)
+                    self.assertEqual(len(request["corners"]["params"]["vdd_val"]), 3)
+                    self.assertNotIn("analysis", request)
+                    (step,) = request["analysis_steps"]
+                    self.assertEqual(step["analysis"], {"kind": "tran", "args": "20u 22.397m"})
+                    self.assertEqual([m["name"] for m in step["measurements"]],
+                                     self.SLEW_SHARED + self.SLEW_CARDS
+                                     + [f"raw_m_{k}" for k in self.SLEW_KEYS])
+                    self.assertEqual(
+                        [m for m in step["measurements"] if m.get("intermediate")],
+                        [{"name": n, "expr": e, "intermediate": True} for n, e in (
+                            ("bok_r", "v(xdut.bias_ok)/(v(vdd)+0.001)"),
+                            ("rst_r", "v(resetn)/(v(vdd)+0.001)"),
+                            ("praw_r", "v(xdut.por_raw)/(v(vdd)+0.001)"))],
+                    )
+                    for measurement in step["measurements"]:
+                        text_of = measurement.get("spice") or measurement["expr"]
+                        self.assertNotRegex(text_of, r"(^|\s)(if|else|end)(\s|$)")
+                        self.assertNotRegex(text_of, "[<>]")
+                    self.assertEqual(
+                        [(m["name"], m["expr"]) for m in request["measurements"]],
+                        [(f"m_{k}", f"s1.raw_m_{k}") for k in self.SLEW_KEYS],
+                    )
+                    # the ratified bounds ride the same five checks as before
+                    self.assertEqual(
+                        {m["name"]: m.get("limits") for m in request["measurements"]},
+                        {"m_resetn_pre_dip_v": {"min": 2.8}, "m_vdd_dip_v": {"max": 1.05},
+                         "m_bias_ok_ratio_min_in_dip": {"max": 0.5},
+                         "m_resetn_ratio_min_in_dip": {"max": 0.1},
+                         "m_resetn_ratio_min_overall": {"max": 0.15},
+                         "m_por_raw_ratio_min_in_dip": None,
+                         "m_resetn_floor_in_dip_mv": None},
+                    )
+                self.assertIn("81 unit(s) total", text)
+                self.assertEqual(self.calls(), [])
+                self.assertNoLocalNgspice()
 
 
 class ControlScriptWiringTests(BatchTestCase):
