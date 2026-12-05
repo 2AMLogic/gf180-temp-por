@@ -174,8 +174,9 @@ grid. `klt economy --budget-um2 50000` judges the compacted cell `fail`,
 margin −525 086 µm², with `utilization` 0.243 — up from 0.141, and still under
 the 0.30–0.50 range typical of the declared `analog` kind: the largest empty
 region is the interior of the perimeter guard ring across both domains,
-945.5 × 593.5 µm = 197 519 µm² (`fill_fraction` 0.352). The five sub-cells' reports reproduce byte for byte, so the
-top cell's are the only evidence that moved. The supply-ERC report is re-run
+`945.5 × 593.5 µm`, of which 197 519 µm² is empty (`fill_fraction` 0.352,
+34.3 % of the footprint). The five sub-cells' reports reproduce byte for
+byte, so the top cell's are the only evidence that moved. The supply-ERC report is re-run
 on `klt 0.8.0` with its spec's 91 absolute boxes moved rigidly with their
 owners. The per-point `klt tap-distance` report that item 3's disclosure
 rests on (#735) is re-run on the pinned grader: `bias_core`'s two wells
