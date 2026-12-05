@@ -3,12 +3,12 @@
 Current workflow state, maintained by Guide.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T21:54:22Z (snapshot; compare against live labels)_
+_Generated: 2026-12-05T06:51:01Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-_None._
+- **#615**: layout: draw the missing substrate and well taps DF.13/DF.14 need *(held: champion ratification hold)*
 
 ## Very Important
 
@@ -42,6 +42,7 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#532**: temp_core and por_comparator_bias_okb_inv have no substrate or well tap within 20 um of their MOS rows (DF.13_LV / DF.14_LV)
+- **#755**: Compact the layout toward the 0.05 mm2 area budget (measured 1.06 mm2, 21x over)
 
 ## PRs Awaiting Review
 
@@ -53,7 +54,7 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#615**: layout: draw the missing substrate and well taps DF.13/DF.14 need — closes #532
+- **#615**: layout: draw the missing substrate and well taps DF.13/DF.14 need — closes #532 *(held: champion ratification hold)*
 
 ## Proposed
 
@@ -72,6 +73,7 @@ Issues carrying `loom:curated`.
 - **#508**: run_dwell_sweep.py's dwell_results.md carries no `- git:` provenance line (the fleet-scale fourth of the deglitch control set) *(curated)* *(held)*
 - **#532**: temp_core and por_comparator_bias_okb_inv have no substrate or well tap within 20 um of their MOS rows (DF.13_LV / DF.14_LV) *(curated)*
 - **#551**: Re-run temp_por_top PEX grid: pex.json still cites the pre-#518 GDS revision *(curated)* *(held)*
+- **#755**: Compact the layout toward the 0.05 mm2 area budget (measured 1.06 mm2, 21x over) *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -86,15 +88,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 0 |
+| Operator merge-risk holds | 1 |
 | Very important | 1 |
 | Important | 4 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 2 |
 | Held, no other bucket | 13 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 1 |
-| Curated | 13 |
+| Curated | 14 |
 | Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
