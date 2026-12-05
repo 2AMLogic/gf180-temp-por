@@ -14235,8 +14235,8 @@
     "status": "fail"
   },
   "provenance": {
-    "klt_version": "0.6.0",
-    "klayout_version": "0.30.13",
+    "klt_version": "0.8.0",
+    "klayout_version": "0.30.12",
     "pdk": null,
     "deck": null,
     "input": {

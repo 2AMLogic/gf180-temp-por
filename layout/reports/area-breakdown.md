@@ -49,9 +49,10 @@ the `instance` rows (the jogs at their pins) and is counted under them.
 
 ## Where the footprint is empty
 
-`klt economy`'s largest exactly empty rectangles: no drawn shape anywhere
-inside. `fill` is the empty area over the rectangle's own bounding box, so
-1.000 is a rectangle that is empty corner to corner.
+`klt economy`'s `largest_empty_regions`: the largest rectangles by empty
+area. `fill` is the empty area over the rectangle's own bounding box, so
+1.000 is a rectangle that is empty corner to corner and anything less has
+drawn shapes inside it.
 
 | Rectangle (µm) | µm² | fill |
 | --- | ---: | ---: |

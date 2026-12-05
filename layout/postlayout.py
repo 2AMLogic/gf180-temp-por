@@ -200,7 +200,7 @@ class PostlayoutError(Exception):
 class Card(NamedTuple):
     """One parsed card of the extracted netlist."""
 
-    prefix: str            # M / Q / R / C
+    prefix: str            # M / Q / X / R / C  (X: a drawn, bulk-bearing resistor)
     name: str              # the extractor's own instance name, minus the prefix
     nodes: tuple[str, ...]  # layout net names, unescaped
     value: str | None      # resistance / capacitance, for the classes that have one
@@ -295,16 +295,31 @@ def parse_extracted(
                 tuple(field.split("=", 1)) for field in fields[5:]
             )
             card = Card("Q", name, nodes[:3], None, fields[4], params)
-        elif prefix == "R" and len(fields) >= 6 and "=" not in fields[5]:
-            # R<n> a b bulk <ohms> <class> L=.. W=..  -- a drawn poly
-            # resistor. The trailing L/W are the extractor's own measured
-            # drawn geometry, added by klayout-tools#1927; emit_cards
-            # requires both and checks them against the schematic rather than
+        elif prefix == "X" and len(fields) >= 6 and "=" not in fields[4]:
+            # X<n> a b bulk <class> r=<ohms> L=.. W=..  -- a drawn poly
+            # resistor. A three-terminal class, and SPICE's native ``R``
+            # element takes two nodes, so `klt` writes it as a subcircuit
+            # card with the resistance on a declared ``r=`` (klayout-tools
+            # #1157). Through klt 0.6.0 it was
+            # ``R<n> a b bulk <ohms> <class> L=.. W=..``; that spelling now
+            # falls through to the refusal below, so a drawn resistor has
+            # one spelling, the same rule the capacitor card below follows.
+            # The trailing L/W are the extractor's own measured drawn
+            # geometry, added by klayout-tools#1927; emit_cards requires
+            # both and checks them against the schematic rather than
             # discarding them.
+            named: dict[str, str] = {}
+            for field in fields[5:]:
+                key, sep, value = field.partition("=")
+                if not sep or not key:
+                    raise PostlayoutError(f"unrecognised card {line!r}")
+                named[key] = value
+            if "r" not in named:
+                raise PostlayoutError(f"unrecognised card {line!r}")
             params = tuple(
-                tuple(field.split("=", 1)) for field in fields[6:]
+                (key, value) for key, value in named.items() if key != "r"
             )
-            card = Card("R", name, nodes[:3], fields[4], fields[5], params)
+            card = Card("X", name, nodes[:3], named["r"], fields[4], params)
         elif prefix == "R" and len(fields) == 4:
             # R<net>_t<k> <net>__t<k> <net> <ohms>  -- one arm of a net's
             # parasitic star, or the substrate DC tie (which runs to
@@ -726,7 +741,7 @@ def emit_cards(cell: str, cards: list[Card], names: dict[str, str]) -> tuple[
                 f"{instance(card.name)} {collector} {base} {emitter} {bjt_model}"
             )
             census[card.klass] = census.get(card.klass, 0) + 1
-        elif card.prefix == "R" and card.klass:
+        elif card.prefix == "X" and card.klass:
             model, width_um = resistors.get(card.klass, (None, None))
             if model is None:
                 raise PostlayoutError(

@@ -3,7 +3,7 @@
   "cell": "por_comparator",
   "note": "recorded by layout/postlayout.py --extract; the committed extracted.spice/extract.json of the DRC/LVS flow are not touched by this run",
   "netlist_path": "layout/reports/por_comparator/extracted-parasitics.spice",
-  "netlist_sha256": "19d44fc1f2bb111afacad1c717d62ff60721e48135aa62c8e97ae4313479cd64",
+  "netlist_sha256": "d080937d5efe13e04ecee8e09849a13e60b8658316e6e8a116babf549924bae8",
   "top_cell_pins": false,
   "device_count": 21,
   "device_counts": {
@@ -40,7 +40,7 @@
     "nets_total": 15,
     "nets_with_parasitics": 15,
     "fraction": 1.0,
-    "total_resistance_ohm": 18283.0233,
+    "total_resistance_ohm": 17761.8667,
     "total_capacitance_ff": 526.794236,
     "coupling_capacitance_ff": 0.056665,
     "distributed_rc": false,
@@ -51,12 +51,23 @@
     "promoted 2 net(s) to top-level pins from label(s) found only below the top cell (inside instanced sub-cells): BIAS_OK, BIAS_OKB -- these are internal nodes once instanced; pass top_cell_pins_only (--top-cell-pins) to keep them internal (issue #291)"
   ],
   "provenance": {
-    "klt_version": "0.6.0",
-    "klayout_version": "0.30.13",
+    "klt_version": "0.8.0",
+    "klayout_version": "0.30.12",
     "deck": {
       "name": "gf180mcu",
-      "content_hash": "sha256:95c2eb9148b29ded02182aeca4222287ff57f813691d5e2f9f8d7a675f6cb637",
-      "released": false
+      "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
+      "released": true,
+      "options": {
+        "metal_top": "9K",
+        "mim_cap": "cap_mim_2f0_m4m5_noshield",
+        "poly_res": "1k"
+      },
+      "options_explicit": {
+        "metal_top": false,
+        "mim_cap": false,
+        "poly_res": false
+      },
+      "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "gds_sha256": "e6e5601250e6c78e25511fe5eb3c669dcd3c5fbe08f577766490571e142533e3"
   },
@@ -66,6 +77,7 @@
     "nets_matched": 15,
     "devices_matched": 21,
     "category_counts": {
+      "device.geometry_not_compared": 1,
       "topology": 1
     }
   },

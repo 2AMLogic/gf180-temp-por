@@ -1,11 +1,15 @@
 {
-  "schema_version": 3,
-  "file": "layout/cells/temp_por_top.gds",
+  "schema_version": 4,
+  "file": {
+    "path": "layout/cells/temp_por_top.gds",
+    "scope": "repo"
+  },
   "deck": "gf180mcu",
   "top": "temp_por_top",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/temp_por_top/extracted.spice",
-  "netlist_sha256": "9f2a69b1e86aaf9d3e1ec1ed035bb240904abae5138c678d2d82d0ab45d53e08",
+  "netlist_sha256": "223cf578a028e7aa69253f461b17d38aa997405390409dd7a8b04ac7bc6421cb",
+  "netlist_normalized_sha256": "259b1226774186f5bf4c0a4665e5abd0ec3afef84b1da0b02eaaa74541d64bb1",
   "status": "extracted",
   "device_count": 239,
   "net_count": 136,
@@ -62,6 +66,18 @@
     "pfet",
     "bjt",
     "cap_mim_2f0_m4m5_noshield",
+    "cap_nmos_03v3",
+    "cap_nmos_03v3_dn",
+    "cap_pmos_03v3",
+    "cap_pmos_03v3_dn",
+    "cap_nmos_06v0",
+    "cap_nmos_06v0_dn",
+    "cap_pmos_06v0",
+    "cap_pmos_06v0_dn",
+    "cap_nmos_03v3_b",
+    "cap_pmos_03v3_b",
+    "cap_nmos_06v0_b",
+    "cap_pmos_06v0_b",
     "resistor",
     "diode_nd2ps_06v0",
     "diode_pd2nw_06v0"
@@ -6856,9 +6872,11 @@
   ],
   "warnings": [
     "167 poly-layer shapes not part of any recognised nfet/pfet gate touch contact at 2+ separate points (the resistor-body signature) and carry no resistor-marker layer at all; this deck may not model the device class drawn here, and its terminals have been absorbed into ordinary interconnect as an unintended short -- see docs/cli/extract.md's 'Known limitation: unmodelled device geometry'.",
+    "16 candidate 'diode_pd2nw_06v0' regions match every other drawn-layer predicate of that device class but are missing its device-recognition marker diode_mk (115/5), anode_requires layer Dualgate (55/0) -- so this geometry extracted as no device at all rather than as a diode, and the zero device count for this class is not evidence that the layout contains none. Draw the missing layer(s), or run `klt deck devices --deck gf180mcu --class diode_pd2nw_06v0` for the class's complete marker/requires/excludes set. See docs/cli/extract.md's 'Marker-gated and predicate-gated device classes' section.",
     "kept 28 label-named net(s) internal: their naming label(s) are drawn below the top cell (inside instanced sub-cells), not in the top cell itself (BIAS_OK, BIAS_OKB, ENB, IBIAS, M1D, M2D, M3D, N1, N2, NA, NB, NBG, NC, ND, NR, NT, NZ, PB, PCAS, PG, POR_RAW, T0, T1, T2, T3, T4, T5, VREF)",
     "16 routing-stack clusters (16 shapes on 34/0) join no extracted net -- no via lands on this geometry and no same-layer wiring touches it, so it is invisible to the extracted netlist and to every downstream `klt lvs`/`klt sim` view; deliberate dead metal (artwork, fill) is expected here, unexplained dead metal usually means the connection you intended is missing -- see dead_metal[] for the per-cluster layer/bbox/shape count.",
-    "net 'EN|RESETn' merges 2 distinct labels (EN, RESETn) onto one net -- KLayout joins multiple labels found on the same electrical net (as '|' here and in the written netlist, matching NetlistSpiceWriter's own node-name escaping); this usually means two differently-named nets were shorted together in the layout -- see docs/cli/extract.md's 'Merged net labels' section."
+    "net 'EN|RESETn' merges 2 distinct labels (EN, RESETn) onto one net -- KLayout joins multiple labels found on the same electrical net (as '|' here and in the written netlist, matching NetlistSpiceWriter's own node-name escaping); this usually means two differently-named nets were shorted together in the layout -- see docs/cli/extract.md's 'Merged net labels' section.",
+    "8 drawn capacitors ('cap_mim_2f0_m4m5_noshield') written as a fixed-value 'C' card (the deck's nominal area+perimeter value) -- PDK process corners (e.g. mimcap_ff/mimcap_ss) do not apply to it, so schematic-vs-extracted deltas at non-typical corners include a capacitor-corner term; pass --pdk to bind the PDK capacitor subcircuit instead. See docs/cli/extract.md's 'SPICE model binding' section."
   ],
   "black_box_regions": [],
   "abstracted_cells": [],
@@ -8376,7 +8394,10 @@
       ]
     }
   ],
+  "split_net_labels": [],
   "voltage_domain_warnings": [],
+  "missing_flavour_markers": [],
+  "unsupported_devices": [],
   "unbiased_pmos_body_nets": [],
   "single_terminal_nets": [],
   "dead_metal": [
@@ -8590,15 +8611,33 @@
     }
   ],
   "matched_device_groups": [],
+  "def_pin_promotion": null,
+  "pin_renames": null,
+  "rename_declared_pins": false,
+  "declared_pins": null,
+  "def_pins": null,
+  "label_layers": null,
+  "probes": [],
   "pdk": null,
   "provenance": {
-    "klt_version": "0.6.0",
-    "klayout_version": "0.30.13",
+    "klt_version": "0.8.0",
+    "klayout_version": "0.30.12",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
-      "content_hash": "sha256:95c2eb9148b29ded02182aeca4222287ff57f813691d5e2f9f8d7a675f6cb637",
-      "released": false
+      "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
+      "released": true,
+      "options": {
+        "metal_top": "9K",
+        "mim_cap": "cap_mim_2f0_m4m5_noshield",
+        "poly_res": "1k"
+      },
+      "options_explicit": {
+        "metal_top": false,
+        "mim_cap": false,
+        "poly_res": false
+      },
+      "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
       "content_hash": "sha256:5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561",
@@ -8613,5 +8652,17 @@
     "extract__device__count": 239,
     "extract__net__count": 136,
     "extract__pin__count": 5
+  },
+  "timing": {
+    "stages": {
+      "read_layout": 0.003,
+      "device_extraction": 0.755,
+      "diagnostics": 0.0,
+      "netlist_write": 0.004,
+      "netlist_hash": 0.0,
+      "netlist_normalized_hash": 0.004
+    },
+    "total_seconds": 0.901,
+    "unattributed_seconds": 0.135
   }
 }

@@ -120,8 +120,13 @@ Placement rationale:
 > `bias_core`'s bottom edge. The always-on domain is then one band as wide as
 > `bias_core` beside `por_comparator` (895.5 µm) instead of a 1 146 µm row,
 > and the ring, the rails and the seam hug that band: the assembled footprint
-> fell from 1.060 mm² to 0.575 mm². Nothing in the rationale above or in the
-> isolation plan below changes — `bias_core` is still the domain's seam-facing
+> fell from 1.060 mm² to 0.575 mm². The adjacencies and the moat/tie
+> structure of the isolation plan below are unchanged — but the *separation*
+> between `temp_core`'s trim-switch row and `por_comparator`'s core/`SNS` falls
+> from 210.3 µm to 29.8 µm (7× less), so the coupling the moat must attenuate
+> grew while its width did not. That margin is neither bounded nor evidenced
+> (PEX models no substrate coupling; the deck cannot check a ring,
+> klayout-tools#303) and is booked as accepted in DR-033. `bias_core` is still the domain's seam-facing
 > left edge, `por_output_chain` still the cell at the right edge beside
 > `RESETn`, and the `IBIAS`/`VREF`/`BIAS_OK` feedthroughs still start at
 > `bias_core` and still run on the trunk band below the row. `layout/README.md`

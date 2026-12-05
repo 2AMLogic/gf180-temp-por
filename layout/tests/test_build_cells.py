@@ -3,10 +3,10 @@
 
     python3 -m unittest discover -s layout/tests -v
 
-The pinned ``klt`` build cannot run the ``sab.*`` rule family at all (see
-``layout/toolchain.json``; ``layout/drc-newer-klt-triage.md`` records why), so
-the drawn-geometry invariants the DRC run would exercise are asserted here
-directly from the module constants, naming the rule each one serves.
+The ``klt`` build this repo pinned until #400 could not run the ``sab.*``
+rule family at all (``layout/drc-newer-klt-triage.md`` records why), so the
+drawn-geometry invariants the DRC run now also exercises are asserted here
+directly from the module constants as well, naming the rule each one serves.
 """
 
 from __future__ import annotations

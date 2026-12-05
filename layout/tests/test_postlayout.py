@@ -61,18 +61,52 @@ class ParsingTest(unittest.TestCase):
 
     def test_drawn_and_parasitic_resistors_are_told_apart(self):
         # The drawn card carries the extractor's own measured L/W
-        # (klayout-tools#1927); the parasitic one is a single star arm.
+        # (klayout-tools#1927) on a three-terminal X card (klayout-tools
+        # #1157); the parasitic one is a single star arm.
         text = (
             ".SUBCKT c A B\n"
-            "R$19 A B vsubs 3948720 ppolyf_u_1k L=256.5U W=2U\n"
+            "X$19 A B vsubs ppolyf_u_1k r=3948720 L=256.5U W=2U\n"
             "R_3_t0 A__t0 A 1263.8\n"
             ".ENDS c\n"
         )
         _top, _pins, cards = pl.parse_extracted(text, {"$19": "ppolyf_u_1k"})
         self.assertEqual([card.klass for card in cards], ["ppolyf_u_1k", None])
+        self.assertEqual(cards[0].prefix, "X")
+        self.assertEqual(cards[0].value, "3948720")
         self.assertEqual(cards[0].nodes, ("A", "B", "vsubs"))
         self.assertEqual(cards[0].params, (("L", "256.5U"), ("W", "2U")))
         self.assertEqual(cards[1].nodes, ("A__t0", "A"))
+
+    def test_a_drawn_resistor_on_the_r_card_spelling_is_rejected(self):
+        # The shape klt wrote through 0.6.0, which the pinned klt no longer
+        # writes. Rejected on its shape alone, so a drawn resistor has one
+        # spelling -- the X card -- and not two.
+        text = (
+            ".SUBCKT c A B\n"
+            "R$19 A B vsubs 3948720 ppolyf_u_1k L=256.5U W=2U\n"
+            ".ENDS c\n"
+        )
+        for census in ({"$19": "ppolyf_u_1k"}, {}):
+            with self.subTest(census=census), self.assertRaisesRegex(
+                pl.PostlayoutError, "unrecognised card"
+            ):
+                pl.parse_extracted(text, census)
+
+    def test_a_drawn_resistor_card_without_a_resistance_is_rejected(self):
+        # `r=` is where the extracted resistance lives on the X card; without
+        # it there is nothing to reconstruct the drawn length from.
+        for card in (
+            "X$19 A B vsubs ppolyf_u_1k L=256.5U W=2U",
+            "X$19 A B vsubs ppolyf_u_1k 3948720 L=256.5U W=2U",
+            "X$19 A B vsubs ppolyf_u_1k r 3948720 L=256.5U W=2U",
+            "X$19 A B vsubs r=3948720",
+        ):
+            with self.subTest(card=card), self.assertRaisesRegex(
+                pl.PostlayoutError, "unrecognised card"
+            ):
+                pl.parse_extracted(
+                    f".SUBCKT c A B\n{card}\n.ENDS c\n", {"$19": "ppolyf_u_1k"}
+                )
 
     def test_a_bare_capacitor_card_is_told_from_a_parasitic_by_the_census(self):
         # klt writes a recognised capacitor with no class token at all
@@ -437,10 +471,10 @@ class CommittedArtifactTest(unittest.TestCase):
                 self.assertEqual(record["coverage"]["critical_nets"], [])
 
     def test_the_committed_extractions_exercise_the_new_card_shapes(self):
-        # The two shapes the pinned klt introduced, asserted against the real
+        # The shapes the pinned klt introduces, asserted against the real
         # committed evidence rather than only against a synthetic fixture: a
-        # `.GLOBAL` control line, and a drawn resistor card carrying the
-        # extractor's own measured L/W.
+        # `.GLOBAL` control line, and a drawn resistor on a three-terminal X
+        # card carrying the extractor's own measured L/W.
         with_global = []
         with_measured_lw = []
         for cell in pl.CELLS:
@@ -449,13 +483,20 @@ class CommittedArtifactTest(unittest.TestCase):
             if any(line.upper().startswith(".GLOBAL ") for line in lines):
                 with_global.append(cell)
             if any(
-                re.match(r"^R\$\S+ (\S+ ){3}\S+ \S+ L=\S+ W=\S+$", line)
+                re.match(r"^X\$\S+ (\S+ ){3}\S+ r=\S+ L=\S+ W=\S+$", line)
                 for line in lines
             ):
                 with_measured_lw.append(cell)
         self.assertEqual(with_global, list(pl.CELLS))
         self.assertTrue(with_measured_lw, "no committed drawn resistor card "
                                           "carries the extractor's L/W")
+        old_spelling = [
+            line
+            for cell in pl.CELLS
+            for line in committed(cell)[0].splitlines()
+            if line.startswith("R$")
+        ]
+        self.assertEqual(old_spelling, [])
 
     def test_a_committed_drawn_capacitor_card_names_no_class(self):
         # The shape that makes the device census load-bearing: the class token
@@ -610,7 +651,7 @@ class GuardTest(unittest.TestCase):
         # the extractor actually writes.
         names = {"$3": "SNS", "$4": "SNSB", "vsubs": "VSS"}
         # 6000 ohm at the deck's 1000 ohm/sq, 2 um wide, is 12 um long.
-        card = r"R$19 \$3 \$4 vsubs 6000 ppolyf_u_1k"
+        card = r"X$19 \$3 \$4 vsubs ppolyf_u_1k r=6000"
         for params, missing in (
             (("W=2U",), "L"),
             (("L=12U",), "W"),
@@ -624,7 +665,7 @@ class GuardTest(unittest.TestCase):
                 )
                 with self.assertRaisesRegex(
                     pl.PostlayoutError,
-                    rf"drawn resistor R\$19 carries no measured {missing} --",
+                    rf"drawn resistor X\$19 carries no measured {missing} --",
                 ):
                     pl.emit_cards("por_comparator", cards, names)
         # Control: the same card with both dimensions emits, so the refusals
@@ -644,7 +685,7 @@ class GuardTest(unittest.TestCase):
         nodes = ("$3", "$4", "vsubs")
         names = {"$3": "SNS", "$4": "SNSB", "vsubs": "VSS"}
         # 6000 ohm at the deck's 1000 ohm/sq, 2 um wide, is 12 um long.
-        good = pl.Card("R", "$19", nodes, "6000", "ppolyf_u_1k",
+        good = pl.Card("X", "$19", nodes, "6000", "ppolyf_u_1k",
                        (("L", "12U"), ("W", "2U")))
         pl.emit_cards("por_comparator", [good], names)
         bad = good._replace(params=(("L", "12U"), ("W", "4U")))
@@ -656,7 +697,7 @@ class GuardTest(unittest.TestCase):
         # carry the card's own resistance back to the card's own drawn length.
         nodes = ("$3", "$4", "vsubs")
         names = {"$3": "SNS", "$4": "SNSB", "vsubs": "VSS"}
-        card = pl.Card("R", "$19", nodes, "6000", "ppolyf_u_1k",
+        card = pl.Card("X", "$19", nodes, "6000", "ppolyf_u_1k",
                        (("L", "30U"), ("W", "2U")))
         with self.assertRaises(pl.PostlayoutError):
             pl.emit_cards("por_comparator", [card], names)

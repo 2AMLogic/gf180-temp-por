@@ -100,22 +100,42 @@
         "exit_status": 0,
         "coverage": {
           "layers_in_stream_without_rules": [
-            "31/0",
-            "32/0",
             "34/10",
-            "36/10",
-            "49/0",
-            "62/0",
-            "110/5",
-            "117/5",
-            "117/10"
+            "36/10"
           ],
           "rules_skipped": [
+            "comp.separation.guard_ring_mk.1",
             "comp.space.mv.1",
+            "comp.tap_distance.nwell.mv.1",
+            "comp.tap_distance.psub.mv.1",
             "comp.width.mv.1",
+            "diode_mk.ongrid.1",
+            "dnwell.ongrid.1",
+            "dualgate.ongrid.1",
+            "dualgate.space.1",
+            "dualgate.width.1",
+            "efuse_mk.ongrid.1",
+            "esd.area.1",
+            "esd.holes_area.1",
+            "esd.overlap.comp.1",
+            "esd.separation.nplus.1",
+            "esd.separation.pplus.1",
+            "esd.space.1",
+            "esd.width.1",
+            "metal1.separation.guard_ring_mk.1",
+            "metal2.separation.guard_ring_mk.1",
+            "metal3.separation.guard_ring_mk.1",
+            "metal4.separation.guard_ring_mk.1",
+            "metal5.separation.guard_ring_mk.1",
+            "metaltop.ongrid.1",
+            "metaltop.separation.guard_ring_mk.1",
             "metaltop.space.1",
             "metaltop.width.1",
-            "pad.enclosing.metal5.1"
+            "nwell.separation.guard_ring_mk.1",
+            "pad.enclosing.metal5.1",
+            "pad.ongrid.1",
+            "plfuse.ongrid.1",
+            "poly2.separation.guard_ring_mk.1"
           ],
           "deck_scope": [
             "10.4.2 MIM Option B",
@@ -127,7 +147,13 @@
             "7.4 Nwell",
             "7.5 Comp",
             "7.7 Poly2",
-            "9.1 Bond Pad"
+            "7.8 Nplus",
+            "7.9 Pplus",
+            "9.1 Bond Pad",
+            "ESD",
+            "GR",
+            "OFFGRID",
+            "SB"
           ]
         }
       }
@@ -148,7 +174,7 @@
         "kind": "lvs",
         "check_status": "match",
         "content_hash": "sha256:5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561",
-        "input_verified": null,
+        "input_verified": true,
         "exit_status": 0
       }
     },
@@ -340,7 +366,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:ef80512393bb5df5da809ed7e1e5dcce3a858a6093dbc7a6fccc34a05e54a012",
+        "content_hash": "sha256:4a3a7f3bcbe4a2af978b445abc18e8d0a92ae6fcbfba23c9ec19033960dba02d",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -349,7 +375,7 @@
             "path": "signoff/evidence/inventory-testbenches.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:ef80512393bb5df5da809ed7e1e5dcce3a858a6093dbc7a6fccc34a05e54a012",
+          "content_hash": "sha256:4a3a7f3bcbe4a2af978b445abc18e8d0a92ae6fcbfba23c9ec19033960dba02d",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 9 (Testbenches shipped): the committed testbench files of 24 sim/ experiments mapped to all 29 spec rows, the cold-start invocation and the pinned PDK revision. Every member file is listed with its sha256 and signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-testbenches.json"
@@ -371,7 +397,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:8ac53c6dc923a54b3b057c6bd3817e8ab3878725680cdf8e5b0908ef3e3960e2",
+        "content_hash": "sha256:a8ebf8b574bef0e2d76f156f201da446e8bd3a844be3aca554799307efd5a2db",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -380,7 +406,7 @@
             "path": "signoff/evidence/inventory-repo-hygiene.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:8ac53c6dc923a54b3b057c6bd3817e8ab3878725680cdf8e5b0908ef3e3960e2",
+          "content_hash": "sha256:a8ebf8b574bef0e2d76f156f201da446e8bd3a844be3aca554799307efd5a2db",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 10 (Repo hygiene): .github/workflows/ci.yml, LICENSE, README.md, spec/target-spec.md with the stated assertions. Every member file is listed with its sha256 and signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-repo-hygiene.json"
@@ -424,7 +450,7 @@
             "kind": "lvs",
             "check_status": "match",
             "content_hash": "sha256:5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561",
-            "input_verified": null,
+            "input_verified": true,
             "exit_status": 0
           }
         ],

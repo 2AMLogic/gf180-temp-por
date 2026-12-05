@@ -170,7 +170,13 @@ jobs:
         # It is a different pin from layout/toolchain.json's, which pins the
         # build that PRODUCED layout/reports/ -- see signoff/toolchain.json
         # for why the two cannot be the same version.
-        run: pip install "klayout-tools[yield]==0.9.1"
+        run: |
+          pip install "klayout-tools[yield]==0.9.1"
+          klt --version
+          klt --version | grep -qx 'klt 0.9.1' || {
+            echo "expected klt 0.9.1, got: $(klt --version)" >&2
+            exit 1
+          }
 
       - name: layout/tests, again, with klayout (gated tests execute, not skip)
         if: matrix.python-version == '3.11'
@@ -290,7 +296,14 @@ jobs:
         # invocation. This pin is separate from the signoff grader pin in
         # signoff/toolchain.json: it only needs a release that provides
         # `klt netlist`, and is bumped on the netlist export's own schedule.
-        run: pip install "klayout-tools==0.7.0"
+        # 0.8.0 reproduces design/netlist/*.spice byte-for-byte (#400).
+        run: |
+          pip install "klayout-tools==0.8.0"
+          klt --version
+          klt --version | grep -qx 'klt 0.8.0' || {
+            echo "expected klt 0.8.0, got: $(klt --version)" >&2
+            exit 1
+          }
 
       - name: design/netlist.py --check (deterministic-netlist staleness guard)
         run: python3 design/netlist.py --check

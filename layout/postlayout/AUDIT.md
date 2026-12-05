@@ -12,11 +12,11 @@ for where this sits in the flow.
 
 | cell | drawn devices | ideal (not drawn) | parasitic R/C cards | nets with parasitics | ΣR | ΣC | of which coupling |
 |---|---|---|---|---|---|---|---|
-| `bias_core` | 70 | 0 | 301 | 47/47 (100.0 %) | 130878 Ω | 1961.6 fF | 0.585 fF |
-| `por_comparator` | 21 | 0 | 102 | 15/15 (100.0 %) | 18283 Ω | 526.8 fF | 0.057 fF |
-| `por_output_chain` | 33 | 0 | 159 | 18/18 (100.0 %) | 66418 Ω | 901.4 fF | 81.195 fF |
-| `temp_core` | 115 | 0 | 587 | 69/69 (100.0 %) | 66110 Ω | 1747.0 fF | 3.071 fF |
-| `temp_por_top` | 239 | 0 | 1152 | 136/136 (100.0 %) | 283176 Ω | 6747.4 fF | 85.631 fF |
+| `bias_core` | 70 | 0 | 301 | 47/47 (100.0 %) | 132556 Ω | 1961.7 fF | 0.320 fF |
+| `por_comparator` | 21 | 0 | 102 | 15/15 (100.0 %) | 17762 Ω | 526.8 fF | 0.057 fF |
+| `por_output_chain` | 33 | 0 | 159 | 18/18 (100.0 %) | 66805 Ω | 926.1 fF | 8.770 fF |
+| `temp_core` | 115 | 0 | 587 | 69/69 (100.0 %) | 61862 Ω | 1747.1 fF | 2.948 fF |
+| `temp_por_top` | 239 | 0 | 1152 | 136/136 (100.0 %) | 280863 Ω | 6772.2 fF | 12.817 fF |
 
 `nets with parasitics` is the klayout-tools#283 sanity check: a run
 that silently loaded nothing reads 0 here, and `--extract` refuses to
