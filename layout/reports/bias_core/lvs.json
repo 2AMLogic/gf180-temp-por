@@ -150,7 +150,7 @@
     "engine": "klayout",
     "engine_version": "0.30.12",
     "netgen_binary": null,
-    "layout_sha256": "443ed6629512ed08f62212d3e28f67913558b2e96770ea0de1fdb45cdebaa161",
+    "layout_sha256": "9e34649bfbd1a78d7ff3b07669c38d74311f425e5b63ba2200c921b498700b6d",
     "reference_sha256": "410171f7aecb25fa3ab10fd44e0753e8f95de8311726cee18ac9aad60fe5448a",
     "extracted_netlist": null
   },
@@ -175,7 +175,7 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:443ed6629512ed08f62212d3e28f67913558b2e96770ea0de1fdb45cdebaa161",
+      "content_hash": "sha256:9e34649bfbd1a78d7ff3b07669c38d74311f425e5b63ba2200c921b498700b6d",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -247,7 +247,7 @@
       "pin": true
     },
     {
-      "layout": "\\$25",
+      "layout": "\\$24",
       "reference": "EC",
       "pin": false
     },
@@ -262,92 +262,92 @@
       "pin": true
     },
     {
-      "layout": "\\$18",
+      "layout": "\\$17",
       "reference": "KS1",
       "pin": false
     },
     {
-      "layout": "\\$19",
+      "layout": "\\$18",
       "reference": "KS2",
       "pin": false
     },
     {
-      "layout": "\\$20",
+      "layout": "\\$19",
       "reference": "KS3",
       "pin": false
     },
     {
-      "layout": "\\$21",
+      "layout": "\\$20",
       "reference": "KS4",
       "pin": false
     },
     {
-      "layout": "\\$11",
+      "layout": "\\$10",
       "reference": "N1",
       "pin": false
     },
     {
-      "layout": "\\$12",
+      "layout": "\\$11",
       "reference": "N2",
       "pin": false
     },
     {
-      "layout": "\\$4",
+      "layout": "\\$35",
       "reference": "NA",
       "pin": false
     },
     {
-      "layout": "\\$24",
+      "layout": "\\$23",
       "reference": "NB",
       "pin": false
     },
     {
-      "layout": "\\$7",
+      "layout": "\\$6",
       "reference": "NBG",
       "pin": false
     },
     {
-      "layout": "\\$5",
+      "layout": "\\$4",
       "reference": "NBTOP",
       "pin": false
     },
     {
-      "layout": "\\$22",
+      "layout": "\\$21",
       "reference": "NKG",
       "pin": false
     },
     {
-      "layout": "\\$13",
+      "layout": "\\$12",
       "reference": "NKM",
       "pin": false
     },
     {
-      "layout": "\\$16",
+      "layout": "\\$15",
       "reference": "NOKL",
       "pin": false
     },
     {
-      "layout": "\\$15",
+      "layout": "\\$14",
       "reference": "NOKO",
       "pin": false
     },
     {
-      "layout": "\\$17",
+      "layout": "\\$16",
       "reference": "NOKX",
       "pin": false
     },
     {
-      "layout": "\\$10",
+      "layout": "\\$9",
       "reference": "NT",
       "pin": false
     },
     {
-      "layout": "\\$26",
+      "layout": "\\$25",
       "reference": "NZ",
       "pin": false
     },
     {
-      "layout": "\\$8",
+      "layout": "\\$7",
       "reference": "PB",
       "pin": false
     },
@@ -357,7 +357,7 @@
       "pin": false
     },
     {
-      "layout": "\\$14",
+      "layout": "\\$13",
       "reference": "TOK",
       "pin": false
     },
@@ -382,82 +382,82 @@
       "pin": false
     },
     {
-      "layout": "\\$43",
+      "layout": "\\$40",
       "reference": "XR2_1",
       "pin": false
     },
     {
-      "layout": "\\$30",
+      "layout": "\\$29",
       "reference": "XR2_10",
       "pin": false
     },
     {
-      "layout": "\\$46",
+      "layout": "\\$45",
       "reference": "XR2_11",
       "pin": false
     },
     {
-      "layout": "\\$29",
+      "layout": "\\$28",
       "reference": "XR2_12",
       "pin": false
     },
     {
-      "layout": "\\$45",
+      "layout": "\\$46",
       "reference": "XR2_13",
       "pin": false
     },
     {
-      "layout": "\\$28",
+      "layout": "\\$27",
       "reference": "XR2_14",
       "pin": false
     },
     {
-      "layout": "\\$44",
+      "layout": "\\$47",
       "reference": "XR2_15",
       "pin": false
     },
     {
-      "layout": "\\$34",
+      "layout": "\\$33",
       "reference": "XR2_2",
       "pin": false
     },
     {
-      "layout": "\\$42",
+      "layout": "\\$41",
       "reference": "XR2_3",
       "pin": false
     },
     {
-      "layout": "\\$33",
+      "layout": "\\$32",
       "reference": "XR2_4",
       "pin": false
     },
     {
-      "layout": "\\$41",
+      "layout": "\\$42",
       "reference": "XR2_5",
       "pin": false
     },
     {
-      "layout": "\\$32",
+      "layout": "\\$31",
       "reference": "XR2_6",
       "pin": false
     },
     {
-      "layout": "\\$40",
+      "layout": "\\$43",
       "reference": "XR2_7",
       "pin": false
     },
     {
-      "layout": "\\$31",
+      "layout": "\\$30",
       "reference": "XR2_8",
       "pin": false
     },
     {
-      "layout": "\\$47",
+      "layout": "\\$44",
       "reference": "XR2_9",
       "pin": false
     },
     {
-      "layout": "\\$35",
+      "layout": "\\$34",
       "reference": "XRT_1",
       "pin": false
     },
@@ -467,7 +467,7 @@
       "pin": false
     },
     {
-      "layout": "\\$27",
+      "layout": "\\$26",
       "reference": "XRZ_2",
       "pin": false
     },

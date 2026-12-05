@@ -6,24 +6,24 @@
   "bbox_um": {
     "left": -5.75,
     "bottom": -9.950000000000001,
-    "right": 429.65000000000003,
+    "right": 431.35,
     "top": 276.25,
-    "width": 435.40000000000003,
+    "width": 437.1,
     "height": 286.2
   },
   "total": {
-    "area_um2": 91929.731,
-    "density": 0.7377308334673499,
-    "merged_area_um2": 91844.12920000001,
-    "merged_density": 0.7370438839182393,
-    "polygon_count": 3685,
-    "vertex_count": 14750,
-    "flattened_polygon_count": 3685,
-    "flattened_vertex_count": 14750
+    "area_um2": 92399.6824,
+    "density": 0.7386182643018651,
+    "merged_area_um2": 92308.0706,
+    "merged_density": 0.737885944158029,
+    "polygon_count": 3787,
+    "vertex_count": 15158,
+    "flattened_polygon_count": 3787,
+    "flattened_vertex_count": 15158
   },
   "layers": null,
   "density_windows": null,
   "provenance": {
-    "gds_sha256": "443ed6629512ed08f62212d3e28f67913558b2e96770ea0de1fdb45cdebaa161"
+    "gds_sha256": "9e34649bfbd1a78d7ff3b07669c38d74311f425e5b63ba2200c921b498700b6d"
   }
 }

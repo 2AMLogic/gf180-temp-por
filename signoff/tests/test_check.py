@@ -802,7 +802,18 @@ class LvsProseCountsTest(unittest.TestCase):
 
 
 class TapDistanceDisclosureTest(unittest.TestCase):
-    """Item 3's per-point tap-distance disclosure is policed against its report."""
+    """Item 3's per-point tap-distance disclosure is policed against its report.
+
+    The committed report passes every island. The branch that polices a
+    *failing* report -- one table row per failing island, each carrying the
+    report's own figures -- is exercised on a copy of the report restored to
+    the two islands it failed before #733, disclosed by a scratch item 3
+    written for it.
+    """
+
+    #: The report as it read before #733, per failing island: its measured
+    #: maximum, that figure's lower bound, and how many violations it carried.
+    FAILING = {3: (41.201, 41.148, 2), 4: (29.001, 28.963, 4)}
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -842,14 +853,62 @@ class TapDistanceDisclosureTest(unittest.TestCase):
         fn(data)
         path.write_text(json.dumps(data))
 
+    def islands(self) -> list[dict]:
+        return json.loads((self.tmp / self.report).read_text())["islands"]
+
     @staticmethod
     def as_passing(data):
-        """The committed report as it reads once #733 lands."""
+        """Every island inside the limit: the committed report's own state."""
         data["status"] = "pass"
         data["violation_count"] = 0
         data["violations"] = []
         for island in data["islands"]:
             island["status"] = "pass"
+
+    @classmethod
+    def as_failing(cls, data):
+        """The report as it read before #733: two islands over the limit."""
+        cls.as_passing(data)
+        data["status"] = "fail"
+        data["violations"] = [
+            {"rule": "tap_distance.too_far", "island": index}
+            for index, figures in sorted(cls.FAILING.items())
+            for _ in range(figures[2])
+        ]
+        data["violation_count"] = len(data["violations"])
+        for island in data["islands"]:
+            figures = cls.FAILING.get(island["index"])
+            if figures:
+                island.update(
+                    status="fail",
+                    measured_max_distance_um=figures[0],
+                    lower_bound_um=figures[1],
+                )
+
+    def write_failing_doc(self):
+        """A scratch item 3 disclosing the failing report, in the shape the
+        committed disclosure had before #733."""
+        rows = "".join(
+            f"| {index} | {figures[0]:.3f} µm | {figures[1]:.3f} µm |\n"
+            for index, figures in sorted(self.FAILING.items())
+        )
+        violations = sum(figures[2] for figures in self.FAILING.values())
+        (self.tmp / self.doc).write_text(
+            "# Item 3\n\n"
+            f"`{self.report}` exits `3` with `status: fail`, "
+            f"{violations} violations:\n\n"
+            "| Nwell island | `measured_max_distance_um` | `lower_bound_um` |\n"
+            "|---|---|---|\n" + rows + "\n```\n"
+            "klt tap-distance layout/cells/temp_por_top.gds \\\n"
+            "  --subject '22/0 & 31/0 & 21/0 - 30/0' "
+            "--taps '22/0 & 32/0 & 21/0' \\\n"
+            "  --island '21/0' --max-distance-um 20 --format json\n```\n"
+        )
+
+    def make_failing(self):
+        """The tree as it read before #733: a failing report, disclosed."""
+        self.edit_report(self.as_failing)
+        self.write_failing_doc()
 
     def test_committed_tree_passes(self):
         self.assertTrue(check.check_tap_distance_disclosure())
@@ -884,49 +943,28 @@ class TapDistanceDisclosureTest(unittest.TestCase):
         self.assert_fails(self.report, "unsupported")
 
     def test_status_disagreeing_with_islands_fails(self):
-        self.edit_report(lambda d: d.update(status="pass"))
+        self.edit_report(lambda d: d.update(status="fail"))
         self.assert_fails(self.report, "fails islands")
 
     def test_missing_doc_fails(self):
         (self.tmp / self.doc).unlink()
         self.assert_fails(self.doc, "unreadable")
 
-    def test_drifted_measured_distance_fails(self):
-        self.edit_doc("| 3 | 41.201 µm |", "| 3 | 41.200 µm |")
-        self.assert_fails(self.doc, "'41.200 µm'", "41.201", "island 3")
-
-    def test_drifted_lower_bound_fails(self):
-        self.edit_doc(
-            "| 4 | 29.001 µm | 28.963 µm |", "| 4 | 29.001 µm | 28.960 µm |"
-        )
-        self.assert_fails(self.doc, "'28.960 µm'", "28.963", "island 4")
-
-    def test_rounded_distance_passes(self):
-        """A figure is the report's value rounded to its own decimals."""
-        self.edit_doc("| 3 | 41.201 µm | 41.148 µm |", "| 3 | 41.2 µm | 41.15 µm |")
-        self.assert_passes()
-
     def test_untraceable_distance_fails(self):
-        self.edit_doc("(worst 16.701 µm)", "(worst 41.25 µm)")
+        path = self.tmp / self.doc
+        path.write_text(
+            path.read_text()
+            + f"\n`{self.report}`: the worst island sits 41.25 µm from a tap.\n"
+        )
         self.assert_fails(self.doc, "'41.25 µm'", "no limit or island")
 
-    def test_omitted_island_fails(self):
-        self.edit_doc("| 4 | 29.001 µm | 28.963 µm |\n", "")
-        self.assert_fails(self.doc, "island 4", "no row")
-
-    def test_row_naming_a_passing_island_fails(self):
-        self.edit_doc(
-            "| 4 | 29.001 µm | 28.963 µm |", "| 5 | 29.001 µm | 28.963 µm |"
-        )
-        self.assert_fails(self.doc, "island 5", "does not fail")
-
     def test_drifted_violation_count_fails(self):
-        self.edit_doc("6 violations", "7 violations")
-        self.assert_fails(self.doc, "'7 violations'", "6 violations")
+        self.edit_doc("0 violations", "6 violations")
+        self.assert_fails(self.doc, "'6 violations'", "0 violations")
 
     def test_drifted_status_quote_fails(self):
-        self.edit_doc("`status: fail`, 6 violations", "`status: pass`, 6 violations")
-        self.assert_fails(self.doc, "'status: pass'", "status: fail")
+        self.edit_doc("`status: pass`", "`status: fail`")
+        self.assert_fails(self.doc, "'status: fail'", "status: pass")
 
     def test_drifted_invocation_fails(self):
         self.edit_doc(
@@ -945,37 +983,84 @@ class TapDistanceDisclosureTest(unittest.TestCase):
         )
         self.assert_passes()
 
+    def test_a_failing_era_disclosure_against_the_passing_report_fails(self):
+        self.write_failing_doc()
+        self.assert_fails(
+            self.doc, "island 3", "does not fail", "'status: fail'", "6 violations"
+        )
+
+    def test_passing_report_needs_no_disclosure(self):
+        (self.tmp / self.doc).write_text("# scratch\n\nNothing cited here.\n")
+        self.assert_passes()
+
+    def test_passing_report_disclosed_as_passing_passes(self):
+        worst = max(island["measured_max_distance_um"] for island in self.islands())
+        (self.tmp / self.doc).write_text(
+            "# scratch\n\n"
+            f"`{self.report}` reads `status: pass`, 0 violations; the worst\n"
+            f"island measures {worst:.3f} µm against the 20 µm limit.\n"
+        )
+        self.assert_passes()
+
+    def test_failing_report_disclosed_passes(self):
+        self.make_failing()
+        self.assert_passes()
+
     def test_failing_report_without_disclosure_fails(self):
+        self.edit_report(self.as_failing)
         path = self.tmp / self.doc
         path.write_text(path.read_text().replace(self.report, "REDACTED"))
         self.assert_fails(self.report, "does not cite", "disclose")
 
     def test_failing_report_cited_but_not_disclosed_fails(self):
         """Citing the report is not disclosing it: every failing island needs a row."""
+        self.edit_report(self.as_failing)
         path = self.tmp / self.doc
         text = path.read_text()
-        start = text.index("**One of those gaps is a measured failure")
+        start = text.index("### Item 3")
         end = text.index("### Item 4")
-        path.write_text(text[:start] + f"See `{self.report}`.\n\n" + text[end:])
+        path.write_text(
+            text[:start] + f"### Item 3\n\nSee `{self.report}`.\n\n" + text[end:]
+        )
         self.assert_fails("island 3", "island 4", "no row")
 
-    def test_passing_report_with_stale_disclosure_fails(self):
+    def test_drifted_measured_distance_fails(self):
+        self.make_failing()
+        self.edit_doc("| 3 | 41.201 µm |", "| 3 | 41.200 µm |")
+        self.assert_fails(self.doc, "'41.200 µm'", "41.201", "island 3")
+
+    def test_drifted_lower_bound_fails(self):
+        self.make_failing()
+        self.edit_doc(
+            "| 4 | 29.001 µm | 28.963 µm |", "| 4 | 29.001 µm | 28.960 µm |"
+        )
+        self.assert_fails(self.doc, "'28.960 µm'", "28.963", "island 4")
+
+    def test_rounded_distance_passes(self):
+        """A figure is the report's value rounded to its own decimals."""
+        self.make_failing()
+        self.edit_doc("| 3 | 41.201 µm | 41.148 µm |", "| 3 | 41.2 µm | 41.15 µm |")
+        self.assert_passes()
+
+    def test_omitted_island_fails(self):
+        self.make_failing()
+        self.edit_doc("| 4 | 29.001 µm | 28.963 µm |\n", "")
+        self.assert_fails(self.doc, "island 4", "no row")
+
+    def test_row_naming_a_passing_island_fails(self):
+        self.make_failing()
+        self.edit_doc(
+            "| 4 | 29.001 µm | 28.963 µm |", "| 5 | 29.001 µm | 28.963 µm |"
+        )
+        self.assert_fails(self.doc, "island 5", "does not fail")
+
+    def test_a_disclosure_left_behind_by_a_fix_fails(self):
+        """The transition a fix produces: the report comes to pass, and the
+        disclosure that described the failure may not stay."""
+        self.make_failing()
+        self.assert_passes()
         self.edit_report(self.as_passing)
         self.assert_fails(self.doc, "island 3", "does not fail", "'status: fail'")
-
-    def test_passing_report_needs_no_disclosure(self):
-        self.edit_report(self.as_passing)
-        (self.tmp / self.doc).write_text("# scratch\n\nNothing cited here.\n")
-        self.assert_passes()
-
-    def test_passing_report_disclosed_as_passing_passes(self):
-        self.edit_report(self.as_passing)
-        (self.tmp / self.doc).write_text(
-            "# scratch\n\n"
-            f"`{self.report}` reads `status: pass`, 0 violations; the worst\n"
-            "island measures 16.701 µm against the 20 µm limit.\n"
-        )
-        self.assert_passes()
 
     def test_hash_lines_inside_fences_do_not_split_a_section(self):
         path = self.tmp / self.doc

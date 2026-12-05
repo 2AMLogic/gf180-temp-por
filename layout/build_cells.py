@@ -614,6 +614,14 @@ TAP_PITCH_UM = 1.0  # contact pitch along guard ring / tap straps
 #: = 0.45 um beyond the comp, 0.15 um past the poly tip.
 TAP_STRAP_H_UM = 1.0
 TAP_STANDOFF_UM = 0.7
+#: How far below the row's COMP edge the PMOS row's Nwell tie strap sits
+#: (:func:`_draw_pmos_row_nwell_tie`, the same in every cell with a PMOS
+#: row). A tile ``w`` um deep therefore has its far source/drain corners
+#: ``w + PMOS_ROW_TIE_STANDOFF_UM`` from its well's only tap, which is the
+#: measure :func:`_tile_needs_tie_post` holds against
+#: :data:`TAP_DISTANCE_LIMIT_UM` -- a 40 um finger (``bias_core``'s
+#: ``XMPIB``) reads 41.2 um, and gets a tie post of its own (#733).
+PMOS_ROW_TIE_STANDOFF_UM = 1.2
 
 # --- bias_core's passive/bipolar block (#90) ------------------------------- #
 #
@@ -669,6 +677,23 @@ PNP_NWELL_MARGIN_UM = 8.0
 #: to clear ``nwell.enclosing.comp.1`` with margin.
 PNP_TAP_OFFSET_UM = 4.0
 PNP_TAP_W_UM = 1.0
+#: The interior tap stripe that ties the array's own emitters (#733, see
+#: :func:`_pnp_tap_stripe`): its n+ COMP width, how far that COMP stops
+#: short of the next column's ``DRC_BJT`` mark, and how far it stops short
+#: of the escape riser sharing its gap. ``BJT.3`` keeps a mark 0.1 um off
+#: unrelated COMP, and COMP under a mark is an emitter, so the first
+#: clearance is what keeps the stripe a tap; the second is 0.1 um of the
+#: stripe's own Metal1 overhang and 0.3 um of Metal1-to-Metal1 clearance,
+#: over ``metal1.space.1``'s 0.23 -- a riser is an emitter net and the
+#: stripe is the base's tie. The 5 um column gap less both marks (1.5 um
+#: each), the riser and these two clearances is what leaves the width.
+PNP_TAP_STRIPE_W_UM = 1.0
+PNP_TAP_MARK_CLEAR_UM = 0.3
+PNP_TAP_CLEAR_UM = 0.4
+#: The column gap the stripe runs in: left of this column of
+#: :data:`BIAS_CORE_PNP_SLOTS` -- the gap between the ``XQ1`` and ``XQ8E``
+#: columns, the one free of escape routing at every row.
+BIAS_CORE_PNP_TAP_STRIPE_COLUMN = 2
 #: Metal1 escape-riser width and its clearance from an emitter plate, in um.
 PNP_ESCAPE_W_UM = 0.4
 #: Resistor banks, widest first, and the gap between two of them, in um.
@@ -1297,18 +1322,25 @@ def _place_tiles(devices: dict[str, dict], groups) -> list[dict]:
     contiguous region of the drawn row, separated from the next by
     ``REGION_GAP_UM`` (wide enough for an Nwell edge to fall between an Nwell'd
     region and an adjacent non-Nwell one). ``l``/``w`` come out of the golden
-    netlist -- no dimension is retyped here.
+    netlist -- no dimension is retyped here. A PMOS tile too deep for the
+    row's tie strap (:func:`_tile_needs_tie_post`) gets one more gap before
+    it: room for the tie post :func:`_draw_pmos_row_tie_posts` draws there.
     """
     tiles: list[dict] = []
     cursor = 0.0
     for index, group in enumerate(groups):
-        if index:
-            cursor += REGION_GAP_UM
+        first = True
         for name in group:
             device = devices[name]
             length = lvsref.to_um(device["params"]["l"])
             width = lvsref.to_um(device["params"]["w"])
             drain, gate, source, _body = device["nodes"]
+            if first:
+                if index:
+                    cursor += REGION_GAP_UM
+                first = False
+            elif _tile_needs_tie_post(device["model"], width):
+                cursor += TAP_STANDOFF_UM + TAP_STRAP_H_UM
             # Netlist lengths are exact in DBU, not in general on the 5 nm
             # manufacturing grid -- snap the tile origin so every contact
             # column, gate strip and plate the tile derives from it starts
@@ -1558,16 +1590,37 @@ def _tap_strap(
     return (x0, y0, x1, y1)
 
 
-def _tap_depth_needs_post(depth: float) -> bool:
+def _tap_depth_needs_post(depth: float, standoff: float = TAP_STANDOFF_UM) -> bool:
     """Whether a run ``depth`` um deep is too deep for one edge strap (#532).
 
-    A strap sits :data:`TAP_STANDOFF_UM` off one edge of its run, so the
-    run's *far* edge is ``depth + TAP_STANDOFF_UM`` from the strap -- measured
-    straight across, which is the nearest the strap can be to that edge. A
-    run deeper than ``TAP_DISTANCE_LIMIT_UM - TAP_STANDOFF_UM`` therefore
-    leaves its far corners out of reach however the strap is drawn.
+    A strap sits ``standoff`` off one edge of its run, so the run's *far*
+    edge is ``depth + standoff`` from the strap -- measured straight across,
+    which is the nearest the strap can be to that edge. A run deeper than
+    ``TAP_DISTANCE_LIMIT_UM - standoff`` therefore leaves its far corners
+    out of reach however the strap is drawn. ``standoff`` defaults to a
+    :func:`_tap_strap`'s own; the tile rows pass their tie strap's
+    (:data:`PMOS_ROW_TIE_STANDOFF_UM`).
     """
-    return depth + TAP_STANDOFF_UM > TAP_DISTANCE_LIMIT_UM
+    return depth + standoff > TAP_DISTANCE_LIMIT_UM
+
+
+def _tile_needs_tie_post(model: str, width: float) -> bool:
+    """Whether a single-finger tile is too deep for the PMOS row's tie strap (#733).
+
+    A tile is one finger drawn ``width`` um deep, both source/drain columns
+    running that depth, and the row's Nwell tie strap lies
+    :data:`PMOS_ROW_TIE_STANDOFF_UM` off the row's lower edge -- so the
+    row's deepest corner is ``width + standoff`` from the well's only tap.
+    Past the limit no strap drawn along the row's edge can be nearer than
+    the finger's own depth, and the tie has to run down the tile's side
+    instead (:func:`_draw_pmos_row_tie_posts`); :func:`_place_tiles` opens
+    the x room for that post. A field NMOS as deep would miss ``DF.14_LV``
+    the same way: no netlist draws one, no post is drawn for it here, and
+    :func:`_assert_tap_coverage` fails that build rather than pass it.
+    """
+    return _implant_for_model(model) == PPLUS and _tap_depth_needs_post(
+        width, PMOS_ROW_TIE_STANDOFF_UM
+    )
 
 
 def _tap_side_post(
@@ -1652,9 +1705,11 @@ def _draw_pmos_row_nwell_tie(
     ``TAP_PITCH_UM``, and is carried up to the VDD rail at ``vdd_y1`` on
     the row's left edge. The caller owns the placement around it: the
     rail's height and the devices' own risers that vertical piece must
-    stay clear of are facts of each cell.
+    stay clear of are facts of each cell. A tile too deep for this strap
+    alone gets a second tie from :func:`_draw_pmos_row_tie_posts`.
     """
-    tie_y0, tie_y1 = -2.2, -1.2
+    tie_y1 = -PMOS_ROW_TIE_STANDOFF_UM
+    tie_y0 = tie_y1 - TAP_STRAP_H_UM
     b.box(NWELL, p_x0 - 1.0, -2.6, p_x1 + 1.0, max_pw + 1.5)
     b.box(COMP, p_x0 - 0.5, tie_y0, p_x1 + 0.5, tie_y1)
     # A tie into the Nwell is n+ COMP (#516).
@@ -1663,6 +1718,91 @@ def _draw_pmos_row_nwell_tie(
     for x in _span(p_x0 - 0.1, p_x1 + 0.1, TAP_PITCH_UM):
         b.contact(x, (tie_y0 + tie_y1) / 2.0)
     b.box(METAL1, p_x0 - 0.6, tie_y1, p_x0 - 0.2, vdd_y1)
+
+
+def _draw_pmos_row_tie_posts(b: CellBuilder, pmos: list[dict], vdd_y1: float) -> None:
+    """A contacted n+ tie post down the left side of every PMOS tile too
+    deep for the row's strap (#733).
+
+    :func:`_draw_pmos_row_nwell_tie` ties the row's Nwell along its lower
+    edge only, so a tile's far source/drain corners are its own depth plus
+    the strap's standoff from the well's only tap: 41.2 um for ``bias_core``'s
+    40 um ``XMPIB``, against the DRM's 20 um ``DF.13_LV``, and no strap drawn
+    along the row's edge can be nearer than the finger's depth. Each tile
+    :func:`_tile_needs_tie_post` names therefore gets a second tap of its own
+    well: a ``TAP_STRAP_H_UM``-wide n+ strip in the gap :func:`_place_tiles`
+    opened before it, ``TAP_STANDOFF_UM`` off its COMP, running the tile's
+    full depth under contacts at ``TAP_PITCH_UM``. Every point of the tile
+    is then within a few um of one tap or the other, not its depth.
+
+    The post's Metal1 runs on up to the VDD rail at ``vdd_y1`` the way every
+    VDD source riser in the row does -- crossing the Poly2 tracks with no
+    contact -- and that riser *is* the tie, as the strap's own riser is
+    its. ``pmos`` is the row's tiles in x order: a deep tile needs a tile
+    of the same row on its left for the post to stand against, and the
+    first tile of a row never has one, which raises here rather than
+    drawing a post outside the row's Nwell.
+
+    This is the tile-row counterpart of ``temp_core``'s
+    :func:`_tap_side_post`, which runs a strap down a too-deep run's end.
+    """
+    for tile, left in zip(pmos, [None, *pmos[:-1]]):
+        if not _tile_needs_tie_post(tile["model"], tile["w"]):
+            continue
+        if left is None or left["group"] != tile["group"]:
+            raise AssertionError(
+                f"{tile['name']}: {tile['w']:g} um deep, past what the PMOS "
+                "row's tie strap can reach alone, with no tile of its row to "
+                "its left for a tie post to stand against"
+            )
+        x1 = tile["x0"] - TAP_STANDOFF_UM
+        x0 = x1 - TAP_STRAP_H_UM
+        depth = tile["w"]
+        b.box(COMP, x0, 0.0, x1, depth)
+        b.blanket(NPLUS, [(x0, 0.0, x1, depth)], IMPLANT_OVERHANG_UM)
+        b.box(METAL1, x0 - 0.05, -0.05, x1 + 0.05, vdd_y1)
+        xc = (x0 + x1) / 2.0
+        for y in _span(0.5, depth - 0.5, TAP_PITCH_UM):
+            b.contact(xc, y)
+
+
+def _pnp_tap_stripe(b: CellBuilder, x0: float, y0: float, y_strap: float) -> None:
+    """An interior Nwell tap stripe through ``bias_core``'s PNP array (#733).
+
+    The tap ring alone cannot tie this array, at any band width: the three
+    side bands sit outside the ``DRC_BJT`` marks and the top band above the
+    array, so the inner emitters of the bottom two rows are 29 um from the
+    nearest one -- against the DRM's 20 um ``DF.13_LV`` -- and nothing drawn
+    along the array's perimeter can be nearer. Tap material has to run
+    through the array, as ``temp_core``'s does (#519).
+
+    The stripe is ``PNP_TAP_STRIPE_W_UM`` of n+ COMP at ``x0``, running from
+    the ring's bottom level ``y0`` up into the top strap (it merges with the
+    strap's COMP, implant and Metal1 over the strap's own band at
+    ``y_strap``), contacted at ``TAP_PITCH_UM``. That merge is its whole
+    tie: the stripe is the base, as the ring is, and it needs no routing of
+    its own.
+
+    ``x0`` is the one site in the array that is free of escape routing at
+    every row: the gap between the ``XQ1`` and ``XQ8E`` columns, right of
+    ``XQ1``'s own escape riser. ``XQ1``'s plate reaches that riser from the
+    left and stops there, so with the riser :data:`PNP_TAP_CLEAR_UM` off
+    the stripe nothing crosses it; the other three gaps each carry an
+    escape riser that a plate reaches *through*, on one side or both, at
+    some row. The stripe's COMP ends :data:`PNP_TAP_MARK_CLEAR_UM` short of
+    the next column's ``DRC_BJT`` mark: ``BJT.3`` keeps a mark 0.1 um off
+    unrelated COMP, and COMP under a mark is an emitter. What is left of
+    the gap between the two sets the stripe's width.
+    """
+    x1 = x0 + PNP_TAP_STRIPE_W_UM
+    b.box(COMP, x0, y0, x1, y_strap + PNP_TAP_W_UM)
+    b.blanket(NPLUS, [(x0, y0, x1, y_strap + PNP_TAP_W_UM)], IMPLANT_OVERHANG_UM)
+    b.box(METAL1, x0 - 0.1, y0 - 0.1, x1 + 0.1, y_strap + PNP_TAP_W_UM + 0.1)
+    # The last contact stays a half-pitch below the strap's own band, clear
+    # of the strap's contact row inside it.
+    half = PNP_TAP_W_UM / 2.0
+    for y in _span(y0 + half, y_strap - half, TAP_PITCH_UM):
+        b.contact((x0 + x1) / 2.0, y)
 
 
 def _bias_core_passives(
@@ -1721,16 +1861,26 @@ def _bias_core_passives(
 
     # Escape risers: one per net, each in a column gap or beside the array, so
     # the centre device's own escape never has to cross the ring of eight.
+    # The one gap that also carries the interior tap stripe (#733) -- between
+    # the XQ1 and XQ8E columns -- gives the stripe its right side and keeps
+    # XQ1's riser a clearance off its left.
     gap = PNP_GAP_UM / 2.0
     plate = PNP_PLATE_INSET_UM
     half = PNP_ESCAPE_W_UM / 2.0
+    stripe_x1 = (
+        ax
+        + BIAS_CORE_PNP_TAP_STRIPE_COLUMN * pitch
+        - lvsref.BIPOLAR_BASE_MARGIN_UM
+        - PNP_TAP_MARK_CLEAR_UM
+    )
+    stripe_x0 = stripe_x1 - PNP_TAP_STRIPE_W_UM
     escape_x = {
         "EC": (
             ax - gap + half,  # col 0, out to the left
             ax + emitter_w + gap,  # cols 1 (rows 0 and 2), into the first gap
             ax + 2 * pitch + emitter_w + gap,  # col 2, out to the right
         ),
-        "NA": (ax + pitch + emitter_w + gap,),  # XQ1, into the second gap
+        "NA": (stripe_x0 - PNP_TAP_CLEAR_UM - half,),  # XQ1, into the second gap
         "ER": (ax + 3 * pitch + emitter_w + gap,),  # XQR, out to the right
     }
     #: Which escape column each drawn emitter's Metal1 plate reaches out to.
@@ -1762,9 +1912,12 @@ def _bias_core_passives(
             b.contact(x, track_y[net])
 
     # Nwell tap ring: continuous on three sides, open at the bottom where every
-    # escape riser leaves. Tied to VSS by its own riser down to the rail. As
-    # everywhere else in this cell the tie is a design-review claim, not a
-    # checked one -- the deck has no tap layer (klayout-tools#303).
+    # escape riser leaves, and tied to VSS by its own riser down to the rail.
+    # Alone it cannot reach the inner emitters (#733), so one interior stripe
+    # hangs from its top band through the array. As everywhere else in this
+    # cell the deck cannot confirm the tie -- it has no tap layer
+    # (klayout-tools#303) -- so `_assert_tap_coverage` checks it at build
+    # time instead.
     tap = PNP_TAP_OFFSET_UM
     tap_x0, tap_x1 = ax - tap - PNP_TAP_W_UM, ax + array_w + tap
     tap_y0, tap_y1 = ay - tap, ay + array_h + tap
@@ -1786,6 +1939,7 @@ def _bias_core_passives(
     for x in _span(tap_x0 + tap_half, tap_x1 + tap_half, TAP_PITCH_UM):
         b.contact(x, tap_y1 + tap_half)
     b.box(METAL1, tap_x0 + 0.1, vss_y1, tap_x0 + PNP_TAP_W_UM - 0.1, tap_y0)
+    _pnp_tap_stripe(b, stripe_x0, tap_y0, tap_y1)
 
     nwell_x1 = ax + array_w + PNP_NWELL_MARGIN_UM
     nwell_y1 = ay + array_h + PNP_NWELL_MARGIN_UM
@@ -1952,8 +2106,11 @@ def bias_core(b: CellBuilder) -> None:
         b.box(POLY2, p_x0 - 1.0, y - half_w, x1, y + half_w)
 
     # --- Nwell, and its tie strap -----------------------------------------
-    # Carried up to the VDD rail clear of the first device's own risers.
+    # Carried up to the VDD rail clear of the first device's own risers, and
+    # joined by a post beside XMPIB: at 40 um it is deeper than the strap
+    # can reach (#733).
     _draw_pmos_row_nwell_tie(b, p_x0, p_x1, max_pw, vdd_y1)
+    _draw_pmos_row_tie_posts(b, pmos, vdd_y1)
 
     # --- the passive/bipolar block, and its own track band ------------------
     mim_plates, block_x1, block_y1 = _bias_core_passives(
@@ -2308,6 +2465,7 @@ def por_output_chain(b: CellBuilder) -> None:
     # to the VDD rail in the gap between the two device rows, clear of any
     # device's own risers.
     _draw_pmos_row_nwell_tie(b, p_x0, p_x1, max_pw, vdd_y1)
+    _draw_pmos_row_tie_posts(b, pmos, vdd_y1)
 
     # --- supply rails ------------------------------------------------------
     b.box(METAL1, gx0 + 2.5, vdd_y0, row_x1 + 2.0, vdd_y1)
@@ -2955,6 +3113,7 @@ def por_comparator(b: CellBuilder) -> None:
     # --- Nwell, and its tie strap ------------------------------------------
     # Carried up to the VDD rail clear of the first device's own risers.
     _draw_pmos_row_nwell_tie(b, p_x0, p_x1, max_pw, vdd_y1)
+    _draw_pmos_row_tie_posts(b, pmos, vdd_y1)
 
     # --- the instanced BIAS_OKB inverter, and its four connections ----------
     b.instance("por_comparator_bias_okb_inv", por_comparator_bias_okb_inv, inv_x, inv_y)
@@ -4874,24 +5033,6 @@ def _assert_implant_types(b: CellBuilder, cell: str) -> None:
                 )
 
 
-#: Cells that already exceeded the per-point tap-distance limit before the
-#: per-point gate existed, and the worst distance each is held to meanwhile.
-#: ``bias_core``'s two Nwells sit 41.2 um and 29.0 um from their only tap
-#: (measured with ``klt tap-distance``); ``temp_por_top`` carries the same
-#: cell. This is a ceiling, not an acceptance: it stops the cell getting
-#: worse; #733 is the issue that fixes it. Every other cell is held to
-#: :data:`TAP_DISTANCE_LIMIT_UM`, and ``temp_core`` -- instanced in the top
-#: cell -- is gated at the limit by its own build.
-_TAP_DISTANCE_CEILINGS = {
-    "bias_core": 41.25,
-    "temp_por_top": 41.25,
-}
-
-
-def _tap_distance_ceiling_um(cell: str) -> float:
-    return _TAP_DISTANCE_CEILINGS.get(cell, TAP_DISTANCE_LIMIT_UM)
-
-
 def _reach_disc(dbu: float, radius_um: float, sides: int = 512):
     """A circumscribed ``sides``-gon of ``radius_um``, centred on the origin.
 
@@ -4930,11 +5071,16 @@ def _assert_tap_coverage(b: CellBuilder, cell: str) -> None:
       is at most :data:`TAP_DISTANCE_LIMIT_UM` (a true Euclidean disc, not a
       square or a nearest-corner test) from a p+ tap outside all Nwells, and
       every point of one inside an Nwell likewise from an n+ tap **of that
-      same well** -- DF.14_LV / DF.13_LV's own per-well form. A cell listed
-      in :data:`_TAP_DISTANCE_CEILINGS` is held to its recorded ceiling
-      instead of the limit, so a known-failing cell cannot get worse. Taps are classified by implant, the way the deck classifies
-      them, so an unmarked in-well p+ dummy emitter is not mistaken for a
-      well tie;
+      same well** -- DF.14_LV / DF.13_LV's own per-well form. The in-well
+      subject is every p+ diffusion in the well, not only the gated kind: a
+      PNP emitter is p+ in a well exactly as a PMOS source/drain is, and is
+      the same thing ``klt tap-distance`` measures (its subject is
+      ``Comp & Pplus & Nwell - Poly2``). Until #733 this gate read only
+      gated diffusion, and ``bias_core``'s PNP array sat 29 um from its
+      tap ring without tripping it. No cell carries a ceiling: every one
+      is held to the limit. Taps are classified by implant, the way the deck
+      classifies them, so an unmarked in-well p+ dummy emitter is not
+      mistaken for a well tie;
     * **contacted** -- every tap polygon carries at least one contact;
     * **tied** -- every tap contact lands on metal that is connected,
       through the Metal1/Via1/Metal2 graph, to a labelled net (a floating or
@@ -4951,10 +5097,12 @@ def _assert_tap_coverage(b: CellBuilder, cell: str) -> None:
         return kdb.Region(b.cell.begin_shapes_rec(b._layer(spec))).merged()
 
     comp = region(COMP)
-    mos_comp = comp.interacting(region(POLY2))
+    poly = region(POLY2)
+    mos_comp = comp.interacting(poly)
     tap_comp = comp - mos_comp
     nwell = region(NWELL)
-    sub_taps = (tap_comp - nwell).not_outside(region(PPLUS))
+    pplus = region(PPLUS)
+    sub_taps = (tap_comp - nwell).not_outside(pplus)
     well_taps = (tap_comp & nwell).not_outside(region(NPLUS))
     all_taps = sub_taps + well_taps
     contact = region(CONTACT)
@@ -5039,8 +5187,11 @@ def _assert_tap_coverage(b: CellBuilder, cell: str) -> None:
     # the grown region can only over-cover) and demands nothing of the
     # source/drain is left uncovered -- whatever is left is *definitely*
     # farther than the limit from every tap.
-    limit = _tap_distance_ceiling_um(cell)
-    source_drain = mos_comp - region(POLY2)
+    limit = TAP_DISTANCE_LIMIT_UM
+    source_drain = mos_comp - poly
+    # A PNP emitter is ungated p+ COMP inside a well: DF.13_LV judges it
+    # exactly as it judges a PMOS source/drain (see the docstring).
+    emitters = (tap_comp & nwell).not_outside(pplus)
 
     def uncovered(subject: kdb.Region, taps: kdb.Region) -> kdb.Region:
         if subject.is_empty():
@@ -5061,11 +5212,11 @@ def _assert_tap_coverage(b: CellBuilder, cell: str) -> None:
         )
     for well_poly in nwell.each():
         well = kdb.Region(well_poly)
-        left = uncovered(source_drain & well, well_taps & well)
+        left = uncovered((source_drain + emitters) & well, well_taps & well)
         if not left.is_empty():
             raise AssertionError(
-                f"{cell}: a source/drain is more than {limit} um from every "
-                f"tap of its own well (DF.13_LV caps it at "
+                f"{cell}: a source/drain or emitter is more than {limit} um "
+                "from every tap of its own well (DF.13_LV caps it at "
                 f"{TAP_DISTANCE_LIMIT_UM} um, per point; offender near "
                 f"{left.bbox().to_dtype(b.layout.dbu)})"
             )

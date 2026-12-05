@@ -22,7 +22,9 @@ klt.
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 LAYOUT_DIR = Path(__file__).resolve().parents[1]
@@ -41,7 +43,8 @@ class TapCoverageAssertionTest(unittest.TestCase):
     """The assertion itself, on synthetic bodies small enough to reason about.
 
     Every body draws one field NMOS and one in-well PMOS, both gated, plus
-    whatever taps the individual test wants judged.
+    whatever taps the individual test wants judged. The last group covers
+    the single-finger tile rows' own tie rule, which is pure arithmetic.
     """
 
     def _body(self):
@@ -154,10 +157,101 @@ class TapCoverageAssertionTest(unittest.TestCase):
         self.assertTrue(bc._tap_depth_needs_post(19.4))
         self.assertTrue(bc._tap_depth_needs_post(20.0))
 
-    def test_only_recorded_cells_get_a_ceiling(self):
-        self.assertEqual(bc._tap_distance_ceiling_um("temp_core"), 20.0)
-        self.assertEqual(bc._tap_distance_ceiling_um("por_comparator"), 20.0)
-        self.assertGreater(bc._tap_distance_ceiling_um("bias_core"), 41.2)
+    def test_the_post_rule_takes_the_straps_own_standoff(self):
+        # The strap's standoff is part of the reach: the same 19.3 um run is
+        # inside the limit behind a 0.7 um standoff and past it behind the
+        # tile row's 1.2 um one.
+        self.assertFalse(bc._tap_depth_needs_post(19.3, bc.TAP_STANDOFF_UM))
+        self.assertTrue(bc._tap_depth_needs_post(19.3, bc.PMOS_ROW_TIE_STANDOFF_UM))
+        self.assertFalse(bc._tap_depth_needs_post(18.8, bc.PMOS_ROW_TIE_STANDOFF_UM))
+
+    def test_an_emitter_out_of_reach_of_its_well_tap_bites(self):
+        # A PNP emitter is p+ diffusion in a well exactly as a PMOS
+        # source/drain is, and DF.13_LV caps *that*: `klt tap-distance`'s
+        # own subject is `Comp & Pplus & Nwell - Poly2`. bias_core's PNP
+        # array sat 29 um from its tap ring while this gate read it clean,
+        # because the only subject it knew was gated diffusion (#733).
+        b = self._body()
+        self._sub_tap(b, 0.0, -2.0, 2.0, -1.0)
+        b.box(bc.NWELL, 20.0, -1.0, 70.0, 12.0)  # the well, run out to the right
+        self._well_tap(b, 22.0, 2.0, 24.0, 3.0)
+        # An ungated p+ emitter, 31 um past the well's only tap.
+        b.box(bc.COMP, 55.0, 0.0, 65.0, 10.0)
+        b.box(bc.PPLUS, 54.75, -0.25, 65.25, 10.25)
+        with self.assertRaises(AssertionError) as raised:
+            bc._assert_tap_coverage(b, "tap_coverage_synthetic")
+        self.assertIn("DF.13_LV", str(raised.exception))
+
+    def test_an_emitter_within_reach_of_a_well_tap_passes(self):
+        # The same emitter, with a tie of its own well beside it.
+        b = self._body()
+        self._sub_tap(b, 0.0, -2.0, 2.0, -1.0)
+        b.box(bc.NWELL, 20.0, -1.0, 70.0, 12.0)
+        self._well_tap(b, 22.0, 2.0, 24.0, 3.0)
+        b.box(bc.COMP, 55.0, 0.0, 65.0, 10.0)
+        b.box(bc.PPLUS, 54.75, -0.25, 65.25, 10.25)
+        self._well_tap(b, 56.0, 11.0, 64.0, 11.8)
+        bc._assert_tap_coverage(b, "tap_coverage_synthetic")  # no raise
+
+    def test_the_tile_post_rule_matches_the_limit(self):
+        # A PMOS tile is one finger ``w`` um deep and its row's tie strap
+        # sits PMOS_ROW_TIE_STANDOFF_UM below it: 18.8 um puts the far
+        # source/drain corner exactly 20 um from the well's only tap, 18.9
+        # is past it. bias_core's 40 um XMPIB is the tile that needs one.
+        self.assertFalse(bc._tile_needs_tie_post("pfet_03v3", 18.8))
+        self.assertTrue(bc._tile_needs_tie_post("pfet_03v3", 18.9))
+        self.assertTrue(bc._tile_needs_tie_post("pfet_03v3", 40.0))
+
+    def test_the_tile_post_rule_is_for_well_devices_only(self):
+        # A field NMOS as deep misses DF.14_LV the same way, but no netlist
+        # draws one and no post is drawn for it: _assert_tap_coverage fails
+        # that build instead of this rule quietly claiming a tie.
+        self.assertFalse(bc._tile_needs_tie_post("nfet_03v3", 40.0))
+
+    def test_placement_opens_room_for_a_deep_tiles_tie_post(self):
+        # Only the post's own tile gets the wider gap, and it gets exactly
+        # the post's standoff and width on top of the ordinary tile gap.
+        tiles = bc._place_tiles(
+            bc._golden_devices("bias_core.spice", "bias_core"),
+            (bc.BIAS_CORE_PMOS, bc.BIAS_CORE_NMOS),
+        )
+        deep = [
+            tile["name"]
+            for tile in tiles
+            if bc._tile_needs_tie_post(tile["model"], tile["w"])
+        ]
+        self.assertEqual(deep, ["XMPIB"])
+        by_name = {tile["name"]: tile for tile in tiles}
+        self.assertAlmostEqual(
+            by_name["XMPIB"]["x0"] - bc._tile_x1(by_name["XMBP"]),
+            bc.TILE_GAP_UM + bc.TAP_STANDOFF_UM + bc.TAP_STRAP_H_UM,
+        )
+        self.assertAlmostEqual(
+            by_name["XMBP"]["x0"] - bc._tile_x1(by_name["XMPBN"]), bc.TILE_GAP_UM
+        )
+
+    def _deep_well_body(self, depth):
+        """One gated in-well PMOS ``depth`` um deep, its well's only tap a
+        strap :data:`TAP_STANDOFF_UM` below it."""
+        b = bc.CellBuilder("tap_coverage_synthetic")
+        b.box(bc.NWELL, 40.0, -3.0, 50.0, depth + 1.0)
+        b.box(bc.COMP, 42.0, 0.0, 44.0, depth)
+        b.box(bc.POLY2, 42.0, 0.4, 44.0, 0.8)
+        self._well_tap(b, 42.0, -1.7, 44.0, -0.7)
+        return b
+
+    def test_no_cell_is_exempt_from_the_limit(self):
+        # bias_core and the top cell were held to a recorded 41.25 um
+        # ceiling until #733 drew their taps, and a ceiling is what let a
+        # 41 um miss stand. A well device whose far corner is 21.7 um from
+        # its well's only tap now bites under those names as it always did
+        # under every other cell's.
+        for cell in bc.CELLS:
+            with self.assertRaises(AssertionError) as raised:
+                bc._assert_tap_coverage(self._deep_well_body(21.0), cell)
+            self.assertIn("DF.13_LV", str(raised.exception))
+        # 19.3 um deep + the 0.7 um standoff = 20.0 um: at the limit.
+        bc._assert_tap_coverage(self._deep_well_body(19.3), "bias_core")  # no raise
 
     def test_a_floating_tap_bites(self):
         # Contacted, implanted, and metal-covered -- but its metal reaches no
@@ -231,6 +325,41 @@ class TapCoverageAssertionTest(unittest.TestCase):
         with self.assertRaises(AssertionError) as raised:
             bc._assert_tap_coverage(b, "tap_coverage_synthetic")
         self.assertIn("no contact", str(raised.exception))
+
+
+@unittest.skipUnless(kdb is not None, "klayout python module not available")
+class BiasCoreTapWiringTest(unittest.TestCase):
+    """``bias_core`` clears the limit only because it draws the taps (#733).
+
+    Until #733 the cell was held to a recorded ceiling: its 40 um ``XMPIB``
+    put one source/drain corner 41.2 um from the PMOS row's only tie, and
+    its PNP array's inner emitters 29.0 um from the base tub's ring. Both
+    fixes are helpers the cell body calls, so each is removed in turn here
+    and the build has to fail -- a tap nobody draws is the defect itself.
+    """
+
+    def build(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bc.build("bias_core", Path(tmp))
+
+    def assert_bites(self, helper: str, *named: str) -> None:
+        with unittest.mock.patch.object(bc, helper, lambda *args: None):
+            with self.assertRaises(AssertionError) as raised:
+                self.build()
+        message = str(raised.exception)
+        for name in named:
+            self.assertIn(name, message)
+
+    def test_bias_core_builds_at_the_limit(self):
+        # Both Nwells, emitters included, inside the DRM's 20 um per point.
+        self.build()
+
+    def test_without_the_deep_tiles_tie_post_it_bites(self):
+        self.assert_bites("_draw_pmos_row_tie_posts", "DF.13_LV", "bias_core")
+
+    def test_without_the_array_s_interior_tap_stripe_it_bites(self):
+        # The case the gate used to miss: an emitter is not gated diffusion.
+        self.assert_bites("_pnp_tap_stripe", "DF.13_LV", "bias_core")
 
 
 if __name__ == "__main__":
