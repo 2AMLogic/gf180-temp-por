@@ -3414,6 +3414,50 @@ def _assert_row_type_matches_netlist(entries: list[tuple], devices: dict) -> Non
         )
 
 
+def _assert_well_ties_follow_sources(entries: list[tuple], tie_nets: dict[str, str]) -> None:
+    """Every drawn Nwell must be tied the way its own fingers' sources read.
+
+    ``tie_nets`` (``_WELL_TIE_NETS``) is a hand-kept constant, while the row
+    table decides where each finger's source actually lands, so the tie is
+    re-derived from the table rather than trusted (#532). Two rules, each
+    covering the direction the other cannot:
+
+    * a well tied to any net other than ``VDD`` must have **all** of its
+      fingers' sources on that one net -- its devices' schematic bulk;
+    * a well whose fingers all share one non-``VDD`` source must be tied to
+      that source, whatever the table says (#616). Until this rule a
+      ``VDD`` entry was never checked, so ``NW2`` -- which holds only the
+      rank-1 input pair, all of it sourcing the tail node ``NT`` -- could be
+      re-tied to ``VDD`` and the build would pass.
+
+    The second rule is deliberately not ``sources == {tie_net}`` for every
+    well: ``NW1`` is a rail well holding cascodes whose sources sit on
+    mirror drains, which ``VDD`` biases correctly. A single-source well is
+    the one shape whose correct tie the table settles outright, so that is
+    the one shape the second rule is asserted for.
+    """
+    for well, tie_net in tie_nets.items():
+        sources = {
+            entry[5] for entry in entries if entry[0] != "gap" and entry[6] == well
+        }
+        if tie_net != "VDD":
+            assert sources == {tie_net}, (
+                f"well {well} is tied to {tie_net!r} but its fingers' "
+                f"sources are {sorted(sources)}: a non-VDD well bias must "
+                "follow its devices' own sources (their schematic bulk), or "
+                "the drawn tie changes the body bias the circuit was "
+                "simulated with"
+            )
+        if len(sources) == 1 and sources != {"VDD"}:
+            assert tie_net in sources, (
+                f"well {well} is tied to {tie_net!r} but every one of its "
+                f"fingers' sources is {sorted(sources)}: a well whose devices "
+                "all share one non-VDD source must be tied to that source "
+                "(their schematic bulk), or the drawn tie changes the body "
+                "bias the circuit was simulated with"
+            )
+
+
 def temp_core(b: CellBuilder) -> None:
     """``temp_core`` -- one top cell holding every device the deck can model.
 
@@ -3506,20 +3550,7 @@ def _temp_core_body(b: CellBuilder) -> None:
         f"_WELL_TIE_NETS covers {sorted(_WELL_TIE_NETS)} but the row table "
         f"draws wells {sorted(drawn_wells)}"
     )
-    for well, tie_net in _WELL_TIE_NETS.items():
-        if tie_net != "VDD":
-            sources = {
-                entry[5]
-                for entry in _TEMP_CORE_ROW
-                if entry[0] != "gap" and entry[6] == well
-            }
-            assert sources == {tie_net}, (
-                f"well {well} is tied to {tie_net!r} but its fingers' "
-                f"sources are {sorted(sources)}: a non-VDD well bias must "
-                "follow its devices' own sources (their schematic bulk), or "
-                "the drawn tie changes the body bias the circuit was "
-                "simulated with"
-            )
+    _assert_well_ties_follow_sources(_TEMP_CORE_ROW, _WELL_TIE_NETS)
     for rx0, rx1, rwidth in _equal_depth_runs(nspans):
         rect = _tap_strap(b, rx0, rx1, nrow_y - rwidth, above=False, implant=PPLUS)
         if _tap_depth_needs_post(rwidth):
