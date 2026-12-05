@@ -591,7 +591,7 @@ being resolved or absorbed inside the re-run issues themselves:
 | Deglitch dwell's qualifying-dip floor has visibly less headroom post-layout than the schematic ever measured (root-caused, no ratified check fails) | #86 (`por_output_chain.md`, #182) | [#199](https://github.com/2AMLogic/gf180-temp-por/issues/199), [#200](https://github.com/2AMLogic/gf180-temp-por/issues/200) | **Closed** — #199 concluded (per [DR-020](../spec/decision-records/DR-020-por-raw-chatter-width-out-of-reach.md)) that no existing full-assembly deck contains a real-world `POR_RAW` excursion-width measurement to reprocess, and routed the open question to #1 rather than manufacturing a stimulus-model judgment unilaterally; #200 promoted the glitch-rejection *width margin* itself onto the full 81-point PVT grid at both netlist levels (schematic and extracted), **81/81 PASS**, no charge loss at any corner. `spec/target-spec.md` untouched by either issue |
 | `sim/por-iq/`'s publishing script still checks the withdrawn <1 µA ceiling, and its post-layout re-derivation is unblocked now that #83 has landed | #18 (this roll-up) | [#207](https://github.com/2AMLogic/gf180-temp-por/issues/207) | **Closed** — script now checks the DR-018-recosted <3.0 µA ceiling, and `sim/por-iq/records/20260811-084152-68c0017-por-iq-derived.md` is the post-layout-derived record, 81/81 PASS on both rows |
 | Three of this set's extracted records — and two of the schematic baselines they are compared against — are stamped "not citable as a clean-tree result" | #18 (this roll-up) | [#209](https://github.com/2AMLogic/gf180-temp-por/issues/209) | **Closed** — `sim/README.md` states the citation policy and `sim/tests/test_stamped_record_citations.py` enforces it; clean-tree successors now exist for all three sole-evidence extracted records (`bias-core-designer-check`, `bias-core-startup`, `por-output-chain-floor`, re-cited in `design/bias_core.md` / `design/por_output_chain.md`); the `por-brownout-slew` schematic baseline is caveated explicitly above rather than re-run (full-assembly transient, not a cheap per-cell deck) |
-| `spec/target-spec.md#area`'s measured post-layout number was never recorded; the drawn assembly measures ~1.06 mm² against a ≤0.05 mm² planning bound | #18 (this roll-up) | [#211](https://github.com/2AMLogic/gf180-temp-por/issues/211) | **Closed** — resolved by [DR-022](../spec/decision-records/DR-022-area-post-layout-measurement.md), recording the measured 1.059 mm² footprint and the planning bound as not met (21.2× over); evidence wired into `layout/run_checks.sh` as regenerable `layout/reports/<cell>/stats.json` |
+| `spec/target-spec.md#area`'s measured post-layout number was never recorded; the drawn assembly measures ~1.06 mm² against a ≤0.05 mm² planning bound | #18 (this roll-up) | [#211](https://github.com/2AMLogic/gf180-temp-por/issues/211) | **Closed** — resolved by [DR-022](../spec/decision-records/DR-022-area-post-layout-measurement.md), recording the measured footprint and the planning bound as not met (21.2× over); evidence wired into `layout/run_checks.sh` as regenerable `layout/reports/<cell>/stats.json`. DR-022 carries the original measurement; the box has since grown to 1.06026 mm² (1334.5 × 794.5 µm), the figure [`spec/target-spec.md#area`](../spec/target-spec.md#area) now carries |
 
 Everything else that fails on the extracted netlist failed identically
 before the re-run (`por-brownout` at 0/81 per DR-011's falling-slew root
@@ -667,10 +667,12 @@ gap**: `klt stats` is now wired into `layout/run_checks.sh` as a regenerable
 step for every cell, recorded at `layout/reports/<cell>/stats.json`, and
 [DR-022](../spec/decision-records/DR-022-area-post-layout-measurement.md)
 ratifies which of the three defensible area conventions the row means (the
-assembled top cell's own bounding-box footprint) and records the result:
-**1334 × 794 µm = 1.059 mm²**, ~21× the ≤0.05 mm² planning bound (the sum of
-the four sub-cells' own boxes, 0.342 mm², is ~7× it) — consistent with the
-poly-ladder area [`layout/floorplan.md`](../layout/floorplan.md) already
+assembled top cell's own bounding-box footprint) and records the original
+measurement; the box has since grown by 0.5 µm in each dimension, and
+[`area`](../spec/target-spec.md#area) now carries the re-stamped result:
+**1334.5 × 794.5 µm = 1.06026 mm²**, ~21× the ≤0.05 mm² planning bound (the
+sum of the four sub-cells' own boxes, 0.342 mm², is ~7× it) — consistent with
+the poly-ladder area [`layout/floorplan.md`](../layout/floorplan.md) already
 predicted would consume "essentially the whole block's ≤0.05 mm² wave-1
 planning budget" on its own. The planning bound is retained, unchanged, and
 recorded as **not met** rather than deleted or silently relaxed; no circuit
