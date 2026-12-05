@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import klt_batch
+from . import evidence_store, klt_batch
 from .corners import Corner, PvtPoint
 from .pdk import Pdk
 from .testbench import Testbench
@@ -314,11 +314,49 @@ def parse_measurements(text: str) -> dict[str, float]:
     return found
 
 
+def log_dir_for(corners_dir: Path, record_id: str) -> Path:
+    """The directory ``record_id``'s raw per-point logs are read from.
+
+    ``corners_dir`` is an experiment's tracked ``sim/<experiment-slug>/corners/``
+    directory, so its parent is the experiment directory and that directory's
+    parent is ``sim/``. Evidence committed before DR-030 is read in place, from
+    ``corners_dir / record_id``. A record minted under DR-030 has nothing
+    there: its manifest, ``manifests/artifacts/<experiment-slug>-<record-id>.manifest.json``
+    under the repository root, names its logs in the artifact store, and they
+    are fetched into the git-ignored ``sim/.work/evidence-fetch/`` scratch tree
+    (:func:`evidence_store.fetch_logs`) and read from there -- never written
+    back under the tracked, append-only ``corners_dir``.
+
+    Raises ``FileNotFoundError`` when the record has neither a log directory
+    nor a manifest, and ``evidence_store.EvidenceStoreError`` when the store
+    cannot be used (no broker, no ``klt artifact get``, a failed or unverifiable
+    fetch).
+    """
+    log_dir = corners_dir / record_id
+    if log_dir.is_dir():
+        return log_dir
+    experiment_dir = corners_dir.parent
+    sim_dir = experiment_dir.parent
+    manifest = evidence_store.manifest_relpath(experiment_dir.name, record_id)
+    if not (sim_dir.parent / manifest).is_file():
+        raise FileNotFoundError(
+            f"no raw logs at {log_dir} and no artifact manifest at {sim_dir.parent / manifest}"
+            f" -- run 'python3 sim/run_corners.py {experiment_dir.name}' first"
+        )
+    return evidence_store.fetch_logs(
+        sim_dir.parent, sim_dir / ".work", experiment_dir.name, record_id
+    )
+
+
 def load_points(
     corners_dir: Path, record_id: str, *, errors: str = "strict"
 ) -> dict[str, dict[str, float]]:
-    """corner-id -> measurements, for one record-id's raw per-point logs
-    under ``corners_dir``.
+    """corner-id -> measurements, for one record-id's raw per-point logs.
+
+    The logs are read from wherever :func:`log_dir_for` finds them: committed
+    in place under ``corners_dir`` for evidence that predates DR-030, fetched
+    from the artifact store into git-ignored scratch for a record minted
+    under it.
 
     Shared home for the per-experiment ``load_points()`` copies that used
     to be redefined in sim/temp-accuracy-vt/analyze_derived.py (reading
@@ -333,12 +371,7 @@ def load_points(
     passes ``"replace"`` so one bad byte does not take the whole
     measurement set down.
     """
-    log_dir = corners_dir / record_id
-    if not log_dir.is_dir():
-        raise FileNotFoundError(
-            f"no raw logs at {log_dir} -- run "
-            f"'python3 sim/run_corners.py temp-accuracy-vt' first"
-        )
+    log_dir = log_dir_for(corners_dir, record_id)
     points = {
         p.stem: parse_measurements(p.read_text(errors=errors))
         for p in sorted(log_dir.glob("*.log"))

@@ -8,7 +8,12 @@ name, size, sha256 and `artifact:` URI. The bytes are not in this repository;
 the summary record under `sim/<experiment>/records/` links the manifest.
 
 - Check a run's bytes (from a fleet worker): `klt artifact verify <manifest>`
-- Fetch one object: `klt artifact get` (see `klt artifact get --help`)
+- Fetch one object: `klt artifact get` (see `klt artifact get --help`). The
+  harness's readers do this themselves: when
+  `sim/<experiment>/corners/<record-id>/` is absent, `runner.load_points`
+  fetches the record's corner logs through `<manifest>#<name>` into the
+  git-ignored `sim/.work/evidence-fetch/`, never into the tracked `corners/`
+  tree.
 - CI (`scripts/check_artifact_manifests.py`) validates every manifest and
   fails if a stored object's bytes are tracked in git.
 

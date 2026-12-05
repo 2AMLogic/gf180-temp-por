@@ -293,7 +293,9 @@ The store is checked before anything is simulated and the bytes are published
 before the record is written, so a worker that cannot publish records nothing:
 there is no fallback that commits the bytes. Fetch or check a record's raw
 bytes with `klt artifact get` / `klt artifact verify` — see "New records" in
-`sim/README.md`.
+`sim/README.md`. `runner.load_points` — and so every derived-record tool —
+reads a stored record's logs by fetching them into the git-ignored
+`sim/.work/evidence-fetch/`, never into the tracked `corners/`.
 
 Nothing is ever overwritten: the runner refuses to write over an existing
 record or manifest, and mints a later record-id if one is somehow already

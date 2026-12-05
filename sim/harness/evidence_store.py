@@ -19,10 +19,18 @@ Fail closed: no broker, no ``artifact put``, an unreachable broker, or a
 partial put raises and installs nothing. There is no fallback that commits the
 bytes instead. Stdlib only. The broker URL is read by ``klt`` from
 ``$KLT_ARTIFACT_BROKER`` and is never written anywhere by this module.
+
+Reading a stored record back (#765) is the mirror image: ``fetch_logs()``
+fetches the corner logs a record's manifest names with ``klt artifact get``
+into the git-ignored ``<work_dir>/evidence-fetch/`` scratch tree, laid out like
+the staging area, and never into the tracked ``sim/*/corners/`` tree. It fails
+closed the same way: without a broker or a usable ``klt artifact get`` it
+raises ``EvidenceStoreError`` carrying the fleet-worker hint.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -36,6 +44,9 @@ BROKER_ENV = "KLT_ARTIFACT_BROKER"
 
 #: Git-ignored staging area (``sim/.work/`` is ignored wholesale).
 STAGE_DIRNAME = "evidence-stage"
+
+#: Git-ignored scratch area a reader fetches a stored record's bytes back into.
+FETCH_DIRNAME = "evidence-fetch"
 
 #: Where manifests live, relative to the repository root.
 MANIFEST_DIR = Path("manifests") / "artifacts"
@@ -56,6 +67,15 @@ class EvidenceStoreError(RuntimeError):
 def stage_dir_for(work_dir: Path, experiment: str, record_id: str) -> Path:
     """Staging directory of one run: ``<work_dir>/evidence-stage/<exp>/<id>``."""
     return work_dir / STAGE_DIRNAME / experiment / record_id
+
+
+def fetch_dir_for(work_dir: Path, experiment: str, record_id: str) -> Path:
+    """Scratch directory of one fetched record:
+    ``<work_dir>/evidence-fetch/<exp>/<id>`` -- the fetched twin of
+    :func:`stage_dir_for`, so a manifest entry's ``name`` is its path relative
+    to ``<work_dir>/evidence-fetch/``.
+    """
+    return work_dir / FETCH_DIRNAME / experiment / record_id
 
 
 def manifest_relpath(experiment: str, record_id: str) -> Path:
@@ -109,28 +129,47 @@ def validate_manifest(
     return good, errors
 
 
+#: What a missing broker leaves impossible, per ``klt artifact`` verb.
+_NO_BROKER = {
+    "put": (
+        "new evidence bytes go to the artifact store and there is no fallback "
+        "that commits them. Run from a fleet worker (or use --no-write for a "
+        "debugging run)."
+    ),
+    "get": (
+        "a stored record's raw bytes cannot be fetched and there is no "
+        "committed copy to fall back to. Run from a fleet worker."
+    ),
+}
+
+
 def preflight(
     klt: str = "klt",
     env: Mapping[str, str] | None = None,
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    *,
+    verb: str = "put",
 ) -> None:
-    """Raise ``EvidenceStoreError`` unless an artifact put can be attempted."""
+    """Raise ``EvidenceStoreError`` unless ``klt artifact <verb>`` can be attempted.
+
+    ``verb`` is ``"put"`` for a run about to record evidence and ``"get"`` for
+    a reader about to fetch a stored record's bytes back; it decides which
+    subcommand is probed and what the absence of a broker means.
+    """
+    if verb not in _NO_BROKER:
+        raise ValueError(f"unsupported artifact verb {verb!r}")
     env = os.environ if env is None else env
     if not env.get(BROKER_ENV):
-        raise EvidenceStoreError(
-            f"${BROKER_ENV} is not set: new evidence bytes go to the artifact store "
-            "and there is no fallback that commits them. Run from a fleet worker "
-            "(or use --no-write for a debugging run)."
-        )
+        raise EvidenceStoreError(f"${BROKER_ENV} is not set: {_NO_BROKER[verb]}")
     if shutil.which(klt) is None and not Path(klt).is_file():
-        raise EvidenceStoreError(f"{klt!r} not found: `klt artifact put` is required")
+        raise EvidenceStoreError(f"{klt!r} not found: `klt artifact {verb}` is required")
     try:
-        probe = run([klt, "artifact", "put", "--help"], capture_output=True, text=True)
+        probe = run([klt, "artifact", verb, "--help"], capture_output=True, text=True)
     except OSError as exc:
         raise EvidenceStoreError(f"cannot run {klt!r}: {exc}") from None
     if probe.returncode != 0:
         raise EvidenceStoreError(
-            f"{klt!r} has no usable `artifact put` (need klayout-tools >= 7e3561f)"
+            f"{klt!r} has no usable `artifact {verb}` (need klayout-tools >= 7e3561f)"
         )
 
 
@@ -193,3 +232,85 @@ def publish(
         raise EvidenceStoreError(f"{dest} already exists; manifests are append-only") from None
     tmp.unlink()
     return dest
+
+
+def _is_fetched(path: Path, entry: Mapping) -> bool:
+    """True when ``path`` already holds exactly the bytes ``entry`` names."""
+    try:
+        if path.stat().st_size != entry["size"]:
+            return False
+        return hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"]
+    except OSError:
+        return False
+
+
+def fetch_logs(
+    repo_root: Path,
+    work_dir: Path,
+    experiment: str,
+    record_id: str,
+    *,
+    klt: str = "klt",
+    env: Mapping[str, str] | None = None,
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> Path:
+    """Fetch a stored record's per-point logs into scratch; return their directory.
+
+    Every ``corners/*.log`` entry of the record's installed manifest
+    (``manifests/artifacts/<experiment>-<record-id>.manifest.json`` under
+    ``repo_root``) is fetched with ``klt artifact get MANIFEST#NAME -o`` into
+    ``<work_dir>/evidence-fetch/<experiment>/<record-id>/corners/``, which is
+    returned. ``klt`` writes a fetched object only once its bytes re-hash to
+    the manifest's digest, the key's and the entry's size, so a fetched log is
+    the manifest's bytes. A scratch copy that still matches its entry is kept
+    rather than fetched again; the netlist snapshot is left in the store.
+
+    Fails closed on a manifest that fails :func:`validate_manifest` or names
+    no corner log, without a broker or a usable ``klt artifact get``
+    (:func:`preflight`), and on the first ``get`` that fails. Every failure is
+    an ``EvidenceStoreError`` naming the manifest, raised before or without
+    writing anything under the tracked tree.
+    """
+    rel = manifest_relpath(experiment, record_id)
+    manifest = repo_root / rel
+    try:
+        text = manifest.read_text()
+    except (OSError, UnicodeError) as exc:
+        raise EvidenceStoreError(f"{rel.as_posix()}: cannot be read ({exc})") from None
+    entries, errors = validate_manifest(text, rel.as_posix())
+    if errors:
+        raise EvidenceStoreError("\n".join(errors))
+    prefix = f"{experiment}/{record_id}/{STAGE_CORNERS}/"
+    logs = [
+        entry
+        for entry in entries
+        if entry["name"].startswith(prefix)
+        and entry["name"].endswith(".log")
+        and "/" not in entry["name"][len(prefix):]
+    ]
+    if not logs:
+        raise EvidenceStoreError(f"{rel.as_posix()}: names no {STAGE_CORNERS}/*.log object")
+    try:
+        preflight(verb="get", klt=klt, env=env, run=run)
+    except EvidenceStoreError as exc:
+        raise EvidenceStoreError(f"{rel.as_posix()}: {exc}") from None
+
+    log_dir = fetch_dir_for(work_dir, experiment, record_id) / STAGE_CORNERS
+    log_dir.mkdir(parents=True, exist_ok=True)
+    for entry in logs:
+        path = log_dir / entry["name"][len(prefix):]
+        if _is_fetched(path, entry):
+            continue
+        cmd = [
+            klt, "artifact", "get", f"{manifest}#{entry['name']}", "-o", str(path), "--force",
+        ]
+        try:
+            proc = run(cmd, capture_output=True, text=True, cwd=repo_root)
+        except OSError as exc:
+            raise EvidenceStoreError(f"cannot run {klt!r}: {exc}") from None
+        if proc.returncode != 0:
+            raise EvidenceStoreError(
+                f"`klt artifact get` failed for {entry['name']} (exit {proc.returncode}); "
+                f"not fetched: {(proc.stderr or proc.stdout).strip()}"
+            )
+    return log_dir
