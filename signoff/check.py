@@ -25,11 +25,12 @@ all of them (see signoff/README.md, "What the grader cannot check"):
    re-hashes the file the envelope's `source` names and requires it to match.
 2. **Committed DRC/LVS reports still describe the committed GDS.** Delegated
    to `layout/lvs_reference.py --check-gds-hash`, which already does exactly
-   this. It matters most for item 4: `klt lvs` populates `provenance.input`
-   only from 0.6.0 (the release that produced the committed `lvs.json`), and
-   the grader reports `input_verified: null` for
-   item 4, so `klt signoff` does not itself re-hash the GDS for it. This
-   check is that gate.
+   this. `klt signoff` verifies the GDS hash only for the reports the
+   manifest cites -- `temp_por_top`'s `drc.json`, `erc_supply.json` and,
+   since the `klt 0.8.0` report, `lvs.json` (`input_verified: true`; `null`
+   against the 0.6.0 one it replaced). Every other committed report -- the
+   other cells', and `extract.json`, `stats.json`,
+   `extracted-parasitics.json` for any cell -- is gated only here.
 3. **The grader itself runs clean.** Exit 0 (`tier: "T1"`) or 3 (`tier:
    null`, at least one item unmet) are both fine -- an all-`unmet` report is
    a correct result. Exit 1/2 mean the manifest or the tiers doc is
@@ -253,6 +254,19 @@ def _erc_citations(manifest: dict) -> list[str]:
     return files
 
 
+def _erc_input_path(report: dict, key: str) -> str | None:
+    """The repo-relative path a supply-ERC report names for ``key``.
+
+    ``spec`` is a bare path string. ``file`` is one too through klt 0.7.0;
+    from klt 0.8.0 it is ``{"path": ..., "scope": "repo"}``, the same
+    report-level ``file`` object ``klt drc`` and ``klt extract`` write.
+    """
+    value = report.get(key)
+    if isinstance(value, dict):
+        value = value.get("path")
+    return value if isinstance(value, str) and value else None
+
+
 def check_erc_supply_freshness(
     root: Path = REPO_ROOT, manifest_path: Path | None = None
 ) -> bool:
@@ -284,10 +298,10 @@ def check_erc_supply_freshness(
             ("GDS", "file", "input"),
             ("supply spec", "spec", "spec"),
         ):
-            name = report.get(name_key)
+            name = _erc_input_path(report, name_key)
             recorded = (prov.get(hash_key) or {}).get("content_hash")
             field = f"provenance.{hash_key}.content_hash"
-            if not isinstance(name, str) or not name:
+            if not name:
                 fail(f"{rel}: no {name_key!r} naming the {label} it was run on")
                 ok = False
                 continue

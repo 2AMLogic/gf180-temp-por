@@ -3,7 +3,7 @@
   "cell": "bias_core",
   "note": "recorded by layout/postlayout.py --extract; the committed extracted.spice/extract.json of the DRC/LVS flow are not touched by this run",
   "netlist_path": "layout/reports/bias_core/extracted-parasitics.spice",
-  "netlist_sha256": "a0cb8b58a6a0dfaf14c58581516fe1bb44a6ebf03c26da28e7ae7ecfd7ac29ed",
+  "netlist_sha256": "1e5387143d04ae9da2f52d3239c0fb7661b81e648796351d299dff9b51523e4d",
   "top_cell_pins": false,
   "device_count": 70,
   "device_counts": {
@@ -91,22 +91,34 @@
     "nets_total": 47,
     "nets_with_parasitics": 47,
     "fraction": 1.0,
-    "total_resistance_ohm": 130877.8062,
-    "total_capacitance_ff": 1961.563004,
-    "coupling_capacitance_ff": 0.585346,
+    "total_resistance_ohm": 132556.1954,
+    "total_capacitance_ff": 1961.653455,
+    "coupling_capacitance_ff": 0.319728,
     "distributed_rc": false,
     "critical_nets": []
   },
   "warnings": [
-    "29 poly-layer shapes not part of any recognised nfet/pfet gate touch contact at 2+ separate points (the resistor-body signature) and carry no resistor-marker layer at all; this deck may not model the device class drawn here, and its terminals have been absorbed into ordinary interconnect as an unintended short -- see docs/cli/extract.md's 'Known limitation: unmodelled device geometry'."
+    "29 poly-layer shapes not part of any recognised nfet/pfet gate touch contact at 2+ separate points (the resistor-body signature) and carry no resistor-marker layer at all; this deck may not model the device class drawn here, and its terminals have been absorbed into ordinary interconnect as an unintended short -- see docs/cli/extract.md's 'Known limitation: unmodelled device geometry'.",
+    "2 drawn capacitors ('cap_mim_2f0_m4m5_noshield') written as a fixed-value 'C' card (the deck's nominal area+perimeter value) -- PDK process corners (e.g. mimcap_ff/mimcap_ss) do not apply to it, so schematic-vs-extracted deltas at non-typical corners include a capacitor-corner term; pass --pdk to bind the PDK capacitor subcircuit instead. See docs/cli/extract.md's 'SPICE model binding' section."
   ],
   "provenance": {
-    "klt_version": "0.6.0",
-    "klayout_version": "0.30.13",
+    "klt_version": "0.8.0",
+    "klayout_version": "0.30.12",
     "deck": {
       "name": "gf180mcu",
-      "content_hash": "sha256:95c2eb9148b29ded02182aeca4222287ff57f813691d5e2f9f8d7a675f6cb637",
-      "released": false
+      "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
+      "released": true,
+      "options": {
+        "metal_top": "9K",
+        "mim_cap": "cap_mim_2f0_m4m5_noshield",
+        "poly_res": "1k"
+      },
+      "options_explicit": {
+        "metal_top": false,
+        "mim_cap": false,
+        "poly_res": false
+      },
+      "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "gds_sha256": "443ed6629512ed08f62212d3e28f67913558b2e96770ea0de1fdb45cdebaa161"
   },
@@ -115,7 +127,9 @@
     "nets_layout": 47,
     "nets_matched": 47,
     "devices_matched": 70,
-    "category_counts": {}
+    "category_counts": {
+      "device.geometry_not_compared": 2
+    }
   },
   "net_correspondence": {
     "BIAS_OK": "BIAS_OK",

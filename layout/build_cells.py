@@ -188,11 +188,12 @@ IMPLANT_MIN_SPACE_UM = 0.4  # nplus.space.1 / pplus.space.1 (NP.2 / PP.2)
 #: from the nearest n+ tap **of the same well** -- two physically separate
 #: wells do not bridge, so the per-well form is the one both the deck
 #: (``comp.tap_distance.psub.lv.1`` / ``comp.tap_distance.nwell.lv.1``,
-#: klt 0.8.0+) and :func:`_assert_tap_coverage` measure. The pinned 0.6.0
-#: deck (``layout/toolchain.json``) predates the rules, which is why the
+#: klt 0.8.0+) and :func:`_assert_tap_coverage` measure. The 0.6.0 deck this
+#: repo pinned until #400 predated the rules, which is why the
 #: assertion re-derives the invariant at build time, per point (a true
 #: Euclidean disc around every tap, not a nearest-corner test), rather than
-#: waiting for a deck that can see it.
+#: waiting for a deck that can see it -- and still does now that the pinned
+#: deck checks it too.
 TAP_DISTANCE_LIMIT_UM = 20.0
 
 #: Golden MOS model -> the implant its source/drain diffusion must carry
@@ -4885,10 +4886,11 @@ def _reach_disc(dbu: float, radius_um: float, sides: int = 512):
 def _assert_tap_coverage(b: CellBuilder, cell: str) -> None:
     """Build-time tap-distance and tap-tie assertion (#532).
 
-    The pinned deck cannot check either half of the body-tie contract:
-    ``comp.tap_distance.*`` arrived in klt 0.8.0, and the deck has no tap or
-    well-label layer at all, so LVS cannot confirm a tie either
-    (klayout-tools#303). This assertion is the mechanical stand-in, over the
+    The deck cannot check the tie half of the body-tie contract: it has no
+    tap or well-label layer at all, so LVS cannot confirm a tie either
+    (klayout-tools#303). It could not check the distance half either until
+    #400 pinned klt 0.8.0, where ``comp.tap_distance.*`` arrived. This
+    assertion is the build-time stand-in for both, over the
     cell's own flattened geometry:
 
     * **distance** -- *every point* of a MOS source/drain outside all Nwells

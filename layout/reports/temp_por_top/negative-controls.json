@@ -9,6 +9,7 @@
       "exit_code": 3,
       "status": "mismatch",
       "category_counts": {
+        "device.geometry_not_compared": 3,
         "device.unmatched": 1,
         "topology": 1
       }
@@ -20,6 +21,7 @@
       "exit_code": 3,
       "status": "mismatch",
       "category_counts": {
+        "device.geometry_not_compared": 3,
         "device.property": 5,
         "topology": 1
       }
@@ -31,6 +33,7 @@
       "exit_code": 3,
       "status": "mismatch",
       "category_counts": {
+        "device.geometry_not_compared": 3,
         "device.property": 11,
         "topology": 3
       }
