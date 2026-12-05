@@ -2166,6 +2166,8 @@ GDS_HASH_FIELDS: dict[str, tuple[str, ...]] = {
     "extracted-parasitics.json": ("provenance", "gds_sha256"),
     "lvs.json": ("environment", "layout_sha256"),
     "stats.json": ("provenance", "gds_sha256"),
+    # `klt economy` writes its own, prefixed form of the same digest (#755).
+    "economy.json": ("provenance", "input", "content_hash"),
 }
 
 
@@ -2221,7 +2223,7 @@ def check_gds_hash(
             if not recorded:
                 failures.append(f"{cell}: {report_path} has no {field_name}")
                 continue
-            if recorded != actual:
+            if recorded.removeprefix("sha256:") != actual:
                 failures.append(
                     f"{cell}: {report_path} records {field_name}="
                     f"{recorded[:16]}... but {_display_path(gds_path)} is "

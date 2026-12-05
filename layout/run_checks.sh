@@ -24,11 +24,13 @@
 #      passives -- one resistor/bipolar parameter defect) and requires every
 #      applicable one to be reported as a mismatch.
 #
-# A run whose scope includes temp_por_top then re-renders, after the loop,
-# layout/reports/area-breakdown.md (layout/area_breakdown.py): the top cell's
-# footprint -- the number step 5 records -- split by contributor, so an area
-# figure can never drift from the GDS it describes any further than that
-# number can.
+# For temp_por_top alone, step 5 is followed by `klt economy`, which records
+# the tool's own verdict on the area budget (layout/reports/temp_por_top/
+# economy.json). A run whose scope includes temp_por_top then re-renders, after
+# the loop, layout/reports/area-breakdown.md (layout/area_breakdown.py): the
+# top cell's footprint -- the number step 5 records -- split by contributor and
+# quoted beside that verdict, so an area figure can never drift from the GDS it
+# describes any further than that number can.
 #
 # Step 6 is not decoration. A mis-wired LVS invocation that silently compares
 # nothing also reports "match", so a clean run on its own is not evidence; the
@@ -236,6 +238,14 @@ if [ "$REGEN_ALL" -eq 1 ] && [ "$#" -gt 0 ]; then
 fi
 
 load_pin
+
+# The area budget `klt economy` judges the top cell against, in um^2. Read
+# from layout/area_breakdown.py, and only where it is used, so that the
+# report a run quotes and the breakdown it re-renders state one number -- and
+# so --check-env does not depend on the breakdown module.
+area_budget_um2() {
+  python3 layout/area_breakdown.py --budget-um2
+}
 
 if [ "${1:-}" = "--check-env" ]; then
   echo "klt:        $KLT_VERSION ($(command -v klt))"
@@ -469,6 +479,31 @@ print(json.load(open(sys.argv[1]))['layout'].get('top_cell_pins', False))
     red "    STATS FAILED  ($out/stats.json)"
     status=1
     continue
+  fi
+
+  # 5b. The area budget, as klt economy judges it (top cell only) ----------
+  # `klt economy` exits 0 whether the budget passes or fails -- the verdict
+  # is in the report's `budget` block -- and 1 only when it cannot run. The
+  # grid is sized to the footprint so its tiles stay near square.
+  if [ "$cell" = "temp_por_top" ]; then
+    economy_rows="$(python3 - "$out/stats.json" <<'PY'
+import json
+import sys
+
+GRID_COLS = 40  # the --grid-cols this step passes
+bbox = json.load(open(sys.argv[1]))["bbox_um"]
+print(max(1, round(GRID_COLS * bbox["height"] / bbox["width"])))
+PY
+)"
+    if klt economy "$gds" --top "$cell" --budget-um2 "$(area_budget_um2)" \
+      --grid-cols 40 --grid-rows "$economy_rows" --max-empty-regions 8 \
+      --format json >"$out/economy.json"; then
+      green "    ECON  ok      ($out/economy.json)"
+    else
+      red "    ECON  FAILED  ($out/economy.json)"
+      status=1
+      continue
+    fi
   fi
 
   # 6. negative controls -------------------------------------------------

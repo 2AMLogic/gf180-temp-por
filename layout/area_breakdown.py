@@ -4,6 +4,7 @@
     python3 layout/area_breakdown.py             # (re)write the committed report
     python3 layout/area_breakdown.py --check     # exit 1 if that report is stale
     python3 layout/area_breakdown.py --format json
+    python3 layout/area_breakdown.py --budget-um2  # print the budget, for run_checks.sh
 
 `layout/reports/temp_por_top/stats.json` says how big the assembled block's
 bounding box is; this says what fills it. It partitions that box -- the number
@@ -26,13 +27,21 @@ marks its devices with:
 * **spacing** -- everything else inside the cell's own box: design-rule
   keep-out between drawn shapes, and the cell's own placement slack.
 
+Two things here are the tools' own, quoted rather than re-derived:
+``klt economy``'s verdict on the area budget and its coverage of the bounding
+box, read from ``layout/reports/temp_por_top/economy.json``, which
+``layout/run_checks.sh`` writes; and ``klt stats``' layer-summed area, read
+from ``stats.json``. The economy report has to name the committed GDS and
+agree with the partition on the size of the box before it is quoted.
+
 Geometry is read from the committed GDS. A GDS stream carries no net names on
 its shapes, so the top cell is also rebuilt in memory from the generator and
 required to reproduce the committed stream byte for byte before its net tags
 are used: a stale stream fails here rather than being described by tags that
 no longer match it.
 
-Needs the ``klayout`` python module, like ``layout/build_cells.py``.
+Needs the ``klayout`` python module, like ``layout/build_cells.py``. It does
+not run ``klt`` itself: a fresh ``economy.json`` is ``run_checks.sh``'s job.
 """
 
 from __future__ import annotations
@@ -53,6 +62,9 @@ import build_cells as bc  # noqa: E402  (klayout is imported lazily, per-cell)
 TOP = "temp_por_top"
 REPORT = LAYOUT_DIR / "reports" / "area-breakdown.md"
 STATS = LAYOUT_DIR / "reports" / TOP / "stats.json"
+#: ``klt economy``'s report on the same GDS, written by ``run_checks.sh``. The
+#: budget verdict and the coverage figures quoted here are the tool's own.
+ECONOMY = LAYOUT_DIR / "reports" / TOP / "economy.json"
 
 #: The ``area`` row's planning budget in mm^2. The spec row is its home and
 #: the only place a change to it can be recorded; it is read here solely to
@@ -74,29 +86,10 @@ DEVICE_LAYERS = (
 #: Sub-cell interconnect layers, after the device classes have claimed theirs.
 WIRE_LAYERS = (bc.POLY2, bc.METAL1, bc.METAL2, bc.METAL3, bc.METAL5)
 
-#: Everything a current flows in horizontally. Used only for the coverage
-#: cross-check against ``klt stats``, never for the partition.
-CONDUCTING_LAYERS = (
-    bc.COMP,
-    bc.POLY2,
-    bc.METAL1,
-    bc.METAL2,
-    bc.METAL3,
-    bc.METAL4,
-    bc.METAL5,
-)
-
-MAP_COLUMNS = 40
-MAP_SYMBOLS = {
-    "temp_core": "T",
-    "bias_core": "B",
-    "por_comparator": "C",
-    "por_output_chain": "O",
-    "guard": "#",
-    "rail": "=",
-    "route": "+",
-    "whitespace": ".",
-}
+#: One character per decile of a tile's coverage by drawn geometry, least
+#: covered first: a tile under 10 % covered reads as a blank, one at 90 % or
+#: above reads as ``@``.
+COVERAGE_RAMP = " .:-=+*#%@"
 
 LABELS = {
     ("instance", "temp_core"): "instance -- ``temp_core`` (temp-sensor domain)",
@@ -297,55 +290,62 @@ def cell_partition(layout):
     return box, classes
 
 
-def _coverage(layout) -> tuple[int, int]:
-    """Union areas over the top cell: ``(every layer, conducting layers)``, DBU^2."""
-    import klayout.db as kdb
+def load_economy(digest: str, area_um2: float) -> dict:
+    """``klt economy``'s report on the committed top cell, checked before use.
 
-    top = layout.top_cell()
-    every = kdb.Region()
-    conducting = kdb.Region()
-    conducting_set = set(CONDUCTING_LAYERS)
-    for index in range(layout.layers()):
-        info = layout.get_info(index)
-        region = kdb.Region(top.begin_shapes_rec(index)).merged()
-        every |= region
-        if (info.layer, info.datatype) in conducting_set:
-            conducting |= region
-    return every.area(), conducting.area()
-
-
-def occupancy_map(box, classes, columns=MAP_COLUMNS):
-    """A character grid of the footprint, one symbol per dominant contributor.
-
-    Exact: a tile is credited to the class holding the most area inside it.
+    It is the tool's verdict this report quotes -- the area budget and the
+    coverage of the bounding box -- so it has to describe the same GDS as the
+    partition beside it. A report that names another GDS, or that disagrees
+    with the partition on the size of the bounding box, is refused rather than
+    quoted.
     """
-    import klayout.db as kdb
+    try:
+        data = json.loads(ECONOMY.read_text())
+    except (OSError, ValueError) as error:
+        raise SystemExit(
+            f"{_shown(ECONOMY)} is missing or unreadable ({error}): regenerate "
+            "it with `bash layout/run_checks.sh temp_por_top` before measuring "
+            "the breakdown"
+        ) from error
+    recorded = (data.get("provenance") or {}).get("input", {}).get("content_hash")
+    if recorded != f"sha256:{digest}":
+        raise SystemExit(
+            f"{_shown(ECONOMY)} names GDS {str(recorded)[:23]} but the committed "
+            f"{_shown(bc.CELLS_DIR / f'{TOP}.gds')} is sha256:{digest[:16]}: "
+            "regenerate it with `bash layout/run_checks.sh temp_por_top`"
+        )
+    if abs(data["bbox_area_um2"] - area_um2) > 1e-6 * max(1.0, area_um2):
+        raise SystemExit(
+            f"{_shown(ECONOMY)} measures the footprint as "
+            f"{data['bbox_area_um2']} um2, this partition as {area_um2} um2"
+        )
+    if not isinstance(data.get("budget"), dict):
+        raise SystemExit(
+            f"{_shown(ECONOMY)} carries no `budget` block: run_checks.sh must "
+            f"pass `--budget-um2 {AREA_BUDGET_MM2 * 1e6:g}`"
+        )
+    return data
 
-    merged: list[tuple[str, object]] = []
-    for (kind, name), region in classes:
-        symbol = MAP_SYMBOLS.get(name, MAP_SYMBOLS.get(kind))
-        if symbol is None:
-            raise KeyError(f"no map symbol for {(kind, name)}")
-        if merged and merged[-1][0] == symbol:
-            merged[-1] = (symbol, merged[-1][1] | region)
-        else:
-            merged.append((symbol, region))
 
-    step = max(1, box.width() // columns)
+def coverage_map(grid: dict) -> list[str]:
+    """Render ``klt economy``'s whitespace grid, top row first.
+
+    ``grid`` is the report's ``whitespace_grid``: ``cells`` each carry a
+    ``row`` (0 at the bottom), a ``col`` and a ``whitespace_fraction``. Each
+    tile prints as the tenth of its coverage that it falls in.
+    """
+    rows: dict[int, dict[int, float]] = {}
+    for cell in grid["cells"]:
+        rows.setdefault(cell["row"], {})[cell["col"]] = cell["whitespace_fraction"]
+    top = len(COVERAGE_RAMP) - 1
     lines = []
-    for top_y in range(box.top, box.bottom, -step):
-        low_y = max(box.bottom, top_y - step)
-        line = []
-        for left in range(box.left, box.right, step):
-            right = min(box.right, left + step)
-            tile = kdb.Region(kdb.Box(left, low_y, right, top_y))
-            best, best_area = None, -1
-            for symbol, region in merged:
-                area = (region & tile).area()
-                if area > best_area:
-                    best, best_area = symbol, area
-            line.append(best)
-        lines.append("".join(line))
+    for row in sorted(rows, reverse=True):
+        symbols = []
+        for col in range(grid["cols"]):
+            covered = 1.0 - rows[row].get(col, 1.0)
+            tenth = int(covered * 10 + 1e-9)
+            symbols.append(COVERAGE_RAMP[min(top, tenth)])
+        lines.append("".join(symbols))
     return lines
 
 
@@ -385,9 +385,7 @@ def _measure_top():
         "area_um2": box.area() * scale,
         "contributors": contributors,
         "route_inside_instances_um2": _route_inside_instances(classes) * scale,
-        "map": occupancy_map(box, classes),
         "instance_boxes": instance_boxes,
-        "coverage_um2": [a * scale for a in _coverage(layout)],
     }
 
 
@@ -430,7 +428,7 @@ def measure():
 
     total = top["area_um2"]
     budget = AREA_BUDGET_MM2 * 1e6
-    any_layer, conducting = top["coverage_um2"]
+    economy = load_economy(top["gds_sha256"], total)
     return {
         "gds_sha256": top["gds_sha256"],
         "bbox_um": top["bbox_um"],
@@ -440,11 +438,24 @@ def measure():
         "budget_um2": budget,
         "over_budget": total / budget,
         "klt_stats_area_um2": json.loads(STATS.read_text())["total"]["area_um2"],
-        "any_layer_union_um2": any_layer,
-        "conducting_union_um2": conducting,
+        "economy": {
+            "budget_status": economy["budget"]["status"],
+            "budget_margin_um2": economy["budget"]["margin_um2"],
+            "drawn_union_um2": economy["drawn_area_um2"],
+            "utilization": economy["utilization"],
+            "whitespace_fraction": economy["whitespace_fraction"],
+            "empty_regions": [
+                {
+                    "bbox_um": [region["bbox_um"][k] for k in ("left", "bottom", "right", "top")],
+                    "area_um2": region["area_um2"],
+                    "fill_fraction": region["fill_fraction"],
+                }
+                for region in economy["largest_empty_regions"]
+            ],
+            "map": coverage_map(economy["whitespace_grid"]),
+        },
         "contributors": top["contributors"],
         "route_inside_instances_um2": top["route_inside_instances_um2"],
-        "map": top["map"],
         "subcells": cells,
     }
 
@@ -467,22 +478,30 @@ def _label(kind: str, name: str) -> str:
     return LABELS[(kind, name)]
 
 
+def _bbox_text(bbox: list[float]) -> str:
+    return f"({bbox[0]:g}, {bbox[1]:g}) - ({bbox[2]:g}, {bbox[3]:g})"
+
+
 def render(data: dict) -> str:
     total = data["area_um2"]
-    left, bottom, right, top = data["bbox_um"]
+    tool = data["economy"]
     out = [
         f"# Area breakdown -- ``{TOP}``",
         "",
-        "Generated by `python3 layout/area_breakdown.py` from the committed GDS;",
-        "`layout/run_checks.sh` regenerates it after `klt stats`. Do not edit.",
+        "Generated by `python3 layout/area_breakdown.py` from the committed GDS.",
+        "`layout/run_checks.sh` regenerates it after `klt stats` and `klt economy`.",
+        "Do not edit.",
         "",
         "Footprint (`temp_por_top.gds`; DR-022's convention, the top cell's own",
-        f"bounding box): ({left:g}, {bottom:g}) - ({right:g}, {top:g}) µm,",
+        f"bounding box): {_bbox_text(data['bbox_um'])} µm,",
         f"{data['width_um']:.2f} x {data['height_um']:.2f} µm = **{_n(total)} µm²",
         f"= {_mm(total)} mm²**.",
         "",
         f"Against the ≤ {AREA_BUDGET_MM2:g} mm² planning budget",
         f"(`spec/target-spec.md#area`): **{data['over_budget']:.1f}× over**.",
+        f"`klt economy --budget-um2 {data['budget_um2']:g}` judges it",
+        f"**{tool['budget_status']}**, margin {_n(tool['budget_margin_um2'])} µm²",
+        "(`layout/reports/temp_por_top/economy.json`).",
         "",
         f"GDS sha256: `{data['gds_sha256']}`",
         "",
@@ -502,18 +521,33 @@ def render(data: dict) -> str:
     out += [
         f"| **total** | **{_n(total)}** | **100.0 %** | **{_mm(total)}** |",
         "",
-        f" {_n(data['route_inside_instances_um2'])} µm² of top-level wiring lies inside"
-        " the `instance` rows (the jogs at their pins) and is counted under them.",
+        f"{_n(data['route_inside_instances_um2'])} µm² of top-level wiring lies inside",
+        "the `instance` rows (the jogs at their pins) and is counted under them.",
         "",
         "## Where the footprint is empty",
         "",
-        "One character per tile, credited to the class holding the most area in",
-        "it: `T` `B` `C` `O` the four instances, `#` guard ring or moat, `=` rail,",
-        "`+` top-level routing, `.` whitespace. A structure thinner than a tile --",
-        "the ring, the rails, any wire -- does not show unless it dominates its tile.",
+        "`klt economy`'s largest exactly empty rectangles: no drawn shape anywhere",
+        "inside. `fill` is the empty area over the rectangle's own bounding box, so",
+        "1.000 is a rectangle that is empty corner to corner.",
+        "",
+        "| Rectangle (µm) | µm² | fill |",
+        "| --- | ---: | ---: |",
+    ]
+    for region in tool["empty_regions"]:
+        out.append(
+            f"| {_bbox_text(region['bbox_um'])} | {_n(region['area_um2'])} |"
+            f" {region['fill_fraction']:.3f} |"
+        )
+    out += [
+        "",
+        "The same tool's whitespace grid, top row first: one character per tile",
+        "for the share of it covered by drawn geometry, in steps of a tenth --",
+        "a blank under 10 %, then `.` `:` `-` `=` `+` `*` `#` `%` `@` at 90 % and",
+        "above. A structure thinner than a tile -- the ring, the rails, any",
+        "wire -- barely moves its tile.",
         "",
         "```",
-        *data["map"],
+        *tool["map"],
         "```",
         "",
         "## Inside each sub-circuit's own box",
@@ -524,14 +558,13 @@ def render(data: dict) -> str:
         "sums to 100 %.",
         "",
     ]
-    header = ["Class", *[f"``{name}``" for name in data["subcells"]], "all four"]
+    names = list(data["subcells"])
+    header = ["Class", *[f"``{name}``" for name in names], "all four"]
     out.append("| " + " | ".join(header) + " |")
     out.append("|" + "|".join([" --- "] * len(header)) + "|")
-    names = list(data["subcells"])
-    class_names = list(data["subcells"][names[0]]["classes"])
-    for cls in class_names:
-        parts = [f"`{cls}`"]
+    for cls in data["subcells"][names[0]]["classes"]:
         values = [data["subcells"][name]["classes"][cls] for name in names]
+        parts = [f"`{cls}`"]
         for name, value in zip(names, values):
             parts.append(f"{_n(value)} ({_pct(value, data['subcells'][name]['area_um2'])})")
         parts.append(_n(sum(values)))
@@ -542,6 +575,7 @@ def render(data: dict) -> str:
         boxes.append(f"{_n(cell['area_um2'])} ({cell['width_um']:.2f} x {cell['height_um']:.3f})")
     boxes.append(_n(sum(data["subcells"][n]["area_um2"] for n in names)))
     out.append("| " + " | ".join(boxes) + " |")
+    drawn = tool["drawn_union_um2"]
     out += [
         "",
         "## Reading the numbers",
@@ -549,16 +583,15 @@ def render(data: dict) -> str:
         "- The footprint is the top cell's bounding box, which is what the `area`",
         "  row records (DR-022). It is not a sum of drawn shapes: moving one",
         "  instance changes it without changing a single polygon.",
-        "- `klt stats`' `total.area_um2` is a different quantity: every layer's own",
-        "  area added up, so stacked layers are counted once each. Here it reads",
-        f"  {_n(data['klt_stats_area_um2'])} µm² ({_pct(data['klt_stats_area_um2'], total)}",
-        "  of the footprint), the union of every drawn layer is",
-        f"  {_n(data['any_layer_union_um2'])} µm²",
-        f"  ({_pct(data['any_layer_union_um2'], total)}), and the union of the",
-        f"  conducting layers alone is {_n(data['conducting_union_um2'])} µm²",
-        f"  ({_pct(data['conducting_union_um2'], total)}). The `density` `klt stats`",
-        "  reports is the first of these over the footprint, not the fraction of",
-        "  the block that is covered.",
+        "- `klt economy` measures what is drawn. The union of every drawn layer is",
+        f"  {_n(drawn)} µm² ({_pct(drawn, total)} of the footprint, its",
+        f"  `utilization`), and the other {100 * tool['whitespace_fraction']:.1f} % is",
+        "  empty. That emptiness counts the spacing *inside* sub-cells too, where",
+        "  the `whitespace` row above counts only the assembly's own.",
+        f"- `klt stats`' `total.area_um2` ({_n(data['klt_stats_area_um2'])} µm²) is a",
+        "  third quantity: every layer's own area added up, stacked layers counted",
+        "  once each. The `density` it reports is that sum over the footprint, not",
+        "  the fraction of the block that is covered.",
         "- The budget covers everything in this footprint. `spec/target-spec.md#area`",
         "  reads \"Total block area (both sub-blocks, excluding pads)\": both domains,",
         "  their taps and guard rings, all routing and the rails. No contributor",
@@ -585,7 +618,15 @@ def main(argv: list[str] | None = None) -> int:
         default="text",
         help="json prints the measurements; text (default) writes the report",
     )
+    parser.add_argument(
+        "--budget-um2",
+        action="store_true",
+        help="print the area budget in um^2 and exit (run_checks.sh passes it to klt economy)",
+    )
     args = parser.parse_args(argv)
+    if args.budget_um2:
+        print(f"{AREA_BUDGET_MM2 * 1e6:g}")
+        return 0
 
     data = measure()
     if args.format == "json":

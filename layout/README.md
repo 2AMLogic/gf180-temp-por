@@ -326,7 +326,21 @@ the deck-hash consistency gate above; only the GDS-hash gate applies to its
 report (`stats.json`'s spliced-in `provenance.gds_sha256`, same convention as
 `drc.json`/`extract.json`).
 
-**4b. The footprint by contributor** — `stats.json` says how big the box is;
+**4b. The area budget, as the tool judges it** — for `temp_por_top` alone,
+`run_checks.sh` also records [`klt economy`](https://github.com/2AMLogic/klayout-tools)
+(`reports/temp_por_top/economy.json`, #755): its PASS/FAIL against the area
+budget (`--budget-um2`, the number read from `area_breakdown.py`), the union
+of drawn layers over the bounding box, the largest exactly empty rectangles,
+and the dead margin on each edge. It exits 0 whether the budget passes or
+fails — the verdict is in the report's `budget` block — and the report names
+its GDS in `provenance.input.content_hash`, so the GDS-hash gate covers it:
+
+```bash
+klt economy layout/cells/temp_por_top.gds --top temp_por_top \
+  --budget-um2 50000 --grid-cols 40 --grid-rows 24 --format json
+```
+
+**4c. The footprint by contributor** — `stats.json` says how big the box is;
 this says what fills it. After the per-cell loop, a run whose scope includes
 `temp_por_top` re-renders [`reports/area-breakdown.md`](reports/area-breakdown.md):
 
@@ -341,6 +355,8 @@ moat, the rails, each net's top-level wiring, and the whitespace left over —
 and then partitions each sub-cell's own box by the PDK's device markers.
 Geometry comes from the committed GDS; the top cell is rebuilt in memory and
 must reproduce that GDS byte for byte before its net tags are used (#755).
+The budget verdict and the coverage figures it quotes are `klt economy`'s own,
+read from `economy.json`, which has to name the same GDS.
 
 **5. Negative controls — the part that makes step 3 mean anything.** A
 mis-wired LVS invocation that compares nothing also reports `match`, so a clean
@@ -393,6 +409,8 @@ layout/
     <cell>/extracted-parasitics.*  the --parasitics extraction (postlayout.py)
     <cell>/postlayout-smoke.json   that cell's smoke result
     temp_por_top/erc_supply.json   T1 item 11's klt erc supply report (#300)
+    temp_por_top/economy.json      klt economy: the area-budget verdict, coverage
+                                  and empty regions (#755)
     area-breakdown.md              the footprint by contributor (area_breakdown.py,
                                   #755); sums to stats.json's bounding box
 ```

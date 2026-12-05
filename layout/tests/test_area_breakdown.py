@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
+import json
 import re
 import sys
 import tempfile
@@ -50,14 +51,24 @@ class BudgetTest(unittest.TestCase):
         row = next(line for line in spec.splitlines() if '<a id="area"></a>' in line)
         self.assertRegex(row, r"≤\s*" + re.escape(f"{ab.AREA_BUDGET_MM2:g}") + r" mm²")
 
-    def test_every_labelled_class_has_a_map_symbol(self):
-        for kind, name in ab.LABELS:
-            with self.subTest(kind=kind, name=name):
-                symbol = ab.MAP_SYMBOLS.get(name, ab.MAP_SYMBOLS.get(kind))
-                self.assertIn(symbol, set("TBCO#=+."))
+    def test_every_class_the_partition_emits_has_a_label(self):
+        kinds = {
+            ("guard", "perimeter ring"),
+            ("guard", "domain-seam moat"),
+            ("rail", "VDD"),
+            ("rail", "VSS"),
+            ("whitespace", "floorplan slack"),
+        }
+        kinds |= {("instance", cell) for cell, *_ in bc.TOP_PLACEMENT}
+        self.assertEqual(set(ab.LABELS), kinds)
 
     def test_report_path_is_under_layout_reports(self):
         self.assertEqual(ab.REPORT, LAYOUT_DIR / "reports" / "area-breakdown.md")
+
+    def test_budget_um2_flag_prints_the_budget_without_klayout(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(ab.main(["--budget-um2"]), 0)
+        self.assertEqual(out.getvalue().strip(), f"{ab.AREA_BUDGET_MM2 * 1e6:g}")
 
 
 @unittest.skipUnless(kdb is not None, "klayout python module not available")
@@ -126,21 +137,41 @@ class CellPartitionTest(unittest.TestCase):
                     self.assertEqual((region & other).area(), 0)
 
 
-@unittest.skipUnless(kdb is not None, "klayout python module not available")
-class OccupancyMapTest(unittest.TestCase):
-    def test_dominant_class_per_tile(self):
-        half = kdb.Region(kdb.Box(0, 0, 50 * NM, 50 * NM))
-        classes = [
-            (("instance", "temp_core"), half),
-            (
-                ("whitespace", "floorplan slack"),
-                kdb.Region(kdb.Box(0, 0, 100 * NM, 50 * NM)) - half,
-            ),
+class CoverageMapTest(unittest.TestCase):
+    """The map is a rendering of ``klt economy``'s grid, not a second measurement."""
+
+    def grid(self, rows, cols, fractions):
+        cells = [
+            {"row": row, "col": col, "whitespace_fraction": fractions[row][col]}
+            for row in range(rows)
+            for col in range(cols)
         ]
-        self.assertEqual(
-            ab.occupancy_map(kdb.Box(0, 0, 100 * NM, 50 * NM), classes, columns=4),
-            ["TT..", "TT.."],
-        )
+        return {"rows": rows, "cols": cols, "cells": cells}
+
+    def test_top_row_first_and_one_symbol_per_tenth(self):
+        grid = self.grid(2, 4, [[1.0, 0.95, 0.5, 0.0], [0.75, 0.25, 0.05, 1.0]])
+        # Coverage: bottom row 0 %, 5 %, 50 %, 100 %; top row 25 %, 75 %,
+        # 95 %, 0 %. A tile under 10 % covered is a blank whatever is below
+        # that, and 90 % and above is `@`. Top row prints first.
+        self.assertEqual(ab.coverage_map(grid), [":#@ ", "  +@"])
+
+    def test_float_noise_on_a_tenth_boundary_does_not_demote_a_tile(self):
+        # 1 - 0.8 is 0.1999... and 1 - 0.7 is 0.3000...: both are the tenth
+        # they look like, not the one below it.
+        grid = self.grid(1, 2, [[0.8, 0.7]])
+        self.assertEqual(ab.coverage_map(grid), [":-"])
+
+    def test_a_missing_tile_reads_as_empty(self):
+        grid = {"rows": 1, "cols": 3, "cells": [{"row": 0, "col": 1, "whitespace_fraction": 0.0}]}
+        self.assertEqual(ab.coverage_map(grid), [" @ "])
+
+    def test_the_committed_map_is_the_shape_of_the_committed_grid(self):
+        economy = json.loads(ab.ECONOMY.read_text())
+        grid = economy["whitespace_grid"]
+        lines = ab.coverage_map(grid)
+        self.assertEqual(len(lines), grid["rows"])
+        self.assertEqual({len(line) for line in lines}, {grid["cols"]})
+        self.assertIn("\n".join(lines), ab.REPORT.read_text())
 
 
 @unittest.skipUnless(kdb is not None, "klayout python module not available")
@@ -217,6 +248,60 @@ class CommittedLayoutTest(unittest.TestCase):
                 self.assertEqual(run_quiet(["--check"]), 0)
             finally:
                 ab.REPORT = original
+
+    def economy(self, tmp, **changes):
+        report = json.loads(ab.ECONOMY.read_text())
+        report.update(changes)
+        path = Path(tmp) / "economy.json"
+        path.write_text(json.dumps(report))
+        return path
+
+    def test_the_committed_economy_report_is_quoted_verbatim(self):
+        data = ab.measure()
+        economy = json.loads(ab.ECONOMY.read_text())
+        self.assertEqual(data["economy"]["budget_status"], economy["budget"]["status"])
+        self.assertEqual(data["economy"]["budget_margin_um2"], economy["budget"]["margin_um2"])
+        self.assertEqual(data["economy"]["drawn_union_um2"], economy["drawn_area_um2"])
+        self.assertIn(
+            f"`klt economy --budget-um2 {ab.AREA_BUDGET_MM2 * 1e6:g}` judges it",
+            ab.REPORT.read_text(),
+        )
+
+    def test_an_economy_report_for_another_gds_is_refused(self):
+        original = ab.ECONOMY
+        with tempfile.TemporaryDirectory() as tmp:
+            other = self.economy(
+                tmp,
+                provenance={"input": {"content_hash": "sha256:" + "0" * 64, "role": "layout"}},
+            )
+            ab.ECONOMY = other
+            try:
+                with self.assertRaisesRegex(SystemExit, "names GDS"):
+                    ab.measure()
+            finally:
+                ab.ECONOMY = original
+
+    def test_an_economy_report_disagreeing_on_the_footprint_is_refused(self):
+        original = ab.ECONOMY
+        with tempfile.TemporaryDirectory() as tmp:
+            other = self.economy(tmp, bbox_area_um2=1.0)
+            ab.ECONOMY = other
+            try:
+                with self.assertRaisesRegex(SystemExit, "measures the footprint as"):
+                    ab.measure()
+            finally:
+                ab.ECONOMY = original
+
+    def test_an_economy_report_run_without_a_budget_is_refused(self):
+        original = ab.ECONOMY
+        with tempfile.TemporaryDirectory() as tmp:
+            other = self.economy(tmp, budget=None)
+            ab.ECONOMY = other
+            try:
+                with self.assertRaisesRegex(SystemExit, "no `budget` block"):
+                    ab.measure()
+            finally:
+                ab.ECONOMY = original
 
     def test_stale_gds_is_refused_before_it_is_described(self):
         original = bc.CELLS_DIR
