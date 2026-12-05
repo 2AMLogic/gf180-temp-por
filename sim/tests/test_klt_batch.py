@@ -442,6 +442,163 @@ class TranslationTests(BatchTestCase):
         self.assertIn("analysis_steps", self.calls() and json.loads((self.state / "req-0.json").read_text()))
         self.assertNoLocalNgspice()
 
+    # The shape every `run_corners.py` testbench whose `measure` block derives
+    # a quantity from a `.meas` result composes (#761): one solve, control-mode
+    # `meas` lines, then `let`s that read those results.
+    MEAS_DERIVED_DECK = textwrap.dedent(
+        """\
+        * one solve, `meas` results read back by `let`s
+        .param vdd_val=3.3
+        .include "{design}"
+        .lib "{lib}" tt
+        .temp 27.0
+        .control
+        set numdgt=10
+        set noaskquit
+        tran 10u 20m
+        meas tran iasrt1 avg i(vd1) from=0.5m to=0.95m
+        let rst_r = v(resetn)/(v(vdd)+0.001)
+        meas tran rst_min min rst_r from=1m to=2m
+        meas tran trel1 when v(resetn)=1.0 rise=1 td=1.002m
+        let m_iq_na = iasrt1*1e9
+        let m_pulse_ms = (trel1-1.001e-3)*1e3
+        let m_ratio = rst_min
+        let m_vdd = v(vdd)[0]
+        print m_iq_na
+        print m_pulse_ms
+        print m_ratio
+        print m_vdd
+        .endc
+        .end
+        """
+    )
+
+    def test_lets_reading_meas_results_become_a_one_step_request(self):
+        """A scalar request cannot carry this deck: klt runs a file-scope
+        `.meas` only after the whole `.control` block, so its result is not a
+        vector any `expr` let can read (on the fleet every such `let` failed
+        with `RHS "<name>" invalid` while the card printed a value)."""
+        u = self.unit(template=self.MEAS_DERIVED_DECK)
+        self.assertEqual(len(u.steps), 1)
+        name, analysis, step_meas = u.steps[0]
+        self.assertEqual((name, analysis), ("s1", ("tran", "10u 20m")))
+        self.assertEqual(step_meas[:3], (
+            ("iasrt1", "spice", ".meas tran iasrt1 avg i(vd1) from=0.5m to=0.95m"),
+            # a helper `let` a card reads is inlined exactly as on the scalar route
+            ("rst_min", "spice",
+             ".meas tran rst_min min par('v(resetn)/(v(vdd)+0.001)') from=1m to=2m"),
+            ("trel1", "spice", ".meas tran trel1 when v(resetn)=1.0 rise=1 td=1.002m"),
+        ))
+        # the cards run first, then the `let`s read them by bare name
+        self.assertEqual(step_meas[3:], (
+            ("raw_m_iq_na", "expr", "iasrt1*1e9"),
+            ("raw_m_pulse_ms", "expr", "(trel1-1.001e-3)*1e3"),
+            ("raw_m_ratio", "expr", "rst_min"),
+            ("raw_m_vdd", "expr", "v(vdd)[0]"),
+        ))
+        # the deck's own print names come back as klt-derived measurements
+        self.assertEqual(u.measurements, (
+            ("m_iq_na", "expr", "s1.raw_m_iq_na"),
+            ("m_pulse_ms", "expr", "s1.raw_m_pulse_ms"),
+            ("m_ratio", "expr", "s1.raw_m_ratio"),
+            ("m_vdd", "expr", "s1.raw_m_vdd"),
+        ))
+        req = klt_batch._build_request([u], self.pdk, self.cfg())
+        self.assertNotIn("analysis", req)
+        self.assertEqual([m["name"] for m in req["measurements"]],
+                         ["m_iq_na", "m_pulse_ms", "m_ratio", "m_vdd"])
+        self.assertEqual([m["expr"] for m in req["measurements"]],
+                         ["s1.raw_m_iq_na", "s1.raw_m_pulse_ms", "s1.raw_m_ratio", "s1.raw_m_vdd"])
+        (step,) = req["analysis_steps"]
+        self.assertEqual(step["analysis"], {"kind": "tran", "args": "10u 20m"})
+        self.assertEqual([m["name"] for m in step["measurements"]],
+                         ["iasrt1", "rst_min", "trel1", "raw_m_iq_na", "raw_m_pulse_ms",
+                          "raw_m_ratio", "raw_m_vdd"])
+        self.assertEqual([m.get("spice", m.get("expr")) for m in step["measurements"]],
+                         [text for _, _, text in step_meas])
+
+    def test_ratified_limits_ride_the_derived_name_of_a_meas_derived_deck(self):
+        u = self.unit(
+            template=self.MEAS_DERIVED_DECK,
+            specs=(klt_batch.MeasurementSpec("m_pulse_ms", 1.0, None, "por-reset-pulse"),),
+        )
+        (entry,) = [m for m in klt_batch._build_request([u], self.pdk, self.cfg())["measurements"]
+                    if m["name"] == "m_pulse_ms"]
+        self.assertEqual(entry["limits"], {"min": 1.0})
+        self.assertEqual(entry["spec_row"], "por-reset-pulse")
+
+    def test_a_meas_derived_deck_runs_through_the_fake_klt_and_parses(self):
+        u = self.unit(template=self.MEAS_DERIVED_DECK)
+        (out,) = klt_batch.run_units([u], self.cfg())
+        self.assertTrue(out.ok, out.message)
+        self.assertEqual(set(out.values), {"m_iq_na", "m_pulse_ms", "m_ratio", "m_vdd"})
+        self.assertEqual(
+            runner.parse_measurements(out.text()),
+            {"iq_na": 0.125, "pulse_ms": 0.125, "ratio": 0.125, "vdd": 0.125},
+        )
+        req = json.loads((self.state / "req-0.json").read_text())
+        self.assertIn("analysis_steps", req)
+        self.assertNotIn("analysis", req)
+        self.assertNoLocalNgspice()
+
+    def test_a_let_that_does_not_read_a_meas_result_keeps_the_scalar_request(self):
+        deck = self.deck(self.MEAS_DERIVED_DECK).replace(
+            "let m_iq_na = iasrt1*1e9", "let m_iq_na = 2.0*1e9"
+        ).replace("let m_pulse_ms = (trel1-1.001e-3)*1e3", "let m_pulse_ms = 3.0*1e3"
+        ).replace("let m_ratio = rst_min", "let m_ratio = 4.0"
+        ).replace("let m_vdd = v(vdd)[0]", "let m_vdd = v(vdd)[0]")
+        u = klt_batch.translate_deck(
+            deck, key="x", log_path=self.root / "x.log", pdk=self.pdk, deck_dir=self.control / "decks",
+        )
+        self.assertEqual(u.steps, ())
+        self.assertEqual(u.measurements, (
+            ("iasrt1", "spice", ".meas tran iasrt1 avg i(vd1) from=0.5m to=0.95m"),
+            ("rst_min", "spice",
+             ".meas tran rst_min min par('v(resetn)/(v(vdd)+0.001)') from=1m to=2m"),
+            ("trel1", "spice", ".meas tran trel1 when v(resetn)=1.0 rise=1 td=1.002m"),
+            ("m_iq_na", "expr", "2.0*1e9"),
+            ("m_pulse_ms", "expr", "3.0*1e3"),
+            ("m_ratio", "expr", "4.0"),
+            ("m_vdd", "expr", "v(vdd)[0]"),
+        ))
+
+    def test_a_meas_name_is_recognized_only_as_a_whole_identifier(self):
+        deck = self.deck(self.MEAS_DERIVED_DECK)
+        # `trel10` is not `trel1`: with the other `let`s not reading a card
+        # either, the deck stays a scalar request.
+        no_read = (deck.replace("let m_pulse_ms = (trel1-1.001e-3)*1e3",
+                                "let m_pulse_ms = (trel10-1.001e-3)*1e3")
+                       .replace("let m_iq_na = iasrt1*1e9", "let m_iq_na = 1.0*1e9")
+                       .replace("let m_ratio = rst_min", "let m_ratio = 1.0"))
+        u = klt_batch.translate_deck(
+            no_read, key="x", log_path=self.root / "x.log", pdk=self.pdk,
+            deck_dir=self.control / "decks",
+        )
+        self.assertEqual(u.steps, ())
+        self.assertIn(("m_pulse_ms", "expr", "(trel10-1.001e-3)*1e3"), u.measurements)
+        # `v(trel1)` reads the vector `trel1`, which is the `meas` result
+        reads_node = deck.replace("let m_vdd = v(vdd)[0]", "let m_vdd = v(trel1)[0]")
+        u = klt_batch.translate_deck(
+            reads_node, key="x", log_path=self.root / "x.log", pdk=self.pdk,
+            deck_dir=self.control / "decks",
+        )
+        self.assertEqual([s[0] for s in u.steps], ["s1"])
+        self.assertIn(("raw_m_vdd", "expr", "v(trel1)[0]"), u.steps[0][2])
+
+    def test_a_let_reading_a_meas_result_before_that_meas_runs_is_refused(self):
+        card = "meas tran trel1 when v(resetn)=1.0 rise=1 td=1.002m\n"
+        deck = self.deck(self.MEAS_DERIVED_DECK).replace(card, "").replace(
+            ".endc\n", card + ".endc\n"
+        )
+        self.assertEqual(deck.count(card), 1)                      # the card moved, not copied
+        self.assertGreater(deck.index(card), deck.index("let m_pulse_ms"))
+        with self.assertRaises(klt_batch.BatchIncompatible) as caught:
+            klt_batch.translate_deck(
+                deck, key="x", log_path=self.root / "x.log", pdk=self.pdk,
+                deck_dir=self.control / "decks",
+            )
+        self.assertIn("reads `meas` result(s) trel1 before that `meas` runs", str(caught.exception))
+
     def test_single_analysis_request_is_unchanged(self):
         u = self.unit()
         self.assertEqual(u.steps, ())
@@ -969,6 +1126,42 @@ class GridTests(TbFixture):
             for m in req["measurements"]:
                 self.assertNotIn("limits", m, path.name)
                 self.assertNotIn("spec_row", m, path.name)
+
+    def test_a_testbench_deriving_its_measurements_from_meas_results_runs(self):
+        """The `run_corners.py` shape most of this repo's testbenches have:
+        control-mode `meas` lines, then `let`s reading them (#761). On a
+        scalar request every such `let` came back without a value and the
+        whole grid was an error; as a one-step request the grid is ok and the
+        derived values are parsed from the returned log."""
+        (self.root / "tb" / "x.spice").write_text("v1 out 0 pwl(0 0 1m 1)\n")
+        (self.root / "tb" / "tb.json").write_text(json.dumps({
+            "name": "x", "netlist": "x.spice",
+            "analyses": ["tran 10u 1m", "meas tran vhalf find v(out) at=0.5m"],
+            "measure": {"vhalf_v": "vhalf", "vhalf_mv": "vhalf*1e3"},
+        }))
+        self.tb = testbench.load(self.root / "tb")
+        res, _ = self.grid()
+        self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])
+        for r in res:
+            self.assertEqual(r.measurements, {"vhalf_v": 0.125, "vhalf_mv": 0.125})
+        paths = sorted(self.log_dir.glob("klt-*.request.json"))
+        self.assertEqual(len(paths), 2)                      # -40 C and 125 C
+        for path in paths:
+            req = json.loads(path.read_text())
+            self.assertNotIn("analysis", req)
+            (step,) = req["analysis_steps"]
+            self.assertEqual(step["name"], "s1")
+            self.assertEqual(step["analysis"], {"kind": "tran", "args": "10u 1m"})
+            self.assertEqual(step["measurements"], [
+                {"name": "vhalf", "spice": ".meas tran vhalf find v(out) at=0.5m"},
+                {"name": "raw_m_vhalf_v", "expr": "vhalf"},
+                {"name": "raw_m_vhalf_mv", "expr": "vhalf*1e3"},
+            ])
+            self.assertEqual(req["measurements"], [
+                {"name": "m_vhalf_v", "expr": "s1.raw_m_vhalf_v"},
+                {"name": "m_vhalf_mv", "expr": "s1.raw_m_vhalf_mv"},
+            ])
+        self.assertNoLocalNgspice()
 
     def test_a_klt_graded_fail_corner_is_an_error_point_whose_values_are_dropped(self):
         """`_judge`'s contract, pinned: any non-`pass` corner status is a run

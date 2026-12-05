@@ -70,6 +70,20 @@ to a file-scope ``.meas`` card); this is a text transform whose numerical
 equivalence to the local run is verified out-of-band, not here. Any other
 control command (``write``, ``alter`` ...) is rejected.
 
+A ``print``ed ``let`` that reads the result of a ``meas`` line is the one
+shape a scalar request cannot carry. klt places a ``spice`` measurement at
+file scope, where ngspice runs it only after the whole ``.control`` block, so
+the ``expr`` lets cannot see it: on the fleet every such ``let`` failed with
+``RHS "<name>" invalid`` while the card itself printed a value. Such a deck
+becomes a one-step ``analysis_steps[]`` request instead. klt runs a
+step-scoped card as a ``meas`` control command right after the step's
+analysis, the step's ``expr`` lets then read it by bare name exactly as the
+local deck does, and the printed names come back as klt-derived top-level
+``expr`` measurements (``s1.raw_<name>``). Every testbench whose ``measure``
+block derives a quantity from ``.meas`` results -- most of this repo's --
+takes that route; before it existed the batch backend could run only
+``let``/``print``-only testbenches (found by #761's post-layout re-run).
+
 Trace decks (#721). The one further shape is the ``wrdata`` deck the
 ``runner.run_deck_trace`` controls compose: a file-scope analysis, then ``run``
 and ``wrdata <file> <vectors>``. ``wrdata`` cannot run on the fleet (klt owns
@@ -503,6 +517,19 @@ def _inline(expr: str, lets: dict[str, str], wrap: Callable[[str], str]) -> str:
     return expr
 
 
+def _names_measured(expr: str, meas_names: set[str]) -> list[str]:
+    """The ``meas_names`` that ``expr`` reads as a bare identifier.
+
+    The same identifier rule :func:`_inline` uses: a name followed by ``(``
+    is a function call and a name preceded by ``.`` is a plot-qualified
+    reference, and neither reads a measurement.
+    """
+    return sorted(
+        name for name in meas_names
+        if re.search(rf"(?<![\w.]){re.escape(name)}(?![\w(])", expr)
+    )
+
+
 _BRACE_RE = re.compile(r"\{([^{}]*)\}")
 
 
@@ -586,11 +613,14 @@ def translate_deck(
     lets: dict[str, str] = {}          # name -> fully expanded expression
     printed: list[tuple[str, int]] = []   # (let name, index of the solve it follows)
     meas: list[tuple[str, str, str]] = []
+    meas_names: set[str] = set()       # results of the deck's own control-block `meas` lines
+    order: dict[str, int] = {}         # control-block `meas` / `let` name -> line position
     lifted: dict[str, float] = {}
     params: dict[str, str] = {}        # plain-number .param cards kept in the body
     trace_file: str | None = None
     trace_vectors: tuple[str, ...] = ()
     in_control = False
+    position = -1            # control-block line counter: `meas` before `let` or after
 
     def add_meas(name: str, form: str, text_: str) -> None:
         if any(m[0] == name for m in meas):
@@ -618,6 +648,7 @@ def translate_deck(
         low = stripped.lower()
 
         if in_control:
+            position += 1
             if low == ".endc":
                 in_control = False
             elif low == "run":
@@ -653,6 +684,7 @@ def translate_deck(
             elif _LET_RE.match(stripped):
                 m = _LET_RE.match(stripped)
                 lets[m.group(1)] = _inline(m.group(2).strip(), lets, lambda e: f"({e})")
+                order.setdefault(m.group(1), position)
             elif low.startswith("print "):
                 for name in stripped.split()[1:]:
                     if name not in lets:
@@ -668,6 +700,8 @@ def translate_deck(
                 tail = head[3] if len(head) > 3 else ""
                 tail = _inline(tail, lets, lambda e: f"par('{e}')")
                 add_meas(m.group(2), "spice", f".meas {m.group(1).lower()} {m.group(2)} {tail}".rstrip())
+                meas_names.add(m.group(2))
+                order.setdefault(m.group(2), position)
             else:
                 raise BatchIncompatible(
                     f"{key}: control command not expressible in a klt sim request: {stripped}"
@@ -774,6 +808,17 @@ def translate_deck(
     analysis = (analysis[0], _resolve_analysis_args(analysis[1], params, lift_params, key))
     if temp_c is None:
         raise BatchIncompatible(f"{key}: no .temp card; the temperature axis would be undefined")
+    reads = {name: _names_measured(lets[name], meas_names) for name, _ in printed}
+    for name, read in reads.items():
+        ahead = [n for n in read if order[n] > order[name]]
+        if ahead:
+            # ngspice would refuse the local deck the same way (`let` runs
+            # before the `meas` leaves a vector), so it is refused here rather
+            # than silently succeeding on the fleet, where every card runs first.
+            raise BatchIncompatible(
+                f"{key}: `let {name}` reads `meas` result(s) {', '.join(ahead)} before "
+                "that `meas` runs"
+            )
     steps: list = []
     if extra_analyses:
         if meas:
@@ -793,6 +838,23 @@ def translate_deck(
             steps.append((f"s{i + 1}", (kind, args), step_meas))
         for name, at in printed:
             add_meas(name, "expr", f"s{at + 1}.raw_{name}")
+    elif any(reads.values()):
+        # A `let` that reads the result of a control-block `meas` line (route
+        # (c)): the deck runs that `meas` in control mode, where its result
+        # stays in the current plot under its own name, so a later `let` can
+        # read it. As a file-scope `.meas` card it would only run after the
+        # whole `.control` block, from which no `expr` can reach it (observed
+        # on the fleet: every such `let` failed with `RHS "<name>" invalid`
+        # while the card itself printed a value). A one-step
+        # `analysis_steps[]` restores the deck's own order: klt runs a
+        # step-scoped card "as a `meas` control command right after that
+        # step's analysis", and the step's `expr`s then read it by bare name
+        # -- the same semantics the local deck has.
+        step_meas = tuple(meas) + tuple((f"raw_{n}", "expr", lets[n]) for n, _ in printed)
+        steps = (("s1", analysis, step_meas),)
+        meas = []
+        for name, _ in printed:
+            add_meas(name, "expr", f"s1.raw_{name}")
     else:
         for name, _ in printed:
             add_meas(name, "expr", lets[name])
