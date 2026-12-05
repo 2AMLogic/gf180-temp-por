@@ -33,7 +33,7 @@
   "cold_start_docs": [
     {
       "path": "sim/harness/README.md",
-      "sha256": "sha256:436975b605ce112a01e76508033ad3f2e90940abbdb4c919a062b6fe767dbdb0"
+      "sha256": "sha256:24e080d59d1b6b206f13bca8e981ff0f1ccde9e2e7a32049e84a45189a7ab31c"
     }
   ],
   "rows": {
@@ -384,7 +384,7 @@
         },
         {
           "path": "sim/por-brownout-slew/testbench/README.md",
-          "sha256": "sha256:2781757a68717b85100c86006a9038fd3c93f4432ff387c096c035dd471df744"
+          "sha256": "sha256:1c00e854f04d5c39b2dbaaa5fa677f9edec7824ed324dde986b0abb1c89f7d0a"
         },
         {
           "path": "sim/por-brownout-slew/testbench/gen_rung.py",
