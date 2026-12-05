@@ -18,11 +18,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "sha256:a36a2f9a20e22ebba5ee707ccd3c4ff6b04bd4fdd041a23f13816b0f2491394d"
+      "sha256": "sha256:14efb18a7feb501593eb4d9b16bb3ae7248c5718ecb33a06a2ad1a1ec8f9b7e8"
     },
     {
       "path": "spec/target-spec.md",
-      "sha256": "sha256:d78561eeb7c7710fa87699e5499434884afe47821c71d2249be4760d6a2e84ed"
+      "sha256": "sha256:d4bc140634fd9de840d37c70feb39a665c9f074c54071c487fa3d0716506024c"
     }
   ]
 }

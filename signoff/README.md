@@ -41,16 +41,16 @@ artifact, and there is no partition boundary to declare.
 | # | Item | Verdict | What actually backs it |
 |---|---|---|---|
 | 1 | Design sources | **`met`** | `evidence/t1-item-1-design-sources.json`, a generic envelope bound (`artifact_binding.input_verified: true`) to `evidence/inventory-design-sources.json`: the 5 xschem schematics under `design/` and the 5 derived `design/netlist/*.spice`, each with its sha256, plus the regeneration gate `design/netlist.py --check`. **Binding limits below.** |
-| 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:ae403395…`, the hash items 3, 4 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
-| 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:ae403395…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below.** |
-| 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.13, 139/139 nets, 239/239 devices, 5/5 pins. **Warnings-only mismatches and a freshness caveat disclosed below.** |
+| 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:0ce98ca2…`, the hash items 3, 4 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
+| 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:0ce98ca2…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below.** |
+| 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.13, 136/136 nets, 239/239 devices, 5/5 pins, `mismatch_count: 0`, `body_verification.status: verified`. **A freshness caveat is disclosed below.** |
 | 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | The 81-point PVT matrix exists under `sim/*/records/`, but as this repo's own Markdown evidence records — there is no `klt sim` JSON envelope to cite. The manifest already declares `spec_rows."5"` (every `measured`/`derived` row in `evidence/inventory-testbenches.json`, each a gap naming the issue that will cover it: [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388), [#389](https://github.com/2AMLogic/gf180-temp-por/issues/389)); The 0.9.1 grader surfaces the declared gaps as `partial_coverage` (0.8.0 held `no_evidence`); the pin move changed this label only, no evidence moved. |
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. See "Item 6" below for why both row sets fail. |
 | 7 | Post-layout verification | **`unmet` / `check_failed`** | `layout/reports/temp_por_top/pex.json`, a `klt pex` report (`--measure-command` mode) on `layout/cells/temp_por_top.gds` against `design/netlist/temp_por_top.spice`: four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 9153 `delta[]` rows, **48 errored** (all `por-brownout`: the schematic leg yields no value for `treassert`, `trel2`, `trel2_last`, `t_reassert_us`, `t_pulse_regen_ms` and `release_chatter_us` at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`); the three cell-level rows `por-reset-pulse`, `por-reset-valid-floor` and `temp-trim-strategy` are covered by two further `klt pex` reports, `layout/reports/por_output_chain/pex.json` (162 corner decks, 1944 `delta[]` rows, 0 errored, status `pass`) and `layout/reports/temp_core/pex.json` (216 corner decks, 4320 rows, 0 errored, status `pass`), each graded `met` when cited alone but **not cited by the manifest**, because `klt signoff` accepts exactly one `klt pex` citation for item 7 (a list grades `invalid_evidence`); the one remaining declared gap (`spec_rows."7"`) is `temp-accuracy-trimmed` (derived, not a `.meas`; [#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). **`body_bias.status` is `unbiased`** (64 PMOS bodies); see the item 7 section below. |
-| 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:d78561ee…`. **Disclosed exceptions below.** |
+| 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:d4bc1406…`. **Disclosed exceptions below.** |
 | 9 | Testbenches shipped | **`met`** | `evidence/t1-item-9-testbenches.json`, bound to `evidence/inventory-testbenches.json`: all 29 spec rows classified, every measured row mapped to the committed `testbench/` and `testbench-postlayout/` files of 24 `sim/` experiments (each file hashed, with the testbench's own PVT settings from its `tb.json`), the cold-start invocations from `sim/harness/README.md`, and the PDK pin from `.github/workflows/ci.yml`. **Binding limits below.** |
 | 10 | Repo hygiene | **`met`** | `evidence/t1-item-10-repo-hygiene.json`, bound to `evidence/inventory-repo-hygiene.json`: `README.md`, `LICENSE`, `spec/target-spec.md` and `.github/workflows/ci.yml`, each hashed, with four stated assertions re-checked on every run. **Binding limits below.** |
-| 11 | Power delivery (structural) | **`met`** | `layout/reports/temp_por_top/erc_supply.json` (a `klt erc` supply-spec run) plus `layout/reports/temp_por_top/lvs.json`, whose `net_correspondence` carries both supplies ([#300](https://github.com/2AMLogic/gf180-temp-por/issues/300), `ties[]` added by [#310](https://github.com/2AMLogic/gf180-temp-por/issues/310)). The report has `erc_finding_count: 0` — zero `erc.supply_short`, zero `erc.unconnected_net`, and zero `erc.missing_tie`, with all four declared `ties[]` entries graded `checked` (none `skipped`/degenerate) — pinned to `sha256:ae403395…` (the committed GDS) and `sha256:773047b1…` (the committed spec). The grader reports all four ties as caller-asserted (`ties_checked_by_assertion`), three of them resting on an asserted well (`ties_checked_by_well_assertion`) — this is provenance, not a weaker bar; see `layout/README.md`'s "Item 11" section. **Produced with the released `klt 0.7.0`** (PR #351's operator ruling declined to grade item 11 on an earlier unreleased-build run; the report was regenerated on the released tool and the caveat retired — see below), with the spec's own declared coverage disclosed below. |
+| 11 | Power delivery (structural) | **`met`** | `layout/reports/temp_por_top/erc_supply.json` (a `klt erc` supply-spec run) plus `layout/reports/temp_por_top/lvs.json`, whose `net_correspondence` carries both supplies ([#300](https://github.com/2AMLogic/gf180-temp-por/issues/300), `ties[]` added by [#310](https://github.com/2AMLogic/gf180-temp-por/issues/310)). The report has `erc_finding_count: 0` — zero `erc.supply_short`, zero `erc.unconnected_net`, and zero `erc.missing_tie`, with all four declared `ties[]` entries graded `checked` (none `skipped`/degenerate) — pinned to `sha256:0ce98ca2…` (the committed GDS) and `sha256:efb62a55…` (the committed spec). The grader reports all four ties as caller-asserted (`ties_checked_by_assertion`), three of them resting on an asserted well (`ties_checked_by_well_assertion`) — this is provenance, not a weaker bar; see `layout/README.md`'s "Item 11" section. **Produced with the released `klt 0.7.0`** (PR #351's operator ruling declined to grade item 11 on an earlier unreleased-build run; the report was regenerated on the released tool and the caveat retired — see below), with the spec's own declared coverage disclosed below. |
 
 **This report grades fewer items `met` than #145's 10/10, and both are
 honest reads of different questions.** #145 asked "does this repo contain the
@@ -91,15 +91,15 @@ From `layout/reports/temp_por_top/drc.json`'s own `coverage` block:
 `status: clean` means "no violation of the rules this deck actually ran".
 It does not mean the geometry on those unchecked layers, or under those skipped rules, is correct.
 
-### Item 4 — warnings-only mismatches, and a freshness gap the grader cannot close
+### Item 4 — body connectivity now verified, and a freshness gap the grader cannot close
 
-- `mismatch_count: 1`, severity `warning`, category
-  `device.body_unverified`: 29 PMOS body terminals compared against an
-  anonymous, KLayout-synthesized well net rather than a real schematic
-  net — no drawn or derived well-tap geometry resolved those device
-  bodies to a real net. The gf180mcu deck draws no distinct well-tap
-  layer, so body connectivity is **not independently verified** by this
-  compare.
+- `mismatch_count: 0`, `category_counts: {}`, and `body_verification` reports
+  `status: verified` with `device_count: 0` and no findings. Before #532 the
+  committed report carried one `device.body_unverified` warning covering 29 PMOS
+  body terminals that sat on anonymous, KLayout-synthesized well nets; #532 drew
+  the well taps and ties, so every body terminal now resolves to a real net and
+  that warning is gone. Body connectivity is therefore verified by this compare
+  (for the extraction; item 7's `body_bias` figures are a separate matter).
 - Single engine only. No second independent engine's concurring verdict
   (which the checklist marks as strengthening, not required).
 - **The citation now carries a `content_hash` pin.** Through `klt 0.5.0`,
@@ -108,7 +108,7 @@ It does not mean the geometry on those unchecked layers, or under those skipped 
   the grader's staleness gate does not read
   ([klayout-tools#1969](https://github.com/2AMLogic/klayout-tools/issues/1969)).
   The committed `lvs.json` was produced by `klt 0.6.0`, whose
-  `provenance.input.content_hash` is `ae403395…` — byte-identical to the
+  `provenance.input.content_hash` is `0ce98ca2…` — byte-identical to the
   committed `layout/cells/temp_por_top.gds` — and the grader now
   quotes it in item 4's citation. The grader still reports
   `input_verified: null` for it, so it does not itself re-hash the GDS;
@@ -233,9 +233,11 @@ claim states it:
 - **`body_bias.status: "unbiased"`**, `unbiased_device_count: 64`, on six
   deck-synthesized well nets (`$50`, `$51`, `$53`, `$65`, `$100`, `$101`):
   every PMOS body in the extraction sits on an Nwell island the gf180mcu
-  deck found no tie for. That is the same condition `klt lvs` reports as
-  `device.body_unverified` (item 4). It is a property of the deck, not
-  evidence that the drawn wells are untied.
+  deck found no tie for. This is the post-layout extraction's own view and
+  is separate from item 4: `klt lvs` no longer reports
+  `device.body_unverified` (item 4, `mismatch_count: 0`), because #532 drew
+  the taps; the `pex.json` figure is unchanged by that work. It is a property
+  of the extraction deck, not evidence that the drawn wells are untied.
 
 The comparison would be physically wrong if those wells floated, so the
 extracted leg is **patched before it is simulated**; `sim/pex/measure.py`
@@ -383,7 +385,7 @@ papered over:
   inside the spec as a top-level `_comment` key moved verbatim to
   [`layout/cells/temp_por_top.erc-supply-spec-NOTES.md`](../layout/cells/temp_por_top.erc-supply-spec-NOTES.md).
   The spec's content hash moved with it — `provenance.spec.content_hash` is
-  now `sha256:773047b1…` (was `sha256:88b908db…`) — and `check.py`'s
+  now `sha256:efb62a55…` (it was `sha256:773047b1…` before #532 re-stamped the spec, and `sha256:88b908db…` before that) — and `check.py`'s
   freshness gate re-derives the pair on every run.
 - **The spec declares seven layers the stream draws and it declares
   nowhere** — `erc_coverage.layers_in_stream_without_declaration` is

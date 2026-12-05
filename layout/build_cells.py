@@ -182,6 +182,19 @@ IMPLANT_OVERHANG_UM = 0.25
 IMPLANT_MIN_WIDTH_UM = 0.4  # nplus.width.1 / pplus.width.1 (NP.1 / PP.1)
 IMPLANT_MIN_SPACE_UM = 0.4  # nplus.space.1 / pplus.space.1 (NP.2 / PP.2)
 
+#: The DRM's body-tie distance ceiling for 3.3 V devices: DF.14_LV caps an
+#: n+ source/drain outside every Nwell at 20 um from the nearest p+
+#: substrate tap, DF.13_LV caps a p+ source/drain inside an Nwell at 20 um
+#: from the nearest n+ tap **of the same well** -- two physically separate
+#: wells do not bridge, so the per-well form is the one both the deck
+#: (``comp.tap_distance.psub.lv.1`` / ``comp.tap_distance.nwell.lv.1``,
+#: klt 0.8.0+) and :func:`_assert_tap_coverage` measure. The pinned 0.6.0
+#: deck (``layout/toolchain.json``) predates the rules, which is why the
+#: assertion re-derives the invariant at build time, per point (a true
+#: Euclidean disc around every tap, not a nearest-corner test), rather than
+#: waiting for a deck that can see it.
+TAP_DISTANCE_LIMIT_UM = 20.0
+
 #: Golden MOS model -> the implant its source/drain diffusion must carry
 #: (#516). ``DEVICE_CLASS`` in ``layout/lvs_reference.py`` is the source of the
 #: model names; this is the one place the *drawn doping type* is decided from
@@ -421,20 +434,33 @@ def por_comparator_bias_okb_inv(b: CellBuilder) -> None:
 
     Floorplan (um), source column | gate | drain column::
 
-        y=5.6  +--------- Nwell ----------+
-        y=5.0  |  +----- PMOS Comp -----+ |     W = 2.0 um
-        y=3.0  |  +---------------------+ |
-        y=2.4  +--------------------------+
+        y=7.2  +-------------- Nwell ----------------+
+        y=6.7  | +--- n+ well tie strap ---+          |  -> VDD
+        y=5.6  |                                          |
+        y=5.0  |  +----- PMOS Comp -----+                 |  W = 2.0 um
+        y=3.0  |  +---------------------+                 |
+        y=2.4  +------------------------------------------+
         y=2.0        [gate contact]              -> BIAS_OK
-        y=1.0     +----- NMOS Comp -----+        W = 1.0 um
+        y=1.0     +----- NMOS Comp -----+           W = 1.0 um
         y=0.0     +---------------------+
-               x=0    0.5  1.0        1.8
+        y=-0.7    +-- p+ substrate tap strap --+        -> VSS
+        y=-1.7    +-----------------------------+
+               x=-0.2 0  0.5  1.0        1.8  2.0
                       |<L>|  L = 0.5 um
+
+    The tap strap and the well tie (#532) put a body-bias contact within a
+    couple of um of both devices: the DRM's ``DF.13_LV``/``DF.14_LV`` (20 um
+    -- ``comp.tap_distance.*`` in klt 0.8.0+) counted this cell's one NMOS
+    and one PMOS as their own only violations inside ``por_comparator``,
+    through this very instance. Each tap is contacted and strapped on Metal1
+    to the supply its row already carries -- VSS down at the strap, VDD up
+    the clear left margin -- and ``_assert_tap_coverage`` checks both ties at
+    build time.
     """
     # Active. NMOS on field, PMOS in the well.
     b.box(COMP, 0.0, 0.0, 1.8, 1.0)
     b.box(COMP, 0.0, 3.0, 1.8, 5.0)
-    b.box(NWELL, -0.6, 2.4, 2.4, 5.6)
+    b.box(NWELL, -0.6, 2.4, 2.4, 7.2)
     # Source/drain implants, typed by which side of the well each diffusion
     # sits on: n+ on the field NMOS, p+ on the well PMOS (#516). The blankets
     # stay inside the Nwell edge the COMP already keeps (1.0 um -- the well
@@ -456,6 +482,22 @@ def por_comparator_bias_okb_inv(b: CellBuilder) -> None:
     b.box(METAL1, -0.60, 3.75, 0.45, 4.25)  # VDD strap
     b.box(METAL1, -0.60, 1.80, 0.95, 2.20)  # BIAS_OK  (gate)
     b.box(METAL1, 1.20, 0.20, 1.60, 4.30)  # BIAS_OKB (drains)
+
+    # --- substrate tap and Nwell tie (#532) --------------------------------
+    # Both follow their row's edge: a p+ strap 0.7 um below the NMOS comp,
+    # an n+ strap 0.7 um above the PMOS comp, inside the Nwell this cell now
+    # extends to y = 7.2 to enclose. The tie strap is a 1.2 um stub -- one
+    # centred contact -- and its Metal1 cover stops at x = 0.85 so the
+    # parent's BIAS_OKB riser, which lands at x = 1.2..1.6 in this frame
+    # when the cell is instanced, passes 0.35 um clear of it. Each bridge to
+    # its supply spans the VSS/VDD strap's own full x band (-0.60..0.45):
+    # stopping it short of that band leaves a sliver where it meets the
+    # strap cover's inset edge -- a metal1.width.1 neck, which is exactly
+    # how the first cut at this drew it.
+    _tap_strap(b, -0.2, 2.0, 0.0, above=False, implant=PPLUS)
+    b.box(METAL1, -0.60, -0.75, 0.45, 0.25)  # VSS strap down onto the tap
+    _tap_strap(b, -0.2, 1.0, 5.0, above=True, implant=NPLUS, metal_x1=0.85)
+    b.box(METAL1, -0.60, 4.25, 0.45, 5.70)  # VDD strap up onto the tie
 
     b.label("VSS", 0.0, 0.5)
     b.label("VDD", 0.0, 4.0)
@@ -559,6 +601,17 @@ REGION_GAP_UM = 4.0  # spacing between the PMOS and NMOS regions
 GUARD_RING_W_UM = 1.5
 GUARD_RING_CLEAR_UM = 3.0
 TAP_PITCH_UM = 1.0  # contact pitch along guard ring / tap straps
+#: A tap strap's COMP height, and its standoff from the device COMP edge it
+#: follows (#532). The row edges these straps track are ragged (device widths
+#: differ run by run), so each equal-depth run gets its strap at its own
+#: edge -- inside the row a horizontal strap would short fingers together,
+#: and at one end of the whole row it would be too far from the short runs
+#: to satisfy the 20 um tap-distance rules. The standoff keeps the strap's
+#: grown implant clear of the gate poly's 0.3 um overhang past the comp edge:
+#: the blanket's near edge sits TAP_STANDOFF_UM - IMPLANT_OVERHANG_UM
+#: = 0.45 um beyond the comp, 0.15 um past the poly tip.
+TAP_STRAP_H_UM = 1.0
+TAP_STANDOFF_UM = 0.7
 
 # --- bias_core's passive/bipolar block (#90) ------------------------------- #
 #
@@ -1395,9 +1448,13 @@ def _draw_guard_ring(
     Tied to VSS by the caller abutting the VSS rail to it; no floating segment.
     The deck has no tap/well-label layer, so LVS cannot confirm the tie, and
     nothing in the flow checks the ring's continuity either (filed generically
-    as klayout-tools#303) -- that stays a design-review claim for this cell
-    (``layout/README.md``). Returns the four ring rectangles, so a caller with
-    its own topology check (``_top_guard_ring``) need not rebuild them.
+    as klayout-tools#303) -- what the flow *can* check, ``_assert_tap_coverage``
+    (#532), now runs on every cell this module builds and proves each ring
+    polygon is contacted and reaches a labelled supply net; the ring's own
+    closure stays a per-cell claim (``_top_guard_ring`` asserts it for the
+    top cell; ``layout/README.md``). Returns the four ring rectangles, so a
+    caller with its own topology check (``_top_guard_ring``) need not rebuild
+    them.
 
     ``box`` overrides how each COMP/Metal1 rectangle is drawn -- the top cell
     passes ``_TopRoutes.box`` so its shapes carry a net tag; the blanket and
@@ -1426,6 +1483,142 @@ def _draw_guard_ring(
         b.contact(gx0 + half, y)
         b.contact(gx1 - half, y)
     return ring
+
+
+def _equal_depth_runs(
+    spans: list[tuple[float, float, float]],
+) -> list[tuple[float, float, float]]:
+    """Merge x-adjacent same-width device spans into one run (#532).
+
+    ``spans`` is a per-finger ``(x0, x1, width)`` list in table (x) order --
+    exactly what ``_temp_core_body``'s placement loop collects. Two adjacent
+    fingers merge when they abut at the slot pitch and share a width; every
+    interruption (a different width, a differently-typed slot inside the row,
+    a well split) starts a fresh run. Each run is one ragged-row step, and
+    gets one tap strap at its own edge.
+    """
+    runs: list[list[float]] = []
+    for x0, x1, width in spans:
+        if (
+            runs
+            and abs(runs[-1][1] - (x0 - _SLOT_GAP)) < 1e-9
+            and abs(runs[-1][2] - width) < 1e-9
+        ):
+            runs[-1][1] = x1
+        else:
+            runs.append([x0, x1, width])
+    return [(x0, x1, width) for x0, x1, width in runs]
+
+
+def _tap_strap(
+    b: CellBuilder,
+    x0: float,
+    x1: float,
+    edge_y: float,
+    *,
+    above: bool,
+    implant,
+    metal_x1: float | None = None,
+) -> tuple[float, float, float, float]:
+    """One contacted tap strap following a device-row edge (#532).
+
+    A :data:`TAP_STRAP_H_UM`-tall COMP strip :data:`TAP_STANDOFF_UM` beyond
+    ``edge_y`` (above or below it), carrying ``implant`` per #516's blanket
+    convention, contacted at :data:`TAP_PITCH_UM` under a Metal1 cover.
+    Callers pass one strap per equal-depth run (:func:`_equal_depth_runs`);
+    below the NMOS row and above the PMOS row no Poly2 ever reaches, so the
+    strap's contacts land poly-free and the strap itself extracts as tie
+    geometry, never as a parasistic device (a poly crossunder crossing tap
+    COMP would). A strap shorter than one pitch plus its two insets gets a
+    single centred contact -- :func:`_span` would return two centres closer
+    together than ``contact.space.1`` allows. ``metal_x1`` pulls the Metal1
+    cover's right edge in from the strap, for the one strap whose parent
+    routes a riser past it.
+
+    Returns the strap's COMP rectangle, so the caller's riser can land inside
+    its metal.
+    """
+    if above:
+        y0 = edge_y + TAP_STANDOFF_UM
+    else:
+        y0 = edge_y - TAP_STANDOFF_UM - TAP_STRAP_H_UM
+    y1 = y0 + TAP_STRAP_H_UM
+    yc = (y0 + y1) / 2.0
+    b.box(COMP, x0, y0, x1, y1)
+    b.blanket(implant, [(x0, y0, x1, y1)], IMPLANT_OVERHANG_UM)
+    mx1 = x1 + 0.05 if metal_x1 is None else metal_x1
+    b.box(METAL1, x0 - 0.05, y0 - 0.05, mx1, y1 + 0.05)
+    if x1 - x0 < TAP_PITCH_UM + 1.0:
+        b.contact((x0 + x1) / 2.0, yc)
+    else:
+        for x in _span(x0 + 0.5, x1 - 0.5, TAP_PITCH_UM):
+            b.contact(x, yc)
+    return (x0, y0, x1, y1)
+
+
+def _tap_depth_needs_post(depth: float) -> bool:
+    """Whether a run ``depth`` um deep is too deep for one edge strap (#532).
+
+    A strap sits :data:`TAP_STANDOFF_UM` off one edge of its run, so the
+    run's *far* edge is ``depth + TAP_STANDOFF_UM`` from the strap -- measured
+    straight across, which is the nearest the strap can be to that edge. A
+    run deeper than ``TAP_DISTANCE_LIMIT_UM - TAP_STANDOFF_UM`` therefore
+    leaves its far corners out of reach however the strap is drawn.
+    """
+    return depth + TAP_STANDOFF_UM > TAP_DISTANCE_LIMIT_UM
+
+
+def _tap_side_post(
+    b: CellBuilder,
+    strap: tuple[float, float, float, float],
+    far_y: float,
+    *,
+    above: bool,
+    implant,
+) -> float:
+    """Extend a run's tap strap into an L that runs down the run's end (#532).
+
+    ``strap`` is the rectangle :func:`_tap_strap` returned; ``far_y`` is the
+    run's own far edge (the one the strap is not on). The L adds a
+    :data:`TAP_STRAP_H_UM`-wide post :data:`TAP_STANDOFF_UM` beyond the strap's
+    right end, running the whole depth of the run and bridged to the strap by
+    a COMP/Metal1 tongue, contacted at :data:`TAP_PITCH_UM`. Every point of
+    the run is then within the post's standoff plus its own width of a tap,
+    not the run's depth. Returns the post's right edge so a caller that draws
+    a well around the run can keep it enclosed.
+    """
+    sx0, sy0, sx1, sy1 = strap
+    px0 = sx1 + TAP_STANDOFF_UM
+    px1 = px0 + TAP_STRAP_H_UM
+    lo, hi = (far_y, sy1) if above else (sy0, far_y)
+    b.box(COMP, sx1, sy0, px1, sy1)  # tongue: strap -> post
+    b.box(COMP, px0, lo, px1, hi)
+    b.blanket(implant, [(sx1, sy0, px1, sy1), (px0, lo, px1, hi)], IMPLANT_OVERHANG_UM)
+    b.box(METAL1, sx1, sy0 - 0.05, px1 + 0.05, sy1 + 0.05)
+    b.box(METAL1, px0 - 0.05, lo - 0.05, px1 + 0.05, hi + 0.05)
+    xc = (px0 + px1) / 2.0
+    for y in _span(lo + 0.5, hi - 0.5, TAP_PITCH_UM):
+        b.contact(xc, y)
+    return px1
+
+
+def _tap_riser(b: CellBuilder, channel: _Channel, net: str, x: float, y_from: float) -> None:
+    """Carry a tap strap's Metal1 to ``net``'s own channel track (#532).
+
+    ``temp_core``'s channel is the mirror of ``bias_core``'s: horizontal
+    Metal1 tracks crossed by vertical Poly2, so a tap strap outside the row
+    cannot reach a supply track on Metal1 without crossing one. It rises on
+    Metal2 instead -- the layer the passive field already reaches the channel
+    on -- through a Via1 pair: one off the strap's own metal, one onto the
+    track. ``_Channel.anchor`` extends ``net``'s track to cover the landing
+    if it did not reach this far, which only ever lengthens a track inside
+    its own empty band.
+    """
+    x = _snap(x)
+    y_to = channel.anchor(net, x)[1]
+    _m1_to_m2(b, x, y_from)
+    _m2_v(b, x, y_from, y_to)
+    _m1_to_m2(b, x, y_to)
 
 
 def _draw_vss_substrate_tap(
@@ -2883,6 +3076,22 @@ _LANDING = 0.6  # comp edge -> the poly crossunder's landing contact
 _SLOT_GAP = 0.5  # x gap between adjacent device slots
 _WELL_MARGIN = 0.5  # Nwell beyond the comp it holds (>= DF.4d's 0.12)
 _WELL_SPLIT = 2.0  # extra x gap between two differently-biased Nwells
+#: Which net each drawn Nwell's own n+ tie strap (#532) carries it to. The
+#: two wells hold differently-biased PMOS: ``NW1`` is the VDD-biased bulk of
+#: the mirror/cascode/output population, while ``NW2`` holds only the rank-1
+#: input pair, whose schematic bulk is the tail node ``NT`` (the pair's
+#: sources sit there too). The drawn tie has to follow that bulk: a ``VDD``
+#: tie would put the pair's body at a different potential from the one the
+#: schematic was simulated with, and strapping both wells to one net would
+#: short ``NT`` to ``VDD``. (It is not a junction-polarity argument: with the
+#: well at ``VDD`` every p+ in it is reverse-biased; the ``NT`` tie is the
+#: one that needs ``N1``/``N2`` to stay at or below ``NT``, which the
+#: topology guarantees, including in disable where ``NT`` and ``N2`` are
+#: pulled to ``VSS`` together.) The build-time guard below re-derives the
+#: ``NW2`` entry from the row table itself, so a table edit that moves the
+#: pair's source silently changes the well bias instead of the layout
+#: following a stale constant.
+_WELL_TIE_NETS = {"NW1": "VDD", "NW2": "NT"}
 _CONTACT_PITCH = 1.0  # source/drain contact pitch along the channel width
 _ROW_GAP = 3.0  # channel edge -> device row
 
@@ -3255,6 +3464,7 @@ def _temp_core_body(b: CellBuilder) -> None:
 
     x = 0.0
     wells: dict[str, list[tuple[float, float, float]]] = {}
+    nspans: list[tuple[float, float, float]] = []
     for entry in _TEMP_CORE_ROW:
         if entry[0] == "gap":
             x += _WELL_SPLIT
@@ -3275,12 +3485,68 @@ def _temp_core_body(b: CellBuilder) -> None:
         )
         if pmos:
             wells.setdefault(well, []).append((x, x + slot, width))
+        else:
+            nspans.append((x, x + slot, width))
         x += slot + _SLOT_GAP
 
-    for spans in wells.values():
-        x0 = min(span[0] for span in spans) - _WELL_MARGIN
-        x1 = max(span[1] for span in spans) + _WELL_MARGIN
+    # --- the taps and ties (#532) -------------------------------------------
+    # The DRM caps every source/drain at 20 um from a body tie of its own
+    # side (DF.14_LV on the field, DF.13_LV in an Nwell; the deck's
+    # ``comp.tap_distance.*``). The row is 288 um long and ragged -- device
+    # widths run 0.5..32 um -- so one strap at either end reaches nothing.
+    # Each equal-depth run of fingers therefore gets a contacted tap strap at
+    # its own row edge: p+ below the NMOS runs, n+ above the PMOS runs, each
+    # tied to the supply its side carries. See :func:`_tap_strap` for the
+    # strap geometry and :func:`_assert_tap_coverage` for the check that
+    # holds both invariants at build time.
+    drawn_wells = {
+        entry[6] for entry in _TEMP_CORE_ROW if entry[0] != "gap" and entry[6]
+    }
+    assert set(_WELL_TIE_NETS) == drawn_wells, (
+        f"_WELL_TIE_NETS covers {sorted(_WELL_TIE_NETS)} but the row table "
+        f"draws wells {sorted(drawn_wells)}"
+    )
+    for well, tie_net in _WELL_TIE_NETS.items():
+        if tie_net != "VDD":
+            sources = {
+                entry[5]
+                for entry in _TEMP_CORE_ROW
+                if entry[0] != "gap" and entry[6] == well
+            }
+            assert sources == {tie_net}, (
+                f"well {well} is tied to {tie_net!r} but its fingers' "
+                f"sources are {sorted(sources)}: a non-VDD well bias must "
+                "follow its devices' own sources (their schematic bulk), or "
+                "the drawn tie changes the body bias the circuit was "
+                "simulated with"
+            )
+    for rx0, rx1, rwidth in _equal_depth_runs(nspans):
+        rect = _tap_strap(b, rx0, rx1, nrow_y - rwidth, above=False, implant=PPLUS)
+        if _tap_depth_needs_post(rwidth):
+            _tap_side_post(b, rect, nrow_y, above=False, implant=PPLUS)
+        _tap_riser(b, channel, "VSS", rx0 + TAP_PITCH_UM, (rect[1] + rect[3]) / 2.0)
+
+    for well, spans in wells.items():
+        tie_net = _WELL_TIE_NETS[well]
         y1 = prow_y + max(span[2] for span in spans) + _WELL_MARGIN
+        post_x1 = 0.0
+        for rx0, rx1, rwidth in _equal_depth_runs(spans):
+            rect = _tap_strap(
+                b, rx0, rx1, prow_y + rwidth, above=True, implant=NPLUS
+            )
+            _tap_riser(b, channel, tie_net, rx0 + TAP_PITCH_UM, (rect[1] + rect[3]) / 2.0)
+            if _tap_depth_needs_post(rwidth):
+                # A run this deep is out of reach of one edge strap at its
+                # far edge: the post puts a tie beside it.
+                post_x1 = max(
+                    post_x1,
+                    _tap_side_post(b, rect, prow_y, above=True, implant=NPLUS),
+                )
+            # The tie strap rides above the well's own comp, so the well has
+            # to clear the tallest run's strap, not just its comp.
+            y1 = max(y1, rect[3] + _WELL_MARGIN)
+        x0 = min(span[0] for span in spans) - _WELL_MARGIN
+        x1 = max(max(span[1] for span in spans), post_x1) + _WELL_MARGIN
         b.box(NWELL, x0, prow_y - _WELL_MARGIN, x1, y1)
 
     _temp_core_passives(b, channel)
@@ -4575,6 +4841,201 @@ def _assert_implant_types(b: CellBuilder, cell: str) -> None:
                 )
 
 
+#: Cells that already exceeded the per-point tap-distance limit before the
+#: per-point gate existed, and the worst distance each is held to meanwhile.
+#: ``bias_core``'s two Nwells sit 41.2 um and 29.0 um from their only tap
+#: (measured with ``klt tap-distance``); ``temp_por_top`` carries the same
+#: cell. This is a ceiling, not an acceptance: it stops the cell getting
+#: worse; #733 is the issue that fixes it. Every other cell is held to
+#: :data:`TAP_DISTANCE_LIMIT_UM`, and ``temp_core`` -- instanced in the top
+#: cell -- is gated at the limit by its own build.
+_TAP_DISTANCE_CEILINGS = {
+    "bias_core": 41.25,
+    "temp_por_top": 41.25,
+}
+
+
+def _tap_distance_ceiling_um(cell: str) -> float:
+    return _TAP_DISTANCE_CEILINGS.get(cell, TAP_DISTANCE_LIMIT_UM)
+
+
+def _reach_disc(dbu: float, radius_um: float, sides: int = 512):
+    """A circumscribed ``sides``-gon of ``radius_um``, centred on the origin.
+
+    Minkowski-summing a tap with it grows the tap by (at least) the radius in
+    every direction, so what a source/drain is *not* inside afterwards is
+    definitely farther than the radius: the check can only under-report by
+    the polygon's own error, ``radius * (1/cos(pi/sides) - 1)`` -- under half
+    a database unit at 512 sides and 20 um.
+    """
+    import klayout.db as kdb
+
+    r = radius_um / math.cos(math.pi / sides) / dbu
+    return kdb.Polygon(
+        [
+            kdb.Point(
+                round(r * math.cos(2 * math.pi * i / sides)),
+                round(r * math.sin(2 * math.pi * i / sides)),
+            )
+            for i in range(sides)
+        ]
+    )
+
+
+def _assert_tap_coverage(b: CellBuilder, cell: str) -> None:
+    """Build-time tap-distance and tap-tie assertion (#532).
+
+    The pinned deck cannot check either half of the body-tie contract:
+    ``comp.tap_distance.*`` arrived in klt 0.8.0, and the deck has no tap or
+    well-label layer at all, so LVS cannot confirm a tie either
+    (klayout-tools#303). This assertion is the mechanical stand-in, over the
+    cell's own flattened geometry:
+
+    * **distance** -- *every point* of a MOS source/drain outside all Nwells
+      is at most :data:`TAP_DISTANCE_LIMIT_UM` (a true Euclidean disc, not a
+      square or a nearest-corner test) from a p+ tap outside all Nwells, and
+      every point of one inside an Nwell likewise from an n+ tap **of that
+      same well** -- DF.14_LV / DF.13_LV's own per-well form. A cell listed
+      in :data:`_TAP_DISTANCE_CEILINGS` is held to its recorded ceiling
+      instead of the limit, so a known-failing cell cannot get worse. Taps are classified by implant, the way the deck classifies
+      them, so an unmarked in-well p+ dummy emitter is not mistaken for a
+      well tie;
+    * **contacted** -- every tap polygon carries at least one contact;
+    * **tied** -- every tap contact lands on metal that is connected,
+      through the Metal1/Via1/Metal2 graph, to a labelled net (a floating or
+      broken tie fails here), and every substrate tap's cluster is the
+      ``VSS`` net. The *named* net a well tap reaches (VDD for a rail well,
+      the tail node for a source-following well) is proven one level up: a
+      resolved well participates in the LVS net compare, so a mis-tied well
+      is a topology mismatch, not a silent pass --
+      ``layout/lvs_reference.py``'s ``resolved_wells`` names them.
+    """
+    import klayout.db as kdb
+
+    def region(spec) -> kdb.Region:
+        return kdb.Region(b.cell.begin_shapes_rec(b._layer(spec))).merged()
+
+    comp = region(COMP)
+    mos_comp = comp.interacting(region(POLY2))
+    tap_comp = comp - mos_comp
+    nwell = region(NWELL)
+    sub_taps = (tap_comp - nwell).not_outside(region(PPLUS))
+    well_taps = (tap_comp & nwell).not_outside(region(NPLUS))
+    all_taps = sub_taps + well_taps
+    contact = region(CONTACT)
+
+    uncontacted = all_taps.not_interacting(contact)
+    if not uncontacted.is_empty():
+        raise AssertionError(
+            f"{cell}: {uncontacted.count()} tap polygon(s) carry no contact "
+            f"(first offender near {uncontacted.bbox().to_dtype(b.layout.dbu)})"
+        )
+
+    # Per-layer seeds: a label names the net on *its own* layer only. Reading
+    # a Metal1 label as naming whatever Metal2 happens to overlay it would
+    # connect layers that no via joins.
+    seeds: dict[str, dict[str, kdb.Texts]] = {}
+    for layer_name, spec in (("m1", METAL1_LABEL), ("m2", METAL2_LABEL)):
+        for item in b.cell.begin_shapes_rec(b._layer(spec)).each():
+            text = item.shape().text.transformed(item.trans())
+            seeds.setdefault(text.string, {}).setdefault(
+                layer_name, kdb.Texts()
+            ).insert(text)
+    # The full stack a tap's Metal1 can ride to a label: sub-cells tie on
+    # Metal1 (temp_core's risers land on their track), but temp_por_top's
+    # seam moat reaches the VSS rail through Via1 -> Metal2 -> Via2 -> a
+    # Metal3 column -> Via2 -> the Metal2 rail, so leaving Metal3/Via2 out
+    # would strand exactly the tie the moat exists to make.
+    #
+    # Connectivity is tracked per metal layer; adjacent metals join only
+    # through the via between them (a via joins a net's metal to the other
+    # layer's polygon it lands on). Overlapping metals with no via are two
+    # nets, as in the fab -- a merged 2-D conductor would count a strap that
+    # merely crosses its riser as connected (a dropped Via1 would pass).
+    layers = {
+        "m1": region(METAL1), "m2": region(METAL2), "m3": region(METAL3),
+    }
+    vias = {("m1", "m2"): region(VIA1), ("m2", "m3"): region(VIA2)}
+
+    def flood(net_seeds: dict[str, kdb.Texts]) -> dict[str, kdb.Region]:
+        net = {
+            name: layers[name].interacting(net_seeds[name])
+            if name in net_seeds else kdb.Region()
+            for name in layers
+        }
+        while True:
+            before = sum(r.count() for r in net.values())
+            for (lo, hi), via in vias.items():
+                for src, dst in ((lo, hi), (hi, lo)):
+                    cut = via.interacting(net[src])
+                    net[dst] = net[dst] + layers[dst].interacting(cut)
+                    net[dst].merge()
+            if sum(r.count() for r in net.values()) == before:
+                return net
+
+    # A contact lands on Metal1, so a tap contact is on a net only through
+    # that net's *Metal1*: a Metal2 polygon passing over it is not the metal
+    # the contact touches.
+    net_metal = {
+        net_name: flood(net_seeds)["m1"] for net_name, net_seeds in seeds.items()
+    }
+    labelled_metal = sum(net_metal.values(), kdb.Region())
+    tap_contacts = contact.interacting(all_taps)
+    stranded = tap_contacts - labelled_metal
+    if not stranded.is_empty():
+        raise AssertionError(
+            f"{cell}: {stranded.count()} tap contact(s) reach no labelled net "
+            "-- a floating tie is exactly the defect the deck cannot see"
+        )
+    off_supply = contact.interacting(sub_taps) - net_metal.get("VSS", kdb.Region())
+    if not off_supply.is_empty():
+        raise AssertionError(
+            f"{cell}: {off_supply.count()} substrate tap contact(s) sit on a "
+            "net other than VSS -- the substrate tie is the VSS net"
+        )
+
+    # The *per-point* form of the rule: every point of every source/drain
+    # (the MOS comp minus its gate poly -- what the deck's own subject is)
+    # must lie within ``limit`` of a tap of the matching kind. Not "the
+    # nearest corner of each finger": a finger 20.7 um deep with its strap 0.7
+    # um off one edge has its near corner at 0.7 um and its far corner at
+    # 20.7, and a nearest-point test reads that as 0.7. The test below grows
+    # the taps by the limit with a true disc (Minkowski sum, circumscribed so
+    # the grown region can only over-cover) and demands nothing of the
+    # source/drain is left uncovered -- whatever is left is *definitely*
+    # farther than the limit from every tap.
+    limit = _tap_distance_ceiling_um(cell)
+    source_drain = mos_comp - region(POLY2)
+
+    def uncovered(subject: kdb.Region, taps: kdb.Region) -> kdb.Region:
+        if subject.is_empty():
+            return kdb.Region()
+        if taps.is_empty():
+            # A well with no tap of its own is the strongest form of the
+            # violation, not the absence of one.
+            return subject
+        return subject - taps.minkowski_sum(_reach_disc(b.layout.dbu, limit))
+
+    left = uncovered(source_drain - nwell, sub_taps)
+    if not left.is_empty():
+        raise AssertionError(
+            f"{cell}: a source/drain is more than {limit} um from every "
+            f"substrate tap (DF.14_LV caps it at {TAP_DISTANCE_LIMIT_UM} um, "
+            "per point; offender near "
+            f"{left.bbox().to_dtype(b.layout.dbu)})"
+        )
+    for well_poly in nwell.each():
+        well = kdb.Region(well_poly)
+        left = uncovered(source_drain & well, well_taps & well)
+        if not left.is_empty():
+            raise AssertionError(
+                f"{cell}: a source/drain is more than {limit} um from every "
+                f"tap of its own well (DF.13_LV caps it at "
+                f"{TAP_DISTANCE_LIMIT_UM} um, per point; offender near "
+                f"{left.bbox().to_dtype(b.layout.dbu)})"
+            )
+
+
 CELLS = {
     "bias_core": bias_core,
     "por_comparator": por_comparator,
@@ -4589,6 +5050,7 @@ def build(name: str, out_dir: Path) -> Path:
     builder = CellBuilder(name)
     CELLS[name](builder)
     _assert_implant_types(builder, name)
+    _assert_tap_coverage(builder, name)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{name}.gds"
     builder.write(path)

@@ -202,10 +202,10 @@
       "released": false
     },
     "input": {
-      "content_hash": "sha256:f99f531eb4894132a279f0fce1c1e5fbba169ca250dbd5027476cafb9e1db249",
+      "content_hash": "sha256:bb959a85a179b16878f1eb28bccd4d18c37f02f5cf97dff38026b674bc1c70bb",
       "role": "layout"
     },
     "klayout_version_mismatch": true,
-    "gds_sha256": "f99f531eb4894132a279f0fce1c1e5fbba169ca250dbd5027476cafb9e1db249"
+    "gds_sha256": "bb959a85a179b16878f1eb28bccd4d18c37f02f5cf97dff38026b674bc1c70bb"
   }
 }
