@@ -63,7 +63,7 @@ if "--batch-set" in args:
             rep = None
         if mode == "set_member_refused" and k == 0:
             rep = None
-        if isinstance(rep, dict) and "corners" in rep:
+        if isinstance(rep, dict) and ("corners" in rep or rep.get("mode") == "decks"):
             (d / "report.json").write_text(json.dumps(rep))
             entries.append({"index": k, "request": r, "status": "pass", "exit_code": 0,
                             "report": str(d / "report.json"), "error": None})
@@ -88,7 +88,8 @@ while True:
         n_prev += 1
 with fh:
     fh.write(json.dumps(req))
-(state / f"body-{n_prev}.spice").write_text((req_path.parent / req["netlist"]).read_text())
+if "netlist" in req:   # a corner request's body (a deck list ships no body)
+    (state / f"body-{n_prev}.spice").write_text((req_path.parent / req["netlist"]).read_text())
 
 if mode == "refuse":
     print(json.dumps({"error": {"message": "submission refused by the fleet"}})); sys.exit(1)
@@ -101,6 +102,96 @@ if mode == "timeout":
 if mode == "cap_then_ok" and not (state / "capped").exists():
     (state / "capped").write_text("1")
     print(json.dumps({"error": {"message": "exceeds BATCH_MAX_CONCURRENT_INSTANCES (4)"}})); sys.exit(1)
+
+if "decks" in req:
+    # A deck-list request (#767): klt composes and grades nothing, it runs
+    # each deck verbatim and returns the engine's two streams per unit. The
+    # fake "runs" a deck by printing what its `print m_<name>` lines ask for.
+    import hashlib
+    unit_root = Path(args[args.index("-o") + 1])
+    units = []
+    for k, d in enumerate(req["decks"]):
+        if mode == "drop_unit" and k == 0:
+            continue
+        raw = (req_path.parent / d["deck"]).read_bytes()
+        d_out = unit_root / d["id"]; d_out.mkdir(parents=True, exist_ok=True)
+        names = [ln.split()[1] for ln in raw.decode().splitlines()
+                 if ln.strip().startswith("print m_")]
+        lines = [f"{n} = 1.2500000000e-01" for n in names
+                 if not (mode == "missing_meas" and n == names[-1]) and mode != "all_absent"]
+        if mode == "aborted":
+            lines += ["Error: TSTOP is invalid, must be greater than zero.",
+                      "tran simulation(s) aborted"]
+        (d_out / "stdout.bin").write_bytes(("\n".join(lines) + "\n").encode())
+        (d_out / "stderr.bin").write_bytes(b"")
+        status, code, diags = "pass", 0, []
+        if mode == "failed_unit":
+            status, code, diags = "error", 1, [
+                {"severity": "error", "code": "engine_exit", "message": "ngspice exited with code 1"}]
+        if mode == "timeout_unit":
+            status, code, diags = "timeout", None, [
+                {"severity": "error", "code": "timeout", "message": "unit timed out"}]
+        unit = {"id": d["id"], "status": status, "exit_code": code,
+                "timed_out": status == "timeout", "duration_s": 0.5, "engine_version": "47",
+                "deck": d["deck"],
+                "deck_sha256": "0" * 64 if mode == "wrong_deck" else hashlib.sha256(raw).hexdigest(),
+                "stdout": f"{d['id']}/stdout.bin", "stderr": f"{d['id']}/stderr.bin",
+                "outputs": [], "missing_outputs": [], "host_resolved": [], "diagnostics": diags}
+        unit.update(json.loads(os.environ.get("FAKE_KLT_UNIT_PATCH", "{}")) if k == 0 else {})
+        units.append(unit)
+        if mode == "dup_unit" and k == 0:
+            units.append(dict(unit))
+        if mode == "extra_unit" and k == 0:
+            units.append({**unit, "id": "nobody-asked"})
+    if mode == "no_unit_log":
+        (unit_root / req["decks"][0]["id"] / "stdout.bin").unlink()
+
+
+def fleet_env():
+    """`environment` of the fake report, corner or deck-list alike: the fleet
+    job record plus the runner identity every failure mode varies."""
+    env = {"engine": "ngspice"}
+    if mode != "no_remote":
+        env["remote"] = {"provider": "aws-batch-fleet", "job_id": "klt-sim-fake",
+                         "runner_compatibility": "match"}
+        # The model card the runner executed, in klt 0.9.2's shape: a lowercase
+        # 64-hex string or null, plus klt's own client-vs-runner comparison
+        # (`match` / `mismatch` / `not_comparable` + reason).
+        sha = os.environ.get("FAKE_KLT_RUNNER_MODELS_SHA", "")
+        env["remote"]["runner_models_lib_sha256"] = sha or None
+        env["remote"]["models_lib_comparison"] = json.loads(
+            os.environ.get("FAKE_KLT_MODELS_COMPARISON", json.dumps(
+                {"status": "match"} if sha
+                else {"status": "not_comparable", "reason": "runner_hash_unavailable"})))
+        if mode == "mismatch":
+            env["remote"].update(runner_compatibility="mismatch", runner_klt_version="0.0.1",
+                                 client_klt_version="0.0.0+fake")
+        if mode == "legacy_remote":   # an older client that does not report the comparison
+            del env["remote"]["runner_compatibility"]
+            del env["remote"]["runner_models_lib_sha256"]
+            del env["remote"]["models_lib_comparison"]
+        if mode == "fleet_members":
+            # A multi-job submission: klt attaches the comparison per fleet
+            # member rather than on `environment.remote` itself.
+            env["remote"]["fleet"] = [
+                {"job_id": "klt-sim-fake-a", "runner_models_lib_sha256": sha or None,
+                 "models_lib_comparison": env["remote"]["models_lib_comparison"]},
+                {"job_id": "klt-sim-fake-b", "runner_models_lib_sha256": sha or None,
+                 "models_lib_comparison": env["remote"]["models_lib_comparison"]},
+            ]
+            del env["remote"]["runner_models_lib_sha256"]
+            del env["remote"]["models_lib_comparison"]
+    return env
+
+if "decks" in req:
+    report = {"schema_version": 3, "mode": "decks", "backend": "batch", "engine": "ngspice",
+              "status": "pass" if all(u["status"] == "pass" for u in units) else "error",
+              "unit_count": len(units), "passed": sum(u["status"] == "pass" for u in units),
+              "errored": sum(u["status"] == "error" for u in units),
+              "timed_out": sum(u["status"] == "timeout" for u in units),
+              "units": units, "outdir": str(unit_root), "environment": fleet_env()}
+    report.update(json.loads(os.environ.get("FAKE_KLT_REPORT_PATCH", "{}")))
+    print(json.dumps(report)); sys.exit(0)
 
 c = req["corners"]
 procs = [p["name"] if isinstance(p, dict) else p for p in c.get("process", [None])]
@@ -174,39 +265,8 @@ if mode == "dup_corner":
     corners.append(dict(corners[0]))
 if mode == "extra_corner":
     extra = dict(corners[0]); extra["temperature_c"] = 999; corners.append(extra)
-env = {"engine": "ngspice"}
-if mode != "no_remote":
-    env["remote"] = {"provider": "aws-batch-fleet", "job_id": "klt-sim-fake",
-                     "runner_compatibility": "match"}
-    # The model card the runner executed, in klt 0.9.2's shape: a lowercase
-    # 64-hex string or null, plus klt's own client-vs-runner comparison
-    # (`match` / `mismatch` / `not_comparable` + reason).
-    sha = os.environ.get("FAKE_KLT_RUNNER_MODELS_SHA", "")
-    env["remote"]["runner_models_lib_sha256"] = sha or None
-    env["remote"]["models_lib_comparison"] = json.loads(
-        os.environ.get("FAKE_KLT_MODELS_COMPARISON", json.dumps(
-            {"status": "match"} if sha
-            else {"status": "not_comparable", "reason": "runner_hash_unavailable"})))
-    if mode == "mismatch":
-        env["remote"].update(runner_compatibility="mismatch", runner_klt_version="0.0.1",
-                             client_klt_version="0.0.0+fake")
-    if mode == "legacy_remote":   # an older client that does not report the comparison
-        del env["remote"]["runner_compatibility"]
-        del env["remote"]["runner_models_lib_sha256"]
-        del env["remote"]["models_lib_comparison"]
-    if mode == "fleet_members":
-        # A multi-job submission: klt attaches the comparison per fleet
-        # member rather than on `environment.remote` itself.
-        env["remote"]["fleet"] = [
-            {"job_id": "klt-sim-fake-a", "runner_models_lib_sha256": sha or None,
-             "models_lib_comparison": env["remote"]["models_lib_comparison"]},
-            {"job_id": "klt-sim-fake-b", "runner_models_lib_sha256": sha or None,
-             "models_lib_comparison": env["remote"]["models_lib_comparison"]},
-        ]
-        del env["remote"]["runner_models_lib_sha256"]
-        del env["remote"]["models_lib_comparison"]
 print(json.dumps({"schema_version": 3, "status": "pass", "corner_count": len(corners),
-                   "environment": env, "corners": corners}))
+                   "environment": fleet_env(), "corners": corners}))
 '''
 
 FAKE_NGSPICE = '#!/bin/sh\necho "$@" >> "$FAKE_KLT_STATE/ngspice-called"\nexit 0\n'
@@ -1696,6 +1756,84 @@ class BatchSetTests(BatchTestCase):
         self.assertEqual(sorted(p.name for p in (self.root / "evidence").iterdir()),
                          ["klt-solo.report.json", "klt-solo.request.json",
                           "klt-ss_2.97+2.report.json", "klt-ss_2.97+2.request.json"])
+        self.assertNoLocalNgspice()
+
+
+class DeckListTests(BatchTestCase):
+    """``klt sim`` deck-list requests (#767) at the ``klt_batch`` seam:
+    grouping, staging without a ``klt``, and what a submitted deck comes
+    back as. The Monte Carlo path built on them is ``test_run_mc_batch.py``."""
+
+    DECK = "* d\n.control\nset noaskquit\nprint m_v\nprint m_i\n.endc\n"
+
+    def unit(self, key, group, text=DECK, **kw):
+        return klt_batch.DeckUnit(key=key, group=group, text=text,
+                                  log_path=self.control / "logs" / f"{key}.log", **kw)
+
+    def test_units_sharing_a_group_share_one_request_in_first_appearance_order(self):
+        units = [self.unit("a0", "a"), self.unit("b0", "b"), self.unit("a1", "a")]
+        self.assertEqual(klt_batch.group_decks(units), [[0, 2], [1]])
+
+    def test_keys_klt_cannot_use_are_refused_before_anything_is_staged(self):
+        for keys in (["a/b"], ["."], [".."], [""], [7], ["a", "a"]):
+            with self.subTest(keys=keys), self.assertRaises(klt_batch.BatchIncompatible):
+                klt_batch.check_deck_keys(keys)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.root / "stage").exists())
+
+    def test_staging_needs_no_klt_and_writes_decks_includes_spiceinit_and_request(self):
+        (self.bin / "klt").unlink()
+        frag = self.control / "frag.spice"
+        units = [self.unit("a0", "a vth", includes=(frag,), timeout_s=10),
+                 self.unit("a1", "a vth", includes=(frag,), timeout_s=10)]
+        (staged,) = klt_batch.stage_deck_requests(units, self.cfg())
+        self.assertEqual((staged.name, staged.indices, staged.unit_count), ("a_vth", (0, 1), 2))
+        self.assertEqual(staged.path, self.root / "stage" / "a_vth" / "a_vth.json")
+        self.assertEqual(staged.request, {
+            "backend": "batch", "engine": "ngspice",
+            "models": {"pdk": self.pdk.variant, "lib": "libs.tech/ngspice/sm141064.ngspice"},
+            "decks": [
+                {"id": "a0", "deck": "a0.spice", "inputs": [".spiceinit"], "timeout_s": 10},
+                {"id": "a1", "deck": "a1.spice", "inputs": [".spiceinit"], "timeout_s": 10},
+            ],
+            "options": {"timeout_s": 10},
+        })
+        stage = staged.path.parent
+        self.assertEqual((stage / "a0.spice").read_bytes(), units[0].text.encode("utf-8"))
+        self.assertEqual((stage / "frag.spice").read_bytes(), frag.read_bytes())
+        # the file a local run's working directory holds, so the fleet's
+        # `ngspice -b` reads what a local one reads (#216)
+        self.assertEqual((stage / ".spiceinit").read_text(), runner.spiceinit_text())
+        self.assertEqual(sorted(p.name for p in stage.iterdir()),
+                         [".spiceinit", "a0.spice", "a1.spice", "a_vth.json", "frag.spice"])
+
+    def test_an_explicit_poll_timeout_rides_the_batch_block(self):
+        units = [self.unit("a0", "a")]
+        (staged,) = klt_batch.stage_deck_requests(units, self.cfg(poll_timeout_s=99))
+        self.assertEqual(staged.request["batch"], {"poll_timeout_s": 99})
+
+    def test_two_different_includes_cannot_share_a_staged_name(self):
+        here = self.control / "frag.spice"
+        there = self.control / "decks" / "frag.spice"
+        there.write_text("* a different fragment\n")
+        units = [self.unit("a0", "a", includes=(here,)), self.unit("a1", "a", includes=(there,))]
+        with self.assertRaises(klt_batch.BatchIncompatible) as ctx:
+            klt_batch.stage_deck_requests(units, self.cfg())
+        self.assertIn("'frag.spice'", str(ctx.exception))
+        self.assertEqual(self.calls(), [])
+
+    def test_run_decks_submits_one_request_per_group_and_joins_the_streams(self):
+        units = [self.unit("a0", "a"), self.unit("a1", "a"), self.unit("b0", "b")]
+        outs = klt_batch.run_decks(units, self.cfg(batch_set=True))
+        self.assertEqual([(o.unit.key, o.status, o.log_path.name) for o in outs],
+                         [("a0", "ok", "a0.log"), ("a1", "ok", "a1.log"), ("b0", "ok", "b0.log")])
+        for o in outs:
+            # stdout + "\n" + stderr, the local runner's own join
+            self.assertEqual(o.log_path.read_text(), "m_v = 1.2500000000e-01\nm_i = 1.2500000000e-01\n\n")
+        (call,) = [c for c in self.calls() if c[0] == "sim"]
+        first = call.index("--batch-set") + 1
+        self.assertEqual([Path(p).name for p in call[first:call.index("--max-in-flight")]],
+                         ["a.json", "b.json"])
         self.assertNoLocalNgspice()
 
 

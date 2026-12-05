@@ -427,7 +427,9 @@ different.
 
 `sim/run_mc.py` takes `--backend local|batch|auto` (and honours `$KLT_SIM_BACKEND`)
 like `run_corners.py`; on a shared dispatch worker use `--backend batch`, which
-starts no local `ngspice` (see `sim/harness/README.md` § "Batch backend").
+starts no local `ngspice` (see `sim/harness/README.md` § "Batch backend"). On
+that backend each binding point's samples are one `klt sim` deck-list request —
+one fleet job per binding point, not per sample (#767).
 
 A **derived** record may reduce an existing record's raw logs without running
 a simulation — `sim/temp-accuracy-vt/analyze_derived.py`,
