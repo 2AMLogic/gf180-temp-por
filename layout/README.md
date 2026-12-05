@@ -1443,7 +1443,13 @@ cell, so every escape is the shape it was, only shorter. The footprint falls to
 `TOP_LEASES` then names each clearance of the new floorplan with a two-sided
 band and `_top_assert_leased` measures them on the placed instances at build
 time: a gap that grows past its lease fails the generator, and so does a
-sub-cell that grows into one by more than its band allows.
+sub-cell that grows into one by more than its band allows. Both halves are
+workarounds for tool gaps, filed as
+[klayout-tools#8990](https://github.com/2AMLogic/klayout-tools/issues/8990)
+(a leaf cell's area by device class) and
+[klayout-tools#8991](https://github.com/2AMLogic/klayout-tools/issues/8991)
+(a named clearance check); `klt economy --attribute` already makes the
+top-level partition and is not in the pinned 0.6.0.
 [DR-033](../spec/decision-records/DR-033-compact-floorplan-and-lease-whitespace.md)
 records the decision, what the `area` budget covers, and what still separates
 the footprint from it.

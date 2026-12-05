@@ -42,6 +42,13 @@ no longer match it.
 
 Needs the ``klayout`` python module, like ``layout/build_cells.py``. It does
 not run ``klt`` itself: a fresh ``economy.json`` is ``run_checks.sh``'s job.
+
+What ``klt`` would have done itself. The top-level partition mirrors ``klt
+economy --attribute``, which partitions a parent's bounding box into child
+instances and labelled gap components but is not in the pinned ``klt 0.6.0``;
+run beside it on a newer build, the two agree to the um^2. The sub-cell
+partition has no tool equivalent at any version: a leaf cell's area by device
+class is filed as klayout-tools#8990.
 """
 
 from __future__ import annotations

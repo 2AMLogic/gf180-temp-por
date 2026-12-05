@@ -56,9 +56,14 @@ pushed the perimeter +100 µm to keep `por_output_chain`'s gap; the `VSS` rail
 sat 91 µm below the last trunk; the left margin was 134 µm wide to carry five
 columns and two pad tracks; `por_output_chain` (225.8 µm) occupied a third
 column of a 1 146 µm row although `por_comparator` left 120.5 µm of unused
-height above it. **No klt capability forced any of it**, so there is no tool
-issue to file: the compaction is placement-bound, and it is this repository's
-to make.
+height above it. **No klt capability forced any of it**: the compaction is
+placement-bound, and it is this repository's to make. Two capabilities would
+have let the tool do more of the measuring and the guarding, and both are
+filed rather than worked around silently: a leaf cell's area by device class
+(klayout-tools#8990) and a named clearance check between two instances
+(klayout-tools#8991). `klt economy --attribute` already partitions a parent's
+bounding box the way the breakdown's top-level half does, but not in the
+pinned `klt 0.6.0`; on a newer build the two agree to the µm².
 
 ## Decision
 

@@ -4261,6 +4261,11 @@ TOP_RIGHT_PAD_X = 896.0
 #: collision guard: a sub-cell that grows into a gap by a few microns is
 #: fine, and one that outgrows the band fails here rather than as a DRC
 #: violation three constants away.
+#:
+#: This is the tool gap filed as klayout-tools#8991: ``klt economy``'s
+#: AREA-EFF bounds are whole-bbox (each edge's dead margin, utilization, the
+#: largest empty region) and cannot hold one interior gap to its band. When
+#: the tool can judge a named clearance, that is where these belong.
 TOP_LEASES: tuple[tuple[str, float, float], ...] = (
     ("VDD rail above temp_core", 8.0, 16.0),
     ("VDD rail below the perimeter ring", 6.0, 10.0),
