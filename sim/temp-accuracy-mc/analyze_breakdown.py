@@ -83,7 +83,7 @@ sys.path.insert(0, str(REPO_ROOT / "sim"))
 # prints, so the raw logs do not carry it. Re-apply the *same* hook the source
 # record used rather than reimplementing the trim model here -- two copies of
 # that formula is exactly how the two records would drift apart.
-from harness import montecarlo, testbench  # noqa: E402
+from harness import evidence_store, montecarlo, testbench  # noqa: E402
 from harness.cliutil import add_author_arg, now_iso, write_derived_record  # noqa: E402
 from harness.montecarlo import TRIM_REFERENCE_K, temp_trim_terms  # noqa: E402
 from harness.report import RecordExists, source_provenance  # noqa: E402
@@ -100,6 +100,10 @@ BUDGET_UNTRIMMED_C = 3.0
 def load_samples(record_id: str) -> dict[str, list[montecarlo.LoadedSample]]:
     """Per-binding-point samples of one record, from its raw logs.
 
+    The logs are read from wherever ``runner.log_dir_for`` finds them: the
+    committed ``corners/<record-id>/`` of a record that predates DR-030, or
+    the artifact store for a record minted under it.
+
     Lenient on purpose (``errors="replace"``, ``strict=False``): a hand
     note or a sample that produced nothing beside the 500 good dice must
     not take the whole attribution down. The manifest's own labels -- not a
@@ -107,9 +111,6 @@ def load_samples(record_id: str) -> dict[str, list[montecarlo.LoadedSample]]:
     manifest's own ``mc.derive`` hook, re-applied by the shared loader, is
     what puts ``terr_trim_c`` on every sample.
     """
-    log_dir = CORNERS_DIR / record_id
-    if not log_dir.is_dir():
-        raise FileNotFoundError(f"no raw logs at {log_dir}")
     tb = testbench.load(EXPERIMENT_DIR)
     return montecarlo.load_samples(
         tb, record_id, corners_dir=CORNERS_DIR, errors="replace", strict=False
@@ -491,7 +492,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         points = derive_record(args.record_id)
-    except (FileNotFoundError, ValueError) as exc:
+    except (FileNotFoundError, ValueError, evidence_store.EvidenceStoreError) as exc:
         print(exc, file=sys.stderr)
         return 2
 

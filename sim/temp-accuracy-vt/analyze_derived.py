@@ -90,6 +90,7 @@ RECORDS_DIR = EXPERIMENT_DIR / "records"
 
 sys.path.insert(0, str(EXPERIMENT_DIR.parent))
 
+from harness import evidence_store  # noqa: E402
 from harness.cliutil import add_author_arg, now_iso, write_derived_record  # noqa: E402
 from harness.corners import parse_corner_id  # noqa: E402
 from harness.montecarlo import (  # noqa: E402
@@ -466,7 +467,11 @@ def main(argv: list[str] | None = None) -> int:
     add_author_arg(parser)
     args = parser.parse_args(argv)
 
-    points = load_points(CORNERS_DIR, args.record_id)
+    try:
+        points = load_points(CORNERS_DIR, args.record_id)
+    except evidence_store.EvidenceStoreError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     parsed = parse_corner_ids(points)
     if not parsed:
         print("no parseable corner-ids in that record", file=sys.stderr)

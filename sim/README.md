@@ -99,6 +99,21 @@ id is still reserved against the tracked tree (an existing record, snapshot or
 log directory occupies it) and, for the run itself, by an exclusive staging
 directory.
 
+Reading a stored record back needs no manual step. The readers that reduce a
+record's raw logs — `sim/harness/runner.py`'s `load_points()`, so
+`sim/postlayout_delta.py`, `sim/temp-accuracy-vt/analyze_derived.py`,
+`sim/temp-accuracy-mc/analyze_breakdown.py` and `sim/por-iq/analyze_por_iq.py`
+— resolve a record through its manifest when `corners/<record-id>/` is absent:
+each log is fetched with `klt artifact get <manifest>#<name>` (written only
+once its sha256 matches the manifest) into the git-ignored
+`sim/.work/evidence-fetch/<experiment-slug>/<record-id>/`, and read from
+there. Nothing is ever written back under `sim/*/corners/`: a fetched log is a
+stored object's bytes, which CI refuses to see tracked. A fetched copy that
+still matches its manifest entry is reused, so re-running a derivation does
+not fetch again. Without `$KLT_ARTIFACT_BROKER` or a `klt` with `artifact get`
+the readers fail with the same fleet-worker hint as the writers — a plain
+clone cannot derive from a stored record.
+
 ## Summary record format
 
 Each run produces one `records/<record-id>.md` file with the following
@@ -422,6 +437,9 @@ a simulation — `sim/temp-accuracy-vt/analyze_derived.py`,
 all do this, minting `<record-id>-derived` / `<record-id>-breakdown` /
 `<record-id>-postlayout-delta`. A derived record cites its source record(s),
 makes no measurement of its own, and does not supersede the record it reads.
+For a source record minted under DR-030 the raw logs are fetched from the
+artifact store first (see "New records" above); a source record committed
+before it is read in place.
 Its own **Netlist provenance** field quotes what its *source record* says
 about itself (`sim/harness/report.py`'s `source_provenance()`) rather than
 restating a manifest: since #86 an experiment has two manifests, and a record

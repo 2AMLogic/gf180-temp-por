@@ -82,7 +82,7 @@ REPO_ROOT = SIM_DIR.parent
 sys.path.insert(0, str(SIM_DIR))
 
 from build_tb import POSTLAYOUT_DIR, POSTLAYOUT_FRAGMENTS  # noqa: E402
-from harness import report  # noqa: E402
+from harness import evidence_store, report  # noqa: E402
 from harness.cliutil import add_author_arg, fmt, now_iso, write_derived_record  # noqa: E402
 from harness.corners import CORNERS, PvtPoint, parse_corner_id  # noqa: E402
 from harness.runner import PointResult, load_points  # noqa: E402
@@ -626,8 +626,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    extracted_points = load_points(corners_dir, args.record_id)
-    schematic_points = load_points(corners_dir, args.against)
+    try:
+        extracted_points = load_points(corners_dir, args.record_id)
+        schematic_points = load_points(corners_dir, args.against)
+    except evidence_store.EvidenceStoreError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
     if tb.netlist_provenance != "extracted":
         print(

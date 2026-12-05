@@ -634,8 +634,10 @@ def load_samples(
     Returns ``binding label -> that point's samples ordered by integer
     sample index``, one entry per ``mc.binding_points`` label (empty when
     that point left no readable log). ``corners_dir`` defaults to the
-    experiment's own ``corners/`` directory; ``errors`` is passed through to
-    :func:`runner.load_points`.
+    experiment's own ``corners/`` directory, and a record minted under DR-030,
+    whose logs live in the artifact store rather than there, is fetched
+    through its manifest (:func:`runner.log_dir_for`); ``errors`` is passed
+    through to :func:`runner.load_points`.
 
     ``strict`` is the signoff/analysis split. ``True`` (the default) treats
     the directory as evidence: a stem no binding point accounts for, or two

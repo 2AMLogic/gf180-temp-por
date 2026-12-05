@@ -133,6 +133,11 @@ sim/*/control/batch/
 # The exemptions above stay: they cover the evidence already committed.
 sim/.work/evidence-stage/
 
+# Scratch a reader fetches a stored record's bytes back into (DR-030): the
+# derived-record tools' copy of logs that live in the artifact store. Also
+# under sim/.work/; named for the same reason as the staging area.
+sim/.work/evidence-fetch/
+
 # Repo Skills Codex-side machine-local install metadata (never committed)
 .agents/skills/repo/.install-local.json
 
