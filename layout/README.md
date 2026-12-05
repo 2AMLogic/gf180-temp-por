@@ -569,7 +569,7 @@ rest of its net, which is both a larger delay and a more faithful one.
 ### `bias_core` — the shared bias/reference core, whole (#68, completed by #90)
 
 `design/bias_core.sch`'s **50 devices** — all of them — drawn from
-`design/netlist/bias_core.spice`. 435.4 × 286.2 µm, 3685 polygons.
+`design/netlist/bias_core.spice`. 437.1 × 286.2 µm, 3787 polygons.
 
 **What a clean run here covers.** #68 drew the 34 MOS devices and left the
 other 16 out, deliberately: the curated deck recognised `nfet`/`pfet` only, so
@@ -704,7 +704,13 @@ core mirror legs `XMP1`/`XMP2`/`XMP3`.
 continuous VSS-tied p-substrate guard ring (COMP + Metal1, contacted at 1 µm
 pitch, no floating segment) surrounds the cell; the PMOS Nwell has its own
 VDD-tied COMP strap and the PNP array's Nwell a VSS-tied tap ring on three
-sides (open at the bottom, where every escape riser leaves). Before #516 none
+sides (open at the bottom, where every escape riser leaves). Since
+[#733](https://github.com/2AMLogic/gf180-temp-por/issues/733) the strap is
+joined by a contacted n+ tie post down the left side of the 40 µm `XMPIB`
+finger (`_draw_pmos_row_tie_posts`) and the ring by an interior n+ stripe
+through the PNP array (`_pnp_tap_stripe`): with one edge strap alone the
+finger's far corners sat 41.2 µm from the well's only tap and the array's
+centre emitters 29.0 µm from theirs, both over the DRM's 20 µm. Before #516 none
 of that COMP carried an implant, so the deck saw no tap at all and every body
 terminal landed on its synthetic substrate global; #516 drew `Pplus` on the
 ring and strap and `Nplus` on the PNP array's tap ring, and the extraction now
@@ -717,7 +723,10 @@ mis-tied, untied, or physically broken ring would compare clean** in LVS —
 which is why, since #532, `_assert_tap_coverage` runs on every cell at build
 time and proves mechanically that every tap is contacted, reaches a labelled
 net through the drawn metal, carries every point of every source/drain within the DRM's
-20 µm `DF.13_LV`/`DF.14_LV` distance (per point, except `bias_core` and the top cell, held to a recorded ceiling per [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733)), and — for substrate taps — sits on the
+20 µm `DF.13_LV`/`DF.14_LV` distance (per point, for every cell — no cell
+has carried a recorded ceiling since #733 — and the in-well subject is every
+p+ diffusion in the well, PNP emitters included, the same subject
+`klt tap-distance` measures), and — for substrate taps — sits on the
 `VSS` net; and why the resolved-well compare itself proves each well tie
 reaches the net the reference names. What stays a design-review claim is the
 one thing no geometry can name: that `VSS` is the *right* net for the
@@ -734,6 +743,7 @@ Recorded result (`layout/reports/bias_core/`):
 | negative control `topology` | detected (exit 3; `device.unmatched` 1, `topology` 6) |
 | negative control `device-param` | detected (exit 3; `device.property` 5, `topology` 6) |
 | negative control `passive-param` | detected (exit 3; `device.property` 11, `topology` 9) |
+| `klt tap-distance` (klt 0.9.1, per point, 20 µm limit) | **pass** — every point of both Nwells within 20 µm of a tap of its own well: 17.201 µm for the PMOS row's well (2 taps) and 14.001 µm for the PNP tub. The committed report is the top cell's — `signoff/evidence/tap-distance/temp_por_top.tap-distance.json`, its islands 3 and 4, this cell instanced unchanged — and `bias_core.gds` measured on its own reads the same two figures. |
 
 ### `por_comparator` — the POR threshold comparator (#69, sense divider #91)
 
@@ -1173,11 +1183,13 @@ an L down the run's end (the one 20 µm-deep input-pair finger in `NW2`'s
 well; `klt tap-distance` reads that island at 10.7 µm). The earlier per-polygon
 form of the assertion measured each finger's *nearest* point and read 0.7 µm
 for that finger; the per-point form is what caught it. `bias_core`'s two
-Nwells (41.2 µm and 29.0 µm, measured with `klt tap-distance`) fail the same
-per-point rule and are outside #532's scope: `_TAP_DISTANCE_CEILINGS` holds
-`bias_core` and the assembled top cell to those figures so they cannot get
-worse, and [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733) tracks
-the fix. With real taps in every well, the LVS
+Nwells (41.2 µm and 29.0 µm, measured with `klt tap-distance`) failed the same
+per-point rule when #532 landed, and were held to a recorded ceiling meanwhile.
+[#733](https://github.com/2AMLogic/gf180-temp-por/issues/733) drew what they
+were missing — `_draw_pmos_row_tie_posts`, the tile-row counterpart of
+`_tap_side_post`, and the PNP array's interior tap stripe — and no cell has
+carried a ceiling since: `_assert_tap_coverage` reads both at the limit, and
+`klt tap-distance` measures them at 17.2 µm and 14.0 µm. With real taps in every well, the LVS
 compare proves the tie *nets* too: `temp_core`'s wells both resolve
 (`resolved_wells`), so a strap that reached the wrong net is a topology
 mismatch, not a silent pass.
@@ -1432,8 +1444,8 @@ recorded at `layout/reports/temp_por_top/stats.json`):
 ```
 top_cell: temp_por_top
 bbox_um: (-140.25, -540.25) - (1194.25, 254.25)  1334.5 x 794.5
-area_um2: 423941.8761
-density: 0.39984699615023767
+area_um2: 424411.0795
+density: 0.40028953221626484
 ```
 
 Three defensible numbers, all measured off the same committed GDS, differ by
@@ -1443,8 +1455,8 @@ not left implicit:
 | Measure | Value | Source |
 | --- | ---: | --- |
 | **This cell's bounding-box footprint (the row's measurement convention)** | **1334.5 × 794.5 µm = 1 060 260.25 µm² (1.06026025 mm²)** | `stats.json`'s `bbox_um` |
-| Sum of the four sub-cells' own bounding boxes (`bias_core` 435.4 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.005 µm) | 343 709 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward |
-| Drawn-polygon area summed across layers | 423 941.9 µm² ≈ 0.423942 mm² | `stats.json`'s `total.area_um2` |
+| Sum of the four sub-cells' own bounding boxes (`bias_core` 437.1 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.005 µm) | 344 196 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward, and `bias_core`'s 1.7 µm when #733 opened room for the `XMPIB` tie post |
+| Drawn-polygon area summed across layers | 424 411.1 µm² ≈ 0.424411 mm² | `stats.json`'s `total.area_um2` |
 
 The footprint is ~3.1× the sum of the sub-cells' own boxes; the gap is
 floorplan spacing (`TOP_PLACEMENT`'s instance layout, the full-width rails,
@@ -1999,16 +2011,18 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:0ce98ca2442fb16a219d6db432cb959db8370a02a571f070737a0ffed6e43c3c`,
+  sha256:3aa8cb5208c5923c8d530393cd32f700c276dbe55b188cb5ef78f0d4e667b2ba`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
-  sha256:efb62a55466a3fa83845071d4a2ea74f32a0e7e40ad9506690db947298500170`,
+  sha256:6392efd6bb29e6ec4353b31b479bc20d6a03767757eb9ad1f5a323495447fc25`,
   matching the committed spec (first recorded for #300, moved by #310's
-  `ties[]` additions, by the `_comment` removal, and again by #532 — see
+  `ties[]` additions, by the `_comment` removal, by #532 and by #733 — see
   "`erc.missing_tie`: now computed" below for what #310 changed and why the
   hash moved then; #532 moved it by tracking `temp_core`'s two grown wells
   and declaring the real tie straps #532 drew where the spec had named
-  device-comp workarounds).
+  device-comp workarounds; #733 moved it by following `bias_core`'s 1.7 µm
+  wider frame and declaring the two ties #733 drew, the `XMPIB` tie post and
+  the PNP array's interior stripe).
 
 **The run is clean: `erc_finding_count: 0`.** Both declared supplies —
 `VDD` and `VSS`, each `"kind": "supply"` — resolve to exactly one
@@ -2046,7 +2060,7 @@ same GDS pin. The regeneration did move the spec's content hash once more:
 and the spec schema has no comment convention, so the inline `_comment`
 justification block moved verbatim to the sidecar
 [`temp_por_top.erc-supply-spec-NOTES.md`](cells/temp_por_top.erc-supply-spec-NOTES.md)
-(`provenance.spec.content_hash` is now `sha256:efb62a55…`; it was `sha256:773047b1…` before #532 re-stamped the spec). `signoff/README.md`'s
+(`provenance.spec.content_hash` is now `sha256:6392efd6…`; it was `sha256:773047b1…` before #532 re-stamped the spec and `sha256:efb62a55…` before #733 did). `signoff/README.md`'s
 item 11 section carries the claim-side half of this account, including the
 spec-declaration coverage disclosure (`layers_in_stream_without_declaration`)
 that the `klt 0.7.0` tiers doc asks a `met` claim to quote.
@@ -2286,11 +2300,13 @@ The four entries, and what each one is about:
   `por_output_chain`'s PMOS rows, `por_comparator_bias_okb_inv`'s own small
   well), via `well_excludes: ["127/5"]` (drops the two PNP base tubs) and
   `well_excludes_boxes` (drops `temp_core`'s NW2 — see `nw2_tail_well`
-  below). `tap_boxes` names each well's own dedicated VDD tie-strap comp (or,
-  for `temp_core`'s NW1, which draws no separate strap, the source-side half
-  of a real VDD-sourced device's own comp) — this stream draws no implant
-  layer on any MOS device at all, so `tap_requires` cannot name a real tap
-  boolean here (klayout-tools#2199/#2234).
+  below). `tap_boxes` names each well's own dedicated VDD tie-strap comp —
+  for `bias_core`, twice since #733: its row strap and the n+ post beside
+  the 40 µm `XMPIB` finger — or, for `temp_core`'s NW1, which draws no
+  separate strap, the source-side half of a real VDD-sourced device's own
+  comp. This stream draws no implant layer on any MOS device at all, so
+  `tap_requires` cannot name a real tap boolean here
+  (klayout-tools#2199/#2234).
 - **`pnp_base_tubs` -> VSS** — the two vertical-PNP arrays' own base tubs
   (`temp_core`'s and `bias_core`'s), selected by `well_requires: ["127/5"]`
   (klayout-tools#2339): both are diode-connected to their own collector

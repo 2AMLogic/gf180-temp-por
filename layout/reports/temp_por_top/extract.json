@@ -5,7 +5,7 @@
   "top": "temp_por_top",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/temp_por_top/extracted.spice",
-  "netlist_sha256": "57b8c1b8f2f053a12b90232afa4e0658dfa26dc9cdffcb55829f21187cc3b902",
+  "netlist_sha256": "e0a83e33662875f3a34bbb75fc1761566b216ffd64a1fada4f486c4a19ebf796",
   "status": "extracted",
   "device_count": 239,
   "net_count": 136,
@@ -5476,7 +5476,7 @@
       "label_positions_um": [
         {
           "text": "BIAS_OK",
-          "x_um": 104.25,
+          "x_um": 105.95,
           "y_um": -340.2
         },
         {
@@ -5504,7 +5504,7 @@
       "name": "CTAT",
       "pin": true,
       "device_count": 2,
-      "net_id": 90,
+      "net_id": 89,
       "pin_index": 0,
       "label_positions_um": [
         {
@@ -5523,7 +5523,7 @@
       "name": "ENB",
       "pin": false,
       "device_count": 8,
-      "net_id": 84,
+      "net_id": 83,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5571,7 +5571,7 @@
         },
         {
           "text": "IBIAS",
-          "x_um": 38.25,
+          "x_um": 39.95,
           "y_um": -349.0
         },
         {
@@ -5604,7 +5604,7 @@
       "name": "M2D",
       "pin": false,
       "device_count": 4,
-      "net_id": 93,
+      "net_id": 92,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5618,7 +5618,7 @@
       "name": "M3D",
       "pin": false,
       "device_count": 4,
-      "net_id": 92,
+      "net_id": 91,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5674,7 +5674,7 @@
       "name": "NB",
       "pin": false,
       "device_count": 5,
-      "net_id": 87,
+      "net_id": 86,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5730,7 +5730,7 @@
       "name": "NR",
       "pin": false,
       "device_count": 4,
-      "net_id": 91,
+      "net_id": 93,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5744,7 +5744,7 @@
       "name": "NT",
       "pin": false,
       "device_count": 18,
-      "net_id": 83,
+      "net_id": 82,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5786,7 +5786,7 @@
       "name": "PCAS",
       "pin": false,
       "device_count": 9,
-      "net_id": 82,
+      "net_id": 84,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5800,7 +5800,7 @@
       "name": "PG",
       "pin": false,
       "device_count": 12,
-      "net_id": 86,
+      "net_id": 87,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5833,7 +5833,7 @@
       "name": "PTAT",
       "pin": true,
       "device_count": 4,
-      "net_id": 89,
+      "net_id": 90,
       "pin_index": 2,
       "label_positions_um": [
         {
@@ -5951,7 +5951,7 @@
         },
         {
           "text": "VDD",
-          "x_um": 252.9,
+          "x_um": 254.6,
           "y_um": -337.3
         },
         {
@@ -6009,7 +6009,7 @@
         },
         {
           "text": "VSS",
-          "x_um": 252.9,
+          "x_um": 254.6,
           "y_um": -404.7
         },
         {
@@ -6867,7 +6867,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -357.2,
-        "right": 253.9,
+        "right": 255.6,
         "top": -356.8
       },
       "reason": "unmarked"
@@ -6876,7 +6876,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -356.4,
-        "right": 253.9,
+        "right": 255.6,
         "top": -356.0
       },
       "reason": "unmarked"
@@ -6885,7 +6885,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -355.6,
-        "right": 253.9,
+        "right": 255.6,
         "top": -355.2
       },
       "reason": "unmarked"
@@ -6894,7 +6894,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -354.8,
-        "right": 256.5,
+        "right": 258.2,
         "top": -354.4
       },
       "reason": "unmarked"
@@ -6903,7 +6903,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -354.0,
-        "right": 258.5,
+        "right": 260.2,
         "top": -353.6
       },
       "reason": "unmarked"
@@ -6912,7 +6912,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -353.2,
-        "right": 260.5,
+        "right": 262.2,
         "top": -352.8
       },
       "reason": "unmarked"
@@ -6921,7 +6921,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -352.4,
-        "right": 253.9,
+        "right": 255.6,
         "top": -352.0
       },
       "reason": "unmarked"
@@ -6930,7 +6930,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -351.6,
-        "right": 253.9,
+        "right": 255.6,
         "top": -351.2
       },
       "reason": "unmarked"
@@ -6939,7 +6939,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -350.8,
-        "right": 262.5,
+        "right": 264.2,
         "top": -350.4
       },
       "reason": "unmarked"
@@ -6948,7 +6948,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -350.0,
-        "right": 264.5,
+        "right": 266.2,
         "top": -349.6
       },
       "reason": "unmarked"
@@ -6957,7 +6957,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -348.4,
-        "right": 253.9,
+        "right": 255.6,
         "top": -348.0
       },
       "reason": "unmarked"
@@ -6966,7 +6966,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -347.6,
-        "right": 253.9,
+        "right": 255.6,
         "top": -347.2
       },
       "reason": "unmarked"
@@ -6975,7 +6975,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -346.8,
-        "right": 253.9,
+        "right": 255.6,
         "top": -346.4
       },
       "reason": "unmarked"
@@ -6984,7 +6984,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -346.0,
-        "right": 253.9,
+        "right": 255.6,
         "top": -345.6
       },
       "reason": "unmarked"
@@ -6993,7 +6993,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -345.2,
-        "right": 253.9,
+        "right": 255.6,
         "top": -344.8
       },
       "reason": "unmarked"
@@ -7002,7 +7002,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -344.4,
-        "right": 253.9,
+        "right": 255.6,
         "top": -344.0
       },
       "reason": "unmarked"
@@ -7011,7 +7011,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -343.6,
-        "right": 253.9,
+        "right": 255.6,
         "top": -343.2
       },
       "reason": "unmarked"
@@ -7020,7 +7020,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -342.8,
-        "right": 253.9,
+        "right": 255.6,
         "top": -342.4
       },
       "reason": "unmarked"
@@ -7029,7 +7029,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -342.0,
-        "right": 253.9,
+        "right": 255.6,
         "top": -341.6
       },
       "reason": "unmarked"
@@ -7038,7 +7038,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -341.2,
-        "right": 253.9,
+        "right": 255.6,
         "top": -340.8
       },
       "reason": "unmarked"
@@ -7047,7 +7047,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -340.4,
-        "right": 253.9,
+        "right": 255.6,
         "top": -340.0
       },
       "reason": "unmarked"
@@ -7828,15 +7828,6 @@
     },
     {
       "bbox_um": {
-        "left": 255.3,
-        "bottom": -403.2,
-        "right": 424.9,
-        "top": -402.8
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
         "left": 255.35,
         "bottom": 0.35,
         "right": 255.75,
@@ -7855,10 +7846,10 @@
     },
     {
       "bbox_um": {
-        "left": 257.3,
-        "bottom": -402.4,
-        "right": 424.9,
-        "top": -402.0
+        "left": 257.0,
+        "bottom": -403.2,
+        "right": 426.6,
+        "top": -402.8
       },
       "reason": "unmarked"
     },
@@ -7873,10 +7864,10 @@
     },
     {
       "bbox_um": {
-        "left": 259.3,
-        "bottom": -401.6,
-        "right": 424.9,
-        "top": -401.2
+        "left": 259.0,
+        "bottom": -402.4,
+        "right": 426.6,
+        "top": -402.0
       },
       "reason": "unmarked"
     },
@@ -7900,10 +7891,10 @@
     },
     {
       "bbox_um": {
-        "left": 261.3,
-        "bottom": -400.8,
-        "right": 424.9,
-        "top": -400.4
+        "left": 261.0,
+        "bottom": -401.6,
+        "right": 426.6,
+        "top": -401.2
       },
       "reason": "unmarked"
     },
@@ -7918,10 +7909,10 @@
     },
     {
       "bbox_um": {
-        "left": 263.3,
-        "bottom": -400.0,
-        "right": 424.9,
-        "top": -399.6
+        "left": 263.0,
+        "bottom": -400.8,
+        "right": 426.6,
+        "top": -400.4
       },
       "reason": "unmarked"
     },
@@ -7936,28 +7927,10 @@
     },
     {
       "bbox_um": {
-        "left": 265.3,
-        "bottom": -399.2,
-        "right": 424.9,
-        "top": -398.8
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": 265.3,
-        "bottom": -398.4,
-        "right": 424.9,
-        "top": -398.0
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": 265.3,
-        "bottom": -397.6,
-        "right": 424.9,
-        "top": -397.2
+        "left": 265.0,
+        "bottom": -400.0,
+        "right": 426.6,
+        "top": -399.6
       },
       "reason": "unmarked"
     },
@@ -7976,6 +7949,33 @@
         "bottom": 0.35,
         "right": 267.15,
         "top": 3.18
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 267.0,
+        "bottom": -399.2,
+        "right": 426.6,
+        "top": -398.8
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 267.0,
+        "bottom": -398.4,
+        "right": 426.6,
+        "top": -398.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 267.0,
+        "bottom": -397.6,
+        "right": 426.6,
+        "top": -397.2
       },
       "reason": "unmarked"
     },
@@ -8601,10 +8601,10 @@
       "released": false
     },
     "input": {
-      "content_hash": "sha256:0ce98ca2442fb16a219d6db432cb959db8370a02a571f070737a0ffed6e43c3c",
+      "content_hash": "sha256:3aa8cb5208c5923c8d530393cd32f700c276dbe55b188cb5ef78f0d4e667b2ba",
       "role": "layout"
     },
-    "gds_sha256": "0ce98ca2442fb16a219d6db432cb959db8370a02a571f070737a0ffed6e43c3c"
+    "gds_sha256": "3aa8cb5208c5923c8d530393cd32f700c276dbe55b188cb5ef78f0d4e667b2ba"
   },
   "parasitics": null,
   "spef_path": null,
