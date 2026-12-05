@@ -11,6 +11,14 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ### 2026-12-05
 
+- **PR #780**: evidence(sim): re-run the two post-layout Monte Carlo campaigns and derive the record companions on the klt 0.8.0 extraction
+- **PR #779**: fix(sim): run two-solve decks with meas cards on the batch backend as stepped requests
+- **PR #778**: fix(sim): make por-brownout-slew expressible on the batch backend; re-run its 2.30 mV/µs post-layout rung on the committed netlist
+- **PR #775**: fix(sim): return [] from run_batch_decks for an empty point list
+- **Issue #774** (closed): sim: run_batch_decks raises ValueError on an empty point list under --batch-set
+- **Issue #768** (closed): Batch backend cannot express .meas cards in a two-solve deck: temp-core-loop-stability cannot run on the fleet
+- **Issue #766** (closed): Batch backend cannot express a conditional in a .control block: por-brownout-slew cannot run on the fleet
+- **Issue #761** (closed): Post-layout records and deglitch control experiments predate the committed klt 0.8.0 extraction
 - **PR #773**: fix(sim): cite a stored record's manifest in derived records
 - **PR #772**: perf(sim): send Monte Carlo samples to the fleet as one deck-list request per binding point
 - **PR #771**: fix(sim): run meas-derived testbenches on the batch backend; re-run 17 post-layout benches on the klt 0.8.0 extraction
