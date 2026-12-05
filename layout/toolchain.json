@@ -9,38 +9,43 @@
     "moving the pin: bash layout/run_checks.sh --regen-all"
   ],
   "klt": {
-    "version": "klt 0.6.0",
-    "install": "uv tool install --force klayout-tools==0.6.0",
+    "version": "klt 0.8.0",
+    "install": "uv tool install --force klayout-tools==0.8.0",
     "release": {
-      "package_version": "0.6.0",
-      "git_tag": "v0.6.0",
-      "git_commit": "c622e8addb362491664d44ba4d717f354ca88bbd"
+      "package_version": "0.8.0",
+      "git_tag": "v0.8.0",
+      "git_commit": "c572046be644e0407f693f2410f3abb799d68a3a"
     }
   },
   "deck": {
     "name": "gf180mcu",
-    "content_hash": "sha256:95c2eb9148b29ded02182aeca4222287ff57f813691d5e2f9f8d7a675f6cb637",
+    "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
     "resolved_by": [
-      "klt version --format json, run against the pinned klt 0.6.0 build itself",
-      "(installed via `uv tool install --force klayout-tools==0.6.0` into a",
-      "throwaway environment): package_version 0.6.0, git_tag v0.6.0,",
-      "git_commit c622e8addb362491664d44ba4d717f354ca88bbd, is_release true.",
+      "klt version --format json, run against the pinned klt 0.8.0 build itself",
+      "(installed via `uv tool install --force klayout-tools==0.8.0` into a",
+      "throwaway environment): package_version 0.8.0, git_tag v0.8.0,",
+      "git_commit c572046be644e0407f693f2410f3abb799d68a3a, is_release true.",
       "`klt deck resolve --deck gf180mcu --content-hash",
-      "sha256:95c2eb9148b29ded02182aeca4222287ff57f813691d5e2f9f8d7a675f6cb637`",
-      "does not resolve on either the pinned 0.6.0 build or a newer one as of",
-      "this pin move: the subcommand's release-history table covers only",
-      "v0.1.0..v0.5.0, one release behind. run_checks.sh runs it",
-      "opportunistically and reports rather than fails when the lookup misses",
-      "-- the check with teeth is that the klt on PATH actually produces the",
-      "content_hash above, which `klt drc`'s own provenance confirms directly."
+      "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666`",
+      "resolves on the pinned 0.8.0 build itself to v0.8.0 / package_version",
+      "0.8.0 (run_checks.sh runs it as the second half of its gate). The",
+      "check with teeth is unchanged: the klt on PATH actually produces the",
+      "content_hash above, which `klt drc`'s own provenance confirms directly.",
+      "Pin moved 0.6.0 -> 0.8.0 by #400; layout/drc-newer-klt-triage.md is the",
+      "record of what the 0.8.0 deck adds and why every rule it adds had to be",
+      "fixed in the generators before the pin could move."
     ]
   },
   "why_the_version_string_is_not_enough": [
     "`klt --version` reports the package version, which a source build made",
-    "after a tag still carries -- so a post-tag build of klayout-tools and the",
-    "released v0.6.0 both say `klt 0.6.0` while shipping different decks. The",
-    "deck content hash is what tells them apart. This repo's committed evidence",
-    "once named a deck hash no release ships (#258) precisely because only the",
-    "version string was ever checked, and then only after the fact."
+    "after a tag still carried through 0.6.0 -- so a post-tag build of",
+    "klayout-tools and the released v0.6.0 both said `klt 0.6.0` while",
+    "shipping different decks. Since 0.8.0 a git build reports a",
+    "dev version with a `+g<sha>` suffix (klayout-tools#2823), so the version",
+    "string tells those two apart again; the deck content hash stays the",
+    "identity regardless, because it is what the committed evidence itself",
+    "names. This repo's committed evidence once named a deck hash no release",
+    "ships (#258) precisely because only the version string was ever checked,",
+    "and then only after the fact."
   ]
 }

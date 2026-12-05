@@ -14,10 +14,15 @@
   "total": {
     "area_um2": 91929.731,
     "density": 0.7377308334673499,
+    "merged_area_um2": 91844.12920000001,
+    "merged_density": 0.7370438839182393,
     "polygon_count": 3685,
-    "vertex_count": 14750
+    "vertex_count": 14750,
+    "flattened_polygon_count": 3685,
+    "flattened_vertex_count": 14750
   },
   "layers": null,
+  "density_windows": null,
   "provenance": {
     "gds_sha256": "443ed6629512ed08f62212d3e28f67913558b2e96770ea0de1fdb45cdebaa161"
   }

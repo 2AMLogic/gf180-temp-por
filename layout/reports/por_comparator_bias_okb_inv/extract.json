@@ -1,11 +1,15 @@
 {
-  "schema_version": 3,
-  "file": "layout/cells/por_comparator_bias_okb_inv.gds",
+  "schema_version": 4,
+  "file": {
+    "path": "layout/cells/por_comparator_bias_okb_inv.gds",
+    "scope": "repo"
+  },
   "deck": "gf180mcu",
   "top": "por_comparator_bias_okb_inv",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/por_comparator_bias_okb_inv/extracted.spice",
   "netlist_sha256": "867a51239c5638ee9ba8b9a0e5d5ecfcbadd68a7c5c9c3f79f7bf23a559f6f29",
+  "netlist_normalized_sha256": "86628896eff688b0bd2f396921e84b833dd4aad5bdd25c8c4ebf5ef18693a0b8",
   "status": "extracted",
   "device_count": 2,
   "net_count": 4,
@@ -22,6 +26,18 @@
     "pfet",
     "bjt",
     "cap_mim_2f0_m4m5_noshield",
+    "cap_nmos_03v3",
+    "cap_nmos_03v3_dn",
+    "cap_pmos_03v3",
+    "cap_pmos_03v3_dn",
+    "cap_nmos_06v0",
+    "cap_nmos_06v0_dn",
+    "cap_pmos_06v0",
+    "cap_pmos_06v0_dn",
+    "cap_nmos_03v3_b",
+    "cap_pmos_03v3_b",
+    "cap_nmos_06v0_b",
+    "cap_pmos_06v0_b",
     "resistor",
     "diode_nd2ps_06v0",
     "diode_pd2nw_06v0"
@@ -129,20 +145,41 @@
   "abstracted_cells": [],
   "unmodelled_poly": [],
   "merged_net_labels": [],
+  "split_net_labels": [],
   "voltage_domain_warnings": [],
+  "missing_flavour_markers": [],
+  "unsupported_devices": [],
   "unbiased_pmos_body_nets": [],
   "single_terminal_nets": [],
   "dead_metal": [],
   "matched_device_groups": [],
+  "def_pin_promotion": null,
+  "pin_renames": null,
+  "rename_declared_pins": false,
+  "declared_pins": null,
+  "def_pins": null,
+  "label_layers": null,
+  "probes": [],
   "pdk": null,
   "provenance": {
-    "klt_version": "0.6.0",
-    "klayout_version": "0.30.13",
+    "klt_version": "0.8.0",
+    "klayout_version": "0.30.12",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
-      "content_hash": "sha256:95c2eb9148b29ded02182aeca4222287ff57f813691d5e2f9f8d7a675f6cb637",
-      "released": false
+      "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
+      "released": true,
+      "options": {
+        "metal_top": "9K",
+        "mim_cap": "cap_mim_2f0_m4m5_noshield",
+        "poly_res": "1k"
+      },
+      "options_explicit": {
+        "metal_top": false,
+        "mim_cap": false,
+        "poly_res": false
+      },
+      "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
       "content_hash": "sha256:92b3ba65ac0124517dc3512ed22b832edf8e46426d9fc7ff09c8360868c4cdb8",
@@ -157,5 +194,17 @@
     "extract__device__count": 2,
     "extract__net__count": 4,
     "extract__pin__count": 4
+  },
+  "timing": {
+    "stages": {
+      "read_layout": 0.0,
+      "device_extraction": 0.005,
+      "diagnostics": 0.0,
+      "netlist_write": 0.0,
+      "netlist_hash": 0.0,
+      "netlist_normalized_hash": 0.0
+    },
+    "total_seconds": 0.089,
+    "unattributed_seconds": 0.083
   }
 }

@@ -56,7 +56,8 @@ checks four declared well/substrate-tie classes: zero findings, all four
 checked, none skipped. This checks connectivity using asserted tap/well
 geometry; it does not establish implant correctness or latch-up sign-off.
 [`layout/README.md`](layout/README.md#ercmissing_tie-now-computed-310)
-documents that scope and the separate `klt` build used for this report.
+documents that scope and the `klt` build the report answers to (the pinned
+`klt 0.8.0` since #400).
 
 **The assembled footprint measures 1.06026 mm² (1334.5 × 794.5 µm).**
 This block's stated reason to exist includes that a small, self-contained
@@ -83,7 +84,7 @@ routed to its own open issue rather than absorbed. One target was
 re-costed against measured evidence through a decision record (DR-018),
 not quietly relaxed. And the block's cross-domain IR-drop and crosstalk
 question is **not answered by anything in this repository**. The current
-`klt 0.6.0` extraction models per-net resistance as a star and includes
+`klt 0.8.0` extraction models per-net resistance as a star and includes
 vertical-overlap coupling, so first-order rail drop and coupling are now
 represented. It still lacks distributed route resistance and lateral/fringe
 coupling; the older records used a model with neither effect. As the
@@ -228,7 +229,7 @@ files](#mapping-the-proposals-spec-table-to-output-files)" below).
 | gf180mcu PDK | `open_pdks` commit `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` — the revision new `sim/` evidence and `.github/workflows/ci.yml` are taken against (older records were minted against the previous pinned build and name their own build; see [DR-032](spec/decision-records/DR-032-open-pdks-revision-for-sim-evidence.md)) | device models | `pip install ciel && ciel enable --pdk gf180mcu f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (installs into `~/.ciel/`), or an equivalent [`volare`](https://github.com/efabless/volare)/[IIC-OSIC-TOOLS](https://github.com/iic-jku/iic-osic-tools)-provisioned install |
 | `xschem` | ≥ 3.4.7 | schematic capture / netlist export — **not** needed to run `make check`/`make smoke`/`make characterize` below, which simulate the netlists already committed under `design/netlist/`; only needed to regenerate them | build from source per [`design/README.md`](design/README.md)'s Requirements note (Ubuntu's apt package below 3.4.7 has a netlisting regression) |
 | python3 | ≥ 3.9 | the simulation harness itself | stdlib only — no pip packages needed for `make check`/`make smoke`/`make characterize` (`make check` also needs `klt`, next row) |
-| `klayout-tools` (`klt`) 0.6.0 | pinned in [`layout/toolchain.json`](layout/toolchain.json) | layout DRC/LVS/extraction | `uv tool install --force klayout-tools==0.6.0` — brings the KLayout engine `klt` runs on; the layout flow's full prerequisite list is in [`layout/README.md`](layout/README.md#prerequisites) |
+| `klayout-tools` (`klt`) 0.8.0 | pinned in [`layout/toolchain.json`](layout/toolchain.json) | layout DRC/LVS/extraction | `uv tool install --force klayout-tools==0.8.0` — brings the KLayout engine `klt` runs on; the layout flow's full prerequisite list is in [`layout/README.md`](layout/README.md#prerequisites) |
 
 The last row is listed for completeness of the open-source flow this project
 uses end to end ([`layout/README.md`](layout/README.md)); it is **not**

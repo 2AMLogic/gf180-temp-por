@@ -1,11 +1,15 @@
 {
-  "schema_version": 1,
-  "file": "layout/cells/temp_por_top.gds",
+  "schema_version": 2,
+  "file": {
+    "path": "layout/cells/temp_por_top.gds",
+    "scope": "repo"
+  },
   "spec": "layout/cells/temp_por_top.erc-supply-spec.json",
   "pdk": null,
   "findings_only": false,
   "gate_role": "poly2",
   "gate_count": 48,
+  "antenna_tables_omitted": false,
   "gates": [
     {
       "gate_id": "gate0",
@@ -4564,8 +4568,8 @@
   },
   "ties_disclosure": null,
   "provenance": {
-    "klt_version": "0.7.0",
-    "klayout_version": "0.30.13",
+    "klt_version": "0.8.0",
+    "klayout_version": "0.30.12",
     "pdk": null,
     "deck": null,
     "input": {

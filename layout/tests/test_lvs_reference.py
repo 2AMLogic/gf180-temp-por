@@ -1152,8 +1152,10 @@ class TempCoreTest(
     def test_every_pnp_emitter_is_within_the_drms_tap_distance(self):
         # DRM DF.13_LV -- klt 0.8.0+'s comp.tap_distance.nwell.lv.1 -- caps
         # the distance of an Nwell tap from PCOMP inside the same well at
-        # 20 um. The pinned 0.6.0 deck cannot see the rule
-        # (layout/drc-newer-klt-triage.md #2), so this recomputes the
+        # 20 um. The 0.6.0 deck this repo pinned until #400 could not see
+        # the rule (layout/drc-newer-klt-triage.md #2), and the 0.8.0 deck's
+        # own comp.tap_distance.* is a per-polygon transcription
+        # (signoff/README.md, item 3), so this recomputes the
         # worst-case emitter-to-tap distance from the array's own constants:
         # the tap material is the base ring's COMP bands plus the interior
         # stripes' COMP (#519), and every one of the 25 emitters has to be

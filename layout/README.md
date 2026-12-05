@@ -110,9 +110,9 @@ Every report under `layout/reports/` is evidence for **one** `klt` build, and
 which one is declared in [`layout/toolchain.json`](toolchain.json):
 
 ```json
-"klt":  { "version": "klt 0.6.0", "install": "uv tool install --force klayout-tools==0.6.0",
-          "release": { "package_version": "0.6.0", "git_tag": "v0.6.0", "git_commit": "c622e8ad…" } },
-"deck": { "name": "gf180mcu", "content_hash": "sha256:95c2eb91…" }
+"klt":  { "version": "klt 0.8.0", "install": "uv tool install --force klayout-tools==0.8.0",
+          "release": { "package_version": "0.8.0", "git_tag": "v0.8.0", "git_commit": "c572046b…" } },
+"deck": { "name": "gf180mcu", "content_hash": "sha256:0eb6df1b…" }
 ```
 
 The **deck content hash is the identity**, not the version string. A source
@@ -124,7 +124,9 @@ entire committed evidence base came to name a deck no release ships (#258; see
 for the full account and the tool-side issue it was filed as). The pin moved
 from `klt 0.2.0` to `klt 0.6.0` in #311/#312 — see "Known deck limits" below
 for what changed in the deck between those two releases and what it meant for
-this block's reference netlists.
+this block's reference netlists — and from `klt 0.6.0` to `klt 0.8.0` in #400,
+after #515–#519 and #532 had fixed the generators against the rules the 0.8.0
+deck adds.
 
 Two gates enforce the pin, and they check different things:
 
@@ -142,15 +144,21 @@ Moving the pin is a deliberate act: edit `layout/toolchain.json`, install that
 build, and run `bash layout/run_checks.sh --regen-all` to re-stamp every
 cell onto it in one go.
 
-**The pin cannot move past 0.6.0 right now.** Under `klt` 0.8.0 all six
-committed cells go from clean to violating — 16,753 violations on
-`temp_por_top` alone — because that deck adds 68 rules the pinned one does not
-contain, including the DRM's `*_OFFGRID` grid family, `DF.12` implant
-coverage, `SB.2`/`SB.10` and `DF.13_LV`. Every one of the eleven rules that
-fires is a **real layout defect**, not a deck change;
+**How the pin came to sit at 0.8.0.** The 0.8.0 deck adds 68 rules the 0.6.0
+one does not contain, including the DRM's `*_OFFGRID` grid family, `DF.12`
+implant coverage, `SB.2`/`SB.10` and `DF.13_LV`. When #400 first tried to move
+the pin, all six committed cells went from clean to violating under it —
+16,753 violations on `temp_por_top` alone — and every one of the eleven rules
+that fired was a **real layout defect**, not a deck change:
 [`drc-newer-klt-triage.md`](drc-newer-klt-triage.md) is the rule-by-rule
-ruling, with the measurements, the generator code responsible, and the five
-follow-up issues (#515–#519) that #400 — the pin bump — is waiting on.
+ruling, with the measurements and the generator code responsible. The five
+follow-ups it named (#515–#519) and #532's tap-distance fix landed first; the
+pin then moved in #400, and `bash layout/run_checks.sh --regen-all` is clean on
+every cell against the 0.8.0 deck, which checks 35–82 rules per cell where the
+0.6.0 deck checked 13–41. Clean is the deck's own verdict and no more: its
+`comp.tap_distance.*` rules are a per-polygon transcription, and the per-point
+`klt tap-distance` measurement that `signoff/README.md` discloses under item 3
+still fails on `bias_core`'s wells until #733 lands.
 
 ### Prerequisites
 
@@ -346,8 +354,9 @@ They fail independently — that is why there are two, per klayout-tools'
 layout/
   run_checks.sh                  the repeatable invocation (source of truth)
   toolchain.json                 the pinned klt build + deck content hash
-  drc-newer-klt-triage.md        why the pin cannot move yet: the rule-by-rule
-                                  ruling on what klt 0.8.0+ reports (#497)
+  drc-newer-klt-triage.md        the rule-by-rule ruling on what the klt 0.8.0
+                                  deck reports (#497), which #400's pin move
+                                  landed on
   build_cells.py                 builds cells/*.gds, byte-reproducibly
   lvs_reference.py               derives cells/*.reference.spice from design/netlist/
   postlayout.py                  derives postlayout/*.spice from the extraction
@@ -385,6 +394,10 @@ byte-stability contract above is unaffected.
 Reports are regenerated wholesale by `run_checks.sh` and are byte-stable across
 runs (paths are repo-relative, digests are content-based), so a re-run that
 changes nothing produces an empty `git diff` — that is the repeatability check.
+One exception since the 0.8.0 pin: `klt extract` records wall-clock `timing`
+in `extract.json`, so a re-run rewrites that one file even when nothing else
+moved. Compare it with `timing` excluded — `klt extract --check <report>
+--rerun` treats the block as run-specific too (klayout-tools#5182).
 
 That byte-stability is across runs with the **same** `klt`, which since #258 is
 not left to chance: the committed set is homogeneous by construction, because
@@ -636,11 +649,12 @@ Consequences to carry forward, stated so nobody has to re-derive them:
   drawn, `Nplus`-carrying tie the table below already shows resolving the
   base, so the extraction sees them exactly as it sees the ring. What they
   exist to satisfy — the DRM's 20 µm `DF.13_LV` maximum tap distance, which
-  the array's interior emitters violated — is invisible to the deck this
-  flow pins (CI pins `klt 0.7.0`, which carries no `comp.tap_distance.*`
-  rule; the family only appears in 0.8.0+ decks, where an out-of-band run
-  shows the one interior `comp.tap_distance.nwell.lv.1` marker gone on both
-  cells). Between deck generations that distance is pinned by the
+  the array's interior emitters violated — was invisible to the 0.6.0 deck
+  this flow pinned when they were drawn (that deck carries no
+  `comp.tap_distance.*` rule; the family appears in 0.8.0+ decks, where an
+  out-of-band run showed the one interior `comp.tap_distance.nwell.lv.1`
+  marker gone on both cells, and the pinned 0.8.0 deck now checks it on every
+  run). Between deck generations that distance is pinned by the
   generator-level unit test
   `layout/tests/test_lvs_reference.py::test_every_pnp_emitter_is_within_the_drms_tap_distance`,
   which fails if any emitter sits farther than 20 µm from drawn tap COMP.
@@ -1863,6 +1877,33 @@ filed upstream per this repo's friction protocol.
   Via1/Via2 only, so Via3/Via4 (the MiM caps' vias) have no such backstop.
   It is not a tapeout-grade signoff, and no claim in this repo should be
   written as if it were.
+  **Update (#400, `klt` 0.8.0):** the pinned deck is no longer the subset
+  described above. It carries 114 rules to the 0.6.0 deck's 46 — among them
+  the implant, salicide-block, resistor-marker and manufacturing-grid
+  (`*.ongrid.1`) families that
+  [`drc-newer-klt-triage.md`](drc-newer-klt-triage.md) rules on rule by rule
+  — and checks 35–82 of them per cell. Another 32–79 per cell are
+  `coverage.rules_skipped` for want of their layers (medium-voltage devices,
+  dual gate, ESD, guard-ring markers, eFuse, pad and MetalTop), and the deck
+  now discloses the 97 DRM rules it does not model at all in
+  `coverage.unmodeled_rules`. A skipped or unmodelled rule is not a passed
+  rule, so "clean" still means clean against what the deck can exercise here;
+  the via-rule approximations above are unchanged.
+- **LVS compares a passive's value, not its geometry — and `klt 0.8.0` says
+  so in the report.** Since the #400 pin move every `lvs.json` carries
+  `device.geometry_not_compared` warnings (one per passive class the cell
+  draws: 2 on `bias_core`, 3 on `temp_por_top`, none on the all-MOS proof
+  cell) while `status` stays `match`. KLayout's comparer takes a device
+  class's primary parameter only — `R` for a `ppolyf_u*` resistor, `C` for a
+  MiM — so `L`, `W`, `A` and `P` take no part in the compare, and a resistor
+  drawn at another width and length with the same ratio would still match.
+  Under 0.6.0 the same compare ran without saying so. No MOS or BJT class
+  appears in `device_parameter_coverage`, and the `device-param` negative
+  control (a MOS `W` doubled) is still detected on every cell. What backstops
+  a drawn resistor is `layout/postlayout.py`'s `emit_cards`: it refuses a
+  resistor card without the extractor's measured `L`/`W`, checks `W` against
+  the schematic's declared width, and checks `L` against what `R` reconstructs
+  to at the deck's sheet rho.
 - **~~`"enclosing"`/`"enclosed"` checks missed zero-overlap escapes.~~ Fixed
   upstream, found via `por_comparator` (#102/#103).** `klt drc`'s `"enclosing"`
   check kind (`poly2.enclosing.contact.1` among others) used to dispatch
@@ -1937,8 +1978,9 @@ filed upstream per this repo's friction protocol.
   that same unreleased build. Those statements are still accurate about *when*
   a capability first appeared in this repo's working environment; they are not
   statements about a published release, and nothing should be reproduced
-  against them. The pinned `klt 0.2.0` is what the committed evidence answers
-  to.
+  against them. The pin that replaced it — see
+  ["The pinned toolchain"](#the-pinned-toolchain) above — is what the committed
+  evidence answers to.
 
   The three failures this was first mistaken for are recorded in #258 and were
   measured against that same unreleased build, not against `klt 0.2.0`: under
@@ -2050,6 +2092,20 @@ justification block moved verbatim to the sidecar
 item 11 section carries the claim-side half of this account, including the
 spec-declaration coverage disclosure (`layers_in_stream_without_declaration`)
 that the `klt 0.7.0` tiers doc asks a `met` claim to quote.
+
+### Update (#400): regenerated on the pinned `klt 0.8.0`
+
+The layout pin move (#400) brought this report onto the same release as the
+DRC/LVS evidence: the released `klt 0.8.0` on KLayout `0.30.12`, the engine
+that release expects (`provenance.klt_version: "0.8.0"`, no build suffix).
+The verdict is unchanged — `status: not_checked` (exit 4),
+`erc_finding_count: 0`, 48 gates, `erc_coverage.checked: 54` with none
+skipped and all four declared `ties[]` counted `checked_by_assertion`, same
+GDS and spec hashes. Only the report's shape moved: `schema_version` 2,
+`file` as a `{path, scope}` object (as `klt drc` and `klt extract` now write
+it) instead of a bare path string, and a new `antenna_tables_omitted:
+false`. `signoff/check.py`'s `check_erc_supply_freshness` reads the GDS path
+from either spelling.
 
 **A methodology note worth recording alongside the toolchain history.** Every
 `tap_boxes` entry in the committed spec is a narrow, independently-verified
@@ -2274,8 +2330,9 @@ a real design into one electrical island and reported a *different* false
 `erc.supply_short`. That bug is fixed upstream (the fix is in every `klt`
 build this repo can reach, including the released `v0.6.0`; the *different*
 gap that tag had — no `well_requires`/`well_excludes` selectors for
-`ties[]` — is why the report answers to `klt 0.7.0`, see "Update (PR #351)"
-above), so the spec now declares four `ties[]` entries and `erc.missing_tie`
+`ties[]` — is why the report first answered to `klt 0.7.0`, see "Update (PR
+#351)" above, before #400 regenerated it on the pinned `klt 0.8.0`), so the
+spec now declares four `ties[]` entries and `erc.missing_tie`
 is **computed**: zero findings, every tie graded `checked` (none in
 `erc_coverage.skipped`), confirmed in the committed report.
 
@@ -2342,12 +2399,13 @@ of the same vias are unaffected and still apply.
 ### Reproducing
 
 ```bash
-# The released build this report answers to -- not the `klt` pinned in
-# layout/toolchain.json, which produces the DRC/LVS evidence. Throwaway
+# The released build this report answers to -- since #400 the same release
+# layout/toolchain.json pins for the DRC/LVS evidence. Throwaway
 # environment: it must not become the `klt` that layout/run_checks.sh sees
-# on PATH. klayout is pinned too: klayout-tools 0.7.0 depends on
-# `klayout>=0.30`, and a newer klayout moves provenance.klayout_version.
-uvx --from "klayout-tools==0.7.0" --with "klayout==0.30.13" \
+# on PATH. klayout is pinned too: klayout-tools 0.8.0 depends on
+# `klayout>=0.30`, and a newer klayout moves provenance.klayout_version
+# (0.30.12 is the engine that release expects).
+uvx --from "klayout-tools==0.8.0" --with "klayout==0.30.12" \
   klt erc layout/cells/temp_por_top.gds \
   layout/cells/temp_por_top.erc-supply-spec.json --format json \
   | diff -u layout/reports/temp_por_top/erc_supply.json - && echo reproduced
