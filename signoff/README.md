@@ -42,7 +42,7 @@ artifact, and there is no partition boundary to declare.
 |---|---|---|---|
 | 1 | Design sources | **`met`** | `evidence/t1-item-1-design-sources.json`, a generic envelope bound (`artifact_binding.input_verified: true`) to `evidence/inventory-design-sources.json`: the 5 xschem schematics under `design/` and the 5 derived `design/netlist/*.spice`, each with its sha256, plus the regeneration gate `design/netlist.py --check`. **Binding limits below.** |
 | 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:0ce98ca2…`, the hash items 3, 4 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
-| 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:0ce98ca2…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below.** |
+| 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:0ce98ca2…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below, with the `DF.13_LV` tap-distance failure this repo measures in the same GDS.** |
 | 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.12, 136/136 nets, 239/239 devices, 5/5 pins, no mismatch in any category (`mismatch_count: 3` counts three `device.geometry_not_compared` warnings, disclosed below), `body_verification.status: verified`. **A freshness caveat is disclosed below.** |
 | 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | The 81-point PVT matrix exists under `sim/*/records/`, but as this repo's own Markdown evidence records — there is no `klt sim` JSON envelope to cite. The manifest already declares `spec_rows."5"` (every `measured`/`derived` row in `evidence/inventory-testbenches.json`, each a gap naming the issue that will cover it: [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388), [#389](https://github.com/2AMLogic/gf180-temp-por/issues/389)); The 0.9.1 grader surfaces the declared gaps as `partial_coverage` (0.8.0 held `no_evidence`); the pin move changed this label only, no evidence moved. |
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. See "Item 6" below for why both row sets fail. |
@@ -71,7 +71,7 @@ citation (klayout-tools#2002), but quoting is not grading — `klt signoff`
 grades item 3 on `status: "clean"` alone. So they are stated here, and must
 agree with that quoted block.
 
-### Item 3 — DRC coverage gaps
+### Item 3 — DRC coverage gaps, and one measured failure
 
 From `layout/reports/temp_por_top/drc.json`'s own `coverage` block, as the
 `klt 0.8.0` report regenerated in #400 states it (the `klt 0.6.0` report it
@@ -91,6 +91,10 @@ resistor/MiM-marker layers; that is the record in `git history`):
   layers.
 - **`unmodeled_rules`**: 97 upstream DRM rule ids the deck does not model
   (`CO.6a`, `DF.15a_MV`, ...), a disclosure `klt 0.8.0` added.
+- **The `comp.tap_distance.*` rules pass without measuring the DRM's rule.**
+  The 0.8.0 deck carries them, as a per-polygon transcription that reads a
+  long source/drain with one end near a tap as legal (see `klt tap-distance`'s
+  documentation); the per-point measurement below fails on the same GDS.
 - **`deck_scope`** (the only DRM chapters the deck transcribes): 7.4 Nwell,
   7.5 Comp, 7.7 Poly2, 7.8 Nplus, 7.9 Pplus, 7.12 Contact, 7.13 Metaln,
   7.14 Vian, 7.15 MetalTop, 9.1 Bond Pad, 10.4.2 MIM Option B, 10.7 DRC_BJT
@@ -98,6 +102,61 @@ resistor/MiM-marker layers; that is the record in `git history`):
 
 `status: clean` means "no violation of the rules this deck actually ran".
 It does not mean the geometry on those unchecked layers, or under those skipped rules, is correct.
+
+**One of those gaps is a measured failure, not an unknown.** The gaps above
+say "unchecked, therefore unknown". The Nwell source/drain-to-tap distance
+says "checked by this repo, and it fails". The 0.6.0 deck could not check
+it — `comp.tap_distance.*` arrived in `klt 0.8.0`, and until #400 pinned that
+release the implant layers that mark a tap, `31/0` and `32/0`, were among the
+rule-less layers. The pinned 0.8.0 deck carries the rule and passes it on the
+committed GDS, for the reason given above. `klt tap-distance` measures it per
+point, and on the committed GDS it fails.
+The invocation, exactly as the committed report was produced:
+
+```
+klt tap-distance layout/cells/temp_por_top.gds \
+  --subject '22/0 & 31/0 & 21/0 - 30/0' --taps '22/0 & 32/0 & 21/0' \
+  --island '21/0' --max-distance-um 20 --format json
+```
+
+It exits `3` with `status: fail`, 6 violations, every one
+`tap_distance.too_far` and `definite`. Two of the stream's eight Nwell
+islands break the DRM's 20 µm `DF.13_LV` limit:
+
+| Nwell island | `measured_max_distance_um` | `lower_bound_um` |
+|---|---|---|
+| 3 | 41.201 µm | 41.148 µm |
+| 4 | 29.001 µm | 28.963 µm |
+
+Each lower bound is itself over the limit — the tool's inscribed-polygon
+measurement brackets the true worst distance from both sides — so neither
+figure is an artefact of its error bound. The other six islands are inside
+the limit (worst 16.701 µm). Both failing islands are `bias_core`'s two
+Nwells as instanced in the top cell; the geometry predates the taps #532
+drew, and [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733)
+tracks the fix.
+
+The committed report is
+`signoff/evidence/tap-distance/temp_por_top.tap-distance.json`, run with the
+pinned grader (`uvx --from "klayout-tools[yield]==0.9.1" klt tap-distance …`;
+the output is byte-reproducible). Its `input_hash` is the sha256 of the
+committed `layout/cells/temp_por_top.gds` — the hash items 3, 4 and 11 pin —
+and `check.py`'s `check_tap_distance_disclosure` keeps it that way. It fails
+if the report stops describing the committed GDS, if a distance, a status, a
+violation count or the invocation in this section drifts from the report, or
+if the report fails without a row per failing island here.
+
+**The verdict of record does not move.** `klt signoff` grades item 3 on
+`status: "clean"` alone, so `met` means the pinned deck's rules pass; this
+section is where the package says that the DRM's own rule is broken. Moving
+the deck pin to 0.8.0 in #400 did not say it either: the deck's own
+`comp.tap_distance.*` rules are a per-polygon transcription, which reads a
+long source/drain with one end near a tap as legal (see `klt tap-distance`'s
+documentation), so `klt drc` passes where this measurement fails. Until
+#733 lands, the build-time gate
+`_assert_tap_coverage` holds `bias_core` and the top cell to a recorded
+ceiling (`_TAP_DISTANCE_CEILINGS`) so neither can get worse. When it lands,
+the report regenerates `pass` and this disclosure goes with it.
 
 ### Item 4 — body connectivity now verified, and a freshness gap the grader closes for one report only
 
@@ -467,6 +526,20 @@ python3 signoff/check.py
 # Refuses (writes nothing) if the inventory audit fails.
 python3 signoff/check.py --regen
 ```
+
+Item 3's tap-distance report is not written by `--regen`. It is the committed
+output of one `klt tap-distance` run on the committed GDS — the invocation
+quoted under "Item 3" — so regenerate it the same way whenever
+`layout/cells/temp_por_top.gds` moves, and re-read the disclosure against it:
+
+```bash
+uvx --from "klayout-tools[yield]==0.9.1" klt tap-distance layout/cells/temp_por_top.gds \
+  --subject '22/0 & 31/0 & 21/0 - 30/0' --taps '22/0 & 32/0 & 21/0' \
+  --island '21/0' --max-distance-um 20 --format json \
+  > signoff/evidence/tap-distance/temp_por_top.tap-distance.json
+```
+
+An exit status of `3` is the measurement (`status: fail`), not a failed run.
 
 ### On a host that must not install the pinned grader
 

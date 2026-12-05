@@ -155,7 +155,10 @@ ruling, with the measurements and the generator code responsible. The five
 follow-ups it named (#515–#519) and #532's tap-distance fix landed first; the
 pin then moved in #400, and `bash layout/run_checks.sh --regen-all` is clean on
 every cell against the 0.8.0 deck, which checks 35–82 rules per cell where the
-0.6.0 deck checked 13–41.
+0.6.0 deck checked 13–41. Clean is the deck's own verdict and no more: its
+`comp.tap_distance.*` rules are a per-polygon transcription, and the per-point
+`klt tap-distance` measurement that `signoff/README.md` discloses under item 3
+still fails on `bias_core`'s wells until #733 lands.
 
 ### Prerequisites
 
@@ -1500,7 +1503,7 @@ Recorded result (`layout/reports/por_comparator_bias_okb_inv/`):
 | ----- | ------ |
 | `klt drc --deck gf180mcu` | clean — 0 violations |
 | `klt extract --deck gf180mcu` | 2 devices (1 nfet, 1 pfet), 4 nets, 4 pins |
-| `klt lvs` | **match** — 2/2 devices, 4/4 nets, 4/4 pins, 0 mismatches. Through #515 this compared 6/6 nets, 5/5 pins against rewritten bodies (`vsubs`, the anonymous well); both dissolve into their real nets once the taps resolve (#532). |
+| `klt lvs` | **match** — 2/2 devices, 4/4 nets, 4/4 pins, 0 errors (1 `topology` warning for a device class with no counterpart on the other side and zero extracted devices). Through #515 this compared 6/6 nets, 5/5 pins against rewritten bodies (`vsubs`, the anonymous well); both dissolve into their real nets once the taps resolve (#532). |
 | negative control `topology` | detected (exit 3, mismatch) |
 | negative control `device-param` | detected (exit 3, mismatch) |
 
@@ -1975,8 +1978,9 @@ filed upstream per this repo's friction protocol.
   that same unreleased build. Those statements are still accurate about *when*
   a capability first appeared in this repo's working environment; they are not
   statements about a published release, and nothing should be reproduced
-  against them. The pinned `klt 0.2.0` is what the committed evidence answers
-  to.
+  against them. The pin that replaced it — see
+  ["The pinned toolchain"](#the-pinned-toolchain) above — is what the committed
+  evidence answers to.
 
   The three failures this was first mistaken for are recorded in #258 and were
   measured against that same unreleased build, not against `klt 0.2.0`: under

@@ -14,7 +14,7 @@ no longer exists.
 
 This script is what stops that. It re-runs the grader and refuses to pass on
 any drift between what is committed and what the current tree actually
-grades to. Eight distinct checks, because `klt signoff` alone cannot cover
+grades to. Nine distinct checks, because `klt signoff` alone cannot cover
 all of them (see signoff/README.md, "What the grader cannot check"):
 
 1. **Hand-rolled evidence is self-consistent.** A generic evidence envelope
@@ -65,6 +65,13 @@ all of them (see signoff/README.md, "What the grader cannot check"):
    while the report beside it says 8. `check_prose_counts` forbids the
    aggregate outright rather than policing its value: `tier-report.json` is
    the answer of record, and prose should cite it, not copy it.
+
+9. **Item 3's per-point tap-distance disclosure agrees with its report.**
+   The deck's `comp.tap_distance.*` rules are a per-polygon transcription
+   that passes the committed GDS, so the repo measures the DRM's body-tie
+   distance per point with `klt tap-distance` and commits the report. `check_tap_distance_disclosure` binds that report to the
+   committed GDS hash and every figure the prose quotes to the report, and
+   requires the disclosure for as long as the report fails.
 
 Pure stdlib; no PDK, no xschem, no ngspice. Only `klt` on PATH
 (or `--klt EXE` / `--klt-pin`).
@@ -565,6 +572,237 @@ def check_prose_counts(root: Path = REPO_ROOT) -> bool:
     return ok
 
 
+# Item 3's per-point tap-distance disclosure (#735). The 0.6.0 deck carried
+# no `comp.tap_distance.*` rule, and the 0.8.0 deck #400 pins carries it only
+# as a per-polygon transcription, so the `drc.json` item 3 grades passes the
+# DRM's 20 um `DF.13_LV` body-tie distance that fails per point; the repo
+# measures it with `klt tap-distance` instead and commits the report beside
+# the prose that cites it. The report records its input's sha256, so it is
+# bound to the committed GDS the way the item 3/4/11 citations are, and the
+# prose is bound to the report the way quoted LVS counts are.
+TAP_DISTANCE_REPORT = "signoff/evidence/tap-distance/temp_por_top.tap-distance.json"
+TAP_DISTANCE_GDS = "layout/cells/temp_por_top.gds"
+TAP_DISTANCE_DOC = "signoff/README.md"
+
+# A per-island row of the disclosure table: `| 3 | 41.201 µm | 41.148 µm |`.
+_ISLAND_ROW_RE = re.compile(
+    r"^\|\s*(\d+)\s*\|\s*(\d+(?:\.\d+)?)\s*[µμ]m\s*\|\s*(\d+(?:\.\d+)?)\s*[µμ]m\s*\|",
+    re.MULTILINE,
+)
+_DISTANCE_RE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*[µμ]m")
+_STATUS_QUOTE_RE = re.compile(r"`status:\s*(pass|fail)`")
+_VIOLATIONS_RE = re.compile(r"\b(\d+)\s+violations?\b")
+_ATX_HEADING_RE = re.compile(r"^#{1,6}\s", re.MULTILINE)
+_FENCE_RE = re.compile(r"^\s*```")
+# Whitespace between two tokens of a quoted shell command: spaces, with any
+# number of `\`-newline continuations, so reflowing the command is harmless.
+_SHELL_GAP = r"[ \t]*(?:\\\n[ \t]*)*"
+
+
+def _quotes(value: float, figure: str) -> bool:
+    """True when ``figure`` is ``value`` rounded to the figure's own decimals.
+
+    ``41.2``, ``41.20`` and ``41.201`` all quote 41.201; ``41.25`` does not.
+    """
+    decimals = len(figure.partition(".")[2])
+    return float(figure) == round(value, decimals)
+
+
+def _markdown_sections(text: str) -> list[tuple[int, str]]:
+    """Split ``text`` at ATX headings into ``[(offset, section), ...]``.
+
+    A ``#`` line inside a fenced code block is not a heading, so fenced lines
+    are blanked before the heading search -- length-preserving, so the
+    offsets still slice the original ``text``.
+    """
+    masked, fenced = [], False
+    for line in text.split("\n"):
+        if _FENCE_RE.match(line):
+            fenced = not fenced
+            masked.append(" " * len(line))
+        else:
+            masked.append(" " * len(line) if fenced else line)
+    starts = [m.start() for m in _ATX_HEADING_RE.finditer("\n".join(masked))]
+    if not starts or starts[0] > 0:
+        starts.insert(0, 0)
+    bounds = starts + [len(text)]
+    return [(a, text[a:b]) for a, b in zip(bounds, bounds[1:])]
+
+
+def _invocation_re(report: dict) -> re.Pattern:
+    """The ``klt tap-distance`` invocation that produced ``report``.
+
+    Built from the report's own fields, so the command quoted in prose cannot
+    drift from the measurement it claims to reproduce: reflowing it is
+    accepted, an altered or reordered flag is not.
+    """
+    parts = [r"klt tap-distance", re.escape(report["file"])]
+    for flag in ("subject", "taps", "island"):
+        if report.get(flag) is not None:
+            parts.append(rf"--{flag} '{re.escape(report[flag])}'")
+    parts.append(rf"--max-distance-um {report['max_distance_um']:g}(?![\d.])")
+    return re.compile(_SHELL_GAP.join(parts))
+
+
+def check_tap_distance_disclosure(root: Path = REPO_ROOT) -> bool:
+    """Item 3's per-point tap-distance disclosure agrees with its report (#735).
+
+    The committed `klt tap-distance` report must describe the committed GDS
+    (`input_hash`) and carry a real verdict. Every section of
+    :data:`TAP_DISTANCE_DOC` that cites the report is then read against it:
+    a quoted `status:`, a quoted violation count, the invocation, every
+    `N µm` distance (it must be the limit or an island's own figure) and
+    every table row (it must name a failing island, with that island's
+    figures). While the report fails, each failing island needs a row; once
+    it passes, nothing may describe it as failing. Missing or unreadable
+    report, GDS or document is a failure, never a skip. Pure stdlib.
+    """
+    rel = TAP_DISTANCE_REPORT
+    try:
+        report = json.loads((root / rel).read_text())
+    except (OSError, ValueError) as exc:
+        fail(f"{rel}: unreadable ({exc})")
+        return False
+    if not isinstance(report, dict):
+        fail(f"{rel}: not a JSON object")
+        return False
+
+    ok = True
+    if report.get("file") != TAP_DISTANCE_GDS:
+        fail(f"{rel}: describes {report.get('file')!r}, not {TAP_DISTANCE_GDS}")
+        ok = False
+    try:
+        actual = sha256_file(root / TAP_DISTANCE_GDS)
+    except OSError as exc:
+        fail(f"{TAP_DISTANCE_GDS}: missing or unreadable ({exc})")
+        return False
+    if report.get("input_hash") != actual:
+        fail(
+            f"{rel}: input_hash is {report.get('input_hash')} but "
+            f"{TAP_DISTANCE_GDS} now hashes to {actual}.\n"
+            f"     The report is stale. Re-run the invocation quoted in "
+            f"{TAP_DISTANCE_DOC} and commit its output; do not hand-edit "
+            "the hash."
+        )
+        ok = False
+    status = report.get("status")
+    if status not in ("pass", "fail"):
+        fail(
+            f"{rel}: status is {status!r} -- only pass or fail is evidence. "
+            "A rule that could not be evaluated is never a clean read."
+        )
+        return False
+    try:
+        islands = report["islands"]
+        failing = {int(i["index"]): i for i in islands if i["status"] == "fail"}
+        traceable = [float(report["max_distance_um"])]
+        for island in islands:
+            traceable += [
+                float(island["measured_max_distance_um"]),
+                float(island["lower_bound_um"]),
+            ]
+        invocation = _invocation_re(report)
+        violations = report["violation_count"]
+    except (KeyError, TypeError, ValueError) as exc:
+        fail(f"{rel}: malformed ({exc!r})")
+        return False
+    if bool(failing) != (status == "fail"):
+        fail(f"{rel}: status is {status!r} but it fails islands {sorted(failing)}")
+        ok = False
+
+    try:
+        text = (root / TAP_DISTANCE_DOC).read_text()
+    except OSError as exc:
+        fail(f"{TAP_DISTANCE_DOC}: unreadable ({exc})")
+        return False
+
+    def line(offset: int) -> int:
+        return text.count("\n", 0, offset) + 1
+
+    def bad(msg: str, offset: int) -> None:
+        nonlocal ok
+        fail(f"{TAP_DISTANCE_DOC}:{line(offset)}: {msg}")
+        ok = False
+
+    rows: set[int] = set()
+    cited = False
+    for start, section in _markdown_sections(text):
+        if rel not in section:
+            continue
+        cited = True
+        if "klt tap-distance" in section and not invocation.search(section):
+            bad(
+                "quotes `klt tap-distance` but not the invocation the report "
+                "was produced with (its file, subject, taps, island and limit)",
+                start,
+            )
+        for m in _ISLAND_ROW_RE.finditer(section):
+            index = int(m.group(1))
+            island = failing.get(index)
+            if island is None:
+                bad(
+                    f"discloses island {index} as failing, but {rel} does not "
+                    "fail it",
+                    start + m.start(),
+                )
+                continue
+            rows.add(index)
+            for field, quoted in (
+                ("measured_max_distance_um", m.group(2)),
+                ("lower_bound_um", m.group(3)),
+            ):
+                value = float(island[field])
+                if not _quotes(value, quoted):
+                    bad(
+                        f"quotes {field} {quoted!r} µm for island {index} but "
+                        f"{rel} says {value:.3f} µm",
+                        start + m.start(),
+                    )
+        for m in _DISTANCE_RE.finditer(section):
+            if not any(_quotes(v, m.group(1)) for v in traceable):
+                bad(
+                    f"quotes {m.group(0)!r} but no limit or island in {rel} "
+                    "has that distance",
+                    start + m.start(),
+                )
+        for m in _STATUS_QUOTE_RE.finditer(section):
+            if m.group(1) != status:
+                bad(
+                    f"quotes 'status: {m.group(1)}' but {rel} reads "
+                    f"`status: {status}`",
+                    start + m.start(),
+                )
+        for m in _VIOLATIONS_RE.finditer(section):
+            if int(m.group(1)) != violations:
+                bad(
+                    f"quotes {m.group(0)!r} but {rel} reports {violations} "
+                    "violations",
+                    start + m.start(),
+                )
+
+    missing = failing.keys() - rows
+    if status == "fail" and not cited:
+        fail(
+            f"{rel} fails islands {sorted(failing)} but {TAP_DISTANCE_DOC} does "
+            "not cite it: disclose the failure under item 3, with a table row "
+            "per failing island"
+        )
+        ok = False
+    elif missing:
+        names = " and island ".join(str(i) for i in sorted(missing))
+        fail(
+            f"{TAP_DISTANCE_DOC}: island {names} fails in {rel} with no row in "
+            "the disclosure table"
+        )
+        ok = False
+    if ok:
+        print(
+            f"ok   {TAP_DISTANCE_DOC}: tap-distance disclosure matches {rel} "
+            f"({status}, {len(failing)} failing island(s))"
+        )
+    return ok
+
+
 def check_anchored_evidence(
     root: Path = REPO_ROOT, manifest_path: Path | None = None
 ) -> bool:
@@ -941,6 +1179,7 @@ def main(argv: list[str] | None = None) -> int:
     ok = check_erc_supply_freshness() and ok
     ok = check_lvs_prose_counts() and ok
     ok = check_prose_counts() and ok
+    ok = check_tap_distance_disclosure() and ok
 
     report, ran = run_grader(klt)
     if not ran:
