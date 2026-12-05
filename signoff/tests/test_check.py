@@ -85,6 +85,19 @@ class ErcFreshnessTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("provenance.spec.content_hash", err)
 
+    def test_file_as_a_bare_path_string_passes(self):
+        # The shape klt wrote through 0.7.0: `file` is the path itself.
+        def to_string(data):
+            data["file"] = data["file"]["path"]
+        self.edit_report(to_string)
+        self.assertEqual(self.run_check()[0], True)
+
+    def test_file_object_without_a_path_fails(self):
+        self.edit_report(lambda d: d.update(file={"scope": "repo"}))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("no 'file' naming the GDS", err)
+
     def test_missing_input_fails(self):
         (self.tmp / SPEC).unlink()
         ok, err = self.run_check()

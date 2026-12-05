@@ -1,5 +1,11 @@
 # DRC triage: what the committed cells show under `klt` 0.8.0 and later
 
+> **Status (2026-12-05): resolved.** All five follow-ups in §8 (#515–#519)
+> and #532 have landed, every cell is DRC-clean on the released `klt` 0.8.0
+> deck, and #400 moved `layout/toolchain.json`'s pin to 0.8.0. This note
+> stays as the record of the ruling; read its present-tense statements
+> ("pins ... at 0.6.0", "#400 is waiting on") as of 2026-11-14.
+
 `layout/toolchain.json` pins the `klt` build this repo's DRC/LVS evidence is
 for at **0.6.0**. #400 tried to move that pin and stopped: under `klt` 0.8.0
 all six committed cells turn from clean to violating, with counts in the

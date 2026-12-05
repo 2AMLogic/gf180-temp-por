@@ -5,9 +5,11 @@
 
 The assertion under test, ``build_cells._assert_tap_coverage``, is the
 mechanical stand-in for the DRM's ``DF.13_LV``/``DF.14_LV`` body-tie distance
-rules (``comp.tap_distance.*`` in klt 0.8.0+; the pinned 0.6.0 deck cannot
-run them) and for the tie itself, which the deck has no layer to check at
-all (klayout-tools#303). A coverage assertion that can only pass is the same
+rules (``comp.tap_distance.*`` exists only from klt 0.8.0, which #400
+pinned, and as a per-polygon transcription it does not measure what this
+per-point assertion does -- ``signoff/README.md``, item 3) and for the tie
+itself, which the deck has no layer to check at all (klayout-tools#303). A
+coverage assertion that can only pass is the same
 defect this issue exists to fix -- "a passing check is not evidence the
 structure exists" -- so every test here bites: each one builds a deliberately
 wrong body and requires the raise, then a correct one and requires the pass.
