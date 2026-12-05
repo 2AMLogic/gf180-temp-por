@@ -1078,7 +1078,7 @@ class BatchConfig:
 
 @dataclass
 class UnitOutcome:
-    unit: BatchUnit
+    unit: BatchUnit | DeckUnit
     status: str                       # "ok" | "error"
     message: str = ""
     log_path: Path | None = None      # the byte-exact copy, when one exists

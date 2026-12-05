@@ -329,6 +329,24 @@ class McDeckSetTests(McBatchFixture):
             self.assertTrue((self.log_dir / r.log).is_file())
         self.assertNoLocalNgspice()
 
+    def test_an_empty_point_list_is_an_empty_run_that_never_reaches_the_fleet(self):
+        """#774: ``sim/run_mc.py --backend batch --n 0 --no-write`` builds no
+        sample at all. With nothing to stage, the set submission still reached
+        ``do_set``, whose ``max()`` over no request raised ``ValueError``; as
+        in :func:`runner.run_batch_grid`, nothing to run is an empty result
+        and no fleet call."""
+        seen = []
+        with mock.patch.object(klt_batch, "run_decks") as run_decks:
+            res = montecarlo.run_mc_grid(
+                self.tb, self.pdk, [], self.root / "work", jobs=2,
+                log_dir=self.log_dir, on_result=seen.append, backend="batch",
+                batch=self.cfg(batch_set=True, max_in_flight=3),
+            )
+        self.assertEqual((res, seen), ([], []))
+        run_decks.assert_not_called()
+        self.assertEqual(self.calls(), [])
+        self.assertNoLocalNgspice()
+
     def test_every_fleet_job_contributes_a_pdk_provenance_row(self):
         """#468: one row per accepted fleet job, all naming the same runner
         model library -- here one job per binding point, not per sample."""
