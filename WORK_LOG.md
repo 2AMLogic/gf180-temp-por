@@ -9,6 +9,28 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-05
+
+- **PR #773**: fix(sim): cite a stored record's manifest in derived records
+- **PR #772**: perf(sim): send Monte Carlo samples to the fleet as one deck-list request per binding point
+- **PR #771**: fix(sim): run meas-derived testbenches on the batch backend; re-run 17 post-layout benches on the klt 0.8.0 extraction
+- **PR #770**: fix: read a stored record's logs through its artifact manifest
+- **PR #763**: chore: move the layout klt pin to 0.8.0 and regenerate its evidence
+- **PR #760**: fix(signoff): disclose the measured DF.13_LV tap-distance failure
+- **PR #759**: fix(layout): make the well-tie guard catch a well mis-tied to VDD
+- **PR #758**: docs: re-stamp the 1.059 mm² footprint as 1.06026 mm² in three docs
+- **PR #757**: docs: name the topology warning in the bias_okb_inv LVS row
+- **PR #615**: layout: draw the missing substrate and well taps DF.13/DF.14 need
+- **Issue #769** (closed): Derived records cite corners/<record-id>/ for a source record whose logs live in the artifact store
+- **Issue #767** (closed): run_mc.py on the batch backend submits one fleet job per sample (4,500 jobs for the two recorded campaigns)
+- **Issue #765** (closed): Derived-record tools still read corners/<record-id>/*.log; every record minted since DR-030 keeps its logs in the artifact store
+- **Issue #736** (closed): Three live documents still state the superseded 1.059 mm2 footprint after #532 re-stamped the spec area row to 1.06026 mm2
+- **Issue #735** (closed): signoff item 3 grades temp_por_top.gds as DRC clean without disclosing the DF.13_LV failure the repo now measures in it
+- **Issue #650** (closed): layout/README.md: por_comparator_bias_okb_inv's LVS row says "0 mismatches" but its lvs.json carries one topology warning
+- **Issue #616** (closed): _WELL_TIE_NETS's build-time guard cannot catch a well mis-tied to VDD
+- **Issue #532** (closed): temp_core and por_comparator_bias_okb_inv have no substrate or well tap within 20 um of their MOS rows (DF.13_LV / DF.14_LV)
+- **Issue #400** (closed): Bump klayout-tools pin 0.6.0, 0.7.0 → 0.8.0
+
 ### 2026-12-04
 
 - **PR #754**: docs(sim): drop the byte-for-byte submit equivalence from the emit-request guide

@@ -1286,6 +1286,7 @@ def run_batch_decks(
         i = index_of[out.unit.key]
         finish(i, _unit_result(tb, points[i], out, stepped=False))
 
-    klt_batch.run_decks(units, batch, jobs=jobs, on_outcome=on_outcome)
-    _unreported(units, index_of, points, results, finish)
+    if units:
+        klt_batch.run_decks(units, batch, jobs=jobs, on_outcome=on_outcome)
+        _unreported(units, index_of, points, results, finish)
     return [r for r in results if r is not None]
