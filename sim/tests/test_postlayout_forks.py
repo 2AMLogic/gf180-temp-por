@@ -43,7 +43,9 @@ from postlayout_delta import POSTLAYOUT_TESTBENCH_DIRNAME  # noqa: E402
 #: A slash-list of one net's star arms as prose writes it: ``RPG_t6/t7/t9/t11``.
 _ARM_LIST_RE = re.compile(r"\bR(?P<net>\w+)_t(?P<arms>\d+(?:/t?\d+)+)")
 #: One star arm card, ``RPG_t6 PG__t6 PG_FB 145.296402766`` -> the hub it ends on.
-_ARM_CARD_RE = re.compile(r"^(?P<arm>R(?P<net>\w+)_t\d+)\s+\S+\s+(?P<hub>\S+)", re.MULTILINE)
+_ARM_CARD_RE = re.compile(
+    r"^(?P<arm>R(?P<net>\w+)_t\d+)\s+\S+\s+(?P<hub>\S+)", re.MULTILINE
+)
 
 
 def fragments() -> list[Path]:
@@ -133,17 +135,24 @@ class PostlayoutFragmentProvenanceTests(unittest.TestCase):
                          if c.group("net") == net}
                 where = [f"{a} on {cards[a]}" if a in cards else f"{a} (no such arm)"
                          for a in listed]
-                lead = (f"{manifest.relative_to(REPO_ROOT)}: 'netlist_provenance_note' lists "
-                        f"R{net}_t" + "/t".join(nums) + f" as one set of star arms, but "
-                        f"{fragment.name} gives {', '.join(where)}")
+                lead = (
+                    f"{manifest.relative_to(REPO_ROOT)}: 'netlist_provenance_note' "
+                    f"lists R{net}_t" + "/t".join(nums) + " as one set of star arms, "
+                    f"but {fragment.name} gives {', '.join(where)}"
+                )
                 hubs = sorted({cards[a] for a in listed if a in cards})
                 if len(hubs) != 1 or any(a not in cards for a in listed):
-                    problems.append(lead + " -- a slash-list names every arm of one node; "
-                                    "re-read the note against the fragment")
+                    problems.append(
+                        lead + " -- a slash-list names every arm of one node; "
+                        "re-read the note against the fragment"
+                    )
                     continue
-                unlisted = sorted(a for a, hub in cards.items() if hub == hubs[0] and a not in listed)
+                on_hub = (a for a, hub in cards.items() if hub == hubs[0])
+                unlisted = sorted(a for a in on_hub if a not in listed)
                 if unlisted:
-                    problems.append(lead + f" and leaves out {', '.join(unlisted)} on {hubs[0]}")
+                    problems.append(
+                        lead + f" and leaves out {', '.join(unlisted)} on {hubs[0]}"
+                    )
         self.assertEqual(problems, [], "\n  ".join(problems))
 
 
