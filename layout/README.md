@@ -1489,7 +1489,7 @@ Recorded result (`layout/reports/por_comparator_bias_okb_inv/`):
 | ----- | ------ |
 | `klt drc --deck gf180mcu` | clean — 0 violations |
 | `klt extract --deck gf180mcu` | 2 devices (1 nfet, 1 pfet), 4 nets, 4 pins |
-| `klt lvs` | **match** — 2/2 devices, 4/4 nets, 4/4 pins, 0 mismatches. Through #515 this compared 6/6 nets, 5/5 pins against rewritten bodies (`vsubs`, the anonymous well); both dissolve into their real nets once the taps resolve (#532). |
+| `klt lvs` | **match** — 2/2 devices, 4/4 nets, 4/4 pins, 0 errors (1 `topology` warning for a device class with no counterpart on the other side and zero extracted devices). Through #515 this compared 6/6 nets, 5/5 pins against rewritten bodies (`vsubs`, the anonymous well); both dissolve into their real nets once the taps resolve (#532). |
 | negative control `topology` | detected (exit 3, mismatch) |
 | negative control `device-param` | detected (exit 3, mismatch) |
 
