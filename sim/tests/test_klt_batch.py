@@ -502,6 +502,208 @@ class TranslationTests(BatchTestCase):
         self.assertIn("analysis_steps", self.calls() and json.loads((self.state / "req-0.json").read_text()))
         self.assertNoLocalNgspice()
 
+    # The shape `sim/temp-core-loop-stability` composes (#768): two solves,
+    # each followed by its own `let`s, the second measured with `meas` cards
+    # that read that solve's helper vectors. ngspice resolves a bare name in
+    # the current plot alone, so the second solve's `let`s reach the first
+    # solve's helpers only through its plot name (`op1.dc_vptat`).
+    TWO_SOLVE_MEAS_DECK = textwrap.dedent(
+        """\
+        * two solves, the second measured with `meas` cards
+        .param vdd_val=3.3
+        .include "{design}"
+        .lib "{lib}" tt
+        .temp 27.0
+        .control
+        set numdgt=10
+        set noaskquit
+        op
+        let dc_vptat = v(ptat)
+        let dc_vpg = v(xdut.pg)
+        let dc_vpgfb = v(pg_fb)
+        ac dec 30 1 10g
+        let loopgain_db = vdb(xdut.pg) - vdb(pg_fb)
+        let loopphase_deg = (vp(xdut.pg) - vp(pg_fb)) * 180 / 3.14159265358979
+        meas ac fc0db find frequency when loopgain_db=0 cross=1
+        meas ac phase_at_fc0db find loopphase_deg when loopgain_db=0 cross=1
+        let m_vptat_dc_v = op1.dc_vptat
+        let m_dc_bias_delta_mv = (op1.dc_vpg - op1.dc_vpgfb)*1e3
+        let m_dc_loopgain_db = loopgain_db[0]
+        let m_fc0db_mhz = fc0db/1e6
+        let m_phase_margin_deg = phase_at_fc0db
+        print m_vptat_dc_v
+        print m_dc_bias_delta_mv
+        print m_dc_loopgain_db
+        print m_fc0db_mhz
+        print m_phase_margin_deg
+        .endc
+        .end
+        """
+    )
+    TWO_SOLVE_MEASUREMENTS = (
+        ("fc0db", "spice", ".meas ac fc0db find frequency when loopgain_db=0 cross=1"),
+        ("phase_at_fc0db", "spice",
+         ".meas ac phase_at_fc0db find loopphase_deg when loopgain_db=0 cross=1"),
+        ("raw_m_vptat_dc_v", "expr", "s1.dc_vptat"),
+        ("raw_m_dc_bias_delta_mv", "expr", "(s1.dc_vpg - s1.dc_vpgfb)*1e3"),
+        ("raw_m_dc_loopgain_db", "expr", "(vdb(xdut.pg) - vdb(pg_fb))[0]"),
+        ("raw_m_fc0db_mhz", "expr", "fc0db/1e6"),
+        ("raw_m_phase_margin_deg", "expr", "phase_at_fc0db"),
+    )
+
+    def two_solve_meas(self, **edits) -> str:
+        """``TWO_SOLVE_MEAS_DECK`` with each ``old -> new`` line edit applied."""
+        deck = self.deck(self.TWO_SOLVE_MEAS_DECK)
+        for old, new in edits.items():
+            self.assertIn(old, deck)                       # the edit landed somewhere
+            deck = deck.replace(old, new)
+        return deck
+
+    def translated(self, deck, **kw):
+        return klt_batch.translate_deck(
+            deck, key="x", log_path=self.root / "x.log", pdk=self.pdk,
+            deck_dir=self.control / "decks", **kw,
+        )
+
+    def test_two_solve_deck_with_meas_cards_becomes_analysis_steps(self):
+        """Each control-block line rides the solve it follows. A helper `let`
+        nobody prints is an `intermediate` of its own step, so the step that
+        reads it plot-qualified reaches it by that step's name."""
+        u = self.unit(template=self.TWO_SOLVE_MEAS_DECK)
+        self.assertEqual([s[0] for s in u.steps], ["s1", "s2"])
+        self.assertEqual(u.steps[0][1], ("op", ""))
+        self.assertEqual(u.steps[0][2], (
+            ("dc_vptat", "intermediate", "v(ptat)"),
+            ("dc_vpg", "intermediate", "v(xdut.pg)"),
+            ("dc_vpgfb", "intermediate", "v(pg_fb)"),
+        ))
+        self.assertEqual(u.steps[1][1], ("ac", "dec 30 1 10g"))
+        self.assertEqual(u.steps[1][2], (
+            ("loopgain_db", "intermediate", "vdb(xdut.pg) - vdb(pg_fb)"),
+            ("loopphase_deg", "intermediate",
+             "(vp(xdut.pg) - vp(pg_fb)) * 180 / 3.14159265358979"),
+            *self.TWO_SOLVE_MEASUREMENTS,
+        ))
+        # the deck's own print names come back as klt-derived measurements
+        self.assertEqual(u.measurements, tuple(
+            (raw[4:], "expr", f"s2.{raw}") for raw, _, _ in self.TWO_SOLVE_MEASUREMENTS[2:]
+        ))
+        req = klt_batch._build_request([u], self.pdk, self.cfg())
+        self.assertNotIn("analysis", req)
+        self.assertEqual(req["analysis_steps"], [
+            {"name": "s1", "analysis": {"kind": "op", "args": ""}, "measurements": [
+                {"name": "dc_vptat", "expr": "v(ptat)", "intermediate": True},
+                {"name": "dc_vpg", "expr": "v(xdut.pg)", "intermediate": True},
+                {"name": "dc_vpgfb", "expr": "v(pg_fb)", "intermediate": True},
+            ]},
+            {"name": "s2", "analysis": {"kind": "ac", "args": "dec 30 1 10g"}, "measurements": [
+                {"name": "loopgain_db", "expr": "vdb(xdut.pg) - vdb(pg_fb)", "intermediate": True},
+                {"name": "loopphase_deg",
+                 "expr": "(vp(xdut.pg) - vp(pg_fb)) * 180 / 3.14159265358979", "intermediate": True},
+                {"name": "fc0db", "spice": ".meas ac fc0db find frequency when loopgain_db=0 cross=1"},
+                {"name": "phase_at_fc0db", "spice":
+                 ".meas ac phase_at_fc0db find loopphase_deg when loopgain_db=0 cross=1"},
+                {"name": "raw_m_vptat_dc_v", "expr": "s1.dc_vptat"},
+                {"name": "raw_m_dc_bias_delta_mv", "expr": "(s1.dc_vpg - s1.dc_vpgfb)*1e3"},
+                {"name": "raw_m_dc_loopgain_db", "expr": "(vdb(xdut.pg) - vdb(pg_fb))[0]"},
+                {"name": "raw_m_fc0db_mhz", "expr": "fc0db/1e6"},
+                {"name": "raw_m_phase_margin_deg", "expr": "phase_at_fc0db"},
+            ]},
+        ])
+        self.assertEqual([m["expr"] for m in req["measurements"]], [
+            "s2.raw_m_vptat_dc_v", "s2.raw_m_dc_bias_delta_mv", "s2.raw_m_dc_loopgain_db",
+            "s2.raw_m_fc0db_mhz", "s2.raw_m_phase_margin_deg",
+        ])
+
+    def test_a_later_solve_reaches_an_earlier_solves_printed_let_by_its_step(self):
+        """A printed `let` is the step's `raw_<name>` vector: `dc1.vdd` becomes
+        `s1.raw_vdd`, not `s1.vdd`."""
+        deck = self.two_solve_meas()
+        deck = deck.replace("let dc_vpgfb = v(pg_fb)\n", "let dc_vpgfb = v(pg_fb)\nprint dc_vpgfb\n")
+        u = self.translated(deck)
+        self.assertIn(("raw_dc_vpgfb", "expr", "v(pg_fb)"), u.steps[0][2])
+        # the deck's own print name is the derived measurement's name
+        self.assertIn(("dc_vpgfb", "expr", "s1.raw_dc_vpgfb"), u.measurements)
+        self.assertIn(("raw_m_dc_bias_delta_mv", "expr", "(s1.dc_vpg - s1.raw_dc_vpgfb)*1e3"),
+                      u.steps[1][2])
+
+    def test_a_two_solve_deck_with_meas_cards_runs_through_the_fake_klt_and_parses(self):
+        u = self.unit(template=self.TWO_SOLVE_MEAS_DECK)
+        (out,) = klt_batch.run_units([u], self.cfg())
+        self.assertTrue(out.ok, out.message)
+        self.assertEqual(
+            runner.parse_measurements(out.text()),
+            {"vptat_dc_v": 0.125, "dc_bias_delta_mv": 0.125, "dc_loopgain_db": 0.125,
+             "fc0db_mhz": 0.125, "phase_margin_deg": 0.125},
+        )
+        req = json.loads((self.state / "req-0.json").read_text())
+        self.assertEqual([s["name"] for s in req["analysis_steps"]], ["s1", "s2"])
+        self.assertNoLocalNgspice()
+
+    def test_a_meas_card_rides_only_a_solve_of_its_own_kind(self):
+        """klt refuses a step card whose `.meas` type differs from the step's
+        analysis; the harness refuses it before anything is staged."""
+        deck = self.two_solve_meas()
+        deck = deck.replace("let dc_vptat = v(ptat)\n",
+                            "meas ac misplaced find v(xdut.pg)\nlet dc_vptat = v(ptat)\n")
+        with self.assertRaises(klt_batch.BatchIncompatible) as caught:
+            self.translated(deck)
+        self.assertIn("`.meas ac` card `misplaced` follows the `op` solve", str(caught.exception))
+        self.assertEqual(self.calls(), [])
+
+    def test_a_later_solve_may_not_read_an_earlier_solves_vector_by_bare_name(self):
+        """ngspice resolves a bare name in the current plot alone: after a
+        further solve the local deck fails (`RHS "<name>" invalid`) or prints
+        nothing. Inlining the earlier `let` would instead re-evaluate its
+        expression in the later solve's plot and report a wrong value."""
+        card = "meas ac phase_at_fc0db find loopphase_deg when loopgain_db=0 cross=1"
+        cases = {
+            "let reads a helper": (
+                {"op1.dc_vptat": "dc_vptat"},
+                "`let m_vptat_dc_v` reads dc_vptat from an earlier solve by bare name"),
+            "card reads a helper": (
+                {card: card.replace("when loopgain_db=0", "when dc_vpg=0")},
+                "`meas phase_at_fc0db` reads dc_vpg from an earlier solve by bare name"),
+            "let reads a meas result": (
+                {"let m_fc0db_mhz = fc0db/1e6": "ac dec 30 1 1g\nlet m_fc0db_mhz = fc0db/1e6"},
+                "`let m_fc0db_mhz` reads fc0db from an earlier solve by bare name"),
+        }
+        for label, (edits, message) in cases.items():
+            with self.subTest(label):
+                with self.assertRaises(klt_batch.BatchIncompatible) as caught:
+                    self.translated(self.two_solve_meas(**edits))
+                self.assertIn(message, str(caught.exception))
+        # a `print` after a further solve: its vector is in the earlier plot
+        deck = self.two_solve_meas()
+        deck = deck.replace("print m_vptat_dc_v", "ac dec 30 1 1g\nprint m_vptat_dc_v")
+        with self.assertRaises(klt_batch.BatchIncompatible) as caught:
+            self.translated(deck)
+        self.assertIn("`print m_vptat_dc_v` is not in the solve that defined it",
+                      str(caught.exception))
+        self.assertEqual(self.calls(), [])
+
+    def test_a_vector_defined_in_two_solves_is_refused(self):
+        """Two steps would bind the same name, so a plot-qualified read of it
+        (`op1.dc_vptat`, `ac1.dc_vptat`) names either."""
+        for extra in ("let dc_vptat = v(pg_fb)", "meas ac dc_vptat find v(xdut.pg)"):
+            with self.subTest(extra):
+                deck = self.two_solve_meas()
+                deck = deck.replace("let loopgain_db = vdb(xdut.pg) - vdb(pg_fb)",
+                                    extra + "\nlet loopgain_db = vdb(xdut.pg) - vdb(pg_fb)")
+                with self.assertRaises(klt_batch.BatchIncompatible) as caught:
+                    self.translated(deck)
+                self.assertIn("`dc_vptat` is defined more than once",
+                              str(caught.exception))
+        self.assertEqual(self.calls(), [])
+
+    def test_a_file_scope_meas_card_still_has_no_solve_to_ride(self):
+        deck = self.two_solve_meas()
+        deck = deck.replace(".control\n", ".meas ac vpg_op find v(xdut.pg)\n.control\n")
+        with self.assertRaises(klt_batch.BatchIncompatible) as caught:
+            self.translated(deck)
+        self.assertIn("file-scope `.meas` card `vpg_op` in a deck with more than one solve",
+                      str(caught.exception))
+
     # The shape every `run_corners.py` testbench whose `measure` block derives
     # a quantity from a `.meas` result composes (#761): one solve, control-mode
     # `meas` lines, then `let`s that read those results.
@@ -1225,6 +1427,47 @@ class GridTests(TbFixture):
             self.assertEqual(req["measurements"], [
                 {"name": "m_vhalf_v", "expr": "s1.raw_m_vhalf_v"},
                 {"name": "m_vhalf_mv", "expr": "s1.raw_m_vhalf_mv"},
+            ])
+        self.assertNoLocalNgspice()
+
+    def test_a_two_solve_testbench_with_meas_cards_runs(self):
+        """`sim/temp-core-loop-stability`'s `run_corners.py` shape (#768): an
+        `op` solve whose `let`s are read plot-qualified after an `ac` solve
+        measured with `meas` cards. Before #768 the deck was refused and the
+        whole grid was an error point set."""
+        (self.root / "tb" / "x.spice").write_text("v1 out 0 dc 1 ac 1\nr1 out 0 1k\n")
+        (self.root / "tb" / "tb.json").write_text(json.dumps({
+            "name": "x", "netlist": "x.spice",
+            "analyses": ["op", "let dc_a = v(out)", "ac dec 10 1 10meg", "let lg = vdb(out)",
+                         "meas ac f6 find frequency when lg=-6 cross=1"],
+            "measure": {"dc_a_v": "op1.dc_a", "f6_hz": "f6", "lg_db": "lg[0]"},
+        }))
+        self.tb = testbench.load(self.root / "tb")
+        res, _ = self.grid()
+        self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])
+        for r in res:
+            self.assertEqual(r.measurements, {"dc_a_v": 0.125, "f6_hz": 0.125, "lg_db": 0.125})
+        paths = sorted(self.log_dir.glob("klt-*.request.json"))
+        self.assertEqual(len(paths), 2)                      # -40 C and 125 C
+        for path in paths:
+            req = json.loads(path.read_text())
+            self.assertNotIn("analysis", req)
+            s1, s2 = req["analysis_steps"]
+            self.assertEqual(s1["analysis"], {"kind": "op", "args": ""})
+            self.assertEqual(s1["measurements"], [
+                {"name": "dc_a", "expr": "v(out)", "intermediate": True}])
+            self.assertEqual(s2["analysis"], {"kind": "ac", "args": "dec 10 1 10meg"})
+            self.assertEqual(s2["measurements"], [
+                {"name": "lg", "expr": "vdb(out)", "intermediate": True},
+                {"name": "f6", "spice": ".meas ac f6 find frequency when lg=-6 cross=1"},
+                {"name": "raw_m_dc_a_v", "expr": "s1.dc_a"},
+                {"name": "raw_m_f6_hz", "expr": "f6"},
+                {"name": "raw_m_lg_db", "expr": "(vdb(out))[0]"},
+            ])
+            self.assertEqual(req["measurements"], [
+                {"name": "m_dc_a_v", "expr": "s2.raw_m_dc_a_v"},
+                {"name": "m_f6_hz", "expr": "s2.raw_m_f6_hz"},
+                {"name": "m_lg_db", "expr": "s2.raw_m_lg_db"},
             ])
         self.assertNoLocalNgspice()
 
@@ -2316,6 +2559,73 @@ class EmitRequestCliTests(BatchTestCase):
         self.assertIsNone(seen["m_v_hys_guard_mv"][0])
         self.assertEqual(seen["m_rise_chatter_guard_ms"][0], {"min": 16.0})
         self.assertEqual(seen["m_por_raw_hi_droop_mv"][0], {"max": 50.0})
+
+    def test_temp_core_loop_stability_postlayout_is_81_units_in_3_two_step_requests(self):
+        """#768's acceptance criterion, on the committed manifest: the deck
+        takes an `op` and an `ac` solve and measures the `ac` with `.meas`
+        cards, which `translate_deck` used to refuse. It is now 81 units in
+        three requests, each a two-step `analysis_steps` request whose cards
+        ride the `ac` step and whose `op` helpers ride the first step as
+        intermediates."""
+        out = self.root / "loop-stability"
+        code, text = self.emit(
+            testbench="temp-core-loop-stability/testbench-postlayout", out=out)
+        self.assertEqual(code, cli.EXIT_OK, text)
+        paths = self.requests(out)
+        self.assertEqual(len(paths), 3)                      # one per temperature
+        for path in paths:
+            request = json.loads(path.read_text())
+            self.assertNotIn("analysis", request)
+            self.assertEqual(len(request["corners"]["process"]), 9)
+            self.assertEqual(len(request["corners"]["params"]["vdd_val"]), 3)
+            op, ac = request["analysis_steps"]
+            self.assertEqual(op["name"], "s1")
+            self.assertEqual(op["analysis"], {"kind": "op", "args": ""})
+            self.assertEqual(op["measurements"], [
+                {"name": name, "expr": expr, "intermediate": True}
+                for name, expr in (("dc_vptat", "v(ptat)"), ("dc_vctat", "v(ctat)"),
+                                   ("dc_vpg", "v(xdut.pg)"), ("dc_vpgfb", "v(pg_fb)"))
+            ])
+            self.assertEqual(ac["name"], "s2")
+            self.assertEqual(ac["analysis"], {"kind": "ac", "args": "dec 30 1 10g"})
+            self.assertEqual(ac["measurements"], [
+                {"name": "loopgain_db", "expr": "vdb(xdut.pg) - vdb(pg_fb)", "intermediate": True},
+                {"name": "loopphase_deg",
+                 "expr": "(vp(xdut.pg) - vp(pg_fb)) * 180 / 3.14159265358979", "intermediate": True},
+                {"name": "fc0db", "spice":
+                 ".meas ac fc0db find frequency when loopgain_db=0 cross=1"},
+                {"name": "phase_at_fc0db", "spice":
+                 ".meas ac phase_at_fc0db find loopphase_deg when loopgain_db=0 cross=1"},
+                {"name": "fpx0", "spice":
+                 ".meas ac fpx0 find frequency when loopphase_deg=0 cross=1"},
+                {"name": "gain_at_fpx0", "spice":
+                 ".meas ac gain_at_fpx0 find loopgain_db when loopphase_deg=0 cross=1"},
+                {"name": "raw_m_vptat_dc_v", "expr": "s1.dc_vptat"},
+                {"name": "raw_m_vctat_dc_v", "expr": "s1.dc_vctat"},
+                {"name": "raw_m_vpg_dc_v", "expr": "s1.dc_vpg"},
+                {"name": "raw_m_vpgfb_dc_v", "expr": "s1.dc_vpgfb"},
+                {"name": "raw_m_dc_bias_delta_mv", "expr": "(s1.dc_vpg - s1.dc_vpgfb)*1e3"},
+                {"name": "raw_m_dc_loopgain_db", "expr": "(vdb(xdut.pg) - vdb(pg_fb))[0]"},
+                {"name": "raw_m_fc0db_mhz", "expr": "fc0db/1e6"},
+                {"name": "raw_m_phase_margin_deg", "expr": "phase_at_fc0db"},
+                {"name": "raw_m_fpx0_mhz", "expr": "fpx0/1e6"},
+                {"name": "raw_m_gain_margin_db", "expr": "-1*gain_at_fpx0"},
+            ])
+            self.assertEqual(
+                [(m["name"], m["expr"], m.get("limits")) for m in request["measurements"]],
+                [("m_vptat_dc_v", "s2.raw_m_vptat_dc_v", None),
+                 ("m_vctat_dc_v", "s2.raw_m_vctat_dc_v", None),
+                 ("m_vpg_dc_v", "s2.raw_m_vpg_dc_v", None),
+                 ("m_vpgfb_dc_v", "s2.raw_m_vpgfb_dc_v", None),
+                 ("m_dc_bias_delta_mv", "s2.raw_m_dc_bias_delta_mv", {"min": -0.001, "max": 0.001}),
+                 ("m_dc_loopgain_db", "s2.raw_m_dc_loopgain_db", None),
+                 ("m_fc0db_mhz", "s2.raw_m_fc0db_mhz", None),
+                 ("m_phase_margin_deg", "s2.raw_m_phase_margin_deg", {"min": -180.0, "max": 180.0}),
+                 ("m_fpx0_mhz", "s2.raw_m_fpx0_mhz", None),
+                 ("m_gain_margin_db", "s2.raw_m_gain_margin_db", None)])
+        self.assertIn("81 unit(s) total", text)
+        self.assertEqual(self.calls(), [])
+        self.assertNoLocalNgspice()
 
 
 class ControlScriptWiringTests(BatchTestCase):

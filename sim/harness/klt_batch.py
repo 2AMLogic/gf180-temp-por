@@ -90,6 +90,20 @@ route's ``par('...')`` inlining as a vector name. Every testbench whose
 repo's -- takes that route; before it existed the batch backend could run
 only ``let``/``print``-only testbenches (found by #761's post-layout re-run).
 
+Several solves with ``.meas`` cards (#768). A deck that solves more than once
+and measures a later solve with ``meas`` lines --
+``sim/temp-core-loop-stability``, ``op`` then ``ac`` -- takes both step routes
+at once: every control-block line rides the solve it follows. A card is its
+own step's ``spice`` measurement, a helper ``let`` nobody prints is an
+``intermediate`` of its own step, and a printed ``let`` is that step's
+``expr``. ngspice resolves a bare name in the current plot alone, so a later
+solve reaches an earlier solve's ``let`` only plot-qualified
+(``op1.dc_vptat``); that becomes the step's own reference (``s1.dc_vptat``),
+which klt rewrites to the plot it captured for that step. A later solve that
+reads an earlier solve's vector by bare name is refused rather than inlined:
+the local deck fails the same way (``RHS "<name>" invalid``), whereas the
+inlining would silently re-evaluate the expression in the later solve's plot.
+
 Trace decks (#721). The one further shape is the ``wrdata`` deck the
 ``runner.run_deck_trace`` controls compose: a file-scope analysis, then ``run``
 and ``wrdata <file> <vectors>``. ``wrdata`` cannot run on the fleet (klt owns
@@ -590,6 +604,23 @@ def _names_measured(expr: str, meas_names: set[str]) -> list[str]:
     )
 
 
+def _requalify(expr: str, refs: dict[str, str]) -> str:
+    """Rewrite every ``<plot>.<name>`` key of ``refs`` in ``expr`` to its value.
+
+    A deck reads an earlier solve's vector as ngspice's plot-qualified
+    ``op1.dc_vptat``; a stepped request names that solve by its step
+    (``s1.dc_vptat``). The plot name must start its own token and the vector
+    name must end it, so ``op1.dc_vpg`` does not match inside
+    ``op1.dc_vpgfb``.
+    """
+    if not refs:
+        return expr
+    pattern = re.compile(
+        r"(?<![\w.@$])(" + "|".join(sorted(map(re.escape, refs), key=len, reverse=True)) + r")(?!\w)"
+    )
+    return pattern.sub(lambda m: refs[m.group(1)], expr)
+
+
 _BRACE_RE = re.compile(r"\{([^{}]*)\}")
 
 
@@ -676,7 +707,10 @@ def translate_deck(
     meas_names: set[str] = set()       # results of the deck's own control-block `meas` lines
     order: dict[str, int] = {}         # control-block `meas` / `let` name -> line position
     cards: dict[str, str] = {}         # control-block `meas` name -> its card as the deck wrote it
-    control_order: list[tuple[str, str]] = []   # ("meas" | "let", name) in deck order
+    card_types: dict[str, str] = {}    # control-block `meas` name -> the `.meas` type it names
+    control_order: list[tuple[str, str, int]] = []   # ("meas" | "let", name, index of the solve it follows)
+    solve_of: dict[str, int] = {}      # control-block `meas` / `let` name -> index of the solve it follows
+    file_scope_meas: str | None = None # the first file-scope `.meas` card's name, if any
     lifted: dict[str, float] = {}
     params: dict[str, str] = {}        # plain-number .param cards kept in the body
     trace_file: str | None = None
@@ -688,6 +722,22 @@ def translate_deck(
         if any(m[0] == name for m in meas):
             raise BatchIncompatible(f"{key}: duplicate measurement name {name!r}")
         meas.append((name, form, text_))
+
+    def refuse_earlier_solve(expr: str, what: str) -> None:
+        # ngspice resolves a bare name in the current plot alone. Once a
+        # further solve has run, a vector of an earlier solve is reachable
+        # only through that plot's name (`op1.dc_vptat`); the local deck
+        # fails here with `RHS "<name>" invalid`. Inlining the earlier `let`
+        # instead would re-evaluate its expression in the later solve's plot
+        # and report a wrong value.
+        at = len(extra_analyses)
+        earlier = {n for n, i in solve_of.items() if i < at}
+        hit = _names_measured(expr, earlier)
+        if hit:
+            raise BatchIncompatible(
+                f"{key}: {what} reads {', '.join(hit)} from an earlier solve by bare name; "
+                "qualify it with that solve's plot name (e.g. `op1.<name>`)"
+            )
 
     def set_analysis(kind: str, args: str, *, control: bool = False) -> None:
         nonlocal analysis
@@ -745,14 +795,24 @@ def translate_deck(
                 set_analysis(m.group(1), m.group(2), control=True)
             elif _LET_RE.match(stripped):
                 m = _LET_RE.match(stripped)
+                refuse_earlier_solve(m.group(2), f"`let {m.group(1)}`")
                 lets[m.group(1)] = _inline(m.group(2).strip(), lets, lambda e: f"({e})")
                 order.setdefault(m.group(1), position)
-                control_order.append(("let", m.group(1)))
+                control_order.append(("let", m.group(1), len(extra_analyses)))
+                solve_of[m.group(1)] = len(extra_analyses)
             elif low.startswith("print "):
                 for name in stripped.split()[1:]:
                     if name not in lets:
                         raise BatchIncompatible(
                             f"{key}: `print {name}` of something that is not a `let` vector"
+                        )
+                    # ngspice prints from the current plot: after a further
+                    # solve the vector sits in an earlier one and nothing
+                    # prints.
+                    if solve_of[name] != len(extra_analyses):
+                        raise BatchIncompatible(
+                            f"{key}: `print {name}` is not in the solve that defined it; "
+                            "move it next to its `let`"
                         )
                     printed.append((name, len(extra_analyses)))
             elif low.startswith("meas"):
@@ -761,6 +821,7 @@ def translate_deck(
                     raise BatchIncompatible(f"{key}: unsupported measurement command: {stripped}")
                 head = stripped.split(None, 3)
                 tail = head[3] if len(head) > 3 else ""
+                refuse_earlier_solve(tail, f"`meas {m.group(2)}`")
                 card = f".meas {m.group(1).lower()} {m.group(2)} {tail}".rstrip()
                 tail = _inline(tail, lets, lambda e: f"par('{e}')")
                 add_meas(m.group(2), "spice", f".meas {m.group(1).lower()} {m.group(2)} {tail}".rstrip())
@@ -768,9 +829,11 @@ def translate_deck(
                 # the deck's own `let` names are vectors and `par('...')` is
                 # not: there the card keeps the text the deck wrote.
                 cards[m.group(2)] = card
+                card_types[m.group(2)] = m.group(1).lower()
                 meas_names.add(m.group(2))
                 order.setdefault(m.group(2), position)
-                control_order.append(("meas", m.group(2)))
+                control_order.append(("meas", m.group(2), len(extra_analyses)))
+                solve_of[m.group(2)] = len(extra_analyses)
             else:
                 raise BatchIncompatible(
                     f"{key}: control command not expressible in a klt sim request: {stripped}"
@@ -787,6 +850,8 @@ def translate_deck(
             m = _MEAS_RE.match(stripped)
             if m.group(1).lower() == "op":
                 raise BatchIncompatible(f"{key}: `.meas op` is not supported by ngspice/klt")
+            if file_scope_meas is None:
+                file_scope_meas = m.group(2)
             add_meas(m.group(2), "spice", stripped)
         elif low.startswith((".tran", ".op", ".dc", ".ac")) and _ANALYSIS_RE.match(stripped):
             m = _ANALYSIS_RE.match(stripped)
@@ -890,21 +955,65 @@ def translate_deck(
             )
     steps: list = []
     if extra_analyses:
-        if meas:
-            raise BatchIncompatible(
-                f"{key}: `.meas` cards in a deck with more than one solve are not "
-                "expressible as analysis_steps (use `let`/`print` vectors)"
-            )
         if trace_file is not None:
             raise BatchIncompatible(
                 f"{key}: wrdata in a deck with more than one solve: klt refuses "
                 "`options.waveforms` for `analysis_steps`, so no rawfile would come back"
             )
+        if file_scope_meas is not None:
+            # ngspice runs a file-scope card once, after the whole `.control`
+            # block, against the last solve: it belongs to no step.
+            raise BatchIncompatible(
+                f"{key}: file-scope `.meas` card `{file_scope_meas}` in a deck with more "
+                "than one solve: it belongs to no single step (write it as a control-block "
+                "`meas` after the solve it measures)"
+            )
+        defined: dict[str, int] = {}
+        for _, name, at in control_order:
+            if name in defined:
+                raise BatchIncompatible(
+                    f"{key}: `{name}` is defined more than once in a deck with more than one "
+                    "solve; a plot-qualified read could not tell which definition it names"
+                )
+            defined[name] = at
         every = [analysis, *((k, _resolve_analysis_args(a, params, lift_params, key))
                              for k, a in extra_analyses)]
+        # ngspice names a solve's plot `<kind><n>`, n counting that kind's
+        # solves (`op1`, `ac1`). A later solve reaches an earlier solve's
+        # `let` only through that name (`op1.dc_vptat`); the request names
+        # the solve by its step instead, and klt rewrites the reference to
+        # the plot it captured for that step (#768).
+        plot_name: dict[int, str] = {}
+        nth: dict[str, int] = {}
+        for i, (kind, _) in enumerate(every):
+            nth[kind] = nth.get(kind, 0) + 1
+            plot_name[i] = f"{kind}{nth[kind]}"
+        printed_names = {name for name, _ in printed}
+        # a printed `let` is its step's `raw_<name>` vector
+        local = {name: (f"raw_{name}" if name in printed_names else name) for name in defined}
+        meas = []   # the cards ride their step; the top-level entries are derived
         for i, (kind, args) in enumerate(every):
-            step_meas = tuple((f"raw_{n}", "expr", lets[n]) for n, at in printed if at == i)
-            steps.append((f"s{i + 1}", (kind, args), step_meas))
+            refs = {f"{plot_name[j]}.{name}": f"s{j + 1}.{local[name]}"
+                    for name, j in defined.items() if j < i}
+            step_meas = []
+            for entry, name, at in control_order:
+                if at != i:
+                    continue
+                if entry == "meas":
+                    if card_types[name] != kind:
+                        # klt refuses it: a step-scoped card measures its own step's analysis
+                        raise BatchIncompatible(
+                            f"{key}: `.meas {card_types[name]}` card `{name}` follows the `{kind}` "
+                            "solve; a step-scoped card measures the analysis it follows"
+                        )
+                    # the card keeps the text the deck wrote, as in the one-step form
+                    step_meas.append((name, "spice", cards[name]))
+                elif name in printed_names:
+                    step_meas.append((local[name], "expr", _requalify(lets[name], refs)))
+                else:
+                    # a helper vector nobody prints, bound in its own solve's plot
+                    step_meas.append((name, "intermediate", _requalify(lets[name], refs)))
+            steps.append((f"s{i + 1}", (kind, args), tuple(step_meas)))
         for name, at in printed:
             add_meas(name, "expr", f"s{at + 1}.raw_{name}")
     elif any(reads.values()):
@@ -926,7 +1035,7 @@ def translate_deck(
         # text the deck wrote.
         step_meas = []
         printed_names = {name for name, _ in printed}
-        for kind, name in control_order:
+        for kind, name, _ in control_order:
             if kind == "meas":
                 step_meas.append((name, "spice", cards[name]))
             elif name in printed_names:
