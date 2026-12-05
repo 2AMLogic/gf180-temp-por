@@ -38,6 +38,6 @@ vpr#branch                                   0
 vsup#branch                       -6.77468e-28
 
 
-No. of Data Rows : 51316
-ASCII raw file "/var/tmp/eda-job-klt-sim-d8e1cd0d2382/outputs/artifacts/ff+res_ff+bjt_ff+diode_ff+moscap_ff+mimcap_ff_novdd_125C/waveform.raw"
+No. of Data Rows : 51317
+ASCII raw file "/var/tmp/eda-job-klt-sim-d4603405c16e/outputs/artifacts/ff+res_ff+bjt_ff+diode_ff+moscap_ff+mimcap_ff_novdd_125C/waveform.raw"
 ngspice-47 done

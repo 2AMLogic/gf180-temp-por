@@ -508,6 +508,21 @@ field names the batch backend and klt version instead of a local ngspice.
   as `par('...')`). Anything else in a `.control` block (`write`, `wrdata`,
   `alter`, ...), an include that does not resolve on the host, or a foreign
   `.lib` is rejected before submission.
+* A printed `let` that reads a `.meas` result — `let m_pulse_ms =
+  (trel1-1.001e-3)*1e3` where `trel1` is a `meas` line, which is how most
+  `tb.json` manifests derive a measurement — cannot ride a scalar request: klt
+  places a `spice` measurement at file scope, where ngspice runs it only after
+  the whole `.control` block, so the `expr` lets cannot see it (on the fleet
+  every such `let` failed with `RHS "<name>" invalid` while the card itself
+  printed a value; found by #761). `translate_deck` emits such a deck as a
+  one-step `analysis_steps[]` request instead: klt runs the cards as `meas`
+  control commands right after the step's analysis, the step's `expr` lets read
+  them by bare name exactly as the local deck does, and each printed name comes
+  back as a klt-derived top-level measurement (`s1.raw_<name>`), so the
+  returned log still carries the `m_<name> = <value>` line the parsers read.
+  Measured on `por-output-chain-pulse` post-layout at `tt_27c_3.30v`: the eight
+  `m_*` lines of the batch log and of a local `ngspice -b` run of the same deck
+  are byte-for-byte identical.
 * `klt sim` runs the analysis as a `.control` command, where ngspice does not
   expand `.param` braces (`tran 2e-06 {stop_s}` is a TSTOP of zero there). A
   `{name}` in the analysis line is therefore replaced with the deck's own
