@@ -246,7 +246,7 @@ def render_manifest(slew_mvus: float, label: str) -> dict:
     t_dip_end_max = t_dip + edge_max + t_dwell
     t_end = t_dip_end_max + edge_max + RECOVERY_MARGIN_MS
 
-    # WHY A PER-SUPPLY BRANCH, NOT ONE SHARED WINDOW: gen_rung.py's own
+    # WHY A PER-SUPPLY WINDOW, NOT ONE SHARED WINDOW: gen_rung.py's own
     # smoke test (see module docstring) proved ngspice's `meas ... from=/
     # to=` does NOT accept `{...}` .param-expression substitution -- only
     # netlist CARDS (the PWL source) get that from numparam; `.control`
@@ -257,10 +257,20 @@ def render_manifest(slew_mvus: float, label: str) -> dict:
     # the recovery edge starting); a window sized to the shortest edge would
     # instead cut a longer-edge corner off before its OWN falling edge even
     # reaches the dip floor. Neither fixed literal window is correct for
-    # every corner. Branching on a MEASURED (not param) settled-VDD value
-    # -- confirmed working via a standalone ngspice smoke test -- lets each
-    # of the three known supply points (vdd_nom +/- supply_tolerance, fixed
-    # by this manifest) use its OWN exactly-computed literal window.
+    # every corner. Each of the three known supply points (vdd_nom +/-
+    # supply_tolerance, fixed by this manifest) therefore gets its OWN
+    # exactly-computed literal window.
+    #
+    # WHY ALL THREE WINDOW SETS RUN ON EVERY POINT (#766): the deck used to
+    # run one of them, chosen by an `if vdd_settled > ...` on the MEASURED
+    # settled VDD. A `klt sim` request has no control flow, so that deck
+    # could not go to the batch fleet (`klt_batch.translate_deck` stops at
+    # the first `if`). All three sets are now measured unconditionally under
+    # their own names, and `measure` selects among them on the same measured
+    # value (see select() below). No card can come back absent -- each is a
+    # `min` over a window or a `find` at an instant inside the transient at
+    # every supply point -- so the two sets a point does not use simply
+    # return values nobody reads.
     def windows(vdd: float) -> dict[str, float]:
         edge = edge_ms_at(vdd, slew_mvus)
         dip_end = t_dip + edge + t_dwell
@@ -270,21 +280,32 @@ def render_manifest(slew_mvus: float, label: str) -> dict:
             "floor_sample": t_dip + edge + t_dwell * 0.9,
         }
 
-    branches = [(vdd_hi, windows(vdd_hi)), (vdd_nom, windows(vdd_nom)), (vdd_lo, windows(vdd_lo))]
+    branches = [("hi", vdd_hi), ("nom", vdd_nom), ("lo", vdd_lo)]
     # Thresholds bisect the three known, fixed (nominal_supply_v /
     # supply_tolerance are NOT CLI-overridden by this experiment) supply
     # points -- not a general-purpose supply classifier.
     thresh_hi = (vdd_hi + vdd_nom) / 2
     thresh_lo = (vdd_nom + vdd_lo) / 2
 
-    def branch_meas(w: dict[str, float]) -> list[str]:
+    def branch_meas(suffix: str, w: dict[str, float]) -> list[str]:
         return [
-            f"  meas tran bok_r_min min bok_r from={t_dip:g}m to={w['dip_end']:g}m",
-            f"  meas tran rst_r_min min rst_r from={t_dip:g}m to={w['dip_end']:g}m",
-            f"  meas tran praw_r_min min praw_r from={t_dip:g}m to={w['dip_end']:g}m",
-            f"  meas tran vrst_floor find v(resetn) at={w['floor_sample']:g}m",
-            f"  meas tran vdd_dip find v(vdd) at={w['vdd_sample']:g}m",
+            f"  meas tran bok_r_min_{suffix} min bok_r from={t_dip:g}m to={w['dip_end']:g}m",
+            f"  meas tran rst_r_min_{suffix} min rst_r from={t_dip:g}m to={w['dip_end']:g}m",
+            f"  meas tran praw_r_min_{suffix} min praw_r from={t_dip:g}m to={w['dip_end']:g}m",
+            f"  meas tran vrst_floor_{suffix} find v(resetn) at={w['floor_sample']:g}m",
+            f"  meas tran vdd_dip_{suffix} find v(vdd) at={w['vdd_sample']:g}m",
         ]
+
+    def select(base: str) -> str:
+        """``measure``'s expression for one window-set quantity: the set the
+        settled VDD selects, the same choice the deck's ``if`` used to make.
+
+        An ngspice ``let`` expression (ternary, read right to left). The
+        comparison is spelled ``gt`` rather than ``>``: klt refuses a bare
+        ``<``/``>`` in a request expression.
+        """
+        return (f"vdd_settled gt {thresh_hi:g} ? {base}_hi : "
+                f"vdd_settled gt {thresh_lo:g} ? {base}_nom : {base}_lo")
 
     analyses = [
         f"tran 20u {t_end:g}m",
@@ -293,28 +314,20 @@ def render_manifest(slew_mvus: float, label: str) -> dict:
         "let rst_r = v(resetn)/(v(vdd)+0.001)",
         "let praw_r = v(xdut.por_raw)/(v(vdd)+0.001)",
         f"meas tran rst_r_min_overall min rst_r from={t_dip:g}m to={t_end:g}m",
-        # settled VDD (before the dip starts) selects which of the three
-        # known supply corners' own exact literal window applies.
+        # settled VDD (before the dip starts) is what `measure` selects the
+        # applicable window set on.
         f"meas tran vdd_settled find v(vdd) at={t_dip - 0.1:g}m",
-        f"if vdd_settled > {thresh_hi:g}",
-        *branch_meas(branches[0][1]),
-        "else",
-        f"if vdd_settled > {thresh_lo:g}",
-        *branch_meas(branches[1][1]),
-        "else",
-        *branch_meas(branches[2][1]),
-        "end",
-        "end",
+        *(card for suffix, vdd in branches for card in branch_meas(suffix, windows(vdd))),
     ]
 
     measure = {
         "resetn_pre_dip_v": "vrst_pre",
-        "vdd_dip_v": "vdd_dip",
-        "bias_ok_ratio_min_in_dip": "bok_r_min",
-        "resetn_ratio_min_in_dip": "rst_r_min",
-        "por_raw_ratio_min_in_dip": "praw_r_min",
+        "vdd_dip_v": select("vdd_dip"),
+        "bias_ok_ratio_min_in_dip": select("bok_r_min"),
+        "resetn_ratio_min_in_dip": select("rst_r_min"),
+        "por_raw_ratio_min_in_dip": select("praw_r_min"),
         "resetn_ratio_min_overall": "rst_r_min_overall",
-        "resetn_floor_in_dip_mv": "vrst_floor*1e3",
+        "resetn_floor_in_dip_mv": f"({select('vrst_floor')})*1e3",
     }
 
     checks = {
