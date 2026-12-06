@@ -120,9 +120,10 @@ klt tap-distance layout/cells/temp_por_top.gds \
   --island '21/0' --max-distance-um 20 --format json
 ```
 
-It exits `0` with `status: pass`, 0 violations: every one of the stream's
-eight Nwell islands is inside the DRM's 20 µm `DF.13_LV` limit (worst
-17.201 µm). Two of them are `bias_core`'s Nwells as instanced in the top
+It exits `0` with `status: pass` and 0 violations. Across all eight Nwell
+islands, the greatest distance from a point of p+ diffusion outside Poly2 to
+an n+ tap in the same well is 17.201 µm, within the 20 µm `DF.13_LV` limit.
+Two of the islands are `bias_core`'s Nwells as instanced in the top
 cell — islands 3 and 4, at 17.201 µm and 14.001 µm — and they are the two
 that failed this same measurement before
 [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733) drew what each

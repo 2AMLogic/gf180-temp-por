@@ -584,7 +584,7 @@ rest of its net, which is both a larger delay and a more faithful one.
 ### `bias_core` — the shared bias/reference core, whole (#68, completed by #90)
 
 `design/bias_core.sch`'s **50 devices** — all of them — drawn from
-`design/netlist/bias_core.spice`. 437.1 × 286.2 µm, 3787 polygons.
+`design/netlist/bias_core.spice`. 437.1 × 286.2 µm, 3838 polygons.
 
 **What a clean run here covers.** #68 drew the 34 MOS devices and left the
 other 16 out, deliberately: the curated deck recognised `nfet`/`pfet` only, so
@@ -759,7 +759,7 @@ Recorded result (`layout/reports/bias_core/`):
 | negative control `topology` | detected (exit 3; `device.unmatched` 1, `topology` 6) |
 | negative control `device-param` | detected (exit 3; `device.property` 5, `topology` 6) |
 | negative control `passive-param` | detected (exit 3; `device.property` 11, `topology` 9) |
-| `klt tap-distance` (klt 0.9.1, per point, 20 µm limit) | **pass** — every point of both Nwells within 20 µm of a tap of its own well: 17.201 µm for the PMOS row's well (2 taps) and 14.001 µm for the PNP tub. The committed report is the top cell's — `signoff/evidence/tap-distance/temp_por_top.tap-distance.json`, its islands 3 and 4, this cell instanced unchanged — and `bias_core.gds` measured on its own reads the same two figures. |
+| `klt tap-distance` (klt 0.9.1, per point, 20 µm limit) | **pass** — every point of p+ diffusion outside Poly2 in each Nwell is within 20 µm of an n+ tap in the same well. The maximum is 17.201 µm for the PMOS source/drain diffusion (2 taps) and 14.001 µm for the PNP emitters. Islands 3 and 4 of the [top-cell report](../signoff/evidence/tap-distance/temp_por_top.tap-distance.json) give the same maxima as the standalone `bias_core.gds` measurement. |
 
 ### `por_comparator` — the POR threshold comparator (#69, sense divider #91)
 
