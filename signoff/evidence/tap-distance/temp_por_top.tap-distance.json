@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "file": "layout/cells/temp_por_top.gds",
-  "input_hash": "sha256:0ce98ca2442fb16a219d6db432cb959db8370a02a571f070737a0ffed6e43c3c",
+  "input_hash": "sha256:595bc0a078f355b2e823b67bb487f831bbd2332bb786ec2c9a890d1cadf560b1",
   "cell": "temp_por_top",
   "subject": "22/0 & 31/0 & 21/0 - 30/0",
   "taps": "22/0 & 32/0 & 21/0",
@@ -13,112 +13,9 @@
   "dbu_um": 0.001,
   "reason": null,
   "reason_detail": null,
-  "status": "fail",
-  "violation_count": 6,
-  "violations": [
-    {
-      "rule": "tap_distance.too_far",
-      "description": "subject area in island 3 is farther than the allowed distance from every qualifying tap",
-      "check": "tap_distance",
-      "kind": "too_far",
-      "cell": "temp_por_top",
-      "island": 3,
-      "bbox": {
-        "left": 33.0,
-        "bottom": -381.201,
-        "right": 33.8,
-        "top": -360.0,
-        "width": 0.8,
-        "height": 21.201
-      },
-      "definite": true
-    },
-    {
-      "rule": "tap_distance.too_far",
-      "description": "subject area in island 3 is farther than the allowed distance from every qualifying tap",
-      "check": "tap_distance",
-      "kind": "too_far",
-      "cell": "temp_por_top",
-      "island": 3,
-      "bbox": {
-        "left": 37.800000000000004,
-        "bottom": -381.201,
-        "right": 38.6,
-        "top": -360.0,
-        "width": 0.8,
-        "height": 21.201
-      },
-      "definite": true
-    },
-    {
-      "rule": "tap_distance.too_far",
-      "description": "subject area in island 4 is farther than the allowed distance from every qualifying tap",
-      "check": "tap_distance",
-      "kind": "too_far",
-      "cell": "temp_por_top",
-      "island": 4,
-      "bbox": {
-        "left": 289.899,
-        "bottom": -387.0,
-        "right": 298.90000000000003,
-        "top": -377.0,
-        "width": 9.001,
-        "height": 10.0
-      },
-      "definite": true
-    },
-    {
-      "rule": "tap_distance.too_far",
-      "description": "subject area in island 4 is farther than the allowed distance from every qualifying tap",
-      "check": "tap_distance",
-      "kind": "too_far",
-      "cell": "temp_por_top",
-      "island": 4,
-      "bbox": {
-        "left": 303.90000000000003,
-        "bottom": -387.0,
-        "right": 312.901,
-        "top": -377.0,
-        "width": 9.001,
-        "height": 10.0
-      },
-      "definite": true
-    },
-    {
-      "rule": "tap_distance.too_far",
-      "description": "subject area in island 4 is farther than the allowed distance from every qualifying tap",
-      "check": "tap_distance",
-      "kind": "too_far",
-      "cell": "temp_por_top",
-      "island": 4,
-      "bbox": {
-        "left": 289.899,
-        "bottom": -372.0,
-        "right": 298.90000000000003,
-        "top": -362.999,
-        "width": 9.001,
-        "height": 9.001
-      },
-      "definite": true
-    },
-    {
-      "rule": "tap_distance.too_far",
-      "description": "subject area in island 4 is farther than the allowed distance from every qualifying tap",
-      "check": "tap_distance",
-      "kind": "too_far",
-      "cell": "temp_por_top",
-      "island": 4,
-      "bbox": {
-        "left": 303.90000000000003,
-        "bottom": -372.0,
-        "right": 312.901,
-        "top": -362.999,
-        "width": 9.001,
-        "height": 9.001
-      },
-      "definite": true
-    }
-  ],
+  "status": "pass",
+  "violation_count": 0,
+  "violations": [],
   "islands": [
     {
       "index": 0,
@@ -251,30 +148,38 @@
       "bbox": {
         "left": 0.0,
         "bottom": -400.0,
-        "right": 104.60000000000001,
+        "right": 106.3,
         "top": -360.0,
-        "width": 104.60000000000001,
+        "width": 106.3,
         "height": 40.0
       },
       "subject_area_um2": 198.4,
-      "tap_count": 1,
-      "status": "fail",
-      "measured_max_distance_um": 41.201,
-      "lower_bound_um": 41.1483740001969,
+      "tap_count": 2,
+      "status": "pass",
+      "measured_max_distance_um": 17.201,
+      "lower_bound_um": 17.17728305127276,
       "worst_locations": [
         {
-          "left": 33.0,
-          "bottom": -360.00100000000003,
-          "right": 33.8,
-          "top": -360.0,
+          "left": 52.7,
+          "bottom": -384.00100000000003,
+          "right": 53.5,
+          "top": -384.0,
           "width": 0.8,
           "height": 0.001
         },
         {
-          "left": 37.800000000000004,
-          "bottom": -360.00100000000003,
-          "right": 38.6,
-          "top": -360.0,
+          "left": 54.5,
+          "bottom": -384.00100000000003,
+          "right": 55.300000000000004,
+          "top": -384.0,
+          "width": 0.8,
+          "height": 0.001
+        },
+        {
+          "left": 59.300000000000004,
+          "bottom": -384.00100000000003,
+          "right": 60.1,
+          "top": -384.0,
           "width": 0.8,
           "height": 0.001
         }
@@ -283,50 +188,26 @@
     {
       "index": 4,
       "bbox": {
-        "left": 273.90000000000003,
+        "left": 275.6,
         "bottom": -387.0,
-        "right": 328.90000000000003,
+        "right": 330.6,
         "top": -347.0,
         "width": 55.0,
         "height": 40.0
       },
       "subject_area_um2": 1000.0,
       "tap_count": 1,
-      "status": "fail",
-      "measured_max_distance_um": 29.001,
-      "lower_bound_um": 28.963069434493796,
+      "status": "pass",
+      "measured_max_distance_um": 14.001,
+      "lower_bound_um": 13.981137591416209,
       "worst_locations": [
         {
-          "left": 298.899,
-          "bottom": -387.0,
-          "right": 298.90000000000003,
-          "top": -377.0,
+          "left": 320.6,
+          "bottom": -372.0,
+          "right": 320.601,
+          "top": -362.0,
           "width": 0.001,
           "height": 10.0
-        },
-        {
-          "left": 303.90000000000003,
-          "bottom": -387.0,
-          "right": 303.901,
-          "top": -377.0,
-          "width": 0.001,
-          "height": 10.0
-        },
-        {
-          "left": 298.899,
-          "bottom": -372.0,
-          "right": 298.90000000000003,
-          "top": -371.999,
-          "width": 0.001,
-          "height": 0.001
-        },
-        {
-          "left": 303.90000000000003,
-          "bottom": -372.0,
-          "right": 303.901,
-          "top": -371.999,
-          "width": 0.001,
-          "height": 0.001
         }
       ]
     },
@@ -581,8 +462,8 @@
     "method": "minkowski_inscribed_polygon",
     "polygon_sides": 64,
     "resolution_um": 0.001,
-    "measured_max_distance_um": 41.201,
-    "lower_bound_um": 41.1483740001969,
-    "error_bound_um": 0.05262599980309801
+    "measured_max_distance_um": 17.201,
+    "lower_bound_um": 17.17728305127276,
+    "error_bound_um": 0.02371694872724106
   }
 }
