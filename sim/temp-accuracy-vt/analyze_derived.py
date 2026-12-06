@@ -90,6 +90,7 @@ RECORDS_DIR = EXPERIMENT_DIR / "records"
 
 sys.path.insert(0, str(EXPERIMENT_DIR.parent))
 
+from harness import evidence_store  # noqa: E402
 from harness.cliutil import add_author_arg, now_iso, write_derived_record  # noqa: E402
 from harness.corners import parse_corner_id  # noqa: E402
 from harness.montecarlo import (  # noqa: E402
@@ -98,7 +99,7 @@ from harness.montecarlo import (  # noqa: E402
     temp_trim_terms,
 )
 from harness.report import RecordExists, source_provenance  # noqa: E402
-from harness.runner import load_points  # noqa: E402
+from harness.runner import load_points, raw_logs_for  # noqa: E402
 
 # design/temp_core.md "V(T) transfer and output range": the declared nominal
 # transfer constant, K0 = 4.308842 mV/K (tt, 25 C). Used for the supply
@@ -314,6 +315,13 @@ def render(record_id: str, trimmed, vt, supply, when: str, author: str) -> str:
     n_sup, n_sup_fail = _tally(supply)
     lo, hi = _extreme(trimmed, "trimmed_error_c")
     overall = "PASS" if (n_trim_fail == 0 and n_sup_fail == 0) else "FAIL"
+    logs = raw_logs_for(CORNERS_DIR, record_id)
+    logs_cited = f"`{logs.citation}`" + (
+        ", which names the logs in the artifact store" if logs.stored else ""
+    )
+    raw_logs_link = f"`{logs.citation}`" + (
+        " (fetched from the artifact store it names)" if logs.stored else ""
+    )
 
     out: list[str] = [
         f"# Record {record_id}-derived",
@@ -331,8 +339,7 @@ def render(record_id: str, trimmed, vt, supply, when: str, author: str) -> str:
         f"- **Netlist provenance**: **derivation, not a fresh simulation** — "
         f"computed by `sim/temp-accuracy-vt/analyze_derived.py` from the raw "
         f"per-point `m_*` measurements of record `{record_id}` "
-        f"(`sim/temp-accuracy-vt/corners/{record_id}/`), whose own **Netlist "
-        f"provenance** field reads: "
+        f"({logs_cited}), whose own **Netlist provenance** field reads: "
         f"{source_provenance(EXPERIMENT_DIR, record_id)} "
         f"The source record keeps its own checks and its own PASS/FAIL and "
         f"remains the primary evidence.",
@@ -439,7 +446,7 @@ def render(record_id: str, trimmed, vt, supply, when: str, author: str) -> str:
         "",
         "- **Links**:",
         f"  - Source record: `sim/temp-accuracy-vt/records/{record_id}.md`",
-        f"  - Raw logs derived from: `sim/temp-accuracy-vt/corners/{record_id}/`",
+        f"  - Raw logs derived from: {raw_logs_link}",
         "  - Derivation script: `sim/temp-accuracy-vt/analyze_derived.py`",
         "  - Testbench: `sim/temp-accuracy-vt/testbench/tb.json`, "
         "`sim/temp-accuracy-vt/testbench/tb_temp_accuracy_vt.spice`",
@@ -466,7 +473,11 @@ def main(argv: list[str] | None = None) -> int:
     add_author_arg(parser)
     args = parser.parse_args(argv)
 
-    points = load_points(CORNERS_DIR, args.record_id)
+    try:
+        points = load_points(CORNERS_DIR, args.record_id)
+    except evidence_store.EvidenceStoreError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     parsed = parse_corner_ids(points)
     if not parsed:
         print("no parseable corner-ids in that record", file=sys.stderr)

@@ -3,6 +3,13 @@
 
 No PDK, no ngspice, no klt, no network (see ``test_klt_batch.py``).
 
+Since #767 the samples of a binding point are ONE ``klt sim`` deck-list
+request -- so, on the fleet, one job -- instead of one request per sample:
+each sample's seed is written into its own deck, which no corner request can
+merge, but a deck list ships the decks verbatim. These tests pin that
+grouping, the deck as shipped, and that the result of a sample is judged
+exactly as a local run of the same deck would judge it.
+
     python3 -m unittest discover -s sim/tests -k batch
 """
 
@@ -20,8 +27,15 @@ sys.path.insert(0, str(SIM_DIR))
 sys.path.insert(0, str(SIM_DIR.parent / "sim"))
 
 import run_mc  # noqa: E402
-from harness import cliutil, klt_batch, montecarlo, testbench  # noqa: E402
+from harness import cliutil, klt_batch, montecarlo, runner, testbench  # noqa: E402
 from test_klt_batch import BatchTestCase  # noqa: E402
+
+# Every way a deck-list request can fail ALL of its samples short of a clean
+# engine exit; each must leave all six an ``error`` with a message and no
+# accepted log.
+EVERY_SAMPLE_ERROR = ("refuse", "invalid_json", "empty", "failed_unit", "timeout_unit",
+                      "no_remote", "mismatch", "wrong_deck", "aborted", "extra_unit",
+                      "dup_unit")
 
 
 class McBatchFixture(BatchTestCase):
@@ -43,50 +57,231 @@ class McBatchFixture(BatchTestCase):
         self.tb = testbench.load(tbd)
         bps = montecarlo.load_binding_points(self.tb)
         self.points = montecarlo.build_mc_grid(bps, 3, 7, enforce_min=False)
+        self.label_of = {p.corner_id: p.label for p in self.points}
         self.log_dir = self.root / "corners" / "rec"
+        self.last_run = []
 
-    def grid(self, **kw):
+    def grid(self, cfg=None, **kw):
+        """``run_mc_grid`` on the batch backend: one ``klt sim`` per request
+        unless the config asks for ``--batch-set``."""
         seen = []
         res = montecarlo.run_mc_grid(
             self.tb, self.pdk, self.points, self.root / "work", jobs=2,
             log_dir=self.log_dir, on_result=seen.append,
-            backend="batch", batch=self.cfg(**kw),
+            backend="batch", batch=cfg or self.cfg(**kw),
         )
+        self.last_run = res
         return res, seen
 
+    def assertNoAcceptedLog(self):
+        """No sample of the last run left an accepted log behind."""
+        written = [r.log for r in self.last_run if r.log and (self.log_dir / r.log).exists()]
+        self.assertEqual(written, [], "a rejected sample left an accepted log")
 
-class McBatchGridTests(McBatchFixture):
-    def test_samples_run_on_klt_with_seeds_and_logs_in_place(self):
+    def requests(self):
+        """Every request the fake ``klt`` received, by binding point."""
+        received = [json.loads(p.read_text())
+                    for p in sorted(self.state.glob("req-*.json"), key=lambda p: int(p.stem[4:]))]
+        return {self.label_of[r["decks"][0]["id"]]: r for r in received}
+
+    def patch_env(self, name, value):
+        os.environ[name] = json.dumps(value)
+        self.addCleanup(os.environ.pop, name, None)
+
+
+class McDeckGroupingTests(McBatchFixture):
+    """#767: one deck-list request per binding point, holding that binding
+    point's samples and nothing else."""
+
+    def test_one_deck_list_per_binding_point_holding_exactly_its_samples(self):
+        res, _ = self.grid()
+        self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])
+        self.assertEqual(len(self.requests()), 2)          # a and b -- not six
+        self.assertEqual(len(self.calls()), 2)             # one `klt sim` per request
+        want = {label: [p.corner_id for p in self.points if p.label == label] for label in "ab"}
+        self.assertEqual({label: [d["id"] for d in r["decks"]] for label, r in self.requests().items()},
+                         want)
+
+    def test_the_shipped_deck_is_the_local_deck_with_only_its_file_references_respelled(self):
+        self.grid()
+        pdk, tb = self.pdk, self.tb
+        root = f"$PDK_ROOT/{pdk.variant}"
+        for p in self.points:
+            shipped = (self.root / "stage" / p.label / f"{p.corner_id}.spice").read_text()
+            self.assertEqual(shipped, montecarlo.compose_mc_deck_for_fleet(tb, pdk, p))
+            local = montecarlo.compose_mc_deck(tb, pdk, p)
+            expected = local.replace(f'.include "{pdk.design_include}"',
+                                     f'.include "{root}/libs.tech/ngspice/design.ngspice"')
+            expected = expected.replace(f'.include "{tb.netlist}"', f'.include "{tb.netlist.name}"')
+            for section in p.corner.sections:
+                expected = expected.replace(
+                    f'.lib "{pdk.model_lib}" {section}',
+                    f'.lib "{root}/libs.tech/ngspice/sm141064.ngspice" {section}')
+            self.assertEqual(shipped, expected, p.corner_id)
+            # and the file references are the ONLY lines that differ
+            differing = [a for a, b in zip(local.splitlines(), shipped.splitlines()) if a != b]
+            self.assertTrue(differing and all(a.startswith((".include", ".lib")) for a in differing),
+                            differing)
+
+    def test_the_request_declares_decks_only_and_names_the_pdk_image(self):
+        self.grid()
+        for label, req in self.requests().items():
+            self.assertEqual(req["backend"], "batch")
+            self.assertEqual(req["engine"], "ngspice")
+            self.assertEqual(req["models"], {"pdk": self.pdk.variant,
+                                             "lib": "libs.tech/ngspice/sm141064.ngspice"})
+            self.assertEqual(req["options"], {"timeout_s": runner.DEFAULT_TIMEOUT_S})
+            for d in req["decks"]:
+                self.assertEqual(d, {"id": d["id"], "deck": f"{d['id']}.spice",
+                                     "inputs": [".spiceinit"],
+                                     "timeout_s": runner.DEFAULT_TIMEOUT_S}, label)
+            for corner_key in ("netlist", "corners", "analysis", "measurements", "exclude"):
+                self.assertNotIn(corner_key, req)
+
+    def test_the_fragment_and_the_run_spiceinit_are_staged_beside_the_decks(self):
+        self.grid()
+        for label in "ab":
+            stage = self.root / "stage" / label
+            self.assertEqual((stage / self.tb.netlist.name).read_bytes(),
+                             self.tb.netlist.read_bytes(), label)
+            # the file a local run's working directory holds (#216)
+            self.assertEqual((stage / ".spiceinit").read_text(), runner.spiceinit_text(), label)
+            self.assertIn("set num_threads=1", (stage / ".spiceinit").read_text())
+
+    def test_every_sample_keeps_its_own_seed_in_the_deck_klt_runs(self):
+        self.grid()
+        decks = [p.read_text() for p in (self.root / "stage").glob("*/*.spice")
+                 if p.name != self.tb.netlist.name]
+        self.assertEqual(len(decks), 6)
+        # seed formula unchanged: seed_base + binding_index*100000 + sample
+        self.assertEqual([p.seed for p in self.points], [7, 8, 9, 100007, 100008, 100009])
+        for seed in (p.seed for p in self.points):
+            self.assertEqual(sum(f".option seed={seed}\n" in d for d in decks), 1, seed)
+        self.assertTrue(all(".param sw_stat_mismatch=1" in d for d in decks))
+
+    def test_an_id_klt_cannot_use_is_refused_before_anything_is_staged(self):
+        first = self.points[0]
+        bad = montecarlo.McPoint(label="a/b", corner=first.corner, temp_c=first.temp_c,
+                                 vdd=first.vdd, sample=0, seed=first.seed)
+        with self.assertRaises(klt_batch.BatchIncompatible) as ctx:
+            montecarlo.run_mc_grid(self.tb, self.pdk, [bad], self.root / "w",
+                                   backend="batch", batch=self.cfg())
+        self.assertIn(f"deck id '{bad.corner_id}'", str(ctx.exception))
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.root / "stage").exists())
+        self.assertNoLocalNgspice()
+
+
+class McDeckResultTests(McBatchFixture):
+    def test_samples_come_back_in_points_order_with_logs_and_measurements(self):
         res, seen = self.grid()
         self.assertEqual([r.point.corner_id for r in res], [p.corner_id for p in self.points])
         self.assertEqual(len(seen), 6)
         self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])
         for r in res:
             self.assertEqual(r.log, f"{r.point.corner_id}.log")
-            self.assertTrue(r.log.endswith(f"_s{r.point.sample:04d}.log"))
-            self.assertTrue((self.log_dir / r.log).is_file())
-            self.assertEqual(set(r.measurements), {"vout", "iq"})
-        # seed formula unchanged: seed_base + binding_index*100000 + sample
-        self.assertEqual([p.seed for p in self.points],
-                         [7, 8, 9, 100007, 100008, 100009])
-        # one request per sample (the seed makes every body distinct), each carrying its seed
-        bodies = sorted(p.read_text() for p in self.state.glob("body-*.spice"))
-        self.assertEqual(len(bodies), 6)
-        for seed in (p.seed for p in self.points):
-            self.assertEqual(sum(f".option seed={seed}\n" in b for b in bodies), 1, seed)
-        self.assertTrue(all(".param sw_stat_mismatch=1" in b for b in bodies))
+            self.assertEqual((self.log_dir / r.log).read_text(),
+                             "m_vout = 1.2500000000e-01\nm_iq = 1.2500000000e-01\n\n")
+            self.assertEqual(r.measurements, {"vout": 0.125, "iq": 0.125})
+        # one evidence pair per request, named after its binding point
+        self.assertEqual(sorted(p.name for p in self.log_dir.glob("klt-*")),
+                         ["klt-a.report.json", "klt-a.request.json",
+                          "klt-b.report.json", "klt-b.request.json"])
         self.assertNoLocalNgspice()
 
+    def test_the_log_is_the_two_streams_joined_as_a_local_run_joins_them(self):
+        res, _ = self.grid()
+        for r in res:
+            unit = self.root / "stage" / r.point.label / "klt" / r.point.corner_id
+            self.assertEqual((self.log_dir / r.log).read_bytes(),
+                             (unit / "stdout.bin").read_bytes() + b"\n" + (unit / "stderr.bin").read_bytes())
+
     def test_every_failure_mode_is_an_error_never_ok(self):
-        for mode in ("refuse", "invalid_json", "empty", "failed_corner", "no_log",
-                     "missing_meas", "timeout_corner", "no_remote", "mismatch",
-                     "drop_corner"):
+        for mode in EVERY_SAMPLE_ERROR:
             with self.subTest(mode):
                 self.mode(mode)
                 res, _ = self.grid()
                 self.assertEqual(len(res), 6)
-                self.assertTrue(all(r.status != "ok" for r in res), mode)
+                self.assertTrue(all(r.status == "error" for r in res), mode)
                 self.assertTrue(all(r.message for r in res), mode)
+                self.assertNoAcceptedLog()
+                self.assertNoLocalNgspice()
+
+    def test_a_dropped_unit_is_an_error_and_its_siblings_still_count(self):
+        """Each request loses its first sample from the report: that sample
+        is an ``error``, never silently dropped, and its siblings still count."""
+        self.mode("drop_unit")
+        res, seen = self.grid()
+        self.assertEqual((len(res), len(seen)), (6, 6))
+        bad = [r for r in res if r.status != "ok"]
+        self.assertEqual([r.point.corner_id for r in bad],
+                         [self.points[0].corner_id, self.points[3].corner_id])
+        self.assertTrue(all("no result returned" in r.message for r in bad))
+        self.assertEqual(sum(r.status == "ok" for r in res), 4)
+        self.assertFalse((self.log_dir / f"{self.points[0].corner_id}.log").exists())
+
+    def test_a_unit_without_its_streams_is_an_error_and_its_siblings_still_count(self):
+        self.mode("no_unit_log")              # klt returned no stdout.bin for the first sample
+        res, _ = self.grid()
+        bad = [r for r in res if r.status != "ok"]
+        self.assertEqual([r.point.corner_id for r in bad],
+                         [self.points[0].corner_id, self.points[3].corner_id])
+        self.assertTrue(all("no raw stdout.bin stream" in r.message for r in bad))
+        self.assertEqual(sum(r.status == "ok" for r in res), 4)
+
+    def test_a_missing_measurement_is_a_failed_sample_not_a_dropped_one(self):
+        """The engine exited 0 but the log lacks a measurement: judged from
+        the log exactly as a local run judges it -- ``failed``, with the
+        measurements it does have kept."""
+        self.mode("missing_meas")
+        res, _ = self.grid()
+        for r in res:
+            self.assertEqual(r.status, "failed")
+            self.assertEqual(r.missing, ["iq"])
+            self.assertEqual(r.measurements, {"vout": 0.125})
+            self.assertTrue((self.log_dir / r.log).is_file())
+
+    def test_a_unit_that_disagrees_with_itself_is_never_ok(self):
+        first_of_each = [self.points[0].corner_id, self.points[3].corner_id]
+        for patch, needle in (
+                ({"status": "pass", "exit_code": 1}, "the engine exited 1"),
+                ({"status": "pass", "timed_out": True, "exit_code": None}, "the engine exited None"),
+                ({"status": "pass", "diagnostics": [{"severity": "error", "code": "x", "message": "boom"}]},
+                 "contradicts its error diagnostic"),
+                ({"deck_sha256": None}, "not the deck this harness composed"),
+                ({"deck_sha256": "0" * 64}, "not the deck this harness composed"),
+                ({"duration_s": "fast"}, "duration_s is not a finite number"),
+                ({"diagnostics": "none"}, "diagnostics is not a list"),
+                ({"stdout": None}, "no raw stdout.bin stream"),
+                ({"stdout": "nowhere/stdout.bin"}, "no raw stdout.bin stream"),
+                ({"stderr": "nowhere/stderr.bin"}, "no raw stderr.bin stream"),
+        ):
+            with self.subTest(patch=patch):
+                self.patch_env("FAKE_KLT_UNIT_PATCH", patch)
+                res, _ = self.grid()
+                self.assertEqual([r.point.corner_id for r in res if r.status != "ok"], first_of_each)
+                self.assertTrue(all(needle in r.message for r in res if r.status != "ok"),
+                                [r.message for r in res if r.status != "ok"])
+                self.assertEqual(sorted(r.log for r in res if r.log),
+                                 sorted(f"{p.corner_id}.log" for p in self.points
+                                        if p.corner_id not in first_of_each))
+                self.assertFalse((self.log_dir / f"{self.points[0].corner_id}.log").exists())
+                self.assertNoLocalNgspice()
+
+    def test_a_report_that_is_not_a_deck_list_is_refused(self):
+        for patch, needle in (
+                ({"mode": "corners"}, "refused or failed"),
+                ({"units": "none"}, "'units' is not a list"),
+                ({"units": [{"id": 7}]}, "without a string id"),
+                ({"outdir": None}, "'outdir' is not a path"),
+                ({"environment": {}}, "no environment.remote.job_id"),
+        ):
+            with self.subTest(patch=patch):
+                self.patch_env("FAKE_KLT_REPORT_PATCH", patch)
+                res, _ = self.grid()
+                self.assertTrue(all(r.status == "error" and needle in r.message for r in res),
+                                [r.message for r in res])
+                self.assertNoAcceptedLog()
                 self.assertNoLocalNgspice()
 
     def test_klt_missing_raises_and_never_runs_local(self):
@@ -103,28 +298,105 @@ class McBatchGridTests(McBatchFixture):
         self.assertNoLocalNgspice()
 
 
-class McBatchSetTests(McBatchFixture):
-    def grid_set(self, cfg=None):
+class McDeckSetTests(McBatchFixture):
+    def grid_set(self, cfg=None, **kw):
         seen = []
         res = montecarlo.run_mc_grid(
             self.tb, self.pdk, self.points, self.root / "work", jobs=2,
             log_dir=self.log_dir, on_result=seen.append, backend="batch",
-            batch=cfg or self.cfg(batch_set=True, max_in_flight=3),
+            batch=cfg or self.cfg(batch_set=True, max_in_flight=3, **kw),
         )
+        self.last_run = res
         return res, seen
 
-    def test_every_member_report_contributes_a_pdk_provenance_row(self):
+    def test_one_batch_set_call_with_a_request_per_binding_point(self):
+        res, seen = self.grid_set()
+        sims = [c for c in self.calls() if c[0] == "sim"]
+        self.assertEqual(len(sims), 1)
+        (call,) = sims
+        self.assertEqual(call[call.index("--backend") + 1], "batch")
+        # 2 binding points x 3 samples = TWO deck-list requests -- one fleet
+        # job each -- in ONE --batch-set submission (#440), not six requests.
+        first = call.index("--batch-set") + 1
+        self.assertEqual([Path(p).name for p in call[first:call.index("--max-in-flight")]],
+                         ["a.json", "b.json"])
+        self.assertEqual(call[call.index("--max-in-flight") + 1], "3")
+        self.assertEqual(len(res), 6)
+        self.assertEqual(len(seen), 6)
+        self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])
+        self.assertEqual([r.point.corner_id for r in res], [p.corner_id for p in self.points])
+        for r in res:
+            self.assertTrue((self.log_dir / r.log).is_file())
+        self.assertNoLocalNgspice()
+
+    def test_an_empty_point_list_is_an_empty_run_that_never_reaches_the_fleet(self):
+        """#774: ``sim/run_mc.py --backend batch --n 0 --no-write`` builds no
+        sample at all. With nothing to stage, the set submission still reached
+        ``do_set``, whose ``max()`` over no request raised ``ValueError``; as
+        in :func:`runner.run_batch_grid`, nothing to run is an empty result
+        and no fleet call."""
+        seen = []
+        with mock.patch.object(klt_batch, "run_decks") as run_decks:
+            res = montecarlo.run_mc_grid(
+                self.tb, self.pdk, [], self.root / "work", jobs=2,
+                log_dir=self.log_dir, on_result=seen.append, backend="batch",
+                batch=self.cfg(batch_set=True, max_in_flight=3),
+            )
+        self.assertEqual((res, seen), ([], []))
+        run_decks.assert_not_called()
+        self.assertEqual(self.calls(), [])
+        self.assertNoLocalNgspice()
+
+    def test_every_fleet_job_contributes_a_pdk_provenance_row(self):
         """#468: one row per accepted fleet job, all naming the same runner
-        model library -- so the record of a `--batch-set` run says which PDK
-        build each of its jobs actually simulated against."""
+        model library -- here one job per binding point, not per sample."""
         cfg = self.cfg(batch_set=True, max_in_flight=3)
         res, _ = self.grid_set(cfg)
         self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])
-        self.assertEqual(len(cfg.provenance), 6)        # one per request/sample
+        self.assertEqual(len(cfg.provenance), 2)        # one per request / binding point
         self.assertEqual({r["runner_models_lib_sha256"] for r in cfg.provenance},
                          {self.local_models_sha})
         self.assertEqual({r["comparison"]["status"] for r in cfg.provenance}, {"match"})
         self.assertEqual(klt_batch.batch_provenance(cfg)["models_lib_comparison"], "match")
+
+    def test_the_client_waits_for_the_serial_deck_sum_plus_the_fleets_allowance(self):
+        cfg = self.cfg(batch_set=True, max_in_flight=1,
+                       wait_for_capacity_s=42, client_slack_s=7)
+        bounds = []
+        real = klt_batch.subprocess.run
+
+        def spy(cmd, **kwargs):
+            if "--batch-set" in cmd:
+                bounds.append(kwargs.get("timeout"))
+            return real(cmd, **kwargs)
+
+        with mock.patch.object(klt_batch.subprocess, "run", spy):
+            res = montecarlo.run_mc_grid(
+                self.tb, self.pdk, self.points, self.root / "work", timeout_s=10,
+                log_dir=self.log_dir, backend="batch", batch=cfg)
+        self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])
+        (bound,) = bounds
+        # Each request is three decks at 10 s, bounded serially, plus klt's
+        # 120 s allowance. Two requests one in flight are two waves, each
+        # carrying its own capacity wait; the client slack is added once.
+        self.assertEqual(bound, (3 * 10 + 120) * 2 + 42 * 2 + 7)
+
+    def test_member_refused_is_that_binding_points_error_not_dropped(self):
+        self.mode("set_member_refused")
+        res, seen = self.grid_set()
+        self.assertEqual((len(res), len(seen)), (6, 6))   # every sample still counted
+        bad = [r for r in res if r.status == "error"]
+        self.assertEqual([r.point.corner_id for r in bad],
+                         [p.corner_id for p in self.points if p.label == "a"])
+        self.assertTrue(all("batch_no_capacity" in r.message for r in bad))
+        self.assertEqual(sum(r.status == "ok" for r in res), 3)
+
+    def test_whole_set_refused_marks_every_sample_error(self):
+        self.mode("set_refuse")
+        res, _ = self.grid_set()
+        self.assertEqual(len(res), 6)
+        self.assertTrue(all(r.status == "error" and "set refused" in r.message for r in res))
+        self.assertNoLocalNgspice()
 
     def test_a_runner_pdk_difference_makes_every_sample_an_error(self):
         os.environ["FAKE_KLT_RUNNER_MODELS_SHA"] = "c" * 64
@@ -137,46 +409,16 @@ class McBatchSetTests(McBatchFixture):
         self.assertTrue(cfg.halted)
         self.assertNoLocalNgspice()
 
-    def test_all_samples_go_through_one_batch_set_call(self):
-        res, seen = self.grid_set()
-        sims = [c for c in self.calls() if c[0] == "sim"]
-        self.assertEqual(len(sims), 1)
-        self.assertIn("--batch-set", sims[0])
-        self.assertEqual(sims[0][sims[0].index("--max-in-flight") + 1], "3")
-        self.assertEqual(len(res), 6)
-        self.assertEqual(len(seen), 6)
-        self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])
-        self.assertEqual([r.point.corner_id for r in res], [p.corner_id for p in self.points])
-        for r in res:
-            self.assertTrue((self.log_dir / r.log).is_file())
-        self.assertNoLocalNgspice()
-
-    def test_member_refused_is_a_per_sample_error_not_dropped(self):
-        self.mode("set_member_refused")
-        res, seen = self.grid_set()
-        self.assertEqual(len(res), 6)             # every sample still counted
-        self.assertEqual(len(seen), 6)
-        bad = [r for r in res if r.status == "error"]
-        self.assertEqual(len(bad), 1)
-        self.assertIn("batch_no_capacity", bad[0].message)
-        self.assertEqual(sum(r.status == "ok" for r in res), 5)
-        self.assertNoLocalNgspice()
-
-    def test_whole_set_refused_marks_every_sample_error(self):
-        self.mode("set_refuse")
-        res, _ = self.grid_set()
-        self.assertEqual(len(res), 6)
-        self.assertTrue(all(r.status == "error" and "set refused" in r.message for r in res))
-        self.assertNoLocalNgspice()
-
     def test_set_mode_failure_modes_are_never_ok(self):
-        for mode in ("failed_corner", "no_log", "missing_meas", "no_remote", "mismatch",
-                     "drop_corner"):
+        for mode in ("failed_unit", "timeout_unit", "wrong_deck", "no_remote", "mismatch",
+                     "extra_unit", "dup_unit"):
             with self.subTest(mode):
                 self.mode(mode)
                 res, _ = self.grid_set()
                 self.assertEqual(len(res), 6)
-                self.assertTrue(all(r.status != "ok" for r in res), mode)
+                self.assertTrue(all(r.status == "error" for r in res), mode)
+                self.assertTrue(all(r.message for r in res), mode)
+                self.assertNoAcceptedLog()
                 self.assertNoLocalNgspice()
 
 
@@ -194,12 +436,13 @@ class McBatchCliTests(McBatchFixture):
         os.remove(self.bin / "ngspice")
         self.assertEqual(self._run("--backend", "batch"), run_mc.EXIT_OK)
         sims = [c for c in self.calls() if c[0] == "sim"]
-        # 2 binding points x n=2 samples = 4 requests, ONE --batch-set submission (#440)
+        # 2 binding points x n=2 samples = 2 deck-list requests, ONE
+        # --batch-set submission (#440), one fleet job per request (#767)
         self.assertEqual(len(sims), 1)
         (call,) = sims
         self.assertEqual(call[call.index("--backend") + 1], "batch")
         first = call.index("--batch-set") + 1
-        self.assertEqual(len([a for a in call[first:call.index("--max-in-flight")]]), 4)
+        self.assertEqual(len([a for a in call[first:call.index("--max-in-flight")]]), 2)
         self.assertEqual(call[call.index("--max-in-flight") + 1], "4")
         self.assertEqual(call[call.index("--wait-for-capacity") + 1], "600")
         self.assertEqual(call[call.index("--capacity-retries") + 1], "3")

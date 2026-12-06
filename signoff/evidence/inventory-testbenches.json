@@ -33,7 +33,7 @@
   "cold_start_docs": [
     {
       "path": "sim/harness/README.md",
-      "sha256": "sha256:7a2f00384e50d3372a3e074183cc92f23dbab8d3c9a41663948b6eee525e8bf6"
+      "sha256": "sha256:b12cbf353f2584c75137c559a2753134f2351c0da9948d0c33cc9a5d1fbe0733"
     }
   ],
   "rows": {
@@ -376,7 +376,7 @@
       "files": [
         {
           "path": "sim/por-brownout-slew/testbench-postlayout/tb.json",
-          "sha256": "sha256:4ebdf7eeb491c1f051d9f405f8ce709b0c05815a8a1bc2b6c4c35718fae157d8"
+          "sha256": "sha256:711ba66fa135108f5b6885f961009fd25507d7ee1049935502ea5b55193b0763"
         },
         {
           "path": "sim/por-brownout-slew/testbench-postlayout/tb_por_brownout_slew_postlayout.spice",
@@ -384,11 +384,11 @@
         },
         {
           "path": "sim/por-brownout-slew/testbench/README.md",
-          "sha256": "sha256:2781757a68717b85100c86006a9038fd3c93f4432ff387c096c035dd471df744"
+          "sha256": "sha256:1c00e854f04d5c39b2dbaaa5fa677f9edec7824ed324dde986b0abb1c89f7d0a"
         },
         {
           "path": "sim/por-brownout-slew/testbench/gen_rung.py",
-          "sha256": "sha256:4cffbabce7918bc3e20275f81ad6d54ef002f77ac3940abe8a5e6536ace3a8f7"
+          "sha256": "sha256:b9fa22b68ba8ccfee7fd2eccd25124408c2610cd59c14dc80e05218081e6cbd3"
         },
         {
           "path": "sim/por-brownout-slew/testbench/stimulus.spice",
@@ -396,7 +396,7 @@
         },
         {
           "path": "sim/por-brownout-slew/testbench/tb.json",
-          "sha256": "sha256:cdf3aeadef2aa0842d9c7db1b4efb19ced243be5c795f79e8f56c3a191dc7c38"
+          "sha256": "sha256:8f676b224462fc6390237b0870892afa3e2505d2d95be281f5880330ca09e941"
         },
         {
           "path": "sim/por-brownout-slew/testbench/tb_por_brownout_slew.spice",
@@ -1039,7 +1039,7 @@
       "files": [
         {
           "path": "sim/temp-core-loop-stability/testbench-postlayout/tb.json",
-          "sha256": "sha256:e7f6e284a8c3bd6138c0232ae2bb1c546926cae7ac465ac5e6be717639058004"
+          "sha256": "sha256:39df17d9444720a436b28d76a081ad3d6c4de37b4ecd58c42c36551660f471d5"
         },
         {
           "path": "sim/temp-core-loop-stability/testbench-postlayout/tb_temp_core_loop_stability_postlayout.spice",

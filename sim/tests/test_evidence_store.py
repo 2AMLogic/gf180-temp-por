@@ -1,7 +1,8 @@
-"""Fail-closed behaviour of the artifact-store evidence writer (DR-030)."""
+"""Fail-closed behaviour of the artifact-store evidence writer and reader (DR-030, #765)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -14,6 +15,7 @@ SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
 from harness import cliutil, evidence_store as es, report  # noqa: E402
+from testutil import fake_klt_get, stored_manifest  # noqa: E402
 
 URI = "artifact:evidence/owner__repo/ab/" + "ab" * 32
 
@@ -53,6 +55,19 @@ class PreflightTests(unittest.TestCase):
 
     def test_ok(self):
         es.preflight(klt=sys.executable, env={es.BROKER_ENV: "x"}, run=fake_put())
+
+    def test_get_without_a_broker_refuses_with_the_fleet_worker_hint(self):
+        with self.assertRaisesRegex(es.EvidenceStoreError, "KLT_ARTIFACT_BROKER.*fleet worker"):
+            es.preflight(verb="get", env={}, run=fake_put())
+
+    def test_get_probes_the_get_subcommand(self):
+        run = fake_put()
+        es.preflight(verb="get", klt=sys.executable, env={es.BROKER_ENV: "x"}, run=run)
+        self.assertEqual(run.calls[0][1:], ["artifact", "get", "--help"])
+
+    def test_an_unknown_verb_is_a_programming_error(self):
+        with self.assertRaises(ValueError):
+            es.preflight(verb="delete", env={es.BROKER_ENV: "x"}, run=fake_put())
 
 
 class PublishTests(unittest.TestCase):
@@ -156,6 +171,154 @@ class ProvisionTests(unittest.TestCase):
             self.assertTrue(a[2].is_dir() and a[2].name == es.STAGE_CORNERS)
             self.assertTrue(str(a[2]).startswith(str(work)))
             self.assertFalse((experiment / report.CORNERS_DIR).exists())
+
+
+class FetchLogsTests(unittest.TestCase):
+    """#765: a reader fetches a stored record's corner logs into scratch."""
+
+    LOGS = {"tt_27c_3.30v.log": "m_vout = 1.5\n", "ss_-40c_2.97v.log": "m_vout = 1.4\n"}
+    PREFIX = "exp/rid/corners/"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "repo"
+        self.work = Path(tmp.name) / "work"
+        self.manifest = self.root / es.manifest_relpath("exp", "rid")
+        self.manifest.parent.mkdir(parents=True)
+        self.manifest.write_text(stored_manifest("exp", "rid", self.LOGS))
+        self.objects = {self.PREFIX + name: text for name, text in self.LOGS.items()}
+        self.log_dir = es.fetch_dir_for(self.work, "exp", "rid") / es.STAGE_CORNERS
+
+    def fetch(self, run, env=None, klt=sys.executable):
+        return es.fetch_logs(
+            self.root, self.work, "exp", "rid", klt=klt,
+            env={es.BROKER_ENV: "https://broker.invalid"} if env is None else env, run=run,
+        )
+
+    @staticmethod
+    def fetched(run):
+        """The ``get`` commands that fetch an object, without the probe."""
+        return [cmd for cmd in run.calls if cmd[-1] != "--help"]
+
+    def test_each_named_log_is_fetched_through_the_manifest_selector(self):
+        run = fake_klt_get(self.objects)
+        self.assertEqual(self.fetch(run), self.log_dir)
+        self.assertEqual(
+            {p.name: p.read_text() for p in self.log_dir.iterdir()}, self.LOGS
+        )
+        self.assertEqual(run.calls[0][2:], ["get", "--help"])
+        self.assertEqual(
+            [cmd[2:] for cmd in self.fetched(run)],
+            [
+                ["get", f"{self.manifest}#{name}", "-o",
+                 str(self.log_dir / name.rsplit("/", 1)[1]), "--force"]
+                for name in self.objects
+            ],
+        )
+
+    def test_only_the_records_own_top_level_corner_logs_are_fetched(self):
+        others = {
+            "exp/rid/corners/deep/nested.log": "m_x = 1\n",
+            "exp/rid/netlist-snapshots/rid.spice": "* frozen\n",
+            "other/rid/corners/tt_27c_3.30v.log": "m_x = 2\n",
+            "exp/rid/corners/tt_27c_3.30v.txt": "not a log",
+        }
+        doc = json.loads(self.manifest.read_text())
+        for name, text in others.items():
+            doc["entries"].append(self.entry(name, text))
+        self.manifest.write_text(json.dumps(doc))
+        run = fake_klt_get({**self.objects, **others})
+        self.fetch(run)
+        self.assertEqual(
+            [cmd[3].partition("#")[2] for cmd in self.fetched(run)], list(self.objects)
+        )
+        self.assertEqual({p.name for p in self.log_dir.iterdir()}, set(self.LOGS))
+
+    @staticmethod
+    def entry(name: str, text: str) -> dict:
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        return {
+            "sha256": digest,
+            "size": len(text.encode()),
+            "name": name,
+            "uri": f"artifact:evidence/owner__repo/{digest[:2]}/{digest}",
+        }
+
+    def test_a_scratch_copy_that_still_matches_the_manifest_is_not_fetched_again(self):
+        self.fetch(fake_klt_get(self.objects))
+        again = fake_klt_get(self.objects)
+        self.assertEqual(self.fetch(again), self.log_dir)
+        self.assertEqual(self.fetched(again), [])
+
+    def test_a_scratch_copy_that_no_longer_matches_is_fetched_again(self):
+        self.fetch(fake_klt_get(self.objects))
+        (self.log_dir / "ss_-40c_2.97v.log").write_text("m_vout = 9.9\n")
+        again = fake_klt_get(self.objects)
+        self.fetch(again)
+        self.assertEqual(
+            [cmd[3].partition("#")[2] for cmd in self.fetched(again)],
+            [self.PREFIX + "ss_-40c_2.97v.log"],
+        )
+        self.assertEqual(
+            {p.name: p.read_text() for p in self.log_dir.iterdir()}, self.LOGS
+        )
+
+    def test_a_failed_get_raises_naming_the_object_and_leaves_it_unfetched(self):
+        run = fake_klt_get(self.objects, fail_on="ss_-40c")
+        with self.assertRaisesRegex(
+            es.EvidenceStoreError, "ss_-40c_2.97v.log.*broker unreachable"
+        ):
+            self.fetch(run)
+        self.assertFalse((self.log_dir / "ss_-40c_2.97v.log").exists())
+
+    def test_no_broker_refuses_with_the_hint_before_klt_is_run(self):
+        run = fake_klt_get(self.objects)
+        with self.assertRaisesRegex(
+            es.EvidenceStoreError,
+            "exp-rid.manifest.json: \\$KLT_ARTIFACT_BROKER is not set: .*fleet worker",
+        ):
+            self.fetch(run, env={})
+        self.assertEqual(run.calls, [])
+        self.assertFalse(self.work.exists())
+
+    def test_no_klt_refuses_with_the_install_hint(self):
+        with self.assertRaisesRegex(
+            es.EvidenceStoreError, "no-such-klt.*not found: `klt artifact get` is required"
+        ):
+            self.fetch(fake_klt_get(self.objects), klt="no-such-klt")
+
+    def test_a_manifest_ci_would_reject_is_refused_before_klt_is_run(self):
+        doc = json.loads(self.manifest.read_text())
+        doc["entries"][0]["sha256"] = "not-a-digest"
+        self.manifest.write_text(json.dumps(doc))
+        run = fake_klt_get(self.objects)
+        with self.assertRaisesRegex(es.EvidenceStoreError, "sha256 must be 64"):
+            self.fetch(run)
+        self.assertEqual(run.calls, [])
+        self.assertFalse(self.work.exists())
+
+    def test_a_manifest_naming_no_corner_log_is_refused(self):
+        self.manifest.write_text(stored_manifest("exp", "rid", {}))
+        run = fake_klt_get({})
+        with self.assertRaisesRegex(es.EvidenceStoreError, "names no corners/"):
+            self.fetch(run)
+        self.assertEqual(run.calls, [])
+        self.assertFalse(self.work.exists())
+
+
+class FetchScratchTests(unittest.TestCase):
+    def test_the_fetch_scratch_is_git_ignored(self):
+        """A fetched log is a stored object's bytes: CI fails if one is
+        tracked, so the scratch tree must be ignored."""
+        probe = (
+            SIM_DIR / ".work" / es.FETCH_DIRNAME / "exp" / "rid" / es.STAGE_CORNERS / "tt.log"
+        )
+        proc = subprocess.run(
+            ["git", "check-ignore", "-q", str(probe)],
+            cwd=SIM_DIR.parent, capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
 if __name__ == "__main__":

@@ -9,11 +9,13 @@ import shutil
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
-from . import klt_batch
+from . import evidence_store, klt_batch
 from .corners import Corner, PvtPoint
 from .pdk import Pdk
 from .testbench import Testbench
@@ -314,11 +316,91 @@ def parse_measurements(text: str) -> dict[str, float]:
     return found
 
 
+class RawLogs(NamedTuple):
+    """A record's raw logs: which of the two kinds they are, and the path a
+    record citing them names.
+
+    ``citation`` is repository-relative, what a **Links** field names for the
+    logs: the tracked ``sim/<experiment-slug>/corners/<record-id>/`` directory
+    (trailing slash included) of a record committed before DR-030, or the
+    ``manifests/artifacts/<experiment-slug>-<record-id>.manifest.json`` that
+    names a stored record's logs in the artifact store. ``stored`` is True for
+    the latter.
+    """
+
+    citation: str
+    stored: bool
+
+
+def raw_logs_for(corners_dir: Path, record_id: str) -> RawLogs:
+    """Whether ``record_id``'s raw logs are committed or stored.
+
+    The one test that decides which of the two a record is, asked by
+    :func:`log_dir_for` (where to read them from) and by every tool that
+    derives a record from them (what to cite): a derived record is
+    append-only, so a link it renders naming a directory that does not exist
+    cannot be corrected once it is written. ``corners_dir`` is as in
+    :func:`log_dir_for`. Touches nothing -- no fetch, no scratch -- so a
+    renderer can ask it freely.
+
+    Raises ``FileNotFoundError`` when the record has neither a log directory
+    nor a manifest.
+    """
+    log_dir = corners_dir / record_id
+    if log_dir.is_dir():
+        experiment_dir = corners_dir.parent
+        return RawLogs(
+            f"{experiment_dir.parent.name}/{experiment_dir.name}/{corners_dir.name}"
+            f"/{record_id}/",
+            stored=False,
+        )
+    manifest = evidence_store.manifest_relpath(corners_dir.parent.name, record_id)
+    manifest_path = corners_dir.parent.parent.parent / manifest
+    if not manifest_path.is_file():
+        raise FileNotFoundError(
+            f"no raw logs at {log_dir} and no artifact manifest at {manifest_path}"
+            f" -- run 'python3 sim/run_corners.py {corners_dir.parent.name}' first"
+        )
+    return RawLogs(manifest.as_posix(), stored=True)
+
+
+def log_dir_for(corners_dir: Path, record_id: str) -> Path:
+    """The directory ``record_id``'s raw per-point logs are read from.
+
+    ``corners_dir`` is an experiment's tracked ``sim/<experiment-slug>/corners/``
+    directory, so its parent is the experiment directory and that directory's
+    parent is ``sim/``. Evidence committed before DR-030 is read in place, from
+    ``corners_dir / record_id``. A record minted under DR-030 has nothing
+    there: its manifest, ``manifests/artifacts/<experiment-slug>-<record-id>.manifest.json``
+    under the repository root, names its logs in the artifact store, and they
+    are fetched into the git-ignored ``sim/.work/evidence-fetch/`` scratch tree
+    (:func:`evidence_store.fetch_logs`) and read from there -- never written
+    back under the tracked, append-only ``corners_dir``. Which of the two the
+    record is (:func:`raw_logs_for`) is the same answer a derived record cites.
+
+    Raises ``FileNotFoundError`` when the record has neither a log directory
+    nor a manifest, and ``evidence_store.EvidenceStoreError`` when the store
+    cannot be used (no broker, no ``klt artifact get``, a failed or unverifiable
+    fetch).
+    """
+    if not raw_logs_for(corners_dir, record_id).stored:
+        return corners_dir / record_id
+    experiment_dir = corners_dir.parent
+    sim_dir = experiment_dir.parent
+    return evidence_store.fetch_logs(
+        sim_dir.parent, sim_dir / ".work", experiment_dir.name, record_id
+    )
+
+
 def load_points(
     corners_dir: Path, record_id: str, *, errors: str = "strict"
 ) -> dict[str, dict[str, float]]:
-    """corner-id -> measurements, for one record-id's raw per-point logs
-    under ``corners_dir``.
+    """corner-id -> measurements, for one record-id's raw per-point logs.
+
+    The logs are read from wherever :func:`log_dir_for` finds them: committed
+    in place under ``corners_dir`` for evidence that predates DR-030, fetched
+    from the artifact store into git-ignored scratch for a record minted
+    under it.
 
     Shared home for the per-experiment ``load_points()`` copies that used
     to be redefined in sim/temp-accuracy-vt/analyze_derived.py (reading
@@ -333,12 +415,7 @@ def load_points(
     passes ``"replace"`` so one bad byte does not take the whole
     measurement set down.
     """
-    log_dir = corners_dir / record_id
-    if not log_dir.is_dir():
-        raise FileNotFoundError(
-            f"no raw logs at {log_dir} -- run "
-            f"'python3 sim/run_corners.py temp-accuracy-vt' first"
-        )
+    log_dir = log_dir_for(corners_dir, record_id)
     points = {
         p.stem: parse_measurements(p.read_text(errors=errors))
         for p in sorted(log_dir.glob("*.log"))
@@ -1037,6 +1114,66 @@ def stage_batch_grid(
     return klt_batch.stage_requests(units, batch)
 
 
+def _result_sink(
+    points: list, on_result: Callable[[PointResult], None] | None
+) -> tuple[list[PointResult | None], Callable[[int, PointResult], None]]:
+    """``results`` in ``points`` order, and the ``finish`` that fills one slot
+    with a point's result and fires ``on_result`` -- shared by the batch grid
+    runners (:func:`run_batch_grid`, :func:`run_batch_decks`)."""
+    results: list[PointResult | None] = [None] * len(points)
+
+    def finish(i: int, result: PointResult) -> None:
+        results[i] = result
+        if on_result is not None:
+            on_result(result)
+
+    return results, finish
+
+
+def _unit_result(tb: Testbench, point, out: klt_batch.UnitOutcome, *, stepped: bool) -> PointResult:
+    """One returned batch unit -> the ``PointResult`` a local run of the same
+    deck would have given for the point: ``error`` unless klt returned the
+    unit clean, ``failed`` when its raw log lacks a measurement, else ``ok``.
+
+    ``stepped`` marks a corner request of several solves (``analysis_steps``,
+    #440): its derived values are klt's own full-precision results, so any
+    the raw log does not carry as an ``m_<name> = <value>`` line (the names
+    the local deck's ``print m_<name>`` produces) is taken from them.
+    """
+    deck_name = f"{point.corner_id}.spice"
+    if not out.ok:
+        return PointResult(point=point, status="error", seconds=out.seconds,
+                           deck=deck_name, message=out.message)
+    output = out.text()
+    measurements = parse_measurements(output)
+    if stepped:
+        for vname, value in out.values.items():
+            bare = vname[2:] if vname.startswith("m_") else vname
+            if value is not None and bare not in measurements and vname in {
+                    n for n, _, _ in out.unit.measurements}:
+                measurements[bare] = value
+    missing = [name for name in tb.measure if name not in measurements]
+    base = dict(point=point, measurements=measurements, seconds=out.seconds,
+                deck=deck_name, log=out.log_path.name)
+    if missing:
+        first_error = next(
+            (ln.strip() for ln in output.splitlines() if _ERROR_RE.match(ln)), ""
+        )
+        return PointResult(status="failed", missing=missing,
+                           message=first_error or "no measurements parsed from the returned log",
+                           **base)
+    return PointResult(status="ok", **base)
+
+
+def _unreported(units, index_of: dict[str, int], points: list, results: list, finish) -> None:
+    """A unit the batch layer never reported on can never be ok."""
+    for unit in units:
+        i = index_of[unit.key]
+        if results[i] is None:
+            finish(i, PointResult(point=points[i], status="error",
+                                  message="batch run returned no outcome for this point"))
+
+
 def run_batch_grid(
     tb: Testbench,
     pdk: Pdk,
@@ -1050,8 +1187,7 @@ def run_batch_grid(
     on_result=None,
     log_dir: Path | None = None,
 ) -> list[PointResult]:
-    """Shared batch-backend grid runner behind :func:`run_grid` and
-    ``montecarlo.run_mc_grid``.
+    """Shared batch-backend grid runner behind :func:`run_grid`.
 
     ``compose(tb, pdk, point)`` builds each point's deck text; ``lift_params``
     is forwarded to :func:`klt_batch.translate_deck`. The request carries **no
@@ -1065,17 +1201,13 @@ def run_batch_grid(
     fleet's grade or the harness's own ``checks`` is the verdict is the
     submit half's open decision (#388). Results come back in ``points``
     order; anything klt did not return as a clean ``pass`` is an ``error``,
-    never an ``ok``.
+    never an ``ok``. Decks that cannot be taken apart into a corner request
+    go through :func:`run_batch_decks` instead.
     """
     workdir.mkdir(parents=True, exist_ok=True)
     log_dir = workdir if log_dir is None else log_dir
     log_dir.mkdir(parents=True, exist_ok=True)
-    results: list[PointResult | None] = [None] * len(points)
-
-    def finish(i: int, result: PointResult) -> None:
-        results[i] = result
-        if on_result is not None:
-            on_result(result)
+    results, finish = _result_sink(points, on_result)
 
     units, index_of, incompatible = _batch_units(
         tb, pdk, points, workdir, compose, lift_params, timeout_s, log_dir,
@@ -1089,42 +1221,72 @@ def run_batch_grid(
 
     def on_outcome(out: klt_batch.UnitOutcome) -> None:
         i = index_of[out.unit.key]
-        point = points[i]
-        deck_name = f"{point.corner_id}.spice"
-        if not out.ok:
-            finish(i, PointResult(point=point, status="error", seconds=out.seconds,
-                                  deck=deck_name, message=out.message))
-            return
-        output = out.text()
-        measurements = parse_measurements(output)
-        if out.unit.steps:
-            # Several solves (analysis_steps, #440): the derived values are
-            # klt's own full-precision results; take any the raw log does not
-            # carry as `m_<name> = <value>` lines (same names the local
-            # deck's `print m_<name>` produces).
-            for vname, value in out.values.items():
-                bare = vname[2:] if vname.startswith("m_") else vname
-                if value is not None and bare not in measurements and vname in {
-                        n for n, _, _ in out.unit.measurements}:
-                    measurements[bare] = value
-        missing = [name for name in tb.measure if name not in measurements]
-        base = dict(point=point, measurements=measurements, seconds=out.seconds,
-                    deck=deck_name, log=out.log_path.name)
-        if missing:
-            first_error = next(
-                (ln.strip() for ln in output.splitlines() if _ERROR_RE.match(ln)), ""
-            )
-            finish(i, PointResult(status="failed", missing=missing,
-                                  message=first_error or "no measurements parsed from the returned log",
-                                  **base))
-        else:
-            finish(i, PointResult(status="ok", **base))
+        finish(i, _unit_result(tb, points[i], out, stepped=bool(out.unit.steps)))
 
     if units:
         klt_batch.run_units(units, batch, tolerate_absent=False, jobs=jobs, on_outcome=on_outcome)
-        for unit in units:   # a unit the batch layer never reported on can never be ok
-            i = index_of[unit.key]
-            if results[i] is None:
-                finish(i, PointResult(point=points[i], status="error",
-                                      message="batch run returned no outcome for this point"))
+        _unreported(units, index_of, points, results, finish)
+    return [r for r in results if r is not None]
+
+
+def run_batch_decks(
+    tb: Testbench,
+    pdk: Pdk,
+    points: list,
+    workdir: Path,
+    batch: "klt_batch.BatchConfig",
+    compose,
+    group_by: Callable[[object], str],
+    includes: Sequence[Path] = (),
+    jobs: int = 1,
+    timeout_s: int = DEFAULT_TIMEOUT_S,
+    on_result=None,
+    log_dir: Path | None = None,
+) -> list[PointResult]:
+    """Run every point's pre-composed deck as a ``klt sim`` deck-list
+    request; results come back in ``points`` order (#767).
+
+    :func:`run_batch_grid`'s counterpart for a grid whose decks cannot share
+    a corner request because each is complete on its own (a Monte Carlo
+    sample's seed is written into its deck). Nothing is taken apart:
+    ``compose(tb, pdk, point)`` is the deck the engine reads, shipped
+    byte-for-byte as one ``decks[]`` entry -- so it must already be
+    transportable, its PDK files named through ``$PDK_ROOT`` and the rest
+    relatively (``montecarlo.compose_mc_deck_for_fleet``); ``includes`` are
+    those relative targets, staged beside the decks. ``group_by(point)``
+    names the group a point belongs to: one group is one request and one
+    fleet job, whatever its sample count. ``jobs`` bounds concurrent
+    requests when ``batch.batch_set`` is off.
+
+    Judged like :func:`run_batch_grid`: no measurement ``limits`` ride the
+    request, a unit klt did not return as a clean engine exit is an
+    ``error``, and a returned log without every measurement is a ``failed``
+    point -- exactly how a local run of the same deck would judge it. A corner
+    id klt cannot use as a ``decks[].id`` raises
+    :class:`klt_batch.BatchIncompatible` before any deck is composed.
+    """
+    workdir.mkdir(parents=True, exist_ok=True)
+    log_dir = workdir if log_dir is None else log_dir
+    log_dir.mkdir(parents=True, exist_ok=True)
+    results, finish = _result_sink(points, on_result)
+    klt_batch.check_deck_keys([point.corner_id for point in points])
+    index_of = {point.corner_id: i for i, point in enumerate(points)}
+    units = [
+        klt_batch.DeckUnit(
+            key=point.corner_id, group=group_by(point), text=compose(tb, pdk, point),
+            log_path=log_dir / f"{point.corner_id}.log", includes=tuple(includes),
+            timeout_s=timeout_s,
+        )
+        for point in points
+    ]
+    if batch.evidence_dir is None:
+        batch.evidence_dir = log_dir
+
+    def on_outcome(out: klt_batch.UnitOutcome) -> None:
+        i = index_of[out.unit.key]
+        finish(i, _unit_result(tb, points[i], out, stepped=False))
+
+    if units:
+        klt_batch.run_decks(units, batch, jobs=jobs, on_outcome=on_outcome)
+        _unreported(units, index_of, points, results, finish)
     return [r for r in results if r is not None]

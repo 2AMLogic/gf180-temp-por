@@ -109,13 +109,17 @@ EXPECTED_SLEW = {
     # the #251 re-runs of the ratified rung, both levels
     "20260811-211339-551a860": 2.3,
     "20260811-211601-431ce50": 2.3,
+    # the ratified rung on the committed post-layout netlist (#766)
+    "20261205-124849-4f1c558": 2.3,
 }
 
-#: The record each #251 re-run contests at 2.30 mV/us at its provenance: the
-#: ladder's original rung there, which a choice of the re-run drops.
+#: The records each #251 re-run contests at 2.30 mV/us at its provenance: the
+#: ladder's original rung there and, extracted only, the #766 re-run (which
+#: supersedes that #251 record in turn). A choice of the #251 record drops
+#: them all.
 CONTESTED_BY_RERUN = {
-    "schematic": "20260802-113700-3c3e728",
-    "extracted": "20260811-111437-88888f3",
+    "schematic": ("20260802-113700-3c3e728",),
+    "extracted": ("20260811-111437-88888f3", "20261205-124849-4f1c558"),
 }
 
 
@@ -223,6 +227,26 @@ class CommittedRecordTests(unittest.TestCase):
             BARE_NUMBER_RECORD,
         }
         self.assertTrue(named <= seen, f"missing from {RECORDS_DIR}: {named - seen}")
+
+    #: The #766 re-run of the ratified rung on the committed post-layout netlist.
+    COMMITTED_NETLIST_RECORD = "20261205-124849-4f1c558"
+
+    def test_the_re_run_on_the_committed_netlist_parses_and_reads_four_failures(self):
+        """#766: the record supersedes the #251 extracted re-run at the same
+        slew and is an ordinary rung record, so both derived-record scripts
+        can carry it. Its verdict column is the finding filed from it (#777):
+        77 PASS, 4 FAIL, where the superseded record read 81/81."""
+        rung = rr.parse_record(RECORDS_DIR / f"{self.COMMITTED_NETLIST_RECORD}.md")
+        self.assertEqual(
+            (rung.slew_mvus, rung.provenance, rung.label), (2.3, "extracted", "e-slew-2.30mvus")
+        )
+        self.assertEqual(len(rung.status), 81)
+        self.assertEqual(
+            sorted(c for c, passed in rung.status.items() if not passed),
+            ["ff_125c_2.97v", "ff_125c_3.30v", "ff_125c_3.63v", "ss_-40c_2.97v"],
+        )
+        superseded = rr.parse_record(RECORDS_DIR / f"{RUNG_BEFORE_NUMBER_RECORDS['extracted']}.md")
+        self.assertTrue(all(superseded.status[c] for c in ("ff_125c_2.97v", "ss_-40c_2.97v")))
 
 
 def _committed_sources() -> list:
@@ -498,12 +522,10 @@ class CommittedLadderChoiceTests(unittest.TestCase):
         for provenance, chosen in RUNG_BEFORE_NUMBER_RECORDS.items():
             with self.subTest(provenance=provenance):
                 ladder = rr.rungs_of(RECORDS_DIR, provenance, chosen=[chosen])
-                self.assertEqual(
-                    [r.record_id for r in ladder if r.slew_mvus == 2.3], [chosen]
-                )
-                self.assertNotIn(
-                    CONTESTED_BY_RERUN[provenance], [r.record_id for r in ladder]
-                )
+                carried = [r.record_id for r in ladder]
+                self.assertEqual([r.record_id for r in ladder if r.slew_mvus == 2.3], [chosen])
+                for dropped in CONTESTED_BY_RERUN[provenance]:
+                    self.assertNotIn(dropped, carried)
 
     def test_every_other_rung_of_the_provenance_is_still_carried(self):
         for provenance, chosen in RUNG_BEFORE_NUMBER_RECORDS.items():
@@ -515,7 +537,7 @@ class CommittedLadderChoiceTests(unittest.TestCase):
                 ladder = rr.rungs_of(RECORDS_DIR, provenance, chosen=[chosen])
                 self.assertEqual(
                     {r.record_id for r in ladder},
-                    committed - {CONTESTED_BY_RERUN[provenance]},
+                    committed - set(CONTESTED_BY_RERUN[provenance]),
                 )
                 self.assertEqual(
                     [r.slew_mvus for r in ladder],
@@ -530,7 +552,8 @@ class CommittedLadderChoiceTests(unittest.TestCase):
                 message = cm.exception.code
                 self.assertIn("more than one rung at the same slew", message)
                 self.assertIn(RUNG_BEFORE_NUMBER_RECORDS[provenance], message)
-                self.assertIn(CONTESTED_BY_RERUN[provenance], message)
+                for contested in CONTESTED_BY_RERUN[provenance]:
+                    self.assertIn(contested, message)
                 self.assertIn(USE_RECORD_FLAG, message)
 
 
@@ -612,7 +635,8 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         self._assert_only_new_file(derived)
         derived_from = self._field(derived, "Derived from")
         self.assertIn(f"`{chosen}`", derived_from)
-        self.assertNotIn(CONTESTED_BY_RERUN["schematic"], derived_from)
+        for dropped in CONTESTED_BY_RERUN["schematic"]:
+            self.assertNotIn(dropped, derived_from)
 
     def test_boundary_writes_a_new_record_citing_the_chosen_extracted_rung(self):
         chosen = RUNG_BEFORE_NUMBER_RECORDS["extracted"]
@@ -622,7 +646,8 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         self._assert_only_new_file(derived)
         derived_from = self._field(derived, "Derived from")
         self.assertIn(f"`{chosen}`", derived_from)
-        self.assertNotIn(CONTESTED_BY_RERUN["extracted"], derived_from)
+        for dropped in CONTESTED_BY_RERUN["extracted"]:
+            self.assertNotIn(dropped, derived_from)
 
     def test_transition_band_writes_a_new_record_citing_the_chosen_schematic_rung(self):
         chosen = RUNG_BEFORE_NUMBER_RECORDS["schematic"]
@@ -631,7 +656,8 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         self._assert_only_new_file(derived)
         derived_from = self._field(derived, "Derived from")
         self.assertIn(f"`{chosen}`", derived_from)
-        self.assertNotIn(CONTESTED_BY_RERUN["schematic"], derived_from)
+        for dropped in CONTESTED_BY_RERUN["schematic"]:
+            self.assertNotIn(dropped, derived_from)
 
     def test_each_new_record_says_which_flag_value_reproduces_it(self):
         """``Derived from`` names the script to re-run; the record must also

@@ -70,7 +70,7 @@ from .runner import (
     _require_batch,
     deck_control_block,
     load_points,
-    run_batch_grid,
+    run_batch_decks,
     run_local_grid,
     run_point,
 )
@@ -391,6 +391,45 @@ def compose_mc_deck(tb: Testbench, pdk: Pdk, point: McPoint) -> str:
     return "\n".join(lines)
 
 
+def compose_mc_deck_for_fleet(tb: Testbench, pdk: Pdk, point: McPoint) -> str:
+    """The deck a ``klt sim`` deck-list request ships for one sample (#767).
+
+    :func:`compose_mc_deck` names the PDK's two files and the testbench
+    fragment by this host's absolute paths -- right for a local ``ngspice
+    -b``, wrong for transport: a deck-list request ships its deck
+    byte-for-byte and refuses an absolute include it cannot stage. This is
+    that same deck with exactly those references respelled and nothing else:
+    the design include and the model library through ``$PDK_ROOT`` (the
+    executing host expands it against its own PDK image), the fragment by
+    its bare name (the request stages it beside the deck). The seed, the
+    mismatch switch, the analysis, the measurements and the ``.control``
+    block are the local deck's own text, so both paths simulate one circuit.
+
+    Every replacement must find the very line ``compose_mc_deck`` wrote, so
+    the two spellings cannot drift apart silently: a composer that stops
+    writing one raises :class:`klt_batch.BatchIncompatible` instead.
+    """
+    root = f"$PDK_ROOT/{pdk.variant}"
+    design = pdk.design_include.relative_to(pdk.path).as_posix()
+    lib = pdk.model_lib.relative_to(pdk.path).as_posix()
+    swaps = [
+        (f'.include "{pdk.design_include}"', f'.include "{root}/{design}"'),
+        (f'.include "{tb.netlist}"', f'.include "{tb.netlist.name}"'),
+    ] + [
+        (f'.lib "{pdk.model_lib}" {section}', f'.lib "{root}/{lib}" {section}')
+        for section in point.corner.sections
+    ]
+    text = compose_mc_deck(tb, pdk, point)
+    for local, fleet in swaps:
+        if text.count(f"\n{local}\n") != 1:
+            raise klt_batch.BatchIncompatible(
+                f"compose_mc_deck no longer writes {local!r} exactly once, so the deck "
+                "cannot be respelled for a klt sim deck-list request"
+            )
+        text = text.replace(f"\n{local}\n", f"\n{fleet}\n")
+    return text
+
+
 def run_mc_grid(
     tb: Testbench,
     pdk: Pdk,
@@ -405,18 +444,24 @@ def run_mc_grid(
 ) -> list[PointResult]:
     """Run every MC sample; results come back in the order ``points`` was given.
 
-    ``backend="batch"`` (with a ``klt_batch.BatchConfig``) submits each sample
-    through ``klt sim --backend batch`` instead -- see :func:`run_batch_grid`;
+    ``backend="batch"`` (with a ``klt_batch.BatchConfig``) sends the samples to
+    the fleet as ``klt sim`` deck-list requests instead -- one request, so one
+    fleet job, per binding point (:func:`runner.run_batch_decks`, #767) -- and
     no local ngspice process is started in that mode (#420).
     """
     if _require_batch(backend, batch):
-        # Each sample's deck is the same compose_mc_deck text the local path
-        # runs; it is its own request (the per-sample seed makes every body
-        # distinct) and the klt-returned raw log is copied byte-for-byte to
-        # <log_dir>/<corner_id>.log. A sample klt did not return as a clean
-        # pass is an error, never an ok.
-        return run_batch_grid(
-            tb, pdk, points, workdir, batch, compose_mc_deck,
+        # Each sample's deck is complete on its own -- the per-sample seed is
+        # written into it -- so no corner request can merge two samples: the
+        # corner path (#420) cost one fleet job per sample. A deck-list
+        # request ships the decks whole instead: the samples of a binding
+        # point are ONE request, so one fleet job, and the seed, the deck
+        # text and the record format stay the local path's own, apart from
+        # how the deck names its files (#767). The streams klt returns are
+        # joined into <log_dir>/<corner_id>.log; a sample klt did not
+        # return as a clean engine exit is an error, never an ok.
+        return run_batch_decks(
+            tb, pdk, points, workdir, batch, compose_mc_deck_for_fleet,
+            group_by=lambda point: point.label, includes=(tb.netlist,),
             jobs=jobs, timeout_s=timeout_s, on_result=on_result, log_dir=log_dir,
         )
     return run_local_grid(
@@ -589,8 +634,10 @@ def load_samples(
     Returns ``binding label -> that point's samples ordered by integer
     sample index``, one entry per ``mc.binding_points`` label (empty when
     that point left no readable log). ``corners_dir`` defaults to the
-    experiment's own ``corners/`` directory; ``errors`` is passed through to
-    :func:`runner.load_points`.
+    experiment's own ``corners/`` directory, and a record minted under DR-030,
+    whose logs live in the artifact store rather than there, is fetched
+    through its manifest (:func:`runner.log_dir_for`); ``errors`` is passed
+    through to :func:`runner.load_points`.
 
     ``strict`` is the signoff/analysis split. ``True`` (the default) treats
     the directory as evidence: a stem no binding point accounts for, or two

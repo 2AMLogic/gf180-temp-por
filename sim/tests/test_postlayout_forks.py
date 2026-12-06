@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -37,6 +39,13 @@ sys.path.insert(0, str(SIM_DIR))
 from build_tb import POSTLAYOUT_FRAGMENTS  # noqa: E402
 from harness.testbench import POSTLAYOUT_CITATION, flattened  # noqa: E402
 from postlayout_delta import POSTLAYOUT_TESTBENCH_DIRNAME  # noqa: E402
+
+#: A slash-list of one net's star arms as prose writes it: ``RPG_t6/t7/t9/t11``.
+_ARM_LIST_RE = re.compile(r"\bR(?P<net>\w+)_t(?P<arms>\d+(?:/t?\d+)+)")
+#: One star arm card, ``RPG_t6 PG__t6 PG_FB 145.296402766`` -> the hub it ends on.
+_ARM_CARD_RE = re.compile(
+    r"^(?P<arm>R(?P<net>\w+)_t\d+)\s+\S+\s+(?P<hub>\S+)", re.MULTILINE
+)
 
 
 def fragments() -> list[Path]:
@@ -102,6 +111,49 @@ class PostlayoutFragmentProvenanceTests(unittest.TestCase):
             "neither this test nor sim/postlayout_delta.py can tell what they "
             "were forked from:\n  " + "\n  ".join(missing),
         )
+
+    def test_a_note_listing_star_arms_names_one_whole_set_of_them(self):
+        """A manifest's ``netlist_provenance_note`` may name the star arms a
+        fork moves (``RPG_t6/t7/t9/t11``). The extraction re-indexes a net's
+        arms when the layout changes, and the loop-break note drifted that
+        way (#768): it listed two arms that stay on ``PG`` and omitted two
+        that move. A slash-list of arms is therefore read as one whole set
+        -- every arm of it on the same node, and every arm of that node in
+        it -- and checked against the fragment's own cards.
+        """
+        problems = []
+        for manifest in sorted(SIM_DIR.glob("*/testbench-postlayout/tb.json")):
+            tb = json.loads(manifest.read_text())
+            note = tb.get("netlist_provenance_note") or ""
+            for m in _ARM_LIST_RE.finditer(note):
+                net = m["net"]
+                nums = re.findall(r"\d+", m["arms"])
+                listed = [f"R{net}_t{k}" for k in nums]
+                fragment = manifest.parent / tb["netlist"]
+                cards = {c.group("arm"): c.group("hub")
+                         for c in _ARM_CARD_RE.finditer(flattened(fragment))
+                         if c.group("net") == net}
+                where = [f"{a} on {cards[a]}" if a in cards else f"{a} (no such arm)"
+                         for a in listed]
+                lead = (
+                    f"{manifest.relative_to(REPO_ROOT)}: 'netlist_provenance_note' "
+                    f"lists R{net}_t" + "/t".join(nums) + " as one set of star arms, "
+                    f"but {fragment.name} gives {', '.join(where)}"
+                )
+                hubs = sorted({cards[a] for a in listed if a in cards})
+                if len(hubs) != 1 or any(a not in cards for a in listed):
+                    problems.append(
+                        lead + " -- a slash-list names every arm of one node; "
+                        "re-read the note against the fragment"
+                    )
+                    continue
+                on_hub = (a for a, hub in cards.items() if hub == hubs[0])
+                unlisted = sorted(a for a in on_hub if a not in listed)
+                if unlisted:
+                    problems.append(
+                        lead + f" and leaves out {', '.join(unlisted)} on {hubs[0]}"
+                    )
+        self.assertEqual(problems, [], "\n  ".join(problems))
 
 
 class ControlScriptNetlistPatternTests(unittest.TestCase):
