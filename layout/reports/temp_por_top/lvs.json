@@ -177,7 +177,7 @@
     "engine": "klayout",
     "engine_version": "0.30.12",
     "netgen_binary": null,
-    "layout_sha256": "3aa8cb5208c5923c8d530393cd32f700c276dbe55b188cb5ef78f0d4e667b2ba",
+    "layout_sha256": "595bc0a078f355b2e823b67bb487f831bbd2332bb786ec2c9a890d1cadf560b1",
     "reference_sha256": "2d9d899046443ded4faddcd2902b761ffb931b5f7156a729268cb7063226883e",
     "extracted_netlist": null
   },
@@ -202,7 +202,7 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:3aa8cb5208c5923c8d530393cd32f700c276dbe55b188cb5ef78f0d4e667b2ba",
+      "content_hash": "sha256:595bc0a078f355b2e823b67bb487f831bbd2332bb786ec2c9a890d1cadf560b1",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -349,7 +349,7 @@
       "pin": false
     },
     {
-      "layout": "\\$60",
+      "layout": "\\$59",
       "reference": "XBIAS_ER",
       "pin": false
     },
@@ -384,7 +384,7 @@
       "pin": false
     },
     {
-      "layout": "\\$59",
+      "layout": "\\$58",
       "reference": "XBIAS_NA",
       "pin": false
     },
@@ -534,7 +534,7 @@
       "pin": false
     },
     {
-      "layout": "\\$58",
+      "layout": "\\$60",
       "reference": "XBIAS_XRT_1",
       "pin": false
     },

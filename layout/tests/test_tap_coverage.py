@@ -193,6 +193,17 @@ class TapCoverageAssertionTest(unittest.TestCase):
         self._well_tap(b, 56.0, 11.0, 64.0, 11.8)
         bc._assert_tap_coverage(b, "tap_coverage_synthetic")  # no raise
 
+    def test_ungated_field_nplus_requires_a_substrate_tap_in_reach(self):
+        b = self._body()
+        self._sub_tap(b, 0.0, -2.0, 2.0, -1.0)
+        self._well_tap(b, 22.0, 2.0, 24.0, 3.0)
+        b.box(bc.COMP, 55.0, 0.0, 65.0, 10.0)
+        b.box(bc.NPLUS, 54.75, -0.25, 65.25, 10.25)
+        with self.assertRaisesRegex(AssertionError, "DF.14_LV"):
+            bc._assert_tap_coverage(b, "tap_coverage_synthetic")
+        self._sub_tap(b, 56.0, 11.0, 64.0, 12.0)
+        bc._assert_tap_coverage(b, "tap_coverage_synthetic")
+
     def test_the_tile_post_rule_matches_the_limit(self):
         # A PMOS tile is one finger ``w`` um deep and its row's tie strap
         # sits PMOS_ROW_TIE_STANDOFF_UM below it: 18.8 um puts the far
@@ -354,10 +365,33 @@ class BiasCoreTapWiringTest(unittest.TestCase):
         # Both Nwells, emitters included, inside the DRM's 20 um per point.
         self.build()
 
+    def test_pnp_base_stripes_and_contacts_mirror_about_xq1(self):
+        b = bc.CellBuilder("bias_core")
+        bc.bias_core(b)
+
+        def region(layer):
+            return kdb.Region(b.cell.begin_shapes_rec(b._layer(layer)))
+
+        # The first three columns form the 1:8 array. XQR occupies a fourth.
+        marks = region(bc.DRC_BJT)
+        columns = sorted({mark.bbox().left for mark in marks.each()})
+        mark_width = next(marks.each()).bbox().width()
+        gap = kdb.Region(
+            kdb.Box(columns[0] + mark_width, marks.bbox().bottom,
+                    columns[1], marks.bbox().top)
+        )
+        mirror = kdb.Trans(kdb.Trans.M90, 2 * columns[1] + mark_width, 0)
+        taps = region(bc.COMP) & region(bc.NPLUS)
+        for shapes in (taps, region(bc.CONTACT) & taps):
+            left = shapes & gap
+            right = shapes & gap.transformed(mirror)
+            self.assertFalse(left.is_empty())
+            self.assertTrue((left.transformed(mirror) ^ right).is_empty())
+
     def test_without_the_deep_tiles_tie_post_it_bites(self):
         self.assert_bites("_draw_pmos_row_tie_posts", "DF.13_LV", "bias_core")
 
-    def test_without_the_array_s_interior_tap_stripe_it_bites(self):
+    def test_without_the_arrays_interior_tap_stripes_it_bites(self):
         # The case the gate used to miss: an emitter is not gated diffusion.
         self.assert_bites("_pnp_tap_stripe", "DF.13_LV", "bias_core")
 

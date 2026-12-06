@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "file": "layout/cells/temp_por_top.gds",
-  "input_hash": "sha256:3aa8cb5208c5923c8d530393cd32f700c276dbe55b188cb5ef78f0d4e667b2ba",
+  "input_hash": "sha256:595bc0a078f355b2e823b67bb487f831bbd2332bb786ec2c9a890d1cadf560b1",
   "cell": "temp_por_top",
   "subject": "22/0 & 31/0 & 21/0 - 30/0",
   "taps": "22/0 & 32/0 & 21/0",
@@ -202,36 +202,12 @@
       "lower_bound_um": 13.981137591416209,
       "worst_locations": [
         {
-          "left": 285.599,
-          "bottom": -387.0,
-          "right": 285.6,
-          "top": -377.0,
-          "width": 0.001,
-          "height": 10.0
-        },
-        {
-          "left": 285.599,
-          "bottom": -372.0,
-          "right": 285.6,
-          "top": -362.0,
-          "width": 0.001,
-          "height": 10.0
-        },
-        {
           "left": 320.6,
           "bottom": -372.0,
           "right": 320.601,
           "top": -362.0,
           "width": 0.001,
           "height": 10.0
-        },
-        {
-          "left": 285.599,
-          "bottom": -357.0,
-          "right": 285.6,
-          "top": -356.999,
-          "width": 0.001,
-          "height": 0.001
         }
       ]
     },

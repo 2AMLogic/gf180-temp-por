@@ -677,8 +677,8 @@ PNP_NWELL_MARGIN_UM = 8.0
 #: to clear ``nwell.enclosing.comp.1`` with margin.
 PNP_TAP_OFFSET_UM = 4.0
 PNP_TAP_W_UM = 1.0
-#: The interior tap stripe that ties the array's own emitters (#733, see
-#: :func:`_pnp_tap_stripe`): its n+ COMP width, how far that COMP stops
+#: The two interior tap stripes that tie the array's emitters (#733, see
+#: :func:`_pnp_tap_stripe`): their n+ COMP width, how far that COMP stops
 #: short of the next column's ``DRC_BJT`` mark, and how far it stops short
 #: of the escape riser sharing its gap. ``BJT.3`` keeps a mark 0.1 um off
 #: unrelated COMP, and COMP under a mark is an emitter, so the first
@@ -690,11 +690,7 @@ PNP_TAP_W_UM = 1.0
 PNP_TAP_STRIPE_W_UM = 1.0
 PNP_TAP_MARK_CLEAR_UM = 0.3
 PNP_TAP_CLEAR_UM = 0.4
-#: The column gap the stripe runs in: left of this column of
-#: :data:`BIAS_CORE_PNP_SLOTS` -- the gap between the ``XQ1`` and ``XQ8E``
-#: columns, the one free of escape routing at every row.
-BIAS_CORE_PNP_TAP_STRIPE_COLUMN = 2
-#: Metal1 escape-riser width and its clearance from an emitter plate, in um.
+#: Metal1 escape-riser width in um.
 PNP_ESCAPE_W_UM = 0.4
 #: Resistor banks, widest first, and the gap between two of them, in um.
 BIAS_CORE_RESISTOR_ORDER = ("XR2", "XRZ", "XR1", "XRT")
@@ -1783,16 +1779,9 @@ def _pnp_tap_stripe(b: CellBuilder, x0: float, y0: float, y_strap: float) -> Non
     tie: the stripe is the base, as the ring is, and it needs no routing of
     its own.
 
-    ``x0`` is the one site in the array that is free of escape routing at
-    every row: the gap between the ``XQ1`` and ``XQ8E`` columns, right of
-    ``XQ1``'s own escape riser. ``XQ1``'s plate reaches that riser from the
-    left and stops there, so with the riser :data:`PNP_TAP_CLEAR_UM` off
-    the stripe nothing crosses it; the other three gaps each carry an
-    escape riser that a plate reaches *through*, on one side or both, at
-    some row. The stripe's COMP ends :data:`PNP_TAP_MARK_CLEAR_UM` short of
-    the next column's ``DRC_BJT`` mark: ``BJT.3`` keeps a mark 0.1 um off
-    unrelated COMP, and COMP under a mark is an emitter. What is left of
-    the gap between the two sets the stripe's width.
+    The caller mirrors two stripes about the centre emitter. The outer
+    edge of each clears the adjacent BJT marker, while the inner edge
+    clears the Metal1 riser serving the centre column.
     """
     x1 = x0 + PNP_TAP_STRIPE_W_UM
     b.box(COMP, x0, y0, x1, y_strap + PNP_TAP_W_UM)
@@ -1859,28 +1848,23 @@ def _bias_core_passives(
         )
         del name
 
-    # Escape risers: one per net, each in a column gap or beside the array, so
-    # the centre device's own escape never has to cross the ring of eight.
-    # The one gap that also carries the interior tap stripe (#733) -- between
-    # the XQ1 and XQ8E columns -- gives the stripe its right side and keeps
-    # XQ1's riser a clearance off its left.
+    # Mirror the base contacts about XQ1 in the 3x3 ratio array. The
+    # middle column's EC plates escape left and its NA plate escapes
+    # right. Keep both risers on the emitter side of their stripe.
     gap = PNP_GAP_UM / 2.0
     plate = PNP_PLATE_INSET_UM
     half = PNP_ESCAPE_W_UM / 2.0
-    stripe_x1 = (
-        ax
-        + BIAS_CORE_PNP_TAP_STRIPE_COLUMN * pitch
-        - lvsref.BIPOLAR_BASE_MARGIN_UM
-        - PNP_TAP_MARK_CLEAR_UM
-    )
-    stripe_x0 = stripe_x1 - PNP_TAP_STRIPE_W_UM
+    mark_clearance = lvsref.BIPOLAR_BASE_MARGIN_UM + PNP_TAP_MARK_CLEAR_UM
+    left_stripe = ax + emitter_w + mark_clearance
+    right_stripe = ax + 2 * pitch - mark_clearance - PNP_TAP_STRIPE_W_UM
+    riser_offset = PNP_TAP_CLEAR_UM + half
     escape_x = {
         "EC": (
             ax - gap + half,  # col 0, out to the left
-            ax + emitter_w + gap,  # cols 1 (rows 0 and 2), into the first gap
+            left_stripe + PNP_TAP_STRIPE_W_UM + riser_offset,  # col 1, EC
             ax + 2 * pitch + emitter_w + gap,  # col 2, out to the right
         ),
-        "NA": (stripe_x0 - PNP_TAP_CLEAR_UM - half,),  # XQ1, into the second gap
+        "NA": (right_stripe - riser_offset,),  # XQ1, into the second gap
         "ER": (ax + 3 * pitch + emitter_w + gap,),  # XQR, out to the right
     }
     #: Which escape column each drawn emitter's Metal1 plate reaches out to.
@@ -1913,8 +1897,8 @@ def _bias_core_passives(
 
     # Nwell tap ring: continuous on three sides, open at the bottom where every
     # escape riser leaves, and tied to VSS by its own riser down to the rail.
-    # Alone it cannot reach the inner emitters (#733), so one interior stripe
-    # hangs from its top band through the array. As everywhere else in this
+    # Alone it cannot reach the inner emitters (#733), so two symmetric stripes
+    # hang from its top band through the array. As everywhere else in this
     # cell the deck cannot confirm the tie -- it has no tap layer
     # (klayout-tools#303) -- so `_assert_tap_coverage` checks it at build
     # time instead.
@@ -1939,7 +1923,8 @@ def _bias_core_passives(
     for x in _span(tap_x0 + tap_half, tap_x1 + tap_half, TAP_PITCH_UM):
         b.contact(x, tap_y1 + tap_half)
     b.box(METAL1, tap_x0 + 0.1, vss_y1, tap_x0 + PNP_TAP_W_UM - 0.1, tap_y0)
-    _pnp_tap_stripe(b, stripe_x0, tap_y0, tap_y1)
+    for stripe_x0 in (left_stripe, right_stripe):
+        _pnp_tap_stripe(b, stripe_x0, tap_y0, tap_y1)
 
     nwell_x1 = ax + array_w + PNP_NWELL_MARGIN_UM
     nwell_y1 = ay + array_h + PNP_NWELL_MARGIN_UM
@@ -5067,11 +5052,11 @@ def _assert_tap_coverage(b: CellBuilder, cell: str) -> None:
     the stricter, per-point check of both, over the cell's own flattened
     geometry:
 
-    * **distance** -- *every point* of a MOS source/drain outside all Nwells
-      is at most :data:`TAP_DISTANCE_LIMIT_UM` (a true Euclidean disc, not a
-      square or a nearest-corner test) from a p+ tap outside all Nwells, and
-      every point of one inside an Nwell likewise from an n+ tap **of that
-      same well** -- DF.14_LV / DF.13_LV's own per-well form. The in-well
+    * **distance** -- every point of a field MOS source/drain or ungated
+      n+ diffusion in the substrate is within :data:`TAP_DISTANCE_LIMIT_UM`
+      of a p+ substrate tap. In an Nwell, every source/drain or p+ emitter
+      is within the same distance of an n+ tap **of that well**. The gate
+      uses Euclidean distance for both DF.14_LV and DF.13_LV. The in-well
       subject is every p+ diffusion in the well, not only the gated kind: a
       PNP emitter is p+ in a well exactly as a PMOS source/drain is, and is
       the same thing ``klt tap-distance`` measures (its subject is
@@ -5102,8 +5087,9 @@ def _assert_tap_coverage(b: CellBuilder, cell: str) -> None:
     tap_comp = comp - mos_comp
     nwell = region(NWELL)
     pplus = region(PPLUS)
+    nplus = region(NPLUS)
     sub_taps = (tap_comp - nwell).not_outside(pplus)
-    well_taps = (tap_comp & nwell).not_outside(region(NPLUS))
+    well_taps = (tap_comp & nwell).not_outside(nplus)
     all_taps = sub_taps + well_taps
     contact = region(CONTACT)
 
@@ -5202,10 +5188,11 @@ def _assert_tap_coverage(b: CellBuilder, cell: str) -> None:
             return subject
         return subject - taps.minkowski_sum(_reach_disc(b.layout.dbu, limit))
 
-    left = uncovered(source_drain - nwell, sub_taps)
+    field_diffusion = (source_drain - nwell) + ((tap_comp - nwell) & nplus)
+    left = uncovered(field_diffusion, sub_taps)
     if not left.is_empty():
         raise AssertionError(
-            f"{cell}: a source/drain is more than {limit} um from every "
+            f"{cell}: a field diffusion is more than {limit} um from every "
             f"substrate tap (DF.14_LV caps it at {TAP_DISTANCE_LIMIT_UM} um, "
             "per point; offender near "
             f"{left.bbox().to_dtype(b.layout.dbu)})"

@@ -158,9 +158,9 @@ every cell against the 0.8.0 deck, which checks 35–82 rules per cell where the
 0.6.0 deck checked 13–41. Clean is the deck's own verdict and no more: its
 `comp.tap_distance.*` rules are a per-polygon transcription, so the per-point
 `klt tap-distance` measurement that `signoff/README.md` records under item 3
-is what holds the DRM's rule — passing on every cell since
-[#733](https://github.com/2AMLogic/gf180-temp-por/issues/733) drew
-`bias_core`'s two missing taps.
+covers `DF.13_LV` on all eight Nwell islands in the top-cell GDS. The
+build-time gate in `build_cells.py` checks both Nwell diffusion (`DF.13_LV`)
+and substrate diffusion (`DF.14_LV`) in every cell.
 
 ### Prerequisites
 
@@ -348,7 +348,7 @@ LVS to report a mismatch for both:
 | `device-param` | one device's `W` doubled | a compare that checks the graph and ignores device sizes |
 
 They fail independently — that is why there are two, per klayout-tools'
-`docs/cli/lvs.md` § "Negative controls".
+`docs/cli/lvs.md` ` "Negative controls".
 
 ## Files
 
@@ -723,10 +723,12 @@ VDD-tied COMP strap and the PNP array's Nwell a VSS-tied tap ring on three
 sides (open at the bottom, where every escape riser leaves). Since
 [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733) the strap is
 joined by a contacted n+ tie post down the left side of the 40 µm `XMPIB`
-finger (`_draw_pmos_row_tie_posts`) and the ring by an interior n+ stripe
-through the PNP array (`_pnp_tap_stripe`): with one edge strap alone the
-finger's far corners sat 41.2 µm from the well's only tap and the array's
-centre emitters 29.0 µm from theirs, both over the DRM's 20 µm. Before #516 none
+finger (`_draw_pmos_row_tie_posts`) and the ring by two contacted n+ stripes
+mirrored about the centre emitter of the 1:8 PNP array (`_pnp_tap_stripe`).
+The centre column's EC and NA risers fit between the plates and the stripes.
+Before these ties were drawn, the finger's far corners sat 41.2 µm from the
+well's only tap and the array's centre emitters 29.0 µm from theirs, both
+over the DRM's 20 µm. Before #516 none
 of that COMP carried an implant, so the deck saw no tap at all and every body
 terminal landed on its synthetic substrate global; #516 drew `Pplus` on the
 ring and strap and `Nplus` on the PNP array's tap ring, and the extraction now
@@ -737,14 +739,12 @@ the now-recognised Nwell-to-tap connection). Per
 deck still has no tap/well-label layer and no ring-continuity rule, so **a
 mis-tied, untied, or physically broken ring would compare clean** in LVS —
 which is why, since #532, `_assert_tap_coverage` runs on every cell at build
-time and proves mechanically that every tap is contacted, reaches a labelled
-net through the drawn metal, carries every point of every source/drain within the DRM's
-20 µm `DF.13_LV`/`DF.14_LV` distance (per point, for every cell — no cell
-has carried a recorded ceiling since #733 — and the in-well subject is every
-p+ diffusion in the well, PNP emitters included, the same subject
-`klt tap-distance` measures), and — for substrate taps — sits on the
-`VSS` net; and why the resolved-well compare itself proves each well tie
-reaches the net the reference names. What stays a design-review claim is the
+time. It checks that every tap is contacted, reaches a labelled net, and
+that substrate taps reach `VSS`. It checks the 20 µm limit per point on
+source/drain diffusion, including ungated p+ emitters in each Nwell
+(`DF.13_LV`) and ungated n+ diffusion in the substrate (`DF.14_LV`).
+The resolved-well LVS comparison checks each well's tie net against the
+reference. What stays a design-review claim is the
 one thing no geometry can name: that `VSS` is the *right* net for the
 substrate, and that a sub-cell's ring is unbroken (the top cell's annulus is
 asserted by `_top_guard_ring`).
@@ -1203,7 +1203,7 @@ Nwells (41.2 µm and 29.0 µm, measured with `klt tap-distance`) failed the same
 per-point rule when #532 landed, and were held to a recorded ceiling meanwhile.
 [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733) drew what they
 were missing — `_draw_pmos_row_tie_posts`, the tile-row counterpart of
-`_tap_side_post`, and the PNP array's interior tap stripe — and no cell has
+`_tap_side_post`, and the PNP array's mirror-symmetric interior tap stripes — and no cell has
 carried a ceiling since: `_assert_tap_coverage` reads both at the limit, and
 `klt tap-distance` measures them at 17.2 µm and 14.0 µm. With real taps in every well, the LVS
 compare proves the tie *nets* too: `temp_core`'s wells both resolve
@@ -1460,19 +1460,18 @@ recorded at `layout/reports/temp_por_top/stats.json`):
 ```
 top_cell: temp_por_top
 bbox_um: (-140.25, -540.25) - (1194.25, 254.25)  1334.5 x 794.5
-area_um2: 424411.0795
-density: 0.40028953221626484
+area_um2: 424578.7727
+density: 0.4004476945165114
 ```
 
-Three defensible numbers, all measured off the same committed GDS, differ by
-up to ~3× — which one the target-spec row means is stated explicitly there,
-not left implicit:
+These three measures of block area exclude pads. The target-spec row uses
+the top cell's bounding box.
 
 | Measure | Value | Source |
 | --- | ---: | --- |
 | **This cell's bounding-box footprint (the row's measurement convention)** | **1334.5 × 794.5 µm = 1 060 260.25 µm² (1.06026025 mm²)** | `stats.json`'s `bbox_um` |
 | Sum of the four sub-cells' own bounding boxes (`bias_core` 437.1 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.005 µm) | 344 196 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward, and `bias_core`'s 1.7 µm when #733 opened room for the `XMPIB` tie post |
-| Drawn-polygon area summed across layers | 424 411.1 µm² ≈ 0.424411 mm² | `stats.json`'s `total.area_um2` |
+| Drawn-polygon area summed across layers | 424 578.8 µm² ≈ 0.424579 mm² | `stats.json`'s `total.area_um2` |
 
 The footprint is ~3.1× the sum of the sub-cells' own boxes; the gap is
 floorplan spacing (`TOP_PLACEMENT`'s instance layout, the full-width rails,
@@ -2055,18 +2054,18 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:3aa8cb5208c5923c8d530393cd32f700c276dbe55b188cb5ef78f0d4e667b2ba`,
+  sha256:595bc0a078f355b2e823b67bb487f831bbd2332bb786ec2c9a890d1cadf560b1`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
-  sha256:6392efd6bb29e6ec4353b31b479bc20d6a03767757eb9ad1f5a323495447fc25`,
+  sha256:fbbcb2812c550e1a845a24adaba851d4d90e4b6149112ff43d6a6a642a8bf1c4`,
   matching the committed spec (first recorded for #300, moved by #310's
   `ties[]` additions, by the `_comment` removal, by #532 and by #733 — see
   "`erc.missing_tie`: now computed" below for what #310 changed and why the
   hash moved then; #532 moved it by tracking `temp_core`'s two grown wells
   and declaring the real tie straps #532 drew where the spec had named
   device-comp workarounds; #733 moved it by following `bias_core`'s 1.7 µm
-  wider frame and declaring the two ties #733 drew, the `XMPIB` tie post and
-  the PNP array's interior stripe).
+  wider frame and declaring the `XMPIB` tie post and both interior stripes
+  in the PNP array).
 
 **The run is clean: `erc_finding_count: 0`.** Both declared supplies —
 `VDD` and `VSS`, each `"kind": "supply"` — resolve to exactly one
@@ -2104,7 +2103,7 @@ same GDS pin. The regeneration did move the spec's content hash once more:
 and the spec schema has no comment convention, so the inline `_comment`
 justification block moved verbatim to the sidecar
 [`temp_por_top.erc-supply-spec-NOTES.md`](cells/temp_por_top.erc-supply-spec-NOTES.md)
-(`provenance.spec.content_hash` is now `sha256:6392efd6…`; it was `sha256:773047b1…` before #532 re-stamped the spec and `sha256:efb62a55…` before #733 did). `signoff/README.md`'s
+(`provenance.spec.content_hash` is now `sha256:fbbcb281…`; it was `sha256:773047b1…` before #532 re-stamped the spec and `sha256:efb62a55…` before #733 did). `signoff/README.md`'s
 item 11 section carries the claim-side half of this account, including the
 spec-declaration coverage disclosure (`layers_in_stream_without_declaration`)
 that the `klt 0.7.0` tiers doc asks a `met` claim to quote.

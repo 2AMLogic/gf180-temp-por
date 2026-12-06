@@ -150,7 +150,7 @@
     "engine": "klayout",
     "engine_version": "0.30.12",
     "netgen_binary": null,
-    "layout_sha256": "9e34649bfbd1a78d7ff3b07669c38d74311f425e5b63ba2200c921b498700b6d",
+    "layout_sha256": "1c15063e64a5d3c9973db3a26b844a52737d8c05e8af0c37460386885d0eade5",
     "reference_sha256": "410171f7aecb25fa3ab10fd44e0753e8f95de8311726cee18ac9aad60fe5448a",
     "extracted_netlist": null
   },
@@ -175,7 +175,7 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:9e34649bfbd1a78d7ff3b07669c38d74311f425e5b63ba2200c921b498700b6d",
+      "content_hash": "sha256:1c15063e64a5d3c9973db3a26b844a52737d8c05e8af0c37460386885d0eade5",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -252,7 +252,7 @@
       "pin": false
     },
     {
-      "layout": "\\$36",
+      "layout": "\\$35",
       "reference": "ER",
       "pin": false
     },
@@ -292,7 +292,7 @@
       "pin": false
     },
     {
-      "layout": "\\$35",
+      "layout": "\\$34",
       "reference": "NA",
       "pin": false
     },
@@ -382,7 +382,7 @@
       "pin": false
     },
     {
-      "layout": "\\$40",
+      "layout": "\\$43",
       "reference": "XR2_1",
       "pin": false
     },
@@ -392,7 +392,7 @@
       "pin": false
     },
     {
-      "layout": "\\$45",
+      "layout": "\\$46",
       "reference": "XR2_11",
       "pin": false
     },
@@ -402,7 +402,7 @@
       "pin": false
     },
     {
-      "layout": "\\$46",
+      "layout": "\\$45",
       "reference": "XR2_13",
       "pin": false
     },
@@ -412,7 +412,7 @@
       "pin": false
     },
     {
-      "layout": "\\$47",
+      "layout": "\\$44",
       "reference": "XR2_15",
       "pin": false
     },
@@ -422,7 +422,7 @@
       "pin": false
     },
     {
-      "layout": "\\$41",
+      "layout": "\\$42",
       "reference": "XR2_3",
       "pin": false
     },
@@ -432,7 +432,7 @@
       "pin": false
     },
     {
-      "layout": "\\$42",
+      "layout": "\\$41",
       "reference": "XR2_5",
       "pin": false
     },
@@ -442,7 +442,7 @@
       "pin": false
     },
     {
-      "layout": "\\$43",
+      "layout": "\\$40",
       "reference": "XR2_7",
       "pin": false
     },
@@ -452,12 +452,12 @@
       "pin": false
     },
     {
-      "layout": "\\$44",
+      "layout": "\\$47",
       "reference": "XR2_9",
       "pin": false
     },
     {
-      "layout": "\\$34",
+      "layout": "\\$36",
       "reference": "XRT_1",
       "pin": false
     },

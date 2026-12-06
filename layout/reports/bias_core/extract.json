@@ -8,7 +8,7 @@
   "top": "bias_core",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/bias_core/extracted.spice",
-  "netlist_sha256": "3f684dd9a0ae6752c1c3afe6bb83de879ffe47929abfcdfb43002ef91fcc86c0",
+  "netlist_sha256": "e2ceb7fc492ef30ed6955f549f1b87175a08175e10a67976e21607aa473d7e4f",
   "netlist_normalized_sha256": "7d94e51fa82e3d1508c455d2735dfb1f128ef9a1bf1ff90f07e4a6b717540229",
   "status": "extracted",
   "device_count": 70,
@@ -449,7 +449,7 @@
       "nets": {
         "s": "VDD",
         "g": "\\$3",
-        "d": "\\$35",
+        "d": "\\$34",
         "b": "VDD"
       },
       "params": {
@@ -524,7 +524,7 @@
       "class": "pfet",
       "nets": {
         "s": "\\$13",
-        "g": "\\$35",
+        "g": "\\$34",
         "d": "\\$14",
         "b": "VDD"
       },
@@ -562,7 +562,7 @@
       "class": "pfet",
       "nets": {
         "s": "\\$9",
-        "g": "\\$35",
+        "g": "\\$34",
         "d": "\\$10",
         "b": "VDD"
       },
@@ -664,7 +664,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$35"
+        "e": "\\$34"
       },
       "params": {},
       "instance_path": []
@@ -705,7 +705,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$36"
+        "e": "\\$35"
       },
       "params": {},
       "instance_path": []
@@ -776,7 +776,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "VREF",
-        "b": "\\$40",
+        "b": "\\$43",
         "w": "VSS"
       },
       "params": {
@@ -793,7 +793,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$33",
-        "b": "\\$40",
+        "b": "\\$43",
         "w": "VSS"
       },
       "params": {
@@ -810,7 +810,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$33",
-        "b": "\\$41",
+        "b": "\\$42",
         "w": "VSS"
       },
       "params": {
@@ -846,7 +846,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$32",
-        "b": "\\$41",
+        "b": "\\$42",
         "w": "VSS"
       },
       "params": {
@@ -863,7 +863,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$32",
-        "b": "\\$42",
+        "b": "\\$41",
         "w": "VSS"
       },
       "params": {
@@ -880,7 +880,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$31",
-        "b": "\\$42",
+        "b": "\\$41",
         "w": "VSS"
       },
       "params": {
@@ -897,7 +897,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$31",
-        "b": "\\$43",
+        "b": "\\$40",
         "w": "VSS"
       },
       "params": {
@@ -914,7 +914,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$30",
-        "b": "\\$43",
+        "b": "\\$40",
         "w": "VSS"
       },
       "params": {
@@ -931,7 +931,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$30",
-        "b": "\\$44",
+        "b": "\\$47",
         "w": "VSS"
       },
       "params": {
@@ -948,7 +948,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$29",
-        "b": "\\$44",
+        "b": "\\$47",
         "w": "VSS"
       },
       "params": {
@@ -965,7 +965,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$29",
-        "b": "\\$45",
+        "b": "\\$46",
         "w": "VSS"
       },
       "params": {
@@ -982,7 +982,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$28",
-        "b": "\\$45",
+        "b": "\\$46",
         "w": "VSS"
       },
       "params": {
@@ -999,7 +999,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$28",
-        "b": "\\$46",
+        "b": "\\$45",
         "w": "VSS"
       },
       "params": {
@@ -1035,7 +1035,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$27",
-        "b": "\\$46",
+        "b": "\\$45",
         "w": "VSS"
       },
       "params": {
@@ -1052,7 +1052,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$27",
-        "b": "\\$47",
+        "b": "\\$44",
         "w": "VSS"
       },
       "params": {
@@ -1068,8 +1068,8 @@
       "name": "$62",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$36",
-        "b": "\\$47",
+        "a": "\\$35",
+        "b": "\\$44",
         "w": "VSS"
       },
       "params": {
@@ -1188,7 +1188,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$4",
-        "b": "\\$34",
+        "b": "\\$36",
         "w": "VSS"
       },
       "params": {
@@ -1224,7 +1224,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$23",
-        "b": "\\$34",
+        "b": "\\$36",
         "w": "VSS"
       },
       "params": {
@@ -1541,7 +1541,7 @@
     {
       "name": "\\$34",
       "pin": false,
-      "device_count": 2,
+      "device_count": 4,
       "net_id": 34,
       "pin_index": null,
       "label_positions_um": []
@@ -1549,7 +1549,7 @@
     {
       "name": "\\$35",
       "pin": false,
-      "device_count": 4,
+      "device_count": 2,
       "net_id": 35,
       "pin_index": null,
       "label_positions_um": []
@@ -1990,10 +1990,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:9e34649bfbd1a78d7ff3b07669c38d74311f425e5b63ba2200c921b498700b6d",
+      "content_hash": "sha256:1c15063e64a5d3c9973db3a26b844a52737d8c05e8af0c37460386885d0eade5",
       "role": "layout"
     },
-    "gds_sha256": "9e34649bfbd1a78d7ff3b07669c38d74311f425e5b63ba2200c921b498700b6d"
+    "gds_sha256": "1c15063e64a5d3c9973db3a26b844a52737d8c05e8af0c37460386885d0eade5"
   },
   "parasitics": null,
   "spef_path": null,
@@ -2006,13 +2006,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.092,
+      "device_extraction": 0.106,
       "diagnostics": 0.0,
       "netlist_write": 0.002,
       "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.001
+      "netlist_normalized_hash": 0.002
     },
-    "total_seconds": 0.219,
-    "unattributed_seconds": 0.123
+    "total_seconds": 0.205,
+    "unattributed_seconds": 0.093
   }
 }

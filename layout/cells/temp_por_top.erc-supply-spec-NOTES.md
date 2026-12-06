@@ -198,8 +198,8 @@ Why each field is shaped this way:
      not VDD (`layout/build_cells.py`'s `_temp_core_pnp_array` docstring:
      'both rings down to VSS'). `tap_boxes` names each array's own base-
      tap ring segments (`temp_core`'s inner Nplus-marked ring, `bias_core`'s
-     plain-comp ring -- and, since #733, the interior n+ stripe
-     `_pnp_tap_stripe` runs through that array, without which its centre
+     contacted ring and, since #733, the two interior n+ stripes
+     mirrored about the centre emitter of its 1:8 array, without which its centre
      emitters sat 29 µm from the ring -- the two arrays use different tap
      constructions, so a shared `tap_requires` cannot cover both without
      either missing `bias_core`'s tap or, worse, degenerating silently),

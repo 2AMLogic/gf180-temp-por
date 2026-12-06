@@ -3,7 +3,7 @@
   "cell": "temp_por_top",
   "note": "recorded by layout/postlayout.py --extract; the committed extracted.spice/extract.json of the DRC/LVS flow are not touched by this run",
   "netlist_path": "layout/reports/temp_por_top/extracted-parasitics.spice",
-  "netlist_sha256": "930dab5706dec8d1b343c8fcc02c66b5456f887137c6f81a5c1473b1efa9b5af",
+  "netlist_sha256": "c986d1fca84b4e4c66de16fb3999a46bf8ae31602e893b8ce2884c2693c4cf2f",
   "top_cell_pins": true,
   "device_count": 239,
   "device_counts": {
@@ -261,8 +261,8 @@
     "nets_total": 136,
     "nets_with_parasitics": 136,
     "fraction": 1.0,
-    "total_resistance_ohm": 281945.6755,
-    "total_capacitance_ff": 7303.76258,
+    "total_resistance_ohm": 281949.2966,
+    "total_capacitance_ff": 7308.626405,
     "coupling_capacitance_ff": 12.802176,
     "distributed_rc": false,
     "critical_nets": []
@@ -294,7 +294,7 @@
       },
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
-    "gds_sha256": "3aa8cb5208c5923c8d530393cd32f700c276dbe55b188cb5ef78f0d4e667b2ba"
+    "gds_sha256": "595bc0a078f355b2e823b67bb487f831bbd2332bb786ec2c9a890d1cadf560b1"
   },
   "lvs": {
     "status": "match",
@@ -316,14 +316,14 @@
     "VREF": "VREF",
     "VSS": "VSS",
     "$46": "XBIAS_EC",
-    "$60": "XBIAS_ER",
+    "$59": "XBIAS_ER",
     "$41": "XBIAS_KS1",
     "$42": "XBIAS_KS2",
     "$43": "XBIAS_KS3",
     "$44": "XBIAS_KS4",
     "$12": "XBIAS_N1",
     "$13": "XBIAS_N2",
-    "$59": "XBIAS_NA",
+    "$58": "XBIAS_NA",
     "$18": "XBIAS_NB",
     "$8": "XBIAS_NBG",
     "$7": "XBIAS_NBTOP",
@@ -353,7 +353,7 @@
     "$68": "XBIAS_XR2_7",
     "$53": "XBIAS_XR2_8",
     "$67": "XBIAS_XR2_9",
-    "$58": "XBIAS_XRT_1",
+    "$60": "XBIAS_XRT_1",
     "$61": "XBIAS_XRZ_1",
     "$57": "XBIAS_XRZ_2",
     "$62": "XBIAS_XRZ_3",
