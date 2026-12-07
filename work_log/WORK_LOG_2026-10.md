@@ -2,6 +2,10 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-07
+
+- **PR #329**: docs: align README with current extraction and ERC evidence
+
 ### 2026-10-03
 
 - **PR #327**: sim: finish consolidating control-script ngspice invocations onto run_deck_raw
