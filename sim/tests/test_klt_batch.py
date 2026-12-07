@@ -2008,7 +2008,7 @@ class BatchSetTests(BatchTestCase):
 
 class DeckListTests(BatchTestCase):
     """``klt sim`` deck-list requests (#767) at the ``klt_batch`` seam:
-    grouping, staging without a ``klt``, and what a submitted deck comes
+    grouping, what a submission stages, and what a submitted deck comes
     back as. The Monte Carlo path built on them is ``test_run_mc_batch.py``."""
 
     DECK = "* d\n.control\nset noaskquit\nprint m_v\nprint m_i\n.endc\n"
@@ -2028,15 +2028,14 @@ class DeckListTests(BatchTestCase):
         self.assertEqual(self.calls(), [])
         self.assertFalse((self.root / "stage").exists())
 
-    def test_staging_needs_no_klt_and_writes_decks_includes_spiceinit_and_request(self):
-        (self.bin / "klt").unlink()
+    def test_run_decks_stages_decks_includes_spiceinit_and_the_request_per_group(self):
         frag = self.control / "frag.spice"
         units = [self.unit("a0", "a vth", includes=(frag,), timeout_s=10),
                  self.unit("a1", "a vth", includes=(frag,), timeout_s=10)]
-        (staged,) = klt_batch.stage_deck_requests(units, self.cfg())
-        self.assertEqual((staged.name, staged.indices, staged.unit_count), ("a_vth", (0, 1), 2))
-        self.assertEqual(staged.path, self.root / "stage" / "a_vth" / "a_vth.json")
-        self.assertEqual(staged.request, {
+        outs = klt_batch.run_decks(units, self.cfg(batch_set=True))
+        self.assertEqual([(o.unit.key, o.status) for o in outs], [("a0", "ok"), ("a1", "ok")])
+        stage = self.root / "stage" / "a_vth"
+        self.assertEqual(json.loads((stage / "a_vth.json").read_text()), {
             "backend": "batch", "engine": "ngspice",
             "models": {"pdk": self.pdk.variant, "lib": "libs.tech/ngspice/sm141064.ngspice"},
             "decks": [
@@ -2045,19 +2044,21 @@ class DeckListTests(BatchTestCase):
             ],
             "options": {"timeout_s": 10},
         })
-        stage = staged.path.parent
         self.assertEqual((stage / "a0.spice").read_bytes(), units[0].text.encode("utf-8"))
         self.assertEqual((stage / "frag.spice").read_bytes(), frag.read_bytes())
         # the file a local run's working directory holds, so the fleet's
         # `ngspice -b` reads what a local one reads (#216)
         self.assertEqual((stage / ".spiceinit").read_text(), runner.spiceinit_text())
         self.assertEqual(sorted(p.name for p in stage.iterdir()),
-                         [".spiceinit", "a0.spice", "a1.spice", "a_vth.json", "frag.spice"])
+                         [".spiceinit", "a0.spice", "a1.spice", "a_vth.json", "frag.spice",
+                          "report.json"])
 
     def test_an_explicit_poll_timeout_rides_the_batch_block(self):
         units = [self.unit("a0", "a")]
-        (staged,) = klt_batch.stage_deck_requests(units, self.cfg(poll_timeout_s=99))
-        self.assertEqual(staged.request["batch"], {"poll_timeout_s": 99})
+        outs = klt_batch.run_decks(units, self.cfg(batch_set=True, poll_timeout_s=99))
+        self.assertEqual([(o.unit.key, o.status) for o in outs], [("a0", "ok")])
+        request = json.loads((self.root / "stage" / "a" / "a.json").read_text())
+        self.assertEqual(request["batch"], {"poll_timeout_s": 99})
 
     def test_two_different_includes_cannot_share_a_staged_name(self):
         here = self.control / "frag.spice"
@@ -2065,7 +2066,7 @@ class DeckListTests(BatchTestCase):
         there.write_text("* a different fragment\n")
         units = [self.unit("a0", "a", includes=(here,)), self.unit("a1", "a", includes=(there,))]
         with self.assertRaises(klt_batch.BatchIncompatible) as ctx:
-            klt_batch.stage_deck_requests(units, self.cfg())
+            klt_batch.run_decks(units, self.cfg(batch_set=True))
         self.assertIn("'frag.spice'", str(ctx.exception))
         self.assertEqual(self.calls(), [])
 
