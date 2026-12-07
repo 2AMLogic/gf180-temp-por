@@ -6,10 +6,11 @@ itself as a top-level `_comment` key. `klt 0.7.0` rejects unknown spec keys
 comment convention, so the text moved here verbatim when the report was
 regenerated on the released tool. The spec file cannot even name this
 sidecar (any key outside the schema is a hard error); it is found by name.
-The text below is unchanged from the `_comment` block the #310-era run read,
-except for the one cross-reference in its closing "Toolchain note" paragraph,
-repointed to `layout/README.md`'s "Update (PR #351)" section when that file's
-two long-form toolchain notes were removed (#703).
+The text below is the `_comment` block the #310-era run read, with two
+kinds of later edit: the one cross-reference in its closing "Toolchain note"
+paragraph, repointed to `layout/README.md`'s "Update (PR #351)" section when
+that file's two long-form toolchain notes were removed (#703), and per-class
+notes recording tie straps drawn since -- #532's and #733's.
 
 ---
 
@@ -166,7 +167,10 @@ Why each field is shaped this way:
      the instanced inverter's own n+ tie strap, and, since #532,
      `temp_core`'s nine NW1 per-run tie straps (before #532 drew them,
      this entry named the source-side half of `XMT`'s own comp as a
-     stand-in -- `_mos_finger` then drew no implant at all). Each box
+     stand-in -- `_mos_finger` then drew no implant at all), and, since
+     #733, the n+ post `bias_core` draws down the left side of its 40 µm
+     `XMPIB` finger (`_draw_pmos_row_tie_posts`), that well's second tie.
+     Each box
      is a whole dedicated strap, or narrow enough to exclude the
      neighbouring drain/other-net comp on
      the same drawn shape (never the whole device), which is what keeps
@@ -194,10 +198,12 @@ Why each field is shaped this way:
      not VDD (`layout/build_cells.py`'s `_temp_core_pnp_array` docstring:
      'both rings down to VSS'). `tap_boxes` names each array's own base-
      tap ring segments (`temp_core`'s inner Nplus-marked ring, `bias_core`'s
-     plain-comp ring -- the two arrays use different tap constructions,
-     so a shared `tap_requires` cannot cover both without either missing
-     `bias_core`'s tap or, worse, degenerating silently), never the
-     rings' own enclosing rectangle, which would also sweep in the 9/10
+     contacted ring and, since #733, the two interior n+ stripes
+     mirrored about the centre emitter of its 1:8 array, without which its centre
+     emitters sat 29 µm from the ring -- the two arrays use different tap
+     constructions, so a shared `tap_requires` cannot cover both without
+     either missing `bias_core`'s tap or, worse, degenerating silently),
+     never the rings' own enclosing rectangle, which would also sweep in the 9/10
      emitter comp squares each ring encloses -- real device terminals
      wired to `NC`/`NA`/`EC`/`ER`, not taps, and shorting them into the
      tap net would be exactly the false-tie mechanism `devices[]` already
