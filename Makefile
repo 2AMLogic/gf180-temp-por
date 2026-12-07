@@ -13,7 +13,7 @@
 # nothing here reinvents them) and exit non-zero on any failure -- standard
 # `make` behavior: a recipe line's non-zero exit aborts the target.
 #
-#   make test          all unit-test suites: sim, layout, signoff (headless, seconds)
+#   make test          all unit-test suites: sim, layout, signoff, scripts (headless, seconds)
 #   make check         evidence-rot gate + unit tests + environment/PDK check (headless, seconds; needs klt on PATH)
 #   make smoke         fast end-to-end proof the toolchain works (seconds)
 #   make characterize  full PVT/Monte-Carlo campaign, writes sim/ evidence
@@ -26,7 +26,7 @@
 help:
 	@echo "gf180-temp-por -- make targets:"
 	@echo ""
-	@echo "  make test          all unit-test suites: sim, layout, signoff (headless, seconds)"
+	@echo "  make test          all unit-test suites: sim, layout, signoff, scripts (headless, seconds)"
 	@echo "  make check         evidence-rot gate + unit tests + environment/PDK check (headless, seconds; needs klt on PATH)"
 	@echo "  make smoke         fast end-to-end proof the toolchain works (seconds)"
 	@echo "  make characterize  full PVT/Monte-Carlo campaign -> sim/*/records/ (dozens of minutes, host-dependent)"
