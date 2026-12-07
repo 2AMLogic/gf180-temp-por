@@ -123,8 +123,8 @@ a pad: the five pins are labels on routing and no pad cell is drawn.
   within half a percent, trading width for height. With nothing to gain it
   departs from the documented POR row for no return.
 - **Re-lay out the sub-cells** — not in this record. Inside their own boxes,
-  71 % is spacing between drawn shapes (244 463 µm²) against 74 368 µm² of
-  device geometry. That is the next lever and it means re-drawing four proven
+  71 % is spacing between drawn shapes (244 779 µm²) against 74 368 µm² of
+  device geometry (an outline-inclusive measure, see "Consequences"). That is the next lever and it means re-drawing four proven
   cells; it is recorded under "Consequences", not attempted here.
 - **Shrink devices** — not a layout decision. See "Consequences".
 
@@ -153,8 +153,11 @@ same from the whitespace. The 954.5 × 602.5 µm footprint did not move.
 
 1. **The four sub-cells' own boxes are 344 196 µm² — 6.9× the whole budget
    before any assembly overhead.** Compaction cannot go below them.
-2. **Inside them, drawn device geometry is 74 368 µm²** — already 1.5× the
-   budget by itself — with 244 463 µm² (42.5 % of the footprint) of spacing
+2. **Inside them, drawn device geometry is 74 368 µm²** — 1.5× the budget,
+   but an outline-inclusive figure, not a floor on electrical device area:
+   the `resistor` class takes the salicide-block outline, which encloses each
+   structure's legs, heads and dummy legs alike (`layout/area_breakdown.py`) —
+   with 244 779 µm² (42.5 % of the footprint) of spacing
    between shapes. The largest single structure is the POR sense divider:
    38 604 µm² of poly-resistor stack, 52.3 % of `por_comparator`'s box and
    77 % of the whole budget. `layout/floorplan.md` predicted as much before it
@@ -180,25 +183,29 @@ the 0.30–0.50 range typical of the declared `analog` kind: the largest empty
 region is the interior of the perimeter guard ring across both domains,
 `945.5 × 593.5 µm`, of which 197 519 µm² is empty (`fill_fraction` 0.352,
 34.3 % of the footprint). The five sub-cells' reports reproduce byte for
-byte, so the top cell's are the only evidence that moved. The supply-ERC report is re-run
+byte except for per-run wall-clock timing fields, so every result is
+unchanged and the top cell's are the only evidence that moved. The supply-ERC report is re-run
 on `klt 0.8.0` with its spec's 91 absolute boxes moved rigidly with their
 owners. The per-point `klt tap-distance` report that item 3's disclosure
 rests on (#735) is re-run on the pinned grader: `bias_core`'s two wells
-still fail at `measured_max_distance_um` 41.201 µm and 29.001 µm (lower bounds
-41.148 µm and 28.963 µm), exactly as before — the compaction
-moves every sub-cell rigidly, so it changes no distance inside one — and only
-their island numbering moves with the placement. The re-extracted top-level
-parasitic capacitance sum falls 7 285.4 → 6 772.2 fF (−7.0 %), shorter wires;
+now pass: the report's `status` is `pass` with no violations, and all eight
+islands are within the 20 µm limit. `bias_core`'s two wells are islands 1 and
+2, at `measured_max_distance_um` 17.201 µm and 14.001 µm. The earlier failing
+figures (41.201 µm and 29.001 µm) are the pre-#733 history: #733 drew the tie
+post and interior tap stripes each well was missing, and the compaction
+moves every sub-cell rigidly, so it changes no distance inside one. The re-extracted top-level
+parasitic capacitance sum falls 7 308.6 → 6 795.5 fF (−7.0 %), shorter wires;
 that is an observation from the extraction, not a performance result.
 
 **Bad, and stated plainly.**
 
 - **The seam separation shrinks and no evidence bounds the cost.**
-  `por_comparator` moves from 210.3 to 29.8 µm below `temp_core` (`dy` −400 →
+  `por_comparator`'s cell box moves from 210.3 to 29.8 µm below `temp_core` (`dy` −400 →
   −219.5 µm), and `bias_core`'s separation falls from 89.8 to 29.8 µm (its top
   moved −123.75 → −63.75 µm against `temp_core`'s bottom at −33.95 µm): the `temp_core` trim-switch row and `por_comparator`'s
-  core/`SNS`, the pair `layout/floorplan.md`'s isolation plan names, sit 7×
-  closer. The moat width and the ties are unchanged, so the structure holds,
+  core/`SNS`, the pair `layout/floorplan.md`'s isolation plan names, are not
+  separately measured here; the 7× is the ratio of the cell-box clearances
+  above, not a device-to-device distance. The moat width and the ties are unchanged, so the structure holds,
   but the coupling it must attenuate grew. `klt pex` models no substrate
   coupling and the deck cannot check a guard ring (klayout-tools#303), so no
   report in this repository bounds the margin. This record accepts that

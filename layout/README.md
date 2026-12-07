@@ -796,7 +796,7 @@ Recorded result (`layout/reports/bias_core/`):
 | negative control `topology` | detected (exit 3; `device.unmatched` 1, `topology` 6) |
 | negative control `device-param` | detected (exit 3; `device.property` 5, `topology` 6) |
 | negative control `passive-param` | detected (exit 3; `device.property` 11, `topology` 9) |
-| `klt tap-distance` (klt 0.9.1, per point, 20 µm limit) | **pass** — every point of p+ diffusion outside Poly2 in each Nwell is within 20 µm of an n+ tap in the same well. The maximum is 17.201 µm for the PMOS source/drain diffusion (2 taps) and 14.001 µm for the PNP emitters. Islands 3 and 4 of the [top-cell report](../signoff/evidence/tap-distance/temp_por_top.tap-distance.json) give the same maxima as the standalone `bias_core.gds` measurement. |
+| `klt tap-distance` (klt 0.9.1, per point, 20 µm limit) | **pass** — every point of p+ diffusion outside Poly2 in each Nwell is within 20 µm of an n+ tap in the same well. The maximum is 17.201 µm for the PMOS source/drain diffusion (2 taps) and 14.001 µm for the PNP emitters. Islands 1 and 2 of the [top-cell report](../signoff/evidence/tap-distance/temp_por_top.tap-distance.json) give the same maxima as the standalone `bias_core.gds` measurement. |
 
 ### `por_comparator` — the POR threshold comparator (#69, sense divider #91)
 
