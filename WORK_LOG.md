@@ -11,6 +11,15 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ### 2026-12-07
 
+- **PR #790**: refactor(sim): remove the uncalled klt_batch.stage_deck_requests
+- **PR #788**: docs: drop hand-copied make-target and experiment counts from README and proposal
+- **PR #787**: ci: drop the stale self-check inventory header from ci.yml
+- **PR #764**: fix(layout): tie bias_core's two Nwells within 20 um and drop the ceiling
+- **Issue #786** (closed): Drop hand-copied make-target and experiment counts from README.md and the Chipalooza proposal; cite the commands that print them
+- **Issue #785** (closed): Remove the uncalled klt_batch.stage_deck_requests (deck-list dry-run staging nothing exposes)
+- **Issue #784** (closed): ci.yml: drop stale self-check inventory header (duplicates per-step comments)
+- **Issue #733** (closed): bias_core: Nwell source/drain points exceed the 20 um tap distance (DF.13_LV, per-point form)
+- **Issue #673** (closed): Cite the archived brownout interpretation instead of reprinting its measurements
 - **PR #783**: fix(sim): cite the archived brownout mechanism assessment
 
 ### 2026-12-05
