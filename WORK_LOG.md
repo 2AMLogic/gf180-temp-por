@@ -9,6 +9,10 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-07
+
+- **PR #783**: fix(sim): cite the archived brownout mechanism assessment
+
 ### 2026-12-05
 
 - **PR #780**: evidence(sim): re-run the two post-layout Monte Carlo campaigns and derive the record companions on the klt 0.8.0 extraction
@@ -428,8 +432,4 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 - **Issue #335** (closed): batch results: reject contradictory success labels and malformed measurement values
 - **Issue #334** (closed): signoff: verify supply ERC evidence hashes against the current GDS and spec
 - **Issue #333** (closed): characterize: return failure when an experiment subprocess is killed by a signal
-
-### 2026-10-07
-
-- **PR #329**: docs: align README with current extraction and ERC evidence
 
