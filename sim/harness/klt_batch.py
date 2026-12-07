@@ -1494,8 +1494,9 @@ def group_decks(units: list[DeckUnit]) -> list[list[int]]:
     Units that share :attr:`DeckUnit.group` become one request -- and a
     deck-list request is one fleet job -- in order of first appearance. The
     deck-list counterpart of :func:`group_units`, and likewise the one home
-    for the rule: :func:`stage_deck_requests` and :func:`run_decks` both
-    group through here. Keys are checked first (:func:`check_deck_keys`).
+    for the rule: :func:`run_decks` groups through here and stages each
+    group with :func:`_stage_deck_group`. Keys are checked first
+    (:func:`check_deck_keys`).
     """
     check_deck_keys([u.key for u in units])
     groups: dict[str, list[int]] = {}
@@ -1567,19 +1568,6 @@ def _stage_deck_group(units: list[DeckUnit], cfg: BatchConfig, indices: list[int
                                      request_name=f"{name}.json" if named else "request.json")
     return StagedRequest(name=name, path=req_path, request=request,
                          units=tuple(members), indices=tuple(indices))
-
-
-def stage_deck_requests(units: list[DeckUnit], cfg: BatchConfig,
-                        *, named: bool = True) -> list[StagedRequest]:
-    """Group ``units`` (:func:`group_decks`) and write one deck-list request
-    per group, submitting nothing -- :func:`stage_requests`' deck-list
-    counterpart, and likewise the request-building half of
-    :func:`run_decks`. Needs neither ``klt`` on PATH nor a reachable fleet,
-    so a staged deck list can be validated one-by-one with ``klt sim
-    <request> --dry-run`` before a whole campaign is submitted.
-    """
-    return [_stage_deck_group(units, cfg, indices, named=named)
-            for indices in group_decks(units)]
 
 
 # --------------------------------------------------------------------------
@@ -2475,8 +2463,8 @@ def run_decks(
     outcome each, in input order (#767).
 
     Units are grouped by :func:`group_decks` -- one request, so one fleet
-    job, per group -- and staged exactly as :func:`stage_deck_requests`
-    writes them. Submission, evidence, halting and delivery are
+    job, per group -- and staged by :func:`_stage_deck_group` into
+    ``<stage_root>/<group>/``. Submission, evidence, halting and delivery are
     :func:`run_units`' own; what a deck unit must satisfy to be ``ok`` is
     :func:`_judge_deck`, and there is no ``tolerate_absent``: klt parses
     nothing on this path, so a measurement the log lacks is judged by the
