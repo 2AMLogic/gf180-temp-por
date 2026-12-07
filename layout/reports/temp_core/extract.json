@@ -4077,13 +4077,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.184,
+      "device_extraction": 0.157,
       "diagnostics": 0.0,
-      "netlist_write": 0.002,
+      "netlist_write": 0.003,
       "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.001
+      "netlist_normalized_hash": 0.002
     },
-    "total_seconds": 0.289,
-    "unattributed_seconds": 0.1
+    "total_seconds": 0.248,
+    "unattributed_seconds": 0.086
   }
 }

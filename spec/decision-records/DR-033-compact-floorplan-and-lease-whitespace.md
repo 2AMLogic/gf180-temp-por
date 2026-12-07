@@ -112,7 +112,7 @@ a pad: the five pins are labels on routing and no pad cell is drawn.
 - **Close every clearance to a few microns** — rejected as a trade, not on
   arithmetic. Squeezing each leased gap to 4 µm is worth about 8 % of the
   compacted footprint, and it would leave a sub-cell nowhere to grow
-  (#733's `bias_core` taps are still to be drawn) and put the two domains'
+  (#733's `bias_core` taps, drawn after this decision, grew that cell by 1.7 µm and fit inside the leased bands) and put the two domains'
   edges closer than `layout/floorplan.md`'s seam plan intends. The leases'
   upper bounds are where that trade is recorded; lowering one is a deliberate
   edit there. Narrowing the 4 µm perimeter ring itself is worth under 1 % and
@@ -138,16 +138,20 @@ closing the band under the trunks) over the new 954.5 µm width.
 
 | Contributor | before, µm² (% of 1 060 260) | after, µm² (% of 575 086) |
 | --- | ---: | ---: |
-| the four sub-cells' own boxes | 343 709.0 (32.4 %) | 343 709.0 (59.8 %) |
+| the four sub-cells' own boxes | 343 709.0 (32.4 %) | 344 195.6 (59.9 %) |
 | perimeter guard ring + domain-seam moat | 21 065.2 (2.0 %) | 15 347.2 (2.7 %) |
 | `VDD` / `VSS` rails | 9 254.0 (0.9 %) | 6 594.0 (1.1 %) |
-| top-level routing | 4 014.0 (0.4 %) | 3 257.3 (0.6 %) |
-| floorplan whitespace | 682 218.0 (64.3 %) | 206 178.6 (35.9 %) |
+| top-level routing | 4 014.0 (0.4 %) | 3 256.6 (0.6 %) |
+| floorplan whitespace | 682 218.0 (64.3 %) | 205 692.9 (35.8 %) |
+
+The "after" column is the committed GDS merged with #733: `bias_core`'s box grew from 435.4 to
+437.1 µm wide when #733 drew its `XMPIB` tie post, which adds 486.6 µm² to the sub-cells and takes the
+same from the whitespace. The 954.5 × 602.5 µm footprint did not move.
 
 **The budget is still not met, and assembly work cannot meet it.** The gap is
 525 086 µm², 11.5×. Its cause, from the same breakdown:
 
-1. **The four sub-cells' own boxes are 343 709 µm² — 6.9× the whole budget
+1. **The four sub-cells' own boxes are 344 196 µm² — 6.9× the whole budget
    before any assembly overhead.** Compaction cannot go below them.
 2. **Inside them, drawn device geometry is 74 368 µm²** — already 1.5× the
    budget by itself — with 244 463 µm² (42.5 % of the footprint) of spacing
@@ -156,7 +160,7 @@ closing the band under the trunks) over the new 954.5 µm width.
    77 % of the whole budget. `layout/floorplan.md` predicted as much before it
    was drawn ("of order 0.045 mm² ... essentially the whole block's ≤0.05 mm²
    planning budget"); the wave-1 budget predates the divider's size.
-3. **What the assembly still leaves empty is 206 179 µm².** The largest part
+3. **What the assembly still leaves empty is 205 693 µm².** The largest part
    is forced by the two-domain plan: `temp_core`'s right edge is at
    x = 566.25 µm and the top rail ends at x = 904.0 µm, so 337.75 × 213.0 µm
    (71 941 µm², 12.5 %) beside `temp_core` stays empty above the seam. The rest is the leased clearances.

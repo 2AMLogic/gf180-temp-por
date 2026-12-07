@@ -16,8 +16,8 @@
         "nets_total": 47,
         "nets_with_parasitics": 47,
         "fraction": 1.0,
-        "total_resistance_ohm": 132556.1954,
-        "total_capacitance_ff": 1961.653455,
+        "total_resistance_ohm": 133249.831,
+        "total_capacitance_ff": 1985.045354,
         "coupling_capacitance_ff": 0.319728,
         "distributed_rc": false,
         "critical_nets": []
@@ -71,7 +71,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "443ed6629512ed08f62212d3e28f67913558b2e96770ea0de1fdb45cdebaa161"
+        "gds_sha256": "1c15063e64a5d3c9973db3a26b844a52737d8c05e8af0c37460386885d0eade5"
       },
       "lvs_status": "match"
     },
@@ -288,8 +288,8 @@
         "nets_total": 136,
         "nets_with_parasitics": 136,
         "fraction": 1.0,
-        "total_resistance_ohm": 280862.8575,
-        "total_capacitance_ff": 6772.238754,
+        "total_resistance_ohm": 281556.1452,
+        "total_capacitance_ff": 6795.506206,
         "coupling_capacitance_ff": 12.817238,
         "distributed_rc": false,
         "critical_nets": []
@@ -349,7 +349,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561"
+        "gds_sha256": "c31e59d0435cf16967076521e62f286dffab8deb88010fd75f8cc690407ed6bd"
       },
       "lvs_status": "match"
     }

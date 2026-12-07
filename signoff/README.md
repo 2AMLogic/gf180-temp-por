@@ -41,16 +41,16 @@ artifact, and there is no partition boundary to declare.
 | # | Item | Verdict | What actually backs it |
 |---|---|---|---|
 | 1 | Design sources | **`met`** | `evidence/t1-item-1-design-sources.json`, a generic envelope bound (`artifact_binding.input_verified: true`) to `evidence/inventory-design-sources.json`: the 5 xschem schematics under `design/` and the 5 derived `design/netlist/*.spice`, each with its sha256, plus the regeneration gate `design/netlist.py --check`. **Binding limits below.** |
-| 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:5719b759…`, the hash items 3, 4 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
-| 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:5719b759…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below, with the `DF.13_LV` tap-distance failure this repo measures in the same GDS.** |
+| 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:c31e59d0…`, the hash items 3, 4 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
+| 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:c31e59d0…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below, together with the Nwell tap distance (`DF.13_LV`) measured in the same GDS — passing since [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733).** |
 | 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.12, 136/136 nets, 239/239 devices, 5/5 pins, no mismatch in any category (`mismatch_count: 3` counts three `device.geometry_not_compared` warnings, disclosed below), `body_verification.status: verified`. **A freshness caveat is disclosed below.** |
 | 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | The 81-point PVT matrix exists under `sim/*/records/`, but as this repo's own Markdown evidence records — there is no `klt sim` JSON envelope to cite. The manifest already declares `spec_rows."5"` (every `measured`/`derived` row in `evidence/inventory-testbenches.json`, each a gap naming the issue that will cover it: [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388), [#389](https://github.com/2AMLogic/gf180-temp-por/issues/389)); The 0.9.1 grader surfaces the declared gaps as `partial_coverage` (0.8.0 held `no_evidence`); the pin move changed this label only, no evidence moved. |
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. See "Item 6" below for why both row sets fail. |
 | 7 | Post-layout verification | **`unmet` / `check_failed`** | `layout/reports/temp_por_top/pex.json`, a `klt pex` report (`--measure-command` mode) on `layout/cells/temp_por_top.gds` against `design/netlist/temp_por_top.spice`: four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 9153 `delta[]` rows, **48 errored** (all `por-brownout`: the schematic leg yields no value for `treassert`, `trel2`, `trel2_last`, `t_reassert_us`, `t_pulse_regen_ms` and `release_chatter_us` at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`); the three cell-level rows `por-reset-pulse`, `por-reset-valid-floor` and `temp-trim-strategy` are covered by two further `klt pex` reports, `layout/reports/por_output_chain/pex.json` (162 corner decks, 1944 `delta[]` rows, 0 errored, status `pass`) and `layout/reports/temp_core/pex.json` (216 corner decks, 4320 rows, 0 errored, status `pass`), each graded `met` when cited alone but **not cited by the manifest**, because `klt signoff` accepts exactly one `klt pex` citation for item 7 (a list grades `invalid_evidence`); the one remaining declared gap (`spec_rows."7"`) is `temp-accuracy-trimmed` (derived, not a `.meas`; [#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). **`body_bias.status` is `unbiased`** (64 PMOS bodies); see the item 7 section below. |
-| 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:7659a3ad…`. **Disclosed exceptions below.** |
+| 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:14a33fbb…`. **Disclosed exceptions below.** |
 | 9 | Testbenches shipped | **`met`** | `evidence/t1-item-9-testbenches.json`, bound to `evidence/inventory-testbenches.json`: all 29 spec rows classified, every measured row mapped to the committed `testbench/` and `testbench-postlayout/` files of 24 `sim/` experiments (each file hashed, with the testbench's own PVT settings from its `tb.json`), the cold-start invocations from `sim/harness/README.md`, and the PDK pin from `.github/workflows/ci.yml`. **Binding limits below.** |
 | 10 | Repo hygiene | **`met`** | `evidence/t1-item-10-repo-hygiene.json`, bound to `evidence/inventory-repo-hygiene.json`: `README.md`, `LICENSE`, `spec/target-spec.md` and `.github/workflows/ci.yml`, each hashed, with four stated assertions re-checked on every run. **Binding limits below.** |
-| 11 | Power delivery (structural) | **`met`** | `layout/reports/temp_por_top/erc_supply.json` (a `klt erc` supply-spec run) plus `layout/reports/temp_por_top/lvs.json`, whose `net_correspondence` carries both supplies ([#300](https://github.com/2AMLogic/gf180-temp-por/issues/300), `ties[]` added by [#310](https://github.com/2AMLogic/gf180-temp-por/issues/310)). The report has `erc_finding_count: 0` — zero `erc.supply_short`, zero `erc.unconnected_net`, and zero `erc.missing_tie`, with all four declared `ties[]` entries graded `checked` (none `skipped`/degenerate) — pinned to `sha256:5719b759…` (the committed GDS) and `sha256:13b90e85…` (the committed spec). The grader reports all four ties as caller-asserted (`ties_checked_by_assertion`), three of them resting on an asserted well (`ties_checked_by_well_assertion`) — this is provenance, not a weaker bar; see `layout/README.md`'s "Item 11" section. **Produced with the released `klt 0.8.0`** (the layout pin since #400; PR #351's operator ruling had first declined to grade item 11 on an unreleased-build run and moved the report onto the released `klt 0.7.0` — see below), with the spec's own declared coverage disclosed below. |
+| 11 | Power delivery (structural) | **`met`** | `layout/reports/temp_por_top/erc_supply.json` (a `klt erc` supply-spec run) plus `layout/reports/temp_por_top/lvs.json`, whose `net_correspondence` carries both supplies ([#300](https://github.com/2AMLogic/gf180-temp-por/issues/300), `ties[]` added by [#310](https://github.com/2AMLogic/gf180-temp-por/issues/310)). The report has `erc_finding_count: 0` — zero `erc.supply_short`, zero `erc.unconnected_net`, and zero `erc.missing_tie`, with all four declared `ties[]` entries graded `checked` (none `skipped`/degenerate) — pinned to `sha256:c31e59d0…` (the committed GDS) and `sha256:7d95fad8…` (the committed spec). The grader reports all four ties as caller-asserted (`ties_checked_by_assertion`), three of them resting on an asserted well (`ties_checked_by_well_assertion`) — this is provenance, not a weaker bar; see `layout/README.md`'s "Item 11" section. **Produced with the released `klt 0.8.0`** (the layout pin since #400; PR #351's operator ruling had first declined to grade item 11 on an unreleased-build run and moved the report onto the released `klt 0.7.0` — see below), with the spec's own declared coverage disclosed below. |
 
 **This report grades fewer items `met` than #145's 10/10, and both are
 honest reads of different questions.** #145 asked "does this repo contain the
@@ -71,7 +71,7 @@ citation (klayout-tools#2002), but quoting is not grading — `klt signoff`
 grades item 3 on `status: "clean"` alone. So they are stated here, and must
 agree with that quoted block.
 
-### Item 3 — DRC coverage gaps, and one measured failure
+### Item 3 — DRC coverage gaps, and the body-tie distance this repo measures itself
 
 From `layout/reports/temp_por_top/drc.json`'s own `coverage` block, as the
 `klt 0.8.0` report regenerated in #400 states it (the `klt 0.6.0` report it
@@ -94,7 +94,8 @@ resistor/MiM-marker layers; that is the record in `git history`):
 - **The `comp.tap_distance.*` rules pass without measuring the DRM's rule.**
   The 0.8.0 deck carries them, as a per-polygon transcription that reads a
   long source/drain with one end near a tap as legal (see `klt tap-distance`'s
-  documentation); the per-point measurement below fails on the same GDS.
+  documentation); the per-point measurement below is what this repo holds
+  itself to.
 - **`deck_scope`** (the only DRM chapters the deck transcribes): 7.4 Nwell,
   7.5 Comp, 7.7 Poly2, 7.8 Nplus, 7.9 Pplus, 7.12 Contact, 7.13 Metaln,
   7.14 Vian, 7.15 MetalTop, 9.1 Bond Pad, 10.4.2 MIM Option B, 10.7 DRC_BJT
@@ -103,14 +104,14 @@ resistor/MiM-marker layers; that is the record in `git history`):
 `status: clean` means "no violation of the rules this deck actually ran".
 It does not mean the geometry on those unchecked layers, or under those skipped rules, is correct.
 
-**One of those gaps is a measured failure, not an unknown.** The gaps above
-say "unchecked, therefore unknown". The Nwell source/drain-to-tap distance
-says "checked by this repo, and it fails". The 0.6.0 deck could not check
-it — `comp.tap_distance.*` arrived in `klt 0.8.0`, and until #400 pinned that
-release the implant layers that mark a tap, `31/0` and `32/0`, were among the
-rule-less layers. The pinned 0.8.0 deck carries the rule and passes it on the
-committed GDS, for the reason given above. `klt tap-distance` measures it per
-point, and on the committed GDS it fails.
+**One of those gaps is covered by a measurement of this repo's own.** The
+gaps above say "unchecked, therefore unknown", and the deck's own
+`comp.tap_distance.*` rules pass without measuring the DRM's rule. The
+0.6.0 deck could not check the distance at all — until #400 pinned `klt
+0.8.0` the implant layers that mark a tap, `31/0` and `32/0`, were among the
+rule-less layers. The committed per-point report measures Nwell diffusion
+under `DF.13_LV`. The substrate rule, `DF.14_LV`, is checked by the build-time
+gate in `layout/build_cells.py`.
 The invocation, exactly as the committed report was produced:
 
 ```
@@ -119,22 +120,19 @@ klt tap-distance layout/cells/temp_por_top.gds \
   --island '21/0' --max-distance-um 20 --format json
 ```
 
-It exits `3` with `status: fail`, 6 violations, every one
-`tap_distance.too_far` and `definite`. Two of the stream's eight Nwell
-islands break the DRM's 20 µm `DF.13_LV` limit:
-
-| Nwell island | `measured_max_distance_um` | `lower_bound_um` |
-|---|---|---|
-| 1 | 41.201 µm | 41.148 µm |
-| 2 | 29.001 µm | 28.963 µm |
-
-Each lower bound is itself over the limit — the tool's inscribed-polygon
-measurement brackets the true worst distance from both sides — so neither
-figure is an artefact of its error bound. The other six islands are inside
-the limit (worst 16.701 µm). Both failing islands are `bias_core`'s two
-Nwells as instanced in the top cell; the geometry predates the taps #532
-drew, and [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733)
-tracks the fix.
+It exits `0` with `status: pass` and 0 violations. Across all eight Nwell
+islands, the greatest distance from a point of p+ diffusion outside Poly2 to
+an n+ tap in the same well is 17.201 µm, within the 20 µm `DF.13_LV` limit.
+Two of the islands are `bias_core`'s Nwells as instanced in the top
+cell — islands 1 and 2, at 17.201 µm and 14.001 µm — and they are the two
+that failed this same measurement before
+[#733](https://github.com/2AMLogic/gf180-temp-por/issues/733) drew what each
+was missing: a tie post beside the cell's deepest PMOS finger and paired
+interior tap stripes through its PNP array. The measurement errs on the safe
+side (an inscribed-polygon Minkowski sum with an explicit error bound), so a
+pass is not an artefact of it. It is geometric — it counts every qualifying
+tap that touches an island, whatever its net; which net each tie reaches is
+item 11's `ties[]` and LVS's resolved wells to say.
 
 The committed report is
 `signoff/evidence/tap-distance/temp_por_top.tap-distance.json`, run with the
@@ -148,15 +146,16 @@ if the report fails without a row per failing island here.
 
 **The verdict of record does not move.** `klt signoff` grades item 3 on
 `status: "clean"` alone, so `met` means the pinned deck's rules pass; this
-section is where the package says that the DRM's own rule is broken. Moving
-the deck pin to 0.8.0 in #400 did not say it either: the deck's own
-`comp.tap_distance.*` rules are a per-polygon transcription, which reads a
-long source/drain with one end near a tap as legal (see `klt tap-distance`'s
-documentation), so `klt drc` passes where this measurement fails. Until
-#733 lands, the build-time gate
-`_assert_tap_coverage` holds `bias_core` and the top cell to a recorded
-ceiling (`_TAP_DISTANCE_CEILINGS`) so neither can get worse. When it lands,
-the report regenerates `pass` and this disclosure goes with it.
+section is where the package says how the DRM's own rule is checked beyond
+them. Moving the deck pin to 0.8.0 in #400 did not make the deck say it: the
+deck's own `comp.tap_distance.*` rules are a per-polygon transcription, which
+reads a long source/drain with one end near a tap as legal (see
+`klt tap-distance`'s documentation), so `klt drc` passing is not the per-point
+rule held. The Nwell rule (`DF.13_LV`) is held twice — by this report on the
+committed GDS, and by the build-time gate `_assert_tap_coverage` in
+`layout/build_cells.py`, which reads every cell, `bias_core` and the top
+cell included, at the same 20 µm limit and, since #733, with no recorded
+ceiling for any of them.
 
 ### Item 4 — body connectivity now verified, and a freshness gap the grader closes for one report only
 
@@ -185,7 +184,7 @@ the report regenerates `pass` and this disclosure goes with it.
   the grader's staleness gate does not read
   ([klayout-tools#1969](https://github.com/2AMLogic/klayout-tools/issues/1969)).
   The committed `lvs.json` was produced by `klt 0.8.0`, whose
-  `provenance.input.content_hash` is `5719b759…` — byte-identical to the
+  `provenance.input.content_hash` is `c31e59d0…` — byte-identical to the
   committed `layout/cells/temp_por_top.gds` — and the grader now
   quotes it in item 4's citation. Against this `klt 0.8.0` report the grader
   also reports `input_verified: true`, so it re-hashes the GDS itself (it
@@ -473,9 +472,7 @@ papered over:
   inside the spec as a top-level `_comment` key moved verbatim to
   [`layout/cells/temp_por_top.erc-supply-spec-NOTES.md`](../layout/cells/temp_por_top.erc-supply-spec-NOTES.md).
   The spec's content hash moved with it — `provenance.spec.content_hash` is
-  now `sha256:13b90e85…` (it was `sha256:efb62a55…` before #755 moved the spec's
-  absolute boxes with the floorplan, `sha256:773047b1…` before #532 re-stamped the
-  spec, and `sha256:88b908db…` before that) — and `check.py`'s
+  now `sha256:7d95fad8…` (it was `sha256:fbbcb281…` before #755 moved the spec's absolute boxes with the floorplan, `sha256:efb62a55…` before #733 re-stamped it, `sha256:773047b1…` before #532 did, and `sha256:88b908db…` before that) — and `check.py`'s
   freshness gate re-derives the pair on every run.
 - **The spec declares seven layers the stream draws and it declares
   nowhere** — `erc_coverage.layers_in_stream_without_declaration` is
@@ -541,7 +538,11 @@ uvx --from "klayout-tools[yield]==0.9.1" klt tap-distance layout/cells/temp_por_
   > signoff/evidence/tap-distance/temp_por_top.tap-distance.json
 ```
 
-An exit status of `3` is the measurement (`status: fail`), not a failed run.
+An exit status of `0` is the measurement passing (`status: pass`). An exit
+status of `3` is also a measurement, not a failed run — an island is over
+the limit — and its output is not committed until item 3 discloses every
+failing island with a table row, which `check_tap_distance_disclosure`
+enforces.
 
 ### On a host that must not install the pinned grader
 

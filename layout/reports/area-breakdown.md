@@ -15,7 +15,7 @@ Against the ≤ 0.05 mm² planning budget
 **fail**, margin -525,086.2 µm²
 (`layout/reports/temp_por_top/economy.json`).
 
-GDS sha256: `5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561`
+GDS sha256: `c31e59d0435cf16967076521e62f286dffab8deb88010fd75f8cc690407ed6bd`
 
 ## Footprint by contributor
 
@@ -25,14 +25,14 @@ have taken theirs, so the column sums to exactly the footprint.
 | Contributor | µm² | % of footprint | mm² |
 | --- | ---: | ---: | ---: |
 | instance -- ``temp_core`` (temp-sensor domain) | 121,253.1 | 21.1 % | 0.1213 |
-| instance -- ``bias_core`` (POR domain) | 124,611.5 | 21.7 % | 0.1246 |
+| instance -- ``bias_core`` (POR domain) | 125,098.0 | 21.8 % | 0.1251 |
 | instance -- ``por_comparator`` (POR domain) | 73,819.3 | 12.8 % | 0.0738 |
 | instance -- ``por_output_chain`` (POR domain) | 24,025.1 | 4.2 % | 0.0240 |
 | rail -- ``VDD`` | 3,768.0 | 0.7 % | 0.0038 |
 | rail -- ``VSS`` | 2,826.0 | 0.5 % | 0.0028 |
 | guard -- domain-seam moat | 4,241.2 | 0.7 % | 0.0042 |
 | guard -- perimeter ring | 11,106.0 | 1.9 % | 0.0111 |
-| route -- ``BIAS_OK`` | 250.3 | 0.0 % | 0.0003 |
+| route -- ``BIAS_OK`` | 249.6 | 0.0 % | 0.0002 |
 | route -- ``CTAT`` | 14.5 | 0.0 % | 0.0000 |
 | route -- ``IBIAS`` | 572.1 | 0.1 % | 0.0006 |
 | route -- ``POR_RAW`` | 177.9 | 0.0 % | 0.0002 |
@@ -41,7 +41,7 @@ have taken theirs, so the column sums to exactly the footprint.
 | route -- ``VDD`` | 835.5 | 0.1 % | 0.0008 |
 | route -- ``VREF`` | 275.0 | 0.0 % | 0.0003 |
 | route -- ``VSS`` | 534.4 | 0.1 % | 0.0005 |
-| whitespace -- floorplan slack | 206,178.6 | 35.9 % | 0.2062 |
+| whitespace -- floorplan slack | 205,692.9 | 35.8 % | 0.2057 |
 | **total** | **575,086.2** | **100.0 %** | **0.5751** |
 
 440.6 µm² of top-level wiring lies inside
@@ -58,8 +58,8 @@ drawn shapes inside it.
 | --- | ---: | ---: |
 | (-39.75, -389.75) - (905.75, 203.75) | 197,519.3 | 0.352 |
 | (-3.75, -343.95) - (299.78, -65.75) | 63,710.2 | 0.754 |
-| (300.22, -347.95) - (427.65, -65.75) | 15,908.2 | 0.442 |
-| (300.22, -364.78) - (619.78, -49.25) | 13,793.5 | 0.137 |
+| (300.22, -347.95) - (429.35, -65.75) | 16,272.7 | 0.447 |
+| (300.22, -364.78) - (619.78, -49.25) | 13,306.9 | 0.132 |
 | (620.22, -227.45) - (887.75, -65.75) | 12,640.2 | 0.292 |
 | (522.82, -359.78) - (619.78, -229.45) | 12,636.8 | 1.000 |
 | (446.25, -223.45) - (619.78, -65.75) | 12,041.7 | 0.440 |
@@ -84,17 +84,17 @@ wire -- barely moves its tile.
 :            #                         .
 -:...........:.........................-
 :.              =+-.    =+++++-......  :
-:.              #%+     #%%%%%*%%%%%+  :
-:.              #%+     #%%%%%*%%%%%+  :
-:.              #%+.    #%%%%%*%%%%%+  :
-:.              #%+:    #%%%%%*%%%%%+  :
-:.              #%+:....#%%%%%*%%%%%*%#:
-:.              #%+:-=--#%%%%%*%%%%%*##:
-:.              #%+: . .     .::.......:
-:.           %. #%+:         .@@*      :
-::==========-%%%#%+-         .@@%      :
-:-@@@@- .....@@@#%+-         .*##:::::::
-:-@@@@=--::::###==--         .--=-*##%*:
+:.              *%*     #%%%%%*%%%%%+  :
+:.              *%*     #%%%%%*%%%%%+  :
+:.              *%*.    #%%%%%*%%%%%+  :
+:.              *%*:    #%%%%%*%%%%%+  :
+:.              *%*:....#%%%%%*%%%%%*%#:
+:.              *%*:-=--#%%%%%*%%%%%*##:
+:.              *%*: . .     .::.......:
+:.           #. *%*:         .@@*      :
+::==========-#%%*%*-         .@@%      :
+:-@@@@- .....@@@*%*-         .*##:::::::
+:-@@@@=--::::###===-         .--=-*##%*:
 : ..  ..............          ...     .:
 -::::::::::::::::::::::::::::::::::::::-
 ```
@@ -112,10 +112,10 @@ sums to 100 %.
 | `resistor` | 13,718.8 (11.0 %) | 38,604.2 (52.3 %) | 0.0 (0.0 %) | 11,318.4 (9.3 %) | 63,641.3 |
 | `pnp` | 1,690.0 (1.4 %) | 0.0 (0.0 %) | 0.0 (0.0 %) | 1,296.0 (1.1 %) | 2,986.0 |
 | `mos` | 1,027.2 (0.8 %) | 113.6 (0.2 %) | 443.7 (1.8 %) | 1,849.3 (1.5 %) | 3,433.8 |
-| `tap` | 2,848.2 (2.3 %) | 1,921.4 (2.6 %) | 1,306.2 (5.4 %) | 3,431.8 (2.8 %) | 9,507.6 |
-| `route` | 5,659.3 (4.5 %) | 1,159.3 (1.6 %) | 2,876.7 (12.0 %) | 5,675.2 (4.7 %) | 15,370.5 |
-| `spacing` | 99,153.7 (79.6 %) | 32,020.8 (43.4 %) | 15,786.5 (65.7 %) | 97,502.0 (80.4 %) | 244,463.1 |
-| box µm² (w x h µm) | 124,611.5 (435.40 x 286.200) | 73,819.3 (445.50 x 165.700) | 24,025.1 (225.80 x 106.400) | 121,253.1 (569.25 x 213.005) | 343,709.0 |
+| `tap` | 2,992.7 (2.4 %) | 1,921.4 (2.6 %) | 1,306.2 (5.4 %) | 3,431.8 (2.8 %) | 9,652.1 |
+| `route` | 5,685.7 (4.5 %) | 1,159.3 (1.6 %) | 2,876.7 (12.0 %) | 5,675.2 (4.7 %) | 15,396.9 |
+| `spacing` | 99,469.4 (79.5 %) | 32,020.8 (43.4 %) | 15,786.5 (65.7 %) | 97,502.0 (80.4 %) | 244,778.8 |
+| box µm² (w x h µm) | 125,098.0 (437.10 x 286.200) | 73,819.3 (445.50 x 165.700) | 24,025.1 (225.80 x 106.400) | 121,253.1 (569.25 x 213.005) | 344,195.6 |
 
 ## Reading the numbers
 
@@ -123,11 +123,11 @@ sums to 100 %.
   row records (DR-022). It is not a sum of drawn shapes: moving one
   instance changes it without changing a single polygon.
 - `klt economy` measures what is drawn. The union of every drawn layer is
-  139,964.6 µm² (24.3 % of the footprint, its
-  `utilization`), and the other 75.7 % is
+  140,078.2 µm² (24.4 % of the footprint, its
+  `utilization`), and the other 75.6 % is
   empty. That emptiness counts the spacing *inside* sub-cells too, where
   the `whitespace` row above counts only the assembly's own.
-- `klt stats`' `total.area_um2` (401,425.2 µm²) is a
+- `klt stats`' `total.area_um2` (402,062.1 µm²) is a
   third quantity: every layer's own area added up, stacked layers counted
   once each. The `density` it reports is that sum over the footprint, not
   the fraction of the block that is covered.

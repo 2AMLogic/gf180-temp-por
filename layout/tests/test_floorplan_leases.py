@@ -42,7 +42,7 @@ class Box:
 #: sub-cell GDS's own bounding box moved by its ``TOP_PLACEMENT`` offset.
 PLACED_UM = {
     "temp_core": (-3.0, -33.95, 566.25, 179.055),
-    "bias_core": (-5.75, -349.95, 429.65, -63.75),
+    "bias_core": (-5.75, -349.95, 431.35, -63.75),
     "por_comparator": (444.25, -229.45, 889.75, -63.75),
     "por_output_chain": (663.95, -349.95, 889.75, -243.55),
 }
@@ -80,7 +80,7 @@ class LeaseArithmeticTest(unittest.TestCase):
     def test_a_clearance_is_edge_to_edge_and_signed(self):
         measured = bc._top_clearances(placed())
         self.assertAlmostEqual(
-            measured["por_comparator beside bias_core"], 444.25 - 429.65
+            measured["por_comparator beside bias_core"], 444.25 - 431.35
         )
         self.assertAlmostEqual(
             measured["VDD rail above temp_core"],
@@ -107,7 +107,7 @@ class LeaseBitesOnBothSidesTest(unittest.TestCase):
         self.assertIn("domain-seam moat below temp_core: 3.750 um, leased [8, 16]", message)
 
     def test_a_sub_cell_shrinking_away_fails_too(self):
-        message = failures(placed(bias_core=(-5.75, -349.95, 429.65, -75.0)))
+        message = failures(placed(bias_core=(-5.75, -349.95, 431.35, -75.0)))
         self.assertIn("bias_core below the domain-seam moat: 25.750 um, leased", message)
 
     def test_an_instance_drifting_along_its_column_fails(self):
@@ -143,7 +143,7 @@ class LeaseBitesOnBothSidesTest(unittest.TestCase):
         }
         boxes = placed(
             temp_core=(-3.0, -32.3, 566.25, 179.055),
-            bias_core=(-5.75, -409.95, 429.65, -123.75),
+            bias_core=(-5.75, -409.95, 431.35, -123.75),
             por_comparator=(444.25, -409.95, 889.75, -244.25),
             por_output_chain=(914.25, -409.95, 1140.05, -303.55),
         )

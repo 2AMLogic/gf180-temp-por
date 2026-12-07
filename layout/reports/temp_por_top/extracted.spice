@@ -7,41 +7,41 @@
 * pin VDD
 * pin VSS
 .SUBCKT temp_por_top CTAT EN|RESETn PTAT VDD VSS
-* device instance $1 r0 *1 112.4,-339 nfet
+* device instance $1 r0 *1 114.1,-339 nfet
 M$1 \$8 \$8 VSS VSS nfet L=4U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
-* device instance $2 r0 *1 119,-339 nfet
+* device instance $2 r0 *1 120.7,-339 nfet
 M$2 \$9 \$8 VSS VSS nfet L=4U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
-* device instance $3 r0 *1 127.6,-338 nfet
+* device instance $3 r0 *1 129.3,-338 nfet
 M$3 \$12 \$12 VSS VSS nfet L=8U W=4U AS=3.2P AD=3.2P PS=9.6U PD=9.6U
-* device instance $4 r0 *1 138.2,-338 nfet
+* device instance $4 r0 *1 139.9,-338 nfet
 M$4 \$13 \$12 VSS VSS nfet L=8U W=4U AS=3.2P AD=3.2P PS=9.6U PD=9.6U
-* device instance $5 r0 *1 148.8,-336 nfet
+* device instance $5 r0 *1 150.5,-336 nfet
 M$5 \$5 \$13 VSS VSS nfet L=8U W=8U AS=6.4P AD=6.4P PS=17.6U PD=17.6U
-* device instance $6 r0 *1 159.4,-339.5 nfet
+* device instance $6 r0 *1 161.1,-339.5 nfet
 M$6 VDD VDD \$19 VSS nfet L=8U W=1U AS=0.8P AD=0.8P PS=3.6U PD=3.6U
-* device instance $7 r0 *1 170,-339.5 nfet
+* device instance $7 r0 *1 171.7,-339.5 nfet
 M$7 \$19 \$19 \$20 VSS nfet L=8U W=1U AS=0.8P AD=0.8P PS=3.6U PD=3.6U
-* device instance $8 r0 *1 180.6,-339.5 nfet
+* device instance $8 r0 *1 182.3,-339.5 nfet
 M$8 \$20 \$20 \$21 VSS nfet L=8U W=1U AS=0.8P AD=0.8P PS=3.6U PD=3.6U
-* device instance $9 r0 *1 191.2,-339.5 nfet
+* device instance $9 r0 *1 192.9,-339.5 nfet
 M$9 \$21 \$21 \$22 VSS nfet L=8U W=1U AS=0.8P AD=0.8P PS=3.6U PD=3.6U
-* device instance $10 r0 *1 201.8,-339.5 nfet
+* device instance $10 r0 *1 203.5,-339.5 nfet
 M$10 \$22 \$22 \$23 VSS nfet L=8U W=1U AS=0.8P AD=0.8P PS=3.6U PD=3.6U
-* device instance $11 r0 *1 210.4,-339 nfet
+* device instance $11 r0 *1 212.1,-339 nfet
 M$11 \$14 \$14 VSS VSS nfet L=4U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
-* device instance $12 r0 *1 217,-336 nfet
+* device instance $12 r0 *1 218.7,-336 nfet
 M$12 \$23 \$14 VSS VSS nfet L=4U W=8U AS=6.4P AD=6.4P PS=17.6U PD=17.6U
-* device instance $13 r0 *1 223.6,-339.5 nfet
+* device instance $13 r0 *1 225.3,-339.5 nfet
 M$13 \$5 \$23 VSS VSS nfet L=4U W=1U AS=0.8P AD=0.8P PS=3.6U PD=3.6U
-* device instance $14 r0 *1 230.2,-339 nfet
+* device instance $14 r0 *1 231.9,-339 nfet
 M$14 \$17 \$17 VSS VSS nfet L=4U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
-* device instance $15 r0 *1 236.8,-339 nfet
+* device instance $15 r0 *1 238.5,-339 nfet
 M$15 \$16 \$17 VSS VSS nfet L=4U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
-* device instance $16 r0 *1 241.9,-339 nfet
+* device instance $16 r0 *1 243.6,-339 nfet
 M$16 \$16 \$23 VSS VSS nfet L=1U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
-* device instance $17 r0 *1 247,-339 nfet
+* device instance $17 r0 *1 248.7,-339 nfet
 M$17 \$18 \$16 VSS VSS nfet L=4U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
-* device instance $18 r0 *1 251.85,-338 nfet
+* device instance $18 r0 *1 253.55,-338 nfet
 M$18 BIAS_OK \$18 VSS VSS nfet L=0.5U W=4U AS=3.2P AD=3.2P PS=9.6U PD=9.6U
 * device instance $19 r0 *1 672.5,-338 nfet
 M$19 IBIAS IBIAS VSS VSS nfet L=4U W=4U AS=3.2P AD=3.2P PS=9.6U PD=9.6U
@@ -159,27 +159,27 @@ M$74 VREF \$5 VDD VDD pfet L=4U W=8U AS=6.4P AD=6.4P PS=17.6U PD=17.6U
 M$75 \$8 \$5 VDD VDD pfet L=4U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
 * device instance $76 r0 *1 29.2,-339 pfet
 M$76 \$9 \$9 VDD VDD pfet L=4U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
-* device instance $77 r0 *1 35.8,-320 pfet
+* device instance $77 r0 *1 37.5,-320 pfet
 M$77 IBIAS \$9 VDD VDD pfet L=4U W=40U AS=32P AD=32P PS=81.6U PD=81.6U
-* device instance $78 r0 *1 42.4,-339 pfet
+* device instance $78 r0 *1 44.1,-339 pfet
 M$78 \$11 \$9 VDD VDD pfet L=4U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
-* device instance $79 r0 *1 49,-332 pfet
+* device instance $79 r0 *1 50.7,-332 pfet
 M$79 \$12 \$50 \$11 VDD pfet L=4U W=16U AS=12.8P AD=12.8P PS=33.6U PD=33.6U
-* device instance $80 r0 *1 55.6,-332 pfet
+* device instance $80 r0 *1 57.3,-332 pfet
 M$80 \$13 \$24 \$11 VDD pfet L=4U W=16U AS=12.8P AD=12.8P PS=33.6U PD=33.6U
-* device instance $81 r0 *1 62.2,-339 pfet
+* device instance $81 r0 *1 63.9,-339 pfet
 M$81 \$5 \$9 VDD VDD pfet L=4U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
-* device instance $82 r0 *1 68.8,-339.5 pfet
+* device instance $82 r0 *1 70.5,-339.5 pfet
 M$82 \$14 \$9 VDD VDD pfet L=4U W=1U AS=0.8P AD=0.8P PS=3.6U PD=3.6U
-* device instance $83 r0 *1 75.4,-339.5 pfet
+* device instance $83 r0 *1 77.1,-339.5 pfet
 M$83 \$15 \$9 VDD VDD pfet L=4U W=1U AS=0.8P AD=0.8P PS=3.6U PD=3.6U
-* device instance $84 r0 *1 82,-336 pfet
+* device instance $84 r0 *1 83.7,-336 pfet
 M$84 \$16 \$50 \$15 VDD pfet L=4U W=8U AS=6.4P AD=6.4P PS=17.6U PD=17.6U
-* device instance $85 r0 *1 88.6,-336 pfet
+* device instance $85 r0 *1 90.3,-336 pfet
 M$85 \$17 \$6 \$15 VDD pfet L=4U W=8U AS=6.4P AD=6.4P PS=17.6U PD=17.6U
-* device instance $86 r0 *1 95.2,-339.5 pfet
+* device instance $86 r0 *1 96.9,-339.5 pfet
 M$86 \$18 \$9 VDD VDD pfet L=4U W=1U AS=0.8P AD=0.8P PS=3.6U PD=3.6U
-* device instance $87 r0 *1 101.8,-339.5 pfet
+* device instance $87 r0 *1 103.5,-339.5 pfet
 M$87 BIAS_OK \$18 VDD VDD pfet L=4U W=1U AS=0.8P AD=0.8P PS=3.6U PD=3.6U
 * device instance $88 r0 *1 779.3,-339 pfet
 M$88 \$25 \$25 VDD VDD pfet L=10U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
@@ -277,25 +277,25 @@ M$133 \$56 \$54 VDD VDD pfet L=0.5U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
 M$134 POR_RAW \$56 VDD VDD pfet L=0.5U W=2U AS=1.6P AD=1.6P PS=5.6U PD=5.6U
 * device instance $135 r0 *1 523.35,-215.5 pfet
 M$135 BIAS_OKB BIAS_OK VDD VDD pfet L=0.5U W=2U AS=1P AD=1.6P PS=5U PD=5.6U
-* device instance $136 r0 *1 278.9,-322 bjt
+* device instance $136 r0 *1 280.6,-322 bjt
 Q$136 VSS VSS \$40 bjt AE=100P PE=40U AB=169P PB=52U AC=169P PC=52U NE=1
-* device instance $137 r0 *1 293.9,-322 bjt
+* device instance $137 r0 *1 295.6,-322 bjt
 Q$137 VSS VSS \$40 bjt AE=100P PE=40U AB=169P PB=52U AC=169P PC=52U NE=1
-* device instance $138 r0 *1 308.9,-322 bjt
+* device instance $138 r0 *1 310.6,-322 bjt
 Q$138 VSS VSS \$40 bjt AE=100P PE=40U AB=169P PB=52U AC=169P PC=52U NE=1
-* device instance $139 r0 *1 278.9,-307 bjt
+* device instance $139 r0 *1 280.6,-307 bjt
 Q$139 VSS VSS \$40 bjt AE=100P PE=40U AB=169P PB=52U AC=169P PC=52U NE=1
-* device instance $140 r0 *1 293.9,-307 bjt
+* device instance $140 r0 *1 295.6,-307 bjt
 Q$140 VSS VSS \$50 bjt AE=100P PE=40U AB=169P PB=52U AC=169P PC=52U NE=1
-* device instance $141 r0 *1 308.9,-307 bjt
+* device instance $141 r0 *1 310.6,-307 bjt
 Q$141 VSS VSS \$40 bjt AE=100P PE=40U AB=169P PB=52U AC=169P PC=52U NE=1
-* device instance $142 r0 *1 323.9,-307 bjt
-Q$142 VSS VSS \$41 bjt AE=100P PE=40U AB=169P PB=52U AC=169P PC=52U NE=1
-* device instance $143 r0 *1 278.9,-292 bjt
+* device instance $142 r0 *1 325.6,-307 bjt
+Q$142 VSS VSS \$51 bjt AE=100P PE=40U AB=169P PB=52U AC=169P PC=52U NE=1
+* device instance $143 r0 *1 280.6,-292 bjt
 Q$143 VSS VSS \$40 bjt AE=100P PE=40U AB=169P PB=52U AC=169P PC=52U NE=1
-* device instance $144 r0 *1 293.9,-292 bjt
+* device instance $144 r0 *1 295.6,-292 bjt
 Q$144 VSS VSS \$40 bjt AE=100P PE=40U AB=169P PB=52U AC=169P PC=52U NE=1
-* device instance $145 r0 *1 308.9,-292 bjt
+* device instance $145 r0 *1 310.6,-292 bjt
 Q$145 VSS VSS \$40 bjt AE=100P PE=40U AB=169P PB=52U AC=169P PC=52U NE=1
 * device instance $146 r0 *1 505,81 bjt
 Q$146 VSS VSS NC bjt AE=100P PE=40U AB=144P PB=48U AC=144P PC=48U NE=1
@@ -321,9 +321,9 @@ C$155 \$28 VSS 2.512752e-13
 C$156 \$31 VSS 1.5868496e-12
 * device instance $157 r0 *1 716.2,-293.8 cap_mim_2f0_m4m5_noshield
 C$157 \$31 VSS 1.5868496e-12
-* device instance $158 r0 *1 292.4,-269.3 cap_mim_2f0_m4m5_noshield
+* device instance $158 r0 *1 294.1,-269.3 cap_mim_2f0_m4m5_noshield
 C$158 VDD \$18 7.73592e-14
-* device instance $159 r0 *1 276.6,-262.3 cap_mim_2f0_m4m5_noshield
+* device instance $159 r0 *1 278.3,-262.3 cap_mim_2f0_m4m5_noshield
 C$159 \$5 \$39 8.15064e-13
 * device instance $160 r0 *1 685.4,-263 cap_mim_2f0_m4m5_noshield
 C$160 \$31 VSS 1.5868496e-12
@@ -431,54 +431,54 @@ X$210 T0 \$116 VSS ppolyf_u r=1227.625 L=7.015U W=2U
 X$211 T0 \$115 VSS ppolyf_u r=599.375 L=3.425U W=2U
 * device instance $212 r0 *1 454,64.712 ppolyf_u
 X$212 VSS \$115 VSS ppolyf_u r=599.375 L=3.425U W=2U
-* device instance $213 r0 *1 342.9,-198.75 ppolyf_u_1k
+* device instance $213 r0 *1 344.6,-198.75 ppolyf_u_1k
 X$213 VREF \$66 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $214 r0 *1 345.9,-198.75 ppolyf_u_1k
-X$214 \$48 \$66 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $215 r0 *1 348.9,-198.75 ppolyf_u_1k
-X$215 \$48 \$65 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $216 r0 *1 351.9,-198.75 ppolyf_u_1k
-X$216 \$49 \$65 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $217 r0 *1 354.9,-198.75 ppolyf_u_1k
-X$217 \$49 \$64 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $218 r0 *1 357.9,-198.75 ppolyf_u_1k
-X$218 \$47 \$64 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $219 r0 *1 360.9,-198.75 ppolyf_u_1k
-X$219 \$47 \$70 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $220 r0 *1 363.9,-198.75 ppolyf_u_1k
-X$220 \$46 \$70 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $221 r0 *1 366.9,-198.75 ppolyf_u_1k
-X$221 \$46 \$69 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $222 r0 *1 369.9,-198.75 ppolyf_u_1k
-X$222 \$45 \$69 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $223 r0 *1 372.9,-198.75 ppolyf_u_1k
-X$223 \$45 \$68 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $224 r0 *1 375.9,-198.75 ppolyf_u_1k
-X$224 \$44 \$68 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $225 r0 *1 378.9,-198.75 ppolyf_u_1k
-X$225 \$44 \$67 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $226 r0 *1 381.9,-198.75 ppolyf_u_1k
-X$226 \$43 \$67 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $227 r0 *1 384.9,-198.75 ppolyf_u_1k
-X$227 \$43 \$71 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $228 r0 *1 387.9,-198.75 ppolyf_u_1k
-X$228 \$41 \$71 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
-* device instance $229 r0 *1 394.9,-200 ppolyf_u_1k
+* device instance $214 r0 *1 347.6,-198.75 ppolyf_u_1k
+X$214 \$42 \$66 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $215 r0 *1 350.6,-198.75 ppolyf_u_1k
+X$215 \$42 \$65 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $216 r0 *1 353.6,-198.75 ppolyf_u_1k
+X$216 \$43 \$65 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $217 r0 *1 356.6,-198.75 ppolyf_u_1k
+X$217 \$43 \$64 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $218 r0 *1 359.6,-198.75 ppolyf_u_1k
+X$218 \$44 \$64 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $219 r0 *1 362.6,-198.75 ppolyf_u_1k
+X$219 \$44 \$70 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $220 r0 *1 365.6,-198.75 ppolyf_u_1k
+X$220 \$45 \$70 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $221 r0 *1 368.6,-198.75 ppolyf_u_1k
+X$221 \$45 \$69 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $222 r0 *1 371.6,-198.75 ppolyf_u_1k
+X$222 \$46 \$69 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $223 r0 *1 374.6,-198.75 ppolyf_u_1k
+X$223 \$46 \$68 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $224 r0 *1 377.6,-198.75 ppolyf_u_1k
+X$224 \$47 \$68 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $225 r0 *1 380.6,-198.75 ppolyf_u_1k
+X$225 \$47 \$67 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $226 r0 *1 383.6,-198.75 ppolyf_u_1k
+X$226 \$48 \$67 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $227 r0 *1 386.6,-198.75 ppolyf_u_1k
+X$227 \$48 \$71 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $228 r0 *1 389.6,-198.75 ppolyf_u_1k
+X$228 \$51 \$71 VSS ppolyf_u_1k r=128250 L=256.5U W=2U
+* device instance $229 r0 *1 396.6,-200 ppolyf_u_1k
 X$229 \$39 \$63 VSS ppolyf_u_1k r=127000 L=254U W=2U
-* device instance $230 r0 *1 397.9,-200 ppolyf_u_1k
-X$230 \$42 \$63 VSS ppolyf_u_1k r=127000 L=254U W=2U
-* device instance $231 r0 *1 400.9,-200 ppolyf_u_1k
-X$231 \$42 \$62 VSS ppolyf_u_1k r=127000 L=254U W=2U
-* device instance $232 r0 *1 403.9,-200 ppolyf_u_1k
+* device instance $230 r0 *1 399.6,-200 ppolyf_u_1k
+X$230 \$41 \$63 VSS ppolyf_u_1k r=127000 L=254U W=2U
+* device instance $231 r0 *1 402.6,-200 ppolyf_u_1k
+X$231 \$41 \$62 VSS ppolyf_u_1k r=127000 L=254U W=2U
+* device instance $232 r0 *1 405.6,-200 ppolyf_u_1k
 X$232 \$13 \$62 VSS ppolyf_u_1k r=127000 L=254U W=2U
-* device instance $233 r0 *1 410.9,-239.5 ppolyf_u_1k
+* device instance $233 r0 *1 412.6,-239.5 ppolyf_u_1k
 X$233 \$24 \$61 VSS ppolyf_u_1k r=87500 L=175U W=2U
-* device instance $234 r0 *1 413.9,-239.5 ppolyf_u_1k
+* device instance $234 r0 *1 415.6,-239.5 ppolyf_u_1k
 X$234 \$40 \$61 VSS ppolyf_u_1k r=87500 L=175U W=2U
-* device instance $235 r0 *1 420.9,-322.625 ppolyf_u_1k
-X$235 \$6 \$51 VSS ppolyf_u_1k r=4375 L=8.75U W=2U
-* device instance $236 r0 *1 423.9,-322.625 ppolyf_u_1k
-X$236 \$24 \$51 VSS ppolyf_u_1k r=4375 L=8.75U W=2U
+* device instance $235 r0 *1 422.6,-322.625 ppolyf_u_1k
+X$235 \$6 \$49 VSS ppolyf_u_1k r=4375 L=8.75U W=2U
+* device instance $236 r0 *1 425.6,-322.625 ppolyf_u_1k
+X$236 \$24 \$49 VSS ppolyf_u_1k r=4375 L=8.75U W=2U
 * device instance $237 r0 *1 607,-146.05 ppolyf_u_1k
 X$237 \$58 VDD VSS ppolyf_u_1k r=3948720 L=7897.44U W=2U
 * device instance $238 r0 *1 759,-151.46 ppolyf_u_1k

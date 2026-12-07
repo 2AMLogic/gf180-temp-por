@@ -8,8 +8,8 @@
   "top": "temp_por_top",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/temp_por_top/extracted.spice",
-  "netlist_sha256": "223cf578a028e7aa69253f461b17d38aa997405390409dd7a8b04ac7bc6421cb",
-  "netlist_normalized_sha256": "259b1226774186f5bf4c0a4665e5abd0ec3afef84b1da0b02eaaa74541d64bb1",
+  "netlist_sha256": "fe3d39968fbbaa818c34d103ca7e886df91ced45f806711133f5561d4b3aa50f",
+  "netlist_normalized_sha256": "d8f6bd4451f59ddcdab0c561276915c3e86392b7ffb83f170c103caf5e2ac3bf",
   "status": "extracted",
   "device_count": 239,
   "net_count": 136,
@@ -1197,7 +1197,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$41"
+        "e": "\\$51"
       },
       "params": {},
       "instance_path": [
@@ -2869,7 +2869,7 @@
       "name": "$214",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$48",
+        "a": "\\$42",
         "b": "\\$66",
         "w": "VSS"
       },
@@ -2891,7 +2891,7 @@
       "name": "$215",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$48",
+        "a": "\\$42",
         "b": "\\$65",
         "w": "VSS"
       },
@@ -2913,7 +2913,7 @@
       "name": "$216",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$49",
+        "a": "\\$43",
         "b": "\\$65",
         "w": "VSS"
       },
@@ -2935,7 +2935,7 @@
       "name": "$217",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$49",
+        "a": "\\$43",
         "b": "\\$64",
         "w": "VSS"
       },
@@ -2957,7 +2957,7 @@
       "name": "$218",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$47",
+        "a": "\\$44",
         "b": "\\$64",
         "w": "VSS"
       },
@@ -2979,7 +2979,7 @@
       "name": "$219",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$47",
+        "a": "\\$44",
         "b": "\\$70",
         "w": "VSS"
       },
@@ -3025,7 +3025,7 @@
       "name": "$220",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$46",
+        "a": "\\$45",
         "b": "\\$70",
         "w": "VSS"
       },
@@ -3047,7 +3047,7 @@
       "name": "$221",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$46",
+        "a": "\\$45",
         "b": "\\$69",
         "w": "VSS"
       },
@@ -3069,7 +3069,7 @@
       "name": "$222",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$45",
+        "a": "\\$46",
         "b": "\\$69",
         "w": "VSS"
       },
@@ -3091,7 +3091,7 @@
       "name": "$223",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$45",
+        "a": "\\$46",
         "b": "\\$68",
         "w": "VSS"
       },
@@ -3113,7 +3113,7 @@
       "name": "$224",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$44",
+        "a": "\\$47",
         "b": "\\$68",
         "w": "VSS"
       },
@@ -3135,7 +3135,7 @@
       "name": "$225",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$44",
+        "a": "\\$47",
         "b": "\\$67",
         "w": "VSS"
       },
@@ -3157,7 +3157,7 @@
       "name": "$226",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$43",
+        "a": "\\$48",
         "b": "\\$67",
         "w": "VSS"
       },
@@ -3179,7 +3179,7 @@
       "name": "$227",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$43",
+        "a": "\\$48",
         "b": "\\$71",
         "w": "VSS"
       },
@@ -3201,7 +3201,7 @@
       "name": "$228",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$41",
+        "a": "\\$51",
         "b": "\\$71",
         "w": "VSS"
       },
@@ -3269,7 +3269,7 @@
       "name": "$230",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$42",
+        "a": "\\$41",
         "b": "\\$63",
         "w": "VSS"
       },
@@ -3291,7 +3291,7 @@
       "name": "$231",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$42",
+        "a": "\\$41",
         "b": "\\$62",
         "w": "VSS"
       },
@@ -3380,7 +3380,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$6",
-        "b": "\\$51",
+        "b": "\\$49",
         "w": "VSS"
       },
       "params": {
@@ -3402,7 +3402,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$24",
-        "b": "\\$51",
+        "b": "\\$49",
         "w": "VSS"
       },
       "params": {
@@ -5492,7 +5492,7 @@
       "label_positions_um": [
         {
           "text": "BIAS_OK",
-          "x_um": 104.25,
+          "x_um": 105.95,
           "y_um": -280.2
         },
         {
@@ -5539,7 +5539,7 @@
       "name": "ENB",
       "pin": false,
       "device_count": 8,
-      "net_id": 82,
+      "net_id": 83,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5587,7 +5587,7 @@
         },
         {
           "text": "IBIAS",
-          "x_um": 38.25,
+          "x_um": 39.95,
           "y_um": -289.0
         },
         {
@@ -5606,7 +5606,7 @@
       "name": "M1D",
       "pin": false,
       "device_count": 4,
-      "net_id": 89,
+      "net_id": 90,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5620,7 +5620,7 @@
       "name": "M2D",
       "pin": false,
       "device_count": 4,
-      "net_id": 91,
+      "net_id": 87,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5634,7 +5634,7 @@
       "name": "M3D",
       "pin": false,
       "device_count": 4,
-      "net_id": 88,
+      "net_id": 89,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5648,7 +5648,7 @@
       "name": "N1",
       "pin": false,
       "device_count": 8,
-      "net_id": 87,
+      "net_id": 88,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5690,7 +5690,7 @@
       "name": "NB",
       "pin": false,
       "device_count": 5,
-      "net_id": 84,
+      "net_id": 86,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5704,7 +5704,7 @@
       "name": "NBG",
       "pin": false,
       "device_count": 5,
-      "net_id": 83,
+      "net_id": 82,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5802,7 +5802,7 @@
       "name": "PCAS",
       "pin": false,
       "device_count": 9,
-      "net_id": 86,
+      "net_id": 84,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5816,7 +5816,7 @@
       "name": "PG",
       "pin": false,
       "device_count": 12,
-      "net_id": 90,
+      "net_id": 91,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5967,7 +5967,7 @@
         },
         {
           "text": "VDD",
-          "x_um": 252.9,
+          "x_um": 254.6,
           "y_um": -277.3
         },
         {
@@ -6025,7 +6025,7 @@
         },
         {
           "text": "VSS",
-          "x_um": 252.9,
+          "x_um": 254.6,
           "y_um": -344.7
         },
         {
@@ -6885,7 +6885,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -297.2,
-        "right": 253.9,
+        "right": 255.6,
         "top": -296.8
       },
       "reason": "unmarked"
@@ -6894,7 +6894,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -296.4,
-        "right": 253.9,
+        "right": 255.6,
         "top": -296.0
       },
       "reason": "unmarked"
@@ -6903,7 +6903,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -295.6,
-        "right": 253.9,
+        "right": 255.6,
         "top": -295.2
       },
       "reason": "unmarked"
@@ -6912,7 +6912,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -294.8,
-        "right": 256.5,
+        "right": 258.2,
         "top": -294.4
       },
       "reason": "unmarked"
@@ -6921,7 +6921,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -294.0,
-        "right": 258.5,
+        "right": 260.2,
         "top": -293.6
       },
       "reason": "unmarked"
@@ -6930,7 +6930,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -293.2,
-        "right": 260.5,
+        "right": 262.2,
         "top": -292.8
       },
       "reason": "unmarked"
@@ -6939,7 +6939,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -292.4,
-        "right": 253.9,
+        "right": 255.6,
         "top": -292.0
       },
       "reason": "unmarked"
@@ -6948,7 +6948,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -291.6,
-        "right": 253.9,
+        "right": 255.6,
         "top": -291.2
       },
       "reason": "unmarked"
@@ -6957,7 +6957,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -290.8,
-        "right": 262.5,
+        "right": 264.2,
         "top": -290.4
       },
       "reason": "unmarked"
@@ -6966,7 +6966,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -290.0,
-        "right": 264.5,
+        "right": 266.2,
         "top": -289.6
       },
       "reason": "unmarked"
@@ -6975,7 +6975,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -288.4,
-        "right": 253.9,
+        "right": 255.6,
         "top": -288.0
       },
       "reason": "unmarked"
@@ -6984,7 +6984,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -287.6,
-        "right": 253.9,
+        "right": 255.6,
         "top": -287.2
       },
       "reason": "unmarked"
@@ -6993,7 +6993,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -286.8,
-        "right": 253.9,
+        "right": 255.6,
         "top": -286.4
       },
       "reason": "unmarked"
@@ -7002,7 +7002,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -286.0,
-        "right": 253.9,
+        "right": 255.6,
         "top": -285.6
       },
       "reason": "unmarked"
@@ -7011,7 +7011,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -285.2,
-        "right": 253.9,
+        "right": 255.6,
         "top": -284.8
       },
       "reason": "unmarked"
@@ -7020,7 +7020,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -284.4,
-        "right": 253.9,
+        "right": 255.6,
         "top": -284.0
       },
       "reason": "unmarked"
@@ -7029,7 +7029,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -283.6,
-        "right": 253.9,
+        "right": 255.6,
         "top": -283.2
       },
       "reason": "unmarked"
@@ -7038,7 +7038,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -282.8,
-        "right": 253.9,
+        "right": 255.6,
         "top": -282.4
       },
       "reason": "unmarked"
@@ -7047,7 +7047,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -282.0,
-        "right": 253.9,
+        "right": 255.6,
         "top": -281.6
       },
       "reason": "unmarked"
@@ -7056,7 +7056,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -281.2,
-        "right": 253.9,
+        "right": 255.6,
         "top": -280.8
       },
       "reason": "unmarked"
@@ -7065,7 +7065,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -280.4,
-        "right": 253.9,
+        "right": 255.6,
         "top": -280.0
       },
       "reason": "unmarked"
@@ -7846,15 +7846,6 @@
     },
     {
       "bbox_um": {
-        "left": 255.3,
-        "bottom": -343.2,
-        "right": 424.9,
-        "top": -342.8
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
         "left": 255.35,
         "bottom": 0.35,
         "right": 255.75,
@@ -7873,10 +7864,10 @@
     },
     {
       "bbox_um": {
-        "left": 257.3,
-        "bottom": -342.4,
-        "right": 424.9,
-        "top": -342.0
+        "left": 257.0,
+        "bottom": -343.2,
+        "right": 426.6,
+        "top": -342.8
       },
       "reason": "unmarked"
     },
@@ -7891,10 +7882,10 @@
     },
     {
       "bbox_um": {
-        "left": 259.3,
-        "bottom": -341.6,
-        "right": 424.9,
-        "top": -341.2
+        "left": 259.0,
+        "bottom": -342.4,
+        "right": 426.6,
+        "top": -342.0
       },
       "reason": "unmarked"
     },
@@ -7918,10 +7909,10 @@
     },
     {
       "bbox_um": {
-        "left": 261.3,
-        "bottom": -340.8,
-        "right": 424.9,
-        "top": -340.4
+        "left": 261.0,
+        "bottom": -341.6,
+        "right": 426.6,
+        "top": -341.2
       },
       "reason": "unmarked"
     },
@@ -7936,10 +7927,10 @@
     },
     {
       "bbox_um": {
-        "left": 263.3,
-        "bottom": -340.0,
-        "right": 424.9,
-        "top": -339.6
+        "left": 263.0,
+        "bottom": -340.8,
+        "right": 426.6,
+        "top": -340.4
       },
       "reason": "unmarked"
     },
@@ -7954,28 +7945,10 @@
     },
     {
       "bbox_um": {
-        "left": 265.3,
-        "bottom": -339.2,
-        "right": 424.9,
-        "top": -338.8
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": 265.3,
-        "bottom": -338.4,
-        "right": 424.9,
-        "top": -338.0
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": 265.3,
-        "bottom": -337.6,
-        "right": 424.9,
-        "top": -337.2
+        "left": 265.0,
+        "bottom": -340.0,
+        "right": 426.6,
+        "top": -339.6
       },
       "reason": "unmarked"
     },
@@ -7994,6 +7967,33 @@
         "bottom": 0.35,
         "right": 267.15,
         "top": 3.18
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 267.0,
+        "bottom": -339.2,
+        "right": 426.6,
+        "top": -338.8
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 267.0,
+        "bottom": -338.4,
+        "right": 426.6,
+        "top": -338.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 267.0,
+        "bottom": -337.6,
+        "right": 426.6,
+        "top": -337.2
       },
       "reason": "unmarked"
     },
@@ -8640,10 +8640,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561",
+      "content_hash": "sha256:c31e59d0435cf16967076521e62f286dffab8deb88010fd75f8cc690407ed6bd",
       "role": "layout"
     },
-    "gds_sha256": "5719b7598f9b88c24786e3419fdb33b4f41ae64d1b43b28985efecac5c3b9561"
+    "gds_sha256": "c31e59d0435cf16967076521e62f286dffab8deb88010fd75f8cc690407ed6bd"
   },
   "parasitics": null,
   "spef_path": null,
@@ -8656,13 +8656,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.003,
-      "device_extraction": 0.755,
+      "device_extraction": 0.619,
       "diagnostics": 0.0,
-      "netlist_write": 0.004,
+      "netlist_write": 0.003,
       "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.004
+      "netlist_normalized_hash": 0.002
     },
-    "total_seconds": 0.901,
-    "unattributed_seconds": 0.135
+    "total_seconds": 0.745,
+    "unattributed_seconds": 0.118
   }
 }
