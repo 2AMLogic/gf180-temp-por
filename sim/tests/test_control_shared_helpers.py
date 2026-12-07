@@ -53,9 +53,8 @@ private ``us_after_dip`` ``analyze_transition_band.py`` carried because it
 scanned only ``*/control/*.py``; ``_defs_of`` now walks the whole
 experiment directory. The regeneration tests re-run each script over the
 source rungs up to a committed derived record's own id, in a temporary
-directory (the live ``records/`` is append-only evidence), and byte-compare
--- the same "same inputs, same record" check ``ReportRegenerationTests``
-makes for the control reports.
+directory (the live ``records/`` is append-only evidence), and compare the
+boundary records and transition-band tables with their archived versions.
 
     python3 -m unittest discover -s sim/tests -v
 """
@@ -699,6 +698,13 @@ class MechanismSectionOriginTests(unittest.TestCase):
         self.assertEqual(self.ctl["t_dwell_s"], self.mod.band.T_DWELL_S)
         self.assertTrue(self.mod.mechanism_section(self.ctl))
 
+    def test_interpretation_tracks_the_current_control_measurement(self):
+        self.ctl["variants"]["a-3.42mvus-3.30v"]["measurements"]["ndg_r_max"] = 0.123
+        lines = self.mod.interpretation_section(self.ctl)
+        row = next(line for line in lines if line.startswith("| 3.42 |"))
+        self.assertEqual(row.split("|")[3].strip(), "0.123")
+        self.assertNotIn("0.664 at 3.42 mV/us", "\n".join(lines))
+
     def test_a_control_written_with_another_dip_origin_or_dwell_is_refused(self):
         for key in ("t_dip_s", "t_dwell_s"):
             with self.subTest(key=key):
@@ -861,53 +867,39 @@ class RungLadderTests(unittest.TestCase):
 
 
 class DerivedRecordRegenerationTests(unittest.TestCase):
-    """Same source rungs in, same derived record out, for both scripts.
+    """Boundary records and transition-band tables reproduce from the same rungs.
 
-    #720 moved ``analyze_boundary.py``'s and ``analyze_transition_band.py``'s
-    ladder sort, corner-set check, per-corner reduction, band extent and
-    citation block into ``_rung_record.py``, and the second script's
-    event-time, name, verdict, margin and "**never**" formatting onto
-    ``run_band_mechanism.py``'s existing helpers. The failure mode that
-    motion can introduce is the one ``ReportRegenerationTests`` watches for
-    in the control reports: the same rungs and the same ``results.json``
-    reduce to a different digit or word in a committed derived record.
-
-    Each test copies the source rung records up to a committed derived
-    record's own id -- record ids sort chronologically and a derived record's
-    id is its chronologically last source's -- into a temporary directory,
-    points the script at that, and byte-compares what it writes with the
-    committed file. The live ``records/`` directory is append-only evidence
-    (sim/README.md) and is never written to; and because the scripts skip
-    every derived-record kind (#122), only the rungs need copying.
+    The #74 transition-band record also contains the original interpretation.
+    That record is archived. Exercise its tables on a later rung ID so the
+    comparison tests newly generated output.
     """
 
     EXPERIMENT = SIM_DIR / "por-brownout-slew"
 
-    def _regenerate(self, script: str, derived: str, run) -> bytes:
-        """The bytes ``script`` writes for ``derived`` when ``run`` invokes
-        it over the source rungs at or before ``derived``'s own id."""
-        rr = _load(self.EXPERIMENT / "_rung_record.py", "_rung_record")
-        stem = derived[: -len(".md")]
-        suffix = next(s for s in rr.DERIVED_SUFFIXES if stem.endswith(s))
-        up_to = stem[: -len(suffix)]
-        sources = [
-            p for p in sorted((self.EXPERIMENT / "records").glob("*.md"))
-            if rr.is_source_record(p) and p.stem <= up_to
-        ]
-        self.assertTrue(sources, f"no source rung record at or before {up_to}")
-        mod = _load(self.EXPERIMENT / script, script[:-3])
-        with tempfile.TemporaryDirectory() as tmp:
-            records = Path(tmp)
-            for p in sources:
-                shutil.copy(p, records / p.name)
-            with unittest.mock.patch.object(mod, "RECORDS_DIR", records), \
-                    contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(run(mod), 0)
-            return (records / derived).read_bytes()
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.records = Path(tmp.name)
 
-    def _assert_reproduces(self, script: str, derived: str, run) -> None:
+    def _copy_rungs_through(self, up_to: str) -> None:
+        rr = _load(self.EXPERIMENT / "_rung_record.py", "_rung_record")
+        for p in (self.EXPERIMENT / "records").glob("*.md"):
+            if rr.is_source_record(p) and p.stem <= up_to:
+                shutil.copy(p, self.records / p.name)
+        self.assertTrue(
+            any(self.records.iterdir()), f"no source rung at or before {up_to}"
+        )
+
+    def _assert_boundary_reproduces(self, derived: str, argv: list[str]) -> None:
+        self._copy_rungs_through(derived.removesuffix("-boundary.md"))
+        mod = _load(self.EXPERIMENT / "analyze_boundary.py", "analyze_boundary")
+        with (
+            unittest.mock.patch.object(mod, "RECORDS_DIR", self.records),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(mod.main(argv), 0)
         self.assertEqual(
-            self._regenerate(script, derived, run),
+            (self.records / derived).read_bytes(),
             (self.EXPERIMENT / "records" / derived).read_bytes(),
             f"{derived} no longer regenerates byte-identically from the rung "
             "records up to its own id -- the #720 consolidation changed a "
@@ -915,21 +907,45 @@ class DerivedRecordRegenerationTests(unittest.TestCase):
         )
 
     def test_schematic_boundary_record_reproduces_from_its_rungs(self):
-        self._assert_reproduces(
-            "analyze_boundary.py", "20260802-134958-dd0cd60-boundary.md",
-            lambda m: m.main([]),
-        )
+        self._assert_boundary_reproduces("20260802-134958-dd0cd60-boundary.md", [])
 
-    def test_transition_band_record_reproduces_from_its_rungs_and_the_control(self):
-        self._assert_reproduces(
-            "analyze_transition_band.py",
-            "20260802-134958-dd0cd60-transition-band.md", lambda m: m.main([]),
+    def test_transition_band_preserves_the_archive_and_cites_it_in_new_reports(self):
+        original = "20260802-134958-dd0cd60"
+        later = "20260803-134958-dd0cd60"
+        self._copy_rungs_through(original)
+        archive = self.records / f"{original}-transition-band.md"
+        shutil.copy(self.EXPERIMENT / "records" / archive.name, archive)
+        archived = archive.read_bytes()
+
+        mod = _load(
+            self.EXPERIMENT / "analyze_transition_band.py", "analyze_transition_band"
         )
+        with (
+            unittest.mock.patch.object(mod, "RECORDS_DIR", self.records),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(mod.main([]), 0)
+            self.assertEqual(archive.read_bytes(), archived)
+
+            # Re-date the last source rung so the measurements and verdicts
+            # can be compared with the archive under a fresh output ID.
+            rung = (self.records / f"{original}.md").rename(
+                self.records / f"{later}.md"
+            )
+            rung.write_text(rung.read_text().replace(original, later))
+            self.assertEqual(mod.main([]), 0)
+        self.assertEqual(archive.read_bytes(), archived)
+        report = (self.records / f"{later}-transition-band.md").read_text()
+        self.assertEqual(
+            [row for row in report.splitlines() if row.startswith("|")],
+            [row for row in archived.decode().splitlines() if row.startswith("|")],
+        )
+        self.assertIn(f"]({archive.name}#interpretation", report)
+        self.assertNotIn("**Assessment: confirmed", report)
 
     def test_extracted_boundary_record_reproduces_from_its_rungs(self):
-        self._assert_reproduces(
-            "analyze_boundary.py", "20260811-111437-88888f3-boundary.md",
-            lambda m: m.main(["--provenance", "extracted"]),
+        self._assert_boundary_reproduces(
+            "20260811-111437-88888f3-boundary.md", ["--provenance", "extracted"]
         )
 
 
