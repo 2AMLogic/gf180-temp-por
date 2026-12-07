@@ -9,88 +9,6 @@ name: CI
 #                   manual dispatch only, so no PR is ever blocked on a PDK
 #                   download.
 #
-# Self-check inventory (verified against the repo at implementation time --
-# see #30):
-#   - sim/build_tb.py --check                -> checks (pure stdlib python; it
-#                                               compares committed testbench
-#                                               fragments against the committed
-#                                               design/netlist/*.spice exports,
-#                                               so it needs no PDK. The other
-#                                               half of that chain,
-#                                               design/netlist.py --check, does
-#                                               need xschem + PDK and stays in
-#                                               pdk-checks below.)
-#   - sim/tests/*  (unittest, no PDK)        -> checks / sim/selftest.sh step 1
-#   - sim/selftest.sh end-to-end PVT smoke   -> checks (auto-skips without a
-#                                               PDK) AND re-asserted with
-#                                               --require-pdk in pdk-checks
-#   - layout/tests/* (unittest, no PDK/klt)  -> checks, dedicated step (issue
-#                                               #64), PLUS a second pass on
-#                                               3.11 after the klt grader
-#                                               install so klayout-gated
-#                                               tests execute instead of
-#                                               skipping (#645);
-#                                               package.json's "test"
-#                                               script runs the same suite by
-#                                               hand but CI does not invoke
-#                                               npm, so it is also run here
-#                                               directly.
-#   - layout/check_gds_grid.py               -> checks / 3.11 only (issue #553;
-#                                               needs the `klayout` python
-#                                               module, which the klt grader
-#                                               install below already pulls
-#                                               in -- no new pip install).
-#   - layout/postlayout.py --check (#573)    -> checks, both legs. Stdlib only:
-#                                               regenerates the
-#                                               layout/postlayout/ artifacts in
-#                                               memory and byte-compares them
-#                                               against what is committed, so
-#                                               it binds the postlayout exports
-#                                               to the committed
-#                                               layout/cells/*.gds.
-#   - layout/build_cells.py --check (#573)   -> checks, 3.11 leg. Rebuilds every
-#                                               cell into a temp dir and
-#                                               byte-compares against the
-#                                               committed layout/cells/*.gds --
-#                                               the generator -> GDS link of
-#                                               the staleness chain. Needs the
-#                                               klayout python module, which it
-#                                               gets transitively from the
-#                                               klayout-tools[yield] install
-#                                               below; a missing module raises
-#                                               and the step fails (no skip).
-#   - signoff/check.py                       -> checks (issue #301). Re-grades
-#                                               signoff/block-manifest.json with
-#                                               `klt signoff --manifest` and
-#                                               fails on any drift from the
-#                                               committed signoff/tier-report.json.
-#                                               Needs `klt` on PATH but NO PDK:
-#                                               --manifest only reads committed
-#                                               JSON envelopes, it never runs a
-#                                               layout tool. The klt it needs is
-#                                               the GRADER pin in
-#                                               signoff/toolchain.json, which is
-#                                               deliberately NOT layout/toolchain.json's
-#                                               evidence-producer pin.
-#   - Python matrix (issue #354)             -> checks runs on 3.9 (the documented
-#                                               floor) and 3.11. The stdlib-only
-#                                               steps run on both; the klt grader
-#                                               install, layout/check_gds_grid.py,
-#                                               signoff/check.py and
-#                                               layout/build_cells.py --check
-#                                               run on 3.11 only.
-#   - design/netlist.py --check              -> pdk-checks (needs xschem + PDK)
-#   - "any pytest under sim/"                -> none exists; sim/tests/ is
-#                                               unittest-based, exercised by
-#                                               sim/selftest.sh step 1 above.
-#   - sim/devchar/run_devchar.py row-count
-#     guard (issue #24)                      -> covered: sim/tests/test_run_devchar.py
-#                                               exercises CsvWriter's append-time
-#                                               row-count verification (no PDK
-#                                               needed), run by the same
-#                                               sim/selftest.sh step 1 as the rest
-#                                               of sim/tests/.
-
 on:
   push:
     branches: [main]
@@ -143,6 +61,11 @@ jobs:
         run: python3 layout/postlayout.py --check
 
       - name: sim/build_tb.py --check (testbench fragments match the exported netlists)
+        # Stdlib only, so it runs on both matrix legs: it compares the committed
+        # testbench fragments against the committed design/netlist/*.spice
+        # exports and needs no PDK. The other half of that chain,
+        # design/netlist.py --check, does need xschem + PDK and runs in
+        # pdk-checks below.
         run: python3 sim/build_tb.py --check
 
       - name: sim/selftest.sh (harness unit tests; PVT smoke auto-skips without a PDK)
@@ -222,6 +145,11 @@ jobs:
 
       - name: signoff/check.py (re-grade the T1 manifest; fail on evidence rot)
         if: matrix.python-version == '3.11'
+        # #301. Re-grades signoff/block-manifest.json with `klt signoff
+        # --manifest` and fails on any drift from the committed
+        # signoff/tier-report.json. Needs `klt` on PATH (the grader pin
+        # installed above) but NO PDK: --manifest only reads committed JSON
+        # envelopes, it never runs a layout tool.
         run: python3 signoff/check.py
 
       - name: signoff/yield_samples.py --check (item 6 sample sets match the committed MC logs)
