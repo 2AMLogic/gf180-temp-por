@@ -293,7 +293,9 @@ The store is checked before anything is simulated and the bytes are published
 before the record is written, so a worker that cannot publish records nothing:
 there is no fallback that commits the bytes. Fetch or check a record's raw
 bytes with `klt artifact get` / `klt artifact verify` — see "New records" in
-`sim/README.md`.
+`sim/README.md`. `runner.load_points` — and so every derived-record tool —
+reads a stored record's logs by fetching them into the git-ignored
+`sim/.work/evidence-fetch/`, never into the tracked `corners/`.
 
 Nothing is ever overwritten: the runner refuses to write over an existing
 record or manifest, and mints a later record-id if one is somehow already
@@ -415,11 +417,16 @@ python3 sim/por-glitch/control/run_glitch_probe.py --backend batch   # any wrdat
 python3 sim/run_mc.py <mc-testbench> --backend batch
 ```
 
-`run_mc.py` (#420) submits each Monte Carlo sample as its own request: the deck,
-seed (`seed_base + binding_index*100000 + sample`) and record format are the
-local ones, and the klt-returned raw log is copied byte-for-byte to the
-`corners/<record>/…_sNNNN.log` the local backend writes. The record's `ngspice`
-field names the batch backend and klt version instead of a local ngspice.
+`run_mc.py` (#420) sends each binding point's samples to the fleet as ONE `klt
+sim` deck-list request (`decks[]`, #767) — one request, so one fleet job, per
+binding point. A sample's deck is complete on its own: its seed
+(`seed_base + binding_index*100000 + sample`) is written into it, so no corner
+request can merge two samples, and before #767 that made one request — one
+fleet job — per sample, 2,500 launches for a 5 × 500 campaign. The seed, the
+deck and the record format are the local ones: the deck ships byte-for-byte as
+the local backend composes it, apart from how it names its files ("Deck-list
+requests" below), and the record's `ngspice` field names the batch backend and
+klt version instead of a local ngspice.
 
 * Selection: `--backend local|batch|auto`. `auto` (the default) reads
   `$KLT_SIM_BACKEND` (`local` or `batch`; anything else is an error) and
@@ -445,10 +452,47 @@ field names the batch backend and klt version instead of a local ngspice.
   deck (schematic, tt/27 C/2.97 V, 51 350 rows) run both ways: identical time
   grid, 308 099 of 308 100 values identical at `numdgt=10`, the one
   difference in the 11th significant digit (max relative 7.7e-11).
+* Deck-list requests (#767): a deck that cannot be taken apart into a corner
+  request — a Monte Carlo sample's, whose `.option seed=<n>` makes every body
+  distinct — is shipped whole. `klt sim`'s `decks[]` runs each deck verbatim
+  with `ngspice -b` in its own directory and returns the engine's two
+  streams; it composes, parses and grades nothing. The deck must therefore be
+  transportable: `montecarlo.compose_mc_deck_for_fleet` is `compose_mc_deck`
+  with only its file references respelled — the PDK's design include and
+  model library through `$PDK_ROOT/<variant>/…` (the runner expands it against
+  its own PDK image), the testbench fragment by its bare name (the request
+  stages it beside the decks). Each unit also gets the local run's own
+  `.spiceinit` as a deck input, so the fleet's ngspice reads `set
+  num_threads=1` (#216) where it runs. That is a staged input and not
+  `options.ngspice_init` on purpose: the fleet image in service (klt `0.9.0`,
+  2026-12-05) predates that option on deck requests and ignores it silently
+  — reproduced and reported as klayout-tools#9024 — and a client that does
+  know it refuses the two together.
+  `klt_batch.group_decks` groups by binding point and `klt_batch.run_decks`
+  submits through the same seam as the corner path — one `klt sim
+  --batch-set` per run, a `klt-<binding-point>.request.json` / `.report.json`
+  pair per request next to the record's logs, the same runner and PDK gates,
+  the same halting — and a unit is `ok` only when klt ran the very deck this
+  harness composed (`deck_sha256`) to a clean engine exit and returned both
+  streams. Its log is those two byte-exact streams joined as a local run joins
+  ngspice's own stdout and stderr (`stdout + "\n" + stderr`), at the
+  `corners/<record>/…_sNNNN.log` the local backend writes. klt grades nothing
+  here, so a returned log without every measurement is a `failed` sample and
+  an aborted analysis an `error`, exactly as a local run of the same deck
+  would judge it. Equivalence, measured on `por-threshold-mc` binding point
+  `vth-rise-max` (2026-12-05, client and runner klt `0.9.0`, three samples):
+  the 7 `m_*` lines and the 6 `.meas` results of every sample are identical
+  run locally and on the fleet, which took one fleet job. The whole log is not
+  guaranteed byte-identical: one `\r`-terminated ngspice line (`Reference
+  value : …`) turns up in some runs of a deck and not others — it was absent
+  from six consecutive local re-runs of the same deck — with a different value
+  in the local and the fleet run that printed it, and the fleet's byte-exact
+  stream keeps that `\r` where a local text-mode capture drops it.
 * Once batch is selected there is no local fallback: a missing `klt`, refused
-  submission, invalid report, timeout, missing/duplicate/unrequested corner,
-  non-`pass` corner, missing log or missing measurement is an `error` result
-  (or an exception for `run_deck*`), never `ok`. A report without
+  submission, invalid report, timeout, missing/duplicate/unrequested corner
+  or deck, non-`pass` corner, deck the engine did not exit 0 from, missing log
+  or missing measurement is an `error` result (or an exception for
+  `run_deck*`), never `ok`. A report without
   `environment.remote.job_id` is rejected as "not executed on the fleet".
 * Runner/client skew: a report whose `environment.remote.runner_compatibility`
   is anything but `match` is rejected, and every later request in the same run
@@ -461,7 +505,9 @@ field names the batch backend and klt version instead of a local ngspice.
   with `--klt`. `sim/selftest.sh` forwards both, e.g.
   `bash sim/selftest.sh --klt-pin 0.5.0` on a `KLT_SIM_BACKEND=batch` host
   whose runner is on 0.5.0. A pin that still disagrees with the runner is
-  refused exactly as before; the full PVT smoke grid is unchanged.
+  refused exactly as before; the full PVT smoke grid is unchanged. Measured
+  for #767 (2026-12-05): the fleet image runs klt `0.9.0`, so from a host
+  whose `klt` is `0.10.1.dev` a submit needs `--klt-pin 0.9.0`.
 * PDK skew (#468): on batch the device models come from the **fleet runner's
   own PDK image**, not from the install `harness.pdk.find_pdk()` resolved on
   this host — and the two can differ (two `gf180mcuD` installs on the same
@@ -476,12 +522,16 @@ field names the batch backend and klt version instead of a local ngspice.
   `sim/pdk.local.json`) at the install the runner uses. A report that carries
   no usable runner digest (an older runner, staged models, a model library
   this host cannot read) is **accepted and recorded as not comparable**,
-  never as a match. The gate is in the one seam every batch path passes
-  through, so the ~20 control scripts that write their own `pdk=` line from
-  the local `Pdk` object are true without being edited: a batch result can
-  only be accepted when the local model library is the runner's. Not covered:
-  `design.ngspice`, which `translate_deck` inlines from the local install and
-  klt reports no digest for.
+  never as a match. The `0.9.0` fleet image is such a runner: on 2026-12-05
+  its reports carried no runner digest, so a run submitted to it records
+  every job as `not_comparable`. The gate is in the one seam every batch path
+  passes through, so the ~20 control scripts that write their own `pdk=` line
+  from the local `Pdk` object are true without being edited: a batch result
+  can only be accepted when the local model library is the runner's. Not
+  covered: `design.ngspice`, which `translate_deck` inlines from the local
+  install and klt reports no digest for — and which a deck-list request
+  (#767) reads from the runner's own image instead, since its deck names it
+  through `$PDK_ROOT`.
 * Record fields (#468): a batch-backend record carries
   `environment.batch` — `{backend, models_lib_sha256, models_lib_comparison,
   jobs[]}`, one `jobs[]` entry per accepted fleet job with its `job_id`, the
@@ -499,7 +549,8 @@ field names the batch backend and klt version instead of a local ngspice.
   measurement is otherwise tolerated (below).
 * Raw logs: each returned ngspice log is copied byte-for-byte to the path the
   local run would have written (`corners/<record>/<corner>.log`,
-  `control/logs/<deck>.log`) and parsed by the existing parsers.
+  `control/logs/<deck>.log`) and parsed by the existing parsers; a deck-list
+  unit's is its two byte-exact streams joined as described above.
 * `klt sim` owns the `.control` block, `.lib`/`.temp` and the analysis, so a
   composed deck is taken apart by `klt_batch.translate_deck()`: the design
   include is inlined, `.lib` sections become a process bundle, `.temp` the
@@ -508,6 +559,57 @@ field names the batch backend and klt version instead of a local ngspice.
   as `par('...')`). Anything else in a `.control` block (`write`, `wrdata`,
   `alter`, ...), an include that does not resolve on the host, or a foreign
   `.lib` is rejected before submission.
+* A printed `let` that reads a `.meas` result — `let m_pulse_ms =
+  (trel1-1.001e-3)*1e3` where `trel1` is a `meas` line, which is how most
+  `tb.json` manifests derive a measurement — cannot ride a scalar request: klt
+  places a `spice` measurement at file scope, where ngspice runs it only after
+  the whole `.control` block, so the `expr` lets cannot see it (on the fleet
+  every such `let` failed with `RHS "<name>" invalid` while the card itself
+  printed a value; found by #761). `translate_deck` emits such a deck as a
+  one-step `analysis_steps[]` request instead: klt runs the cards as `meas`
+  control commands right after the step's analysis, the step's `expr` lets read
+  them by bare name exactly as the local deck does, and each printed name comes
+  back as a klt-derived top-level measurement (`s1.raw_<name>`), so the
+  returned log still carries the `m_<name> = <value>` line the parsers read.
+  Measured on `por-output-chain-pulse` post-layout at `tt_27c_3.30v`: the eight
+  `m_*` lines of the batch log and of a local `ngspice -b` run of the same deck
+  are byte-for-byte identical.
+* A deck that solves more than once and measures a later solve with `meas`
+  lines — `sim/temp-core-loop-stability`, `op` then `ac dec 30 1 10g` — is an
+  `analysis_steps[]` request in which every control-block line rides the solve
+  it follows (#768; before that, `translate_deck` refused the deck and the
+  bench could not run on the fleet). A `meas` card is its own step's `spice`
+  measurement, a helper `let` nobody prints is an `intermediate` of its own
+  step, and a printed `let` is that step's `expr`. ngspice resolves a bare
+  name in the current plot alone, so the deck reaches the first solve's
+  helpers only plot-qualified (`op1.dc_vptat`); that reference is rewritten to
+  the step (`s1.dc_vptat`), which klt binds to the plot it captured for the
+  step. A later solve that reads an earlier solve's vector by bare name, a
+  `print` after a further solve, a name defined twice, a file-scope card and
+  a card whose `.meas` type differs from the solve it follows are rejected
+  before submission rather than inlined: the local deck fails the same way
+  (`RHS "<name>" invalid`), where the inlining would silently re-evaluate the
+  expression in the later solve's plot. Measured on the post-layout bench's
+  81-point grid (record `20261205-125404-ec9477f`, client and runner klt
+  `0.9.0`): at `tt_27c_3.30v` the ten `m_*` lines of the fleet log and of a
+  local `ngspice -b` run of the byte-identical deck are byte-for-byte
+  identical.
+* A `.control` `if`/`else`/`end` is not expressible either: a request has no
+  control flow. `por-brownout-slew` branched on a measured value to run one of
+  three per-supply measurement window sets, which kept it off the fleet (#766);
+  its generator now measures all three window sets unconditionally under
+  distinct names and the manifest's `measure` expression selects among them.
+  A `measure` expression is an ngspice `let`, so it can select with ngspice's
+  ternary (`vdd_settled gt 3.465 ? x_hi : x_lo`). Spell the comparison
+  `gt`/`lt`/`ge`/`le`/`eq`/`ne`: klt refuses a bare `<`/`>` in a request
+  expression (I/O redirection in the control language). None of the window
+  sets comes back absent -- every card is a `min` over a window or a `find` at
+  an instant inside the transient -- so `run_grid`'s strictness about absent
+  measurements is unchanged. Measured on the 2.30 mV/µs rung post-layout
+  (2026-12-05, client and runner klt `0.9.0`, three fleet jobs): the seven
+  `m_*` lines of the batch log, of a local run of the same deck, and of a
+  local run of the deck that carried the `if` are byte-for-byte identical at
+  all 81 corners.
 * `klt sim` runs the analysis as a `.control` command, where ngspice does not
   expand `.param` braces (`tran 2e-06 {stop_s}` is a TSTOP of zero there). A
   `{name}` in the analysis line is therefore replaced with the deck's own
@@ -518,8 +620,9 @@ field names the batch backend and klt version instead of a local ngspice.
   are `measurement`/`no_such_vector` stays `ok` with the value absent;
   `run_grid` is strict and requires every measurement.
 * Scratch (staged body, `request.json`, klt artifacts) goes under
-  `control/batch/` (git-ignored) or `<workdir>/batch/`; `run_grid` also copies
-  `klt-*.request.json` / `klt-*.report.json` next to the record's logs.
+  `control/batch/` (git-ignored) or `<workdir>/batch/`; `run_grid` and
+  `run_mc.py` also copy `klt-*.request.json` / `klt-*.report.json` next to
+  the record's logs, named after the group (`run_mc.py`: the binding point).
 * Each control deck is its own request (their measurement cards differ), so a
   60- or 324-deck control is that many fleet submissions, bounded by `--jobs`
   / the script's worker count; a fleet concurrency-cap refusal is retried with

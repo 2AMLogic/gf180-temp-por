@@ -63,10 +63,11 @@ RECORDS_DIR = EXPERIMENT_DIR / "records"
 
 sys.path.insert(0, str(EXPERIMENT_DIR.parent))
 
+from harness import evidence_store  # noqa: E402
 from harness.cliutil import add_author_arg, now_iso, write_derived_record  # noqa: E402
 from harness.corners import parse_corner_id  # noqa: E402
 from harness.report import RecordExists, source_provenance  # noqa: E402
-from harness.runner import load_points  # noqa: E402
+from harness.runner import load_points, raw_logs_for  # noqa: E402
 
 SOURCE_EXPERIMENT_DIR = SOURCE_CORNERS_DIR.parent
 
@@ -119,6 +120,13 @@ def render(
     por_iq_best = min(rows, key=lambda r: r["por_iq_ua"])
     total_worst = max(rows, key=lambda r: r["iq_total_ua"])
     total_best = min(rows, key=lambda r: r["iq_total_ua"])
+    logs = raw_logs_for(SOURCE_CORNERS_DIR, record_id)
+    logs_cited = f"`{logs.citation}`" + (
+        ", which names the logs in the artifact store" if logs.stored else ""
+    )
+    raw_logs_link = f"`{logs.citation}`" + (
+        " (fetched from the artifact store it names)" if logs.stored else ""
+    )
 
     overall = "FAIL" if por_iq_fail else "PASS"
     overall_total = "FAIL" if total_fail else "PASS"
@@ -142,8 +150,7 @@ def render(
         f"computed by `sim/por-iq/analyze_por_iq.py` from the raw per-point "
         f"`m_iq_por_ua`/`m_iq_total_ua` measurements of "
         f"`sim/temp-accuracy-vt/`'s record `{record_id}` "
-        f"(`sim/temp-accuracy-vt/corners/{record_id}/`), whose own **Netlist "
-        f"provenance** field reads: "
+        f"({logs_cited}), whose own **Netlist provenance** field reads: "
         f"{source_provenance(SOURCE_EXPERIMENT_DIR, record_id)} "
         "That source record keeps its own checks and its own "
         "PASS/FAIL and remains the primary evidence for the state it "
@@ -255,7 +262,7 @@ def render(
         "",
         "- **Links**:",
         f"  - Source record: `sim/temp-accuracy-vt/records/{record_id}.md`",
-        f"  - Raw logs derived from: `sim/temp-accuracy-vt/corners/{record_id}/`",
+        f"  - Raw logs derived from: {raw_logs_link}",
         "  - Derivation script: `sim/por-iq/analyze_por_iq.py`",
         "- **Deviation from the standard experiment layout**: this "
         "experiment has no `testbench/`, `netlist-snapshots/`, or `corners/` "
@@ -303,7 +310,11 @@ def main(argv: list[str] | None = None) -> int:
     add_author_arg(parser)
     args = parser.parse_args(argv)
 
-    points = load_points(SOURCE_CORNERS_DIR, args.record_id)
+    try:
+        points = load_points(SOURCE_CORNERS_DIR, args.record_id)
+    except evidence_store.EvidenceStoreError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     rows = standard_grid_rows(points)
     if not rows:
         print("no standard-grid points with iq_por_ua/iq_total_ua found", file=sys.stderr)

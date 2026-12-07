@@ -13,6 +13,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -22,10 +23,14 @@ from unittest.mock import patch
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
-from harness import mc_report, montecarlo, testbench  # noqa: E402
+from harness import (  # noqa: E402
+    evidence_store, klt_batch, mc_report, montecarlo, testbench,
+)
 from harness.montecarlo import BindingPoint, ManifestError, McPoint  # noqa: E402
 from harness.runner import PointResult  # noqa: E402
-from testutil import fake_pdk, published  # noqa: E402
+from testutil import (  # noqa: E402
+    fake_klt_get, fake_pdk, fetch_logs_through, published, stored_manifest,
+)
 
 
 class BindingPointTests(unittest.TestCase):
@@ -444,6 +449,38 @@ class LoadSamplesTests(unittest.TestCase):
             out = montecarlo.load_samples(tb, self.RECORD_ID, errors="replace", strict=False)
         self.assertEqual([s.sample for s in out["a"]], [0])
 
+    def test_a_record_whose_logs_are_only_in_the_artifact_store_is_fetched(self):
+        """#765: nothing committed under the experiment's own ``corners/``,
+        but a manifest naming the samples in the store."""
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        tb = self._experiment(
+            root / "sim",
+            {"binding_points": self.BINDING_POINTS},
+            {},
+            corners=root / "elsewhere",
+        )
+        log = "a_tt_27c_3.30v_s0.log"
+        manifest = root / evidence_store.manifest_relpath("an-mc-experiment", self.RECORD_ID)
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(
+            stored_manifest("an-mc-experiment", self.RECORD_ID, {log: self._log(vout=1.0)})
+        )
+        run = fake_klt_get(
+            {f"an-mc-experiment/{self.RECORD_ID}/corners/{log}": self._log(vout=1.0)}
+        )
+        with patch.object(evidence_store, "fetch_logs", fetch_logs_through(run)):
+            out = montecarlo.load_samples(tb, self.RECORD_ID)
+        self.assertEqual(
+            [(s.label, s.sample, s.measurements) for s in out["a"]],
+            [("a", 0, {"vout": 1.0})],
+        )
+        self.assertEqual(out["b"], [])
+        self.assertFalse((tb.directory.parent / "corners").exists())
+        self.assertEqual(
+            [p.name for p in (root / "sim" / ".work").rglob("*.log")], [log]
+        )
+
 
 class DeckCompositionTests(unittest.TestCase):
     def setUp(self):
@@ -519,6 +556,34 @@ class DeckCompositionTests(unittest.TestCase):
             "MC deck tail drifted off deck_control_block()'s shape "
             f"(#597); tail now:\n{self.deck[-300:]}",
         )
+
+    def test_fleet_deck_is_the_local_deck_with_its_files_respelled_for_transport(self):
+        """#767: a ``klt sim`` deck-list request ships the deck byte-for-byte
+        and cannot stage an absolute include, so the fleet deck is the local
+        deck with the PDK files named through ``$PDK_ROOT`` and the fragment
+        by its bare name -- and not one other line different."""
+        fleet = montecarlo.compose_mc_deck_for_fleet(self.tb, self.pdk, self.point)
+        local, shipped = self.deck.splitlines(), fleet.splitlines()
+        self.assertEqual(len(local), len(shipped))
+        self.assertEqual([a for a, b in zip(local, shipped) if a != b],
+                         [f'.include "{self.pdk.design_include}"']
+                         + [f'.lib "{self.pdk.model_lib}" {s}' for s in self.point.corner.sections]
+                         + [f'.include "{self.tb.netlist}"'])
+        self.assertEqual([b for a, b in zip(local, shipped) if a != b],
+                         ['.include "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/design.ngspice"']
+                         + [f'.lib "$PDK_ROOT/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" {s}'
+                            for s in self.point.corner.sections]
+                         + [f'.include "{self.tb.netlist.name}"'])
+        self.assertIn(f".option seed={self.point.seed}", fleet)
+
+    def test_fleet_deck_refuses_to_ship_a_deck_it_cannot_respell(self):
+        """The respelling finds the very lines ``compose_mc_deck`` wrote: a
+        composer that stops writing one is refused, never shipped with a host
+        path the fleet cannot read."""
+        with patch.object(montecarlo, "compose_mc_deck", return_value="* nothing to respell\n"):
+            with self.assertRaises(klt_batch.BatchIncompatible) as ctx:
+                montecarlo.compose_mc_deck_for_fleet(self.tb, self.pdk, self.point)
+        self.assertIn("no longer writes", str(ctx.exception))
 
 
 class DeriveTempTrimTests(unittest.TestCase):

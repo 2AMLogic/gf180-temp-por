@@ -73,8 +73,9 @@ def build_parser() -> argparse.ArgumentParser:
     cliutil.add_common_run_args(parser, "no_write", "quiet")
     klt_batch.add_backend_argument(parser)
     parser.add_argument("--max-in-flight", type=int, default=4, metavar="N",
-                        help="batch backend: requests in flight at once in the single "
-                             "`klt sim --batch-set` submission (default 4)")
+                        help="batch backend: binding-point requests in flight at once in the "
+                             "single `klt sim --batch-set` submission (default 4; each "
+                             "request is one deck list, so one fleet job)")
     parser.add_argument("--wait-for-capacity", type=int, default=600, metavar="SECONDS",
                         help="batch backend: wait up to SECONDS for fleet capacity per "
                              "request (default 600)")

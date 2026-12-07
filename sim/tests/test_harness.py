@@ -19,9 +19,13 @@ from unittest import mock
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
-from harness import cli, cliutil, corners, klt_batch, montecarlo, report, runner, testbench  # noqa: E402
+from harness import (  # noqa: E402
+    cli, cliutil, corners, evidence_store, klt_batch, montecarlo, report, runner, testbench,
+)
 from harness.pdk import PdkNotFound  # noqa: E402
-from testutil import fake_pdk, published  # noqa: E402
+from testutil import (  # noqa: E402
+    fake_klt_get, fake_pdk, fetch_logs_through, published, stored_manifest,
+)
 
 import run_mc  # noqa: E402
 
@@ -726,6 +730,150 @@ class LoadPointsTests(unittest.TestCase):
         self.assertEqual(
             runner.load_points(self.record.parent, "rec", errors="replace"),
             {"a_tt_25c_3.30v_s0000": {"probe": 1.5}, "notes": {}},
+        )
+
+
+class ManifestOnlyRecordTests(unittest.TestCase):
+    """#765: a record minted under DR-030 keeps its logs in the artifact store,
+    so ``load_points`` finds nothing committed and resolves the record through
+    its artifact manifest instead -- into scratch, never into the tracked tree.
+    #769: ``raw_logs_for`` says which of the two a record is, so a derived
+    record cites that manifest rather than the ``corners/`` it never had."""
+
+    RECORD_ID = "20261205-100529-2de05f7"
+    EXPERIMENT = "an-experiment"
+    LOGS = {"tt_27c_3.30v.log": "m_vout = 1.5\n", "ss_-40c_2.97v.log": "m_vout = 1.4\n"}
+    POINTS = {"tt_27c_3.30v": {"vout": 1.5}, "ss_-40c_2.97v": {"vout": 1.4}}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.corners = self.root / "sim" / self.EXPERIMENT / report.CORNERS_DIR
+        self.corners.mkdir(parents=True)
+        self.manifest = self.root / evidence_store.manifest_relpath(
+            self.EXPERIMENT, self.RECORD_ID
+        )
+        self.manifest.parent.mkdir(parents=True)
+        self.manifest.write_text(
+            stored_manifest(self.EXPERIMENT, self.RECORD_ID, self.LOGS)
+        )
+        self.scratch = (
+            evidence_store.fetch_dir_for(
+                self.root / "sim" / ".work", self.EXPERIMENT, self.RECORD_ID
+            )
+            / evidence_store.STAGE_CORNERS
+        )
+
+    def store(self):
+        return fake_klt_get(
+            {
+                f"{self.EXPERIMENT}/{self.RECORD_ID}/corners/{name}": text
+                for name, text in self.LOGS.items()
+            }
+        )
+
+    def load(self, run, env=None, **kwargs):
+        with mock.patch.object(
+            evidence_store, "fetch_logs", fetch_logs_through(run, env=env)
+        ):
+            return runner.load_points(self.corners, self.RECORD_ID, **kwargs)
+
+    def test_the_logs_are_fetched_into_scratch_and_read_from_there(self):
+        self.assertEqual(self.load(self.store()), self.POINTS)
+        self.assertEqual(
+            {p.name: p.read_text() for p in self.scratch.iterdir()}, self.LOGS
+        )
+        self.assertEqual(list((self.root / "sim" / self.EXPERIMENT).rglob("*.log")), [])
+
+    def test_a_committed_log_directory_is_read_in_place_even_if_a_manifest_exists(self):
+        committed = self.corners / self.RECORD_ID
+        committed.mkdir()
+        (committed / "tt_27c_3.30v.log").write_text("m_vout = 1.0\n")
+        with mock.patch.object(
+            evidence_store, "fetch_logs", side_effect=AssertionError("fetched a committed record")
+        ):
+            self.assertEqual(
+                runner.load_points(self.corners, self.RECORD_ID),
+                {"tt_27c_3.30v": {"vout": 1.0}},
+            )
+
+    def test_without_a_broker_the_record_fails_with_the_fleet_worker_hint(self):
+        run = self.store()
+        with self.assertRaisesRegex(
+            evidence_store.EvidenceStoreError, "KLT_ARTIFACT_BROKER is not set: .*fleet worker"
+        ):
+            self.load(run, env={})
+        self.assertEqual(run.calls, [])
+        self.assertFalse((self.root / "sim" / ".work").exists())
+        self.assertFalse((self.corners / self.RECORD_ID).exists())
+
+    def test_a_record_with_neither_logs_nor_a_manifest_names_both_places(self):
+        missing = "20260101-000000-abcdef0"
+        with self.assertRaisesRegex(
+            FileNotFoundError,
+            rf"no raw logs at .*/an-experiment/corners/{missing}"
+            rf" and no artifact manifest at .*/an-experiment-{missing}\.manifest\.json",
+        ):
+            runner.load_points(self.corners, missing)
+
+    def test_a_stored_record_is_cited_by_its_manifest_without_being_fetched(self):
+        with mock.patch.object(
+            evidence_store, "fetch_logs", side_effect=AssertionError("fetched to cite")
+        ):
+            self.assertEqual(
+                runner.raw_logs_for(self.corners, self.RECORD_ID),
+                runner.RawLogs(
+                    "manifests/artifacts/"
+                    f"{self.EXPERIMENT}-{self.RECORD_ID}.manifest.json",
+                    stored=True,
+                ),
+            )
+        self.assertFalse((self.root / "sim" / ".work").exists())
+
+    def test_a_committed_record_is_cited_by_its_directory_as_it_is_read(self):
+        """The reader and the citer agree, manifest or no manifest (#769)."""
+        (self.corners / self.RECORD_ID).mkdir()
+        with mock.patch.object(
+            evidence_store, "fetch_logs", side_effect=AssertionError("fetched a committed record")
+        ):
+            logs = runner.raw_logs_for(self.corners, self.RECORD_ID)
+            self.assertEqual(
+                runner.log_dir_for(self.corners, self.RECORD_ID),
+                self.corners / self.RECORD_ID,
+            )
+        self.assertEqual(
+            logs,
+            runner.RawLogs(
+                f"sim/{self.EXPERIMENT}/corners/{self.RECORD_ID}/", stored=False
+            ),
+        )
+
+    def test_a_record_with_neither_logs_nor_a_manifest_cannot_be_cited(self):
+        missing = "20260101-000000-abcdef0"
+        with self.assertRaisesRegex(
+            FileNotFoundError,
+            rf"no raw logs at .*/an-experiment/corners/{missing}"
+            rf" and no artifact manifest at .*/an-experiment-{missing}\.manifest\.json",
+        ):
+            runner.raw_logs_for(self.corners, missing)
+
+    def test_errors_is_passed_through_to_the_fetched_logs(self):
+        self.manifest.write_text(
+            stored_manifest(
+                self.EXPERIMENT, self.RECORD_ID, {"tt_27c_3.30v.log": b"25\xb0C\nm_vout = 1.5\n"}
+            )
+        )
+        run = fake_klt_get(
+            {
+                f"{self.EXPERIMENT}/{self.RECORD_ID}/corners/tt_27c_3.30v.log":
+                    b"25\xb0C\nm_vout = 1.5\n"
+            }
+        )
+        with self.assertRaises(UnicodeDecodeError):
+            self.load(run)
+        self.assertEqual(
+            self.load(run, errors="replace"), {"tt_27c_3.30v": {"vout": 1.5}}
         )
 
 

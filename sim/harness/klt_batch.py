@@ -21,6 +21,9 @@ reuse it instead of re-implementing request staging):
 * :func:`run_units` -- stage, submit via ``klt sim --backend batch``, validate
   the report and copy each corner's raw log byte-for-byte to the unit's
   destination. Returns one :class:`UnitOutcome` per unit, in input order.
+* :func:`run_decks` -- the deck-list counterpart of :func:`run_units`
+  (#767): pre-composed decks (:class:`DeckUnit`) shipped byte-for-byte, one
+  request -- one fleet job -- per group.
 * :func:`measurement_specs` -- a testbench manifest's ``checks`` -> the
   per-measurement ``limits`` / ``spec_row`` klt grades each corner against.
 
@@ -70,6 +73,37 @@ to a file-scope ``.meas`` card); this is a text transform whose numerical
 equivalence to the local run is verified out-of-band, not here. Any other
 control command (``write``, ``alter`` ...) is rejected.
 
+A ``print``ed ``let`` that reads the result of a ``meas`` line is the one
+shape a scalar request cannot carry. klt places a ``spice`` measurement at
+file scope, where ngspice runs it only after the whole ``.control`` block, so
+the ``expr`` lets cannot see it: on the fleet every such ``let`` failed with
+``RHS "<name>" invalid`` while the card itself printed a value. Such a deck
+becomes a one-step ``analysis_steps[]`` request instead. klt runs a
+step-scoped card as a ``meas`` control command right after the step's
+analysis, the step's ``expr`` lets then read it by bare name exactly as the
+local deck does, and the printed names come back as klt-derived top-level
+``expr`` measurements (``s1.raw_<name>``). The step keeps the control block's
+own line order, so a helper ``let`` a card reads is sent as an ``intermediate``
+and the card keeps the text the deck wrote: control mode reads the scalar
+route's ``par('...')`` inlining as a vector name. Every testbench whose
+``measure`` block derives a quantity from ``.meas`` results -- most of this
+repo's -- takes that route; before it existed the batch backend could run
+only ``let``/``print``-only testbenches (found by #761's post-layout re-run).
+
+Several solves with ``.meas`` cards (#768). A deck that solves more than once
+and measures a later solve with ``meas`` lines --
+``sim/temp-core-loop-stability``, ``op`` then ``ac`` -- takes both step routes
+at once: every control-block line rides the solve it follows. A card is its
+own step's ``spice`` measurement, a helper ``let`` nobody prints is an
+``intermediate`` of its own step, and a printed ``let`` is that step's
+``expr``. ngspice resolves a bare name in the current plot alone, so a later
+solve reaches an earlier solve's ``let`` only plot-qualified
+(``op1.dc_vptat``); that becomes the step's own reference (``s1.dc_vptat``),
+which klt rewrites to the plot it captured for that step. A later solve that
+reads an earlier solve's vector by bare name is refused rather than inlined:
+the local deck fails the same way (``RHS "<name>" invalid``), whereas the
+inlining would silently re-evaluate the expression in the later solve's plot.
+
 Trace decks (#721). The one further shape is the ``wrdata`` deck the
 ``runner.run_deck_trace`` controls compose: a file-scope analysis, then ``run``
 and ``wrdata <file> <vectors>``. ``wrdata`` cannot run on the fleet (klt owns
@@ -86,6 +120,20 @@ that is missing, malformed, or lacks a probed vector is an error outcome.
 The rawfile carries the solver's full-precision values where ``wrdata`` rounds
 to ``numdgt`` digits, so the recovered trace differs from a local one only by
 that rounding (measured out-of-band, see #721).
+
+Deck-list requests (#767). Some decks cannot share a corner request: a Monte
+Carlo sample's seed is written into its own deck (``.option seed=<n>``), so
+every body is distinct and :func:`group_units` cannot merge two of them --
+on the fleet that was one job per sample. A deck-list request (``decks[]``)
+transports them instead: klt composes, parses and grades nothing, it runs
+each deck verbatim with ``ngspice -b`` in its own directory and returns the
+engine's two streams. :class:`DeckUnit` is such a deck, :func:`run_decks`
+submits them, and both stand on the same staging, submission and fleet-gate
+seam as the corner path, so every invariant above holds for a deck unit too.
+A deck unit's log is klt's two byte-exact stream files joined exactly as the
+local runner joins ngspice's own stdout and stderr; a unit is ``ok`` only
+when klt ran the very deck this harness composed (``deck_sha256``) to a
+clean engine exit.
 """
 
 from __future__ import annotations
@@ -153,6 +201,16 @@ _SPEC_ROW_RE = re.compile(r"\A`?spec/target-spec\.md#([a-z0-9-]+)")
 #: than a path: the sim harness is importable on its own and must not depend
 #: on the signoff package.
 _SPEC_ANCHOR_RE = re.compile(r'<a id="([a-z0-9-]+)"></a>`')
+#: A deck-list request's report discriminator (klt #2804), the two byte-exact
+#: engine streams every unit directory holds, and the ``.spiceinit`` a
+#: request stages beside its decks (#767).
+DECK_MODE = "decks"
+_DECK_STDOUT = "stdout.bin"
+_DECK_STDERR = "stderr.bin"
+_DECK_SPICEINIT = ".spiceinit"
+#: klt's own allowance on top of a deck-list job's serial bound (the sum of
+#: its unit timeouts): what the fleet gives the job, so what the client waits.
+_DECK_JOB_SLACK_S = 120
 
 
 class BatchError(RuntimeError):
@@ -441,12 +499,14 @@ class BatchUnit:
     measurements: tuple[tuple[str, str, str], ...]  # (name, "spice"|"expr", text)
     init: tuple[str, ...]          # .spiceinit lines
     timeout_s: int = DEFAULT_TIMEOUT_S
-    #: Several solves of one corner (route (a), #440): ordered
+    #: Several solves of one corner (route (a), #440), or one solve whose
+    #: ``meas`` results are read back by ``let``s (route (c)): ordered
     #: ``(step name, (kind, args), step measurements)`` rows sent as klt's
     #: ``analysis_steps[]``. Empty for the ordinary single-analysis unit. In a
     #: stepped unit ``measurements`` are the *derived* top-level entries
     #: (``expr`` over ``<step>.<measurement>``), named as the deck's own
-    #: ``print``ed vectors, so callers read the same names either way.
+    #: ``print``ed vectors, so callers read the same names either way. A step
+    #: measurement's form is ``spice``, ``expr`` or ``intermediate``.
     steps: tuple[tuple[str, tuple[str, str], tuple[tuple[str, str, str], ...]], ...] = ()
     #: Ratified pass/fail envelopes for this unit's measurements, sorted by
     #: name (#496): what ``measurements[].limits`` / ``.spec_row`` carry, so
@@ -462,6 +522,34 @@ class BatchUnit:
     @property
     def process_name(self) -> str | None:
         return None if self.process is None else "+".join(self.process)
+
+
+@dataclass(frozen=True)
+class DeckUnit:
+    """One pre-composed deck in a ``klt sim`` deck-list request (#767).
+
+    Where a corner request takes a deck apart (:func:`translate_deck`), a
+    deck-list request ships it whole: ``text`` is the deck exactly as the
+    engine reads it -- klt composes, parses and grades nothing. So it must
+    already be transportable: a PDK file named through ``$PDK_ROOT`` (the
+    executing host expands it), anything else by a path relative to the deck
+    and listed in ``includes``.
+
+    ``key`` doubles as the unit's ``decks[].id``, so it must be one path
+    segment (:func:`group_decks` refuses any other before staging).
+    """
+
+    key: str
+    #: Units sharing a group share one request, and a deck-list request is
+    #: one fleet job: the Monte Carlo path groups by binding point.
+    group: str
+    text: str                       # the deck, shipped byte-for-byte
+    log_path: Path                  # where the joined raw log must land
+    #: Files the deck names by a *relative* ``.include``/``.lib`` path (the
+    #: testbench fragment): copied beside the decks, so klt's own scan of
+    #: each deck's include closure resolves and stages them.
+    includes: tuple[Path, ...] = ()
+    timeout_s: int = DEFAULT_TIMEOUT_S
 
 
 _INCLUDE_RE = re.compile(r'^\.(?:include|inc)\s+(?:"([^"]+)"|\'([^\']+)\'|(\S+))\s*$', re.IGNORECASE)
@@ -501,6 +589,36 @@ def _inline(expr: str, lets: dict[str, str], wrap: Callable[[str], str]) -> str:
             expr,
         )
     return expr
+
+
+def _names_measured(expr: str, meas_names: set[str]) -> list[str]:
+    """The ``meas_names`` that ``expr`` reads as a bare identifier.
+
+    The same identifier rule :func:`_inline` uses: a name followed by ``(``
+    is a function call and a name preceded by ``.`` is a plot-qualified
+    reference, and neither reads a measurement.
+    """
+    return sorted(
+        name for name in meas_names
+        if re.search(rf"(?<![\w.]){re.escape(name)}(?![\w(])", expr)
+    )
+
+
+def _requalify(expr: str, refs: dict[str, str]) -> str:
+    """Rewrite every ``<plot>.<name>`` key of ``refs`` in ``expr`` to its value.
+
+    A deck reads an earlier solve's vector as ngspice's plot-qualified
+    ``op1.dc_vptat``; a stepped request names that solve by its step
+    (``s1.dc_vptat``). The plot name must start its own token and the vector
+    name must end it, so ``op1.dc_vpg`` does not match inside
+    ``op1.dc_vpgfb``.
+    """
+    if not refs:
+        return expr
+    pattern = re.compile(
+        r"(?<![\w.@$])(" + "|".join(sorted(map(re.escape, refs), key=len, reverse=True)) + r")(?!\w)"
+    )
+    return pattern.sub(lambda m: refs[m.group(1)], expr)
 
 
 _BRACE_RE = re.compile(r"\{([^{}]*)\}")
@@ -586,16 +704,40 @@ def translate_deck(
     lets: dict[str, str] = {}          # name -> fully expanded expression
     printed: list[tuple[str, int]] = []   # (let name, index of the solve it follows)
     meas: list[tuple[str, str, str]] = []
+    meas_names: set[str] = set()       # results of the deck's own control-block `meas` lines
+    order: dict[str, int] = {}         # control-block `meas` / `let` name -> line position
+    cards: dict[str, str] = {}         # control-block `meas` name -> its card as the deck wrote it
+    card_types: dict[str, str] = {}    # control-block `meas` name -> the `.meas` type it names
+    control_order: list[tuple[str, str, int]] = []   # ("meas" | "let", name, index of the solve it follows)
+    solve_of: dict[str, int] = {}      # control-block `meas` / `let` name -> index of the solve it follows
+    file_scope_meas: str | None = None # the first file-scope `.meas` card's name, if any
     lifted: dict[str, float] = {}
     params: dict[str, str] = {}        # plain-number .param cards kept in the body
     trace_file: str | None = None
     trace_vectors: tuple[str, ...] = ()
     in_control = False
+    position = -1            # control-block line counter: `meas` before `let` or after
 
     def add_meas(name: str, form: str, text_: str) -> None:
         if any(m[0] == name for m in meas):
             raise BatchIncompatible(f"{key}: duplicate measurement name {name!r}")
         meas.append((name, form, text_))
+
+    def refuse_earlier_solve(expr: str, what: str) -> None:
+        # ngspice resolves a bare name in the current plot alone. Once a
+        # further solve has run, a vector of an earlier solve is reachable
+        # only through that plot's name (`op1.dc_vptat`); the local deck
+        # fails here with `RHS "<name>" invalid`. Inlining the earlier `let`
+        # instead would re-evaluate its expression in the later solve's plot
+        # and report a wrong value.
+        at = len(extra_analyses)
+        earlier = {n for n, i in solve_of.items() if i < at}
+        hit = _names_measured(expr, earlier)
+        if hit:
+            raise BatchIncompatible(
+                f"{key}: {what} reads {', '.join(hit)} from an earlier solve by bare name; "
+                "qualify it with that solve's plot name (e.g. `op1.<name>`)"
+            )
 
     def set_analysis(kind: str, args: str, *, control: bool = False) -> None:
         nonlocal analysis
@@ -618,6 +760,7 @@ def translate_deck(
         low = stripped.lower()
 
         if in_control:
+            position += 1
             if low == ".endc":
                 in_control = False
             elif low == "run":
@@ -652,12 +795,24 @@ def translate_deck(
                 set_analysis(m.group(1), m.group(2), control=True)
             elif _LET_RE.match(stripped):
                 m = _LET_RE.match(stripped)
+                refuse_earlier_solve(m.group(2), f"`let {m.group(1)}`")
                 lets[m.group(1)] = _inline(m.group(2).strip(), lets, lambda e: f"({e})")
+                order.setdefault(m.group(1), position)
+                control_order.append(("let", m.group(1), len(extra_analyses)))
+                solve_of[m.group(1)] = len(extra_analyses)
             elif low.startswith("print "):
                 for name in stripped.split()[1:]:
                     if name not in lets:
                         raise BatchIncompatible(
                             f"{key}: `print {name}` of something that is not a `let` vector"
+                        )
+                    # ngspice prints from the current plot: after a further
+                    # solve the vector sits in an earlier one and nothing
+                    # prints.
+                    if solve_of[name] != len(extra_analyses):
+                        raise BatchIncompatible(
+                            f"{key}: `print {name}` is not in the solve that defined it; "
+                            "move it next to its `let`"
                         )
                     printed.append((name, len(extra_analyses)))
             elif low.startswith("meas"):
@@ -666,8 +821,19 @@ def translate_deck(
                     raise BatchIncompatible(f"{key}: unsupported measurement command: {stripped}")
                 head = stripped.split(None, 3)
                 tail = head[3] if len(head) > 3 else ""
+                refuse_earlier_solve(tail, f"`meas {m.group(2)}`")
+                card = f".meas {m.group(1).lower()} {m.group(2)} {tail}".rstrip()
                 tail = _inline(tail, lets, lambda e: f"par('{e}')")
                 add_meas(m.group(2), "spice", f".meas {m.group(1).lower()} {m.group(2)} {tail}".rstrip())
+                # The step form (below) runs the card in control mode, where
+                # the deck's own `let` names are vectors and `par('...')` is
+                # not: there the card keeps the text the deck wrote.
+                cards[m.group(2)] = card
+                card_types[m.group(2)] = m.group(1).lower()
+                meas_names.add(m.group(2))
+                order.setdefault(m.group(2), position)
+                control_order.append(("meas", m.group(2), len(extra_analyses)))
+                solve_of[m.group(2)] = len(extra_analyses)
             else:
                 raise BatchIncompatible(
                     f"{key}: control command not expressible in a klt sim request: {stripped}"
@@ -684,6 +850,8 @@ def translate_deck(
             m = _MEAS_RE.match(stripped)
             if m.group(1).lower() == "op":
                 raise BatchIncompatible(f"{key}: `.meas op` is not supported by ngspice/klt")
+            if file_scope_meas is None:
+                file_scope_meas = m.group(2)
             add_meas(m.group(2), "spice", stripped)
         elif low.startswith((".tran", ".op", ".dc", ".ac")) and _ANALYSIS_RE.match(stripped):
             m = _ANALYSIS_RE.match(stripped)
@@ -774,25 +942,111 @@ def translate_deck(
     analysis = (analysis[0], _resolve_analysis_args(analysis[1], params, lift_params, key))
     if temp_c is None:
         raise BatchIncompatible(f"{key}: no .temp card; the temperature axis would be undefined")
+    reads = {name: _names_measured(lets[name], meas_names) for name, _ in printed}
+    for name, read in reads.items():
+        ahead = [n for n in read if order[n] > order[name]]
+        if ahead:
+            # ngspice would refuse the local deck the same way (`let` runs
+            # before the `meas` leaves a vector), so it is refused here rather
+            # than silently succeeding on the fleet, where every card runs first.
+            raise BatchIncompatible(
+                f"{key}: `let {name}` reads `meas` result(s) {', '.join(ahead)} before "
+                "that `meas` runs"
+            )
     steps: list = []
     if extra_analyses:
-        if meas:
-            raise BatchIncompatible(
-                f"{key}: `.meas` cards in a deck with more than one solve are not "
-                "expressible as analysis_steps (use `let`/`print` vectors)"
-            )
         if trace_file is not None:
             raise BatchIncompatible(
                 f"{key}: wrdata in a deck with more than one solve: klt refuses "
                 "`options.waveforms` for `analysis_steps`, so no rawfile would come back"
             )
+        if file_scope_meas is not None:
+            # ngspice runs a file-scope card once, after the whole `.control`
+            # block, against the last solve: it belongs to no step.
+            raise BatchIncompatible(
+                f"{key}: file-scope `.meas` card `{file_scope_meas}` in a deck with more "
+                "than one solve: it belongs to no single step (write it as a control-block "
+                "`meas` after the solve it measures)"
+            )
+        defined: dict[str, int] = {}
+        for _, name, at in control_order:
+            if name in defined:
+                raise BatchIncompatible(
+                    f"{key}: `{name}` is defined more than once in a deck with more than one "
+                    "solve; a plot-qualified read could not tell which definition it names"
+                )
+            defined[name] = at
         every = [analysis, *((k, _resolve_analysis_args(a, params, lift_params, key))
                              for k, a in extra_analyses)]
+        # ngspice names a solve's plot `<kind><n>`, n counting that kind's
+        # solves (`op1`, `ac1`). A later solve reaches an earlier solve's
+        # `let` only through that name (`op1.dc_vptat`); the request names
+        # the solve by its step instead, and klt rewrites the reference to
+        # the plot it captured for that step (#768).
+        plot_name: dict[int, str] = {}
+        nth: dict[str, int] = {}
+        for i, (kind, _) in enumerate(every):
+            nth[kind] = nth.get(kind, 0) + 1
+            plot_name[i] = f"{kind}{nth[kind]}"
+        printed_names = {name for name, _ in printed}
+        # a printed `let` is its step's `raw_<name>` vector
+        local = {name: (f"raw_{name}" if name in printed_names else name) for name in defined}
+        meas = []   # the cards ride their step; the top-level entries are derived
         for i, (kind, args) in enumerate(every):
-            step_meas = tuple((f"raw_{n}", "expr", lets[n]) for n, at in printed if at == i)
-            steps.append((f"s{i + 1}", (kind, args), step_meas))
+            refs = {f"{plot_name[j]}.{name}": f"s{j + 1}.{local[name]}"
+                    for name, j in defined.items() if j < i}
+            step_meas = []
+            for entry, name, at in control_order:
+                if at != i:
+                    continue
+                if entry == "meas":
+                    if card_types[name] != kind:
+                        # klt refuses it: a step-scoped card measures its own step's analysis
+                        raise BatchIncompatible(
+                            f"{key}: `.meas {card_types[name]}` card `{name}` follows the `{kind}` "
+                            "solve; a step-scoped card measures the analysis it follows"
+                        )
+                    # the card keeps the text the deck wrote, as in the one-step form
+                    step_meas.append((name, "spice", cards[name]))
+                elif name in printed_names:
+                    step_meas.append((local[name], "expr", _requalify(lets[name], refs)))
+                else:
+                    # a helper vector nobody prints, bound in its own solve's plot
+                    step_meas.append((name, "intermediate", _requalify(lets[name], refs)))
+            steps.append((f"s{i + 1}", (kind, args), tuple(step_meas)))
         for name, at in printed:
             add_meas(name, "expr", f"s{at + 1}.raw_{name}")
+    elif any(reads.values()):
+        # A `let` that reads the result of a control-block `meas` line (route
+        # (c)): the deck runs that `meas` in control mode, where its result
+        # stays in the current plot under its own name, so a later `let` can
+        # read it. As a file-scope `.meas` card it would only run after the
+        # whole `.control` block, from which no `expr` can reach it (observed
+        # on the fleet: every such `let` failed with `RHS "<name>" invalid`
+        # while the card itself printed a value). A one-step
+        # `analysis_steps[]` restores the deck's own order: klt runs a
+        # step-scoped card "as a `meas` control command right after that
+        # step's analysis", and the step's `expr`s then read it by bare name
+        # -- the same semantics the local deck has. That also rules out the
+        # `par('...')` inlining of the scalar route here: control mode reads
+        # `par(...)` as a vector name (`no such vector as 'par(...)'`, every
+        # card of por-brownout-spurious on the fleet), so each helper `let`
+        # a card reads is sent as an `intermediate` and the card keeps the
+        # text the deck wrote.
+        step_meas = []
+        printed_names = {name for name, _ in printed}
+        for kind, name, _ in control_order:
+            if kind == "meas":
+                step_meas.append((name, "spice", cards[name]))
+            elif name in printed_names:
+                step_meas.append((f"raw_{name}", "expr", lets[name]))
+            else:
+                # a helper vector a `meas` reads: `let` only, as in the deck
+                step_meas.append((name, "intermediate", lets[name]))
+        steps = (("s1", analysis, tuple(step_meas)),)
+        meas = []
+        for name, _ in printed:
+            add_meas(name, "expr", f"s1.raw_{name}")
     else:
         for name, _ in printed:
             add_meas(name, "expr", lets[name])
@@ -852,6 +1106,25 @@ def compat_init_lines(home_spiceinit: Path | None = None) -> tuple[str, ...]:
         for ln in spiceinit_text(home_spiceinit).splitlines()
         if ln.strip() and not ln.lstrip().startswith("*")
     )
+
+
+def deck_spiceinit_text() -> str:
+    """The ``.spiceinit`` staged beside the decks of a deck-list request.
+
+    The very file :func:`runner.write_run_spiceinit` writes into a local
+    run's working directory (``set num_threads=1``, #216, plus whatever the
+    host's own ``$HOME/.spiceinit`` sets): klt runs each deck with its unit
+    directory as ``cwd``, so there ngspice reads it exactly as a local run
+    does. It goes as a deck *input* rather than as ``options.ngspice_init``
+    on purpose: a runner that predates that option on deck requests (klt
+    #5738; 0.9.0, the fleet image measured for #767) ignores it silently,
+    while a staged file is honoured by every runner -- and a client that
+    does know the option refuses the two together, so it is one or the other.
+    klayout-tools#9024 records the silent drop.
+    """
+    from .runner import spiceinit_text
+
+    return spiceinit_text()
 
 
 # --------------------------------------------------------------------------
@@ -914,7 +1187,7 @@ class BatchConfig:
 
 @dataclass
 class UnitOutcome:
-    unit: BatchUnit
+    unit: BatchUnit | DeckUnit
     status: str                       # "ok" | "error"
     message: str = ""
     log_path: Path | None = None      # the byte-exact copy, when one exists
@@ -973,6 +1246,17 @@ def _request_measurements(
                 entry["spec_row"] = spec.spec_row
         out.append(entry)
     return out
+
+
+def _step_measurement(name: str, form: str, text: str) -> dict:
+    # One `analysis_steps[].measurements[]` entry. `form` is `spice` (a .meas
+    # card klt runs as a control-mode `meas` right after the step's analysis),
+    # `expr`, or `intermediate`: a helper vector the deck `let` and a later
+    # card or `expr` reads by name, which klt `let`s into the step's plot
+    # without printing, grading or reporting it.
+    if form == "intermediate":
+        return {"name": name, "expr": text, "intermediate": True}
+    return {"name": name, form: text}
 
 
 def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
@@ -1038,7 +1322,7 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
     if first.steps:
         request["analysis_steps"] = [
             {"name": sname, "analysis": {"kind": kind, "args": args},
-             "measurements": [{"name": n, form: txt} for n, form, txt in smeas]}
+             "measurements": [_step_measurement(n, form, txt) for n, form, txt in smeas]}
             for sname, (kind, args), smeas in first.steps
         ]
     else:
@@ -1095,18 +1379,20 @@ class StagedRequest:
     #: Group name: the stage subdirectory, and the ``klt-<name>.request.json``
     #: evidence filename when the request is submitted.
     name: str
-    #: The written request JSON. Its ``netlist`` is relative to this path's
-    #: own directory, so ``klt sim <path> --dry-run`` resolves from anywhere.
+    #: The written request JSON. Its ``netlist`` (or, for a deck-list
+    #: request, its ``decks[].deck``) is relative to this path's own
+    #: directory, so ``klt sim <path> --dry-run`` resolves from anywhere.
     path: Path
     request: dict
-    units: tuple[BatchUnit, ...]
+    units: tuple[BatchUnit | DeckUnit, ...]
     #: Positions of :attr:`units` in the list they were grouped from.
     indices: tuple[int, ...] = ()
 
     @property
     def unit_count(self) -> int:
-        """Requested corners this request expands to -- its own units, not
-        counting the sparse-grid cells ``exclude`` carves back out."""
+        """Units this request holds -- the corners it expands to, not
+        counting the sparse-grid cells ``exclude`` carves back out, or the
+        decks of a deck-list request."""
         return len(self.units)
 
     @property
@@ -1116,6 +1402,14 @@ class StagedRequest:
 
 def _group_name(members: list[BatchUnit]) -> str:
     return _safe(members[0].key) + (f"+{len(members) - 1}" if len(members) > 1 else "")
+
+
+def _refuse_duplicate_keys(keys: Sequence[str]) -> None:
+    """A result keyed by a name two units share could not be attributed
+    back (and a deck-list request's ids are its unit directory names)."""
+    if len(set(keys)) != len(keys):
+        dup = sorted({k for k in keys if keys.count(k) > 1})
+        raise BatchIncompatible(f"duplicate unit keys in one submission: {', '.join(dup[:5])}")
 
 
 def group_units(units: list[BatchUnit]) -> list[list[int]]:
@@ -1129,10 +1423,7 @@ def group_units(units: list[BatchUnit]) -> list[list[int]]:
     Duplicate keys are refused -- a result keyed by a name two units share
     could not be attributed back.
     """
-    keys = [u.key for u in units]
-    if len(set(keys)) != len(keys):
-        dup = sorted({k for k in keys if keys.count(k) > 1})
-        raise BatchIncompatible(f"duplicate unit keys in one submission: {', '.join(dup[:5])}")
+    _refuse_duplicate_keys([u.key for u in units])
     groups: dict[tuple, list[int]] = {}
     for i, u in enumerate(units):
         groups.setdefault(_unit_group_key(u), []).append(i)
@@ -1165,6 +1456,118 @@ def stage_requests(units: list[BatchUnit], cfg: BatchConfig,
     """
     return [_stage_group(units, cfg, indices, named=named)
             for indices in group_units(units)]
+
+
+# --------------------------------------------------------------------------
+# deck-list request staging (#767)
+# --------------------------------------------------------------------------
+
+
+def _deck_id_problem(key) -> str | None:
+    """Why ``key`` cannot be a ``decks[].id``, else ``None``: klt uses the
+    id as the unit's directory name, so it must be one safe path segment."""
+    if not isinstance(key, str) or not key.strip():
+        return "is not a non-empty string"
+    if any(ch in key for ch in ("/", "\\", "\x00")) or key in (".", ".."):
+        return "is not a single path segment"
+    return None
+
+
+def check_deck_keys(keys: Sequence[str]) -> None:
+    """Refuse a key klt would reject as a ``decks[].id``, or that is shared.
+
+    An id doubles as its unit's directory name on the fleet, so it must be
+    one safe path segment. Called on the keys alone, before a deck is even
+    composed (:func:`runner.run_batch_decks`), so an unusable id costs
+    neither composition nor staging.
+    """
+    _refuse_duplicate_keys(keys)
+    for key in keys:
+        problem = _deck_id_problem(key)
+        if problem:
+            raise BatchIncompatible(f"deck id {key!r} {problem}")
+
+
+def group_decks(units: list[DeckUnit]) -> list[list[int]]:
+    """Indices of ``units``, grouped into one deck-list request each.
+
+    Units that share :attr:`DeckUnit.group` become one request -- and a
+    deck-list request is one fleet job -- in order of first appearance. The
+    deck-list counterpart of :func:`group_units`, and likewise the one home
+    for the rule: :func:`run_decks` groups through here and stages each
+    group with :func:`_stage_deck_group`. Keys are checked first
+    (:func:`check_deck_keys`).
+    """
+    check_deck_keys([u.key for u in units])
+    groups: dict[str, list[int]] = {}
+    for i, u in enumerate(units):
+        groups.setdefault(u.group, []).append(i)
+    return list(groups.values())
+
+
+def _build_deck_request(units: list[DeckUnit], cfg: BatchConfig) -> dict:
+    """The ``klt sim`` deck-list request for a group: one ``decks[]`` entry
+    per unit, each the deck itself plus the run ``.spiceinit`` and its own
+    timeout. It declares no corner axis, analysis or measurement -- klt
+    composes and grades nothing here -- and names the PDK only to select the
+    image (``models``): the decks say which of its files to read."""
+    first = units[0]
+    request: dict = {
+        "backend": BACKEND_BATCH,
+        "engine": "ngspice",
+        "models": {
+            "pdk": cfg.pdk.variant,
+            "lib": str(cfg.pdk.model_lib.relative_to(cfg.pdk.path)),
+        },
+        "decks": [
+            {"id": u.key, "deck": f"{u.key}.spice", "inputs": [_DECK_SPICEINIT],
+             "timeout_s": u.timeout_s}
+            for u in units
+        ],
+        "options": {"timeout_s": first.timeout_s},
+    }
+    if cfg.poll_timeout_s is not None:
+        request["batch"] = {"poll_timeout_s": cfg.poll_timeout_s}
+    return request
+
+
+def _stage_decks(members: list[DeckUnit], cfg: BatchConfig, name: str,
+                 request_name: str = "request.json") -> tuple[Path, dict]:
+    """Write one group's decks, their includes, the run ``.spiceinit`` and
+    the request into ``<stage_root>/<name>``.
+
+    Everything sits in one directory because klt resolves a deck's relative
+    include targets, and the request's own deck paths, against the deck's
+    real directory on this host.
+    """
+    stage = cfg.stage_root / name
+    stage.mkdir(parents=True, exist_ok=True)
+    for u in members:
+        (stage / f"{u.key}.spice").write_bytes(u.text.encode("utf-8"))
+    claimed: dict[str, Path] = {}
+    for source in dict.fromkeys(p for u in members for p in u.includes):
+        if source.name in claimed and claimed[source.name] != source:
+            raise BatchIncompatible(
+                f"two different includes are both staged as {source.name!r}: "
+                f"{claimed[source.name]} and {source}"
+            )
+        claimed[source.name] = source
+        shutil.copyfile(source, stage / source.name)
+    (stage / _DECK_SPICEINIT).write_text(deck_spiceinit_text())
+    request = _build_deck_request(members, cfg)
+    req_path = stage / request_name
+    req_path.write_text(json.dumps(request, indent=2) + "\n")
+    return req_path, request
+
+
+def _stage_deck_group(units: list[DeckUnit], cfg: BatchConfig, indices: list[int],
+                      *, named: bool = False) -> StagedRequest:
+    members = [units[i] for i in indices]
+    name = _safe(members[0].group)
+    req_path, request = _stage_decks(members, cfg, name,
+                                     request_name=f"{name}.json" if named else "request.json")
+    return StagedRequest(name=name, path=req_path, request=request,
+                         units=tuple(members), indices=tuple(indices))
 
 
 # --------------------------------------------------------------------------
@@ -1214,7 +1617,10 @@ def invoke_klt(req: Path, outdir: Path, cfg: BatchConfig, timeout_s: float) -> d
             report = json.loads(proc.stdout) if proc.stdout.strip() else None
         except json.JSONDecodeError:
             report = None
-        if isinstance(report, dict) and "error" not in report and "corners" in report:
+        # A corner report, or a deck-list one (#767): enough to tell a report
+        # from an error envelope; the submit path's own checks decide the rest.
+        if (isinstance(report, dict) and "error" not in report
+                and ("corners" in report or report.get("mode") == DECK_MODE)):
             return report
         message = _failure_text(report, proc.stderr)
         if (_CAP_REFUSAL in message or _CAP_REFUSAL in proc.stderr) and time.monotonic() + delay < deadline:
@@ -1450,9 +1856,18 @@ def _match(report_corners: list[dict], unit: BatchUnit) -> list[dict]:
     return hits
 
 
-def _collect_group(
-    units: Sequence[BatchUnit], report: dict, tolerate_absent: bool, cfg: BatchConfig
-) -> list[UnitOutcome]:
+def _fleet_gate(report: dict, cfg: BatchConfig) -> tuple[str, list[dict]]:
+    """Gate a report's fleet job before any unit of it is judged, and name
+    what its runner read -- the seam every batch path passes through, corner
+    and deck-list alike.
+
+    Fail closed: a report that was not executed on the fleet (no
+    ``environment.remote.job_id``) is rejected, and so is one whose runner
+    ``klt`` is not the submitting client's build (:class:`BatchRunnerMismatch`)
+    or whose runner read a model library other than the one this host
+    resolved (:class:`BatchPdkMismatch`) -- either condemns the whole run.
+    Returns ``(job_id, provenance rows)``.
+    """
     remote = (report.get("environment") or {}).get("remote")
     if not isinstance(remote, dict) or not remote.get("job_id"):
         raise BatchResultError(
@@ -1469,10 +1884,16 @@ def _collect_group(
             "submit with a klt client that matches the fleet runner (--klt), or "
             "update the runner image"
         )
-    # What the runner's PDK image actually provided, before any corner is
-    # judged: an accepted result must have been simulated against the model
-    # library the record is about to name (#468).
-    provenance = _models_lib_rows(remote, job_id, cfg)
+    # What the runner's PDK image actually provided, before anything of its
+    # run is judged: an accepted result must have been simulated against the
+    # model library the record is about to name (#468).
+    return job_id, _models_lib_rows(remote, job_id, cfg)
+
+
+def _collect_group(
+    units: Sequence[BatchUnit], report: dict, tolerate_absent: bool, cfg: BatchConfig
+) -> list[UnitOutcome]:
+    job_id, provenance = _fleet_gate(report, cfg)
     corners = report.get("corners")
     if not isinstance(corners, list):
         raise BatchResultError("report 'corners' is not a list")
@@ -1585,6 +2006,101 @@ def wrdata_text(raw_path: Path, vectors: tuple[str, ...], numdgt: int = _NUMDGT_
                         for c in columns[1:]) + " \n"
         for point in rows
     )
+
+
+def _collect_decks(units: Sequence[DeckUnit], report: dict, cfg: BatchConfig) -> list[UnitOutcome]:
+    """Deck-list counterpart of :func:`_collect_group`: the same fleet gate
+    (:func:`_fleet_gate`), then one :func:`_judge_deck` per unit, matched by
+    ``decks[].id``. A unit the report does not account for is an error
+    outcome; a duplicate id, or a unit nobody requested, condemns the whole
+    report; and what the runner read is recorded only once every unit is
+    judged."""
+    job_id, provenance = _fleet_gate(report, cfg)
+    outdir = report.get("outdir")
+    entries = report.get("units")
+    if not isinstance(outdir, str) or not outdir:
+        raise BatchResultError("report 'outdir' is not a path: the units' streams cannot be located")
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        raise BatchResultError("report 'units' is not a list of objects")
+    by_id: dict[str, dict] = {}
+    for entry in entries:
+        uid = entry.get("id")
+        if not isinstance(uid, str) or not uid:
+            raise BatchResultError("report contains a unit entry without a string id")
+        if uid in by_id:
+            raise BatchResultError(f"report contains unit {uid!r} more than once")
+        by_id[uid] = entry
+    outcomes = [_judge_deck(u, by_id.pop(u.key, None), Path(outdir), job_id) for u in units]
+    if by_id:
+        # Extra units nobody asked for: the report does not match the request.
+        raise BatchResultError(
+            f"report contains {len(by_id)} unit(s) that match no requested unit "
+            f"(e.g. {sorted(by_id)[0]!r})"
+        )
+    cfg.provenance.extend(provenance)
+    return outcomes
+
+
+def _judge_deck(u: DeckUnit, entry: dict | None, outdir: Path, job_id: str) -> UnitOutcome:
+    """One deck-list unit -> ``ok`` only if the fleet ran *this* deck to a
+    clean engine exit and returned both of its streams.
+
+    klt grades nothing on this path -- a unit is ``pass`` when ``ngspice -b``
+    exited 0 -- so the unit must agree with itself before its log is
+    accepted: no error diagnostic under ``pass``, exit code 0, and the deck
+    digest klt hashed on the runner equal to the digest of the deck this
+    harness composed (a seed that did not survive transport would otherwise
+    simulate silently as a different die). The log is then the unit's two
+    streams joined as the local runner joins them, written after every check
+    -- a unit that fails any of them leaves no log behind.
+    """
+    if entry is None:
+        return UnitOutcome(u, "error", "no result returned for this unit", job_id=job_id)
+
+    def malformed(what: str) -> UnitOutcome:
+        return UnitOutcome(u, "error", f"malformed klt result for this unit: {what}", job_id=job_id)
+
+    runtime = entry.get("duration_s")
+    seconds = 0.0 if runtime is None else _finite(runtime)
+    if seconds is None:
+        return malformed(f"duration_s is not a finite number: {runtime!r}")
+    diags = entry.get("diagnostics")
+    if diags is None:
+        diags = []
+    if not isinstance(diags, list) or not all(isinstance(d, dict) for d in diags):
+        return malformed("diagnostics is not a list of objects")
+
+    def fail(msg: str) -> UnitOutcome:
+        return UnitOutcome(u, "error", msg, seconds=seconds, job_id=job_id)
+
+    errors = [d for d in diags if d.get("severity") == "error"]
+    detail = "; ".join(f"{d.get('code')}: {d.get('message', '')}".strip() for d in errors)[:600]
+    status = entry.get("status")
+    if status != "pass":
+        return fail(f"klt unit status {status!r}" + (f": {detail}" if detail else ""))
+    if errors:
+        return fail(f"klt unit status 'pass' contradicts its error diagnostic(s): {detail}")
+    code = entry.get("exit_code")
+    if isinstance(code, bool) or code != 0:
+        return fail(f"klt unit status 'pass' but the engine exited {code!r}")
+    digest = _hex64(entry.get("deck_sha256"))
+    if digest != hashlib.sha256(u.text.encode("utf-8")).hexdigest():
+        return fail("the deck the fleet ran is not the deck this harness composed "
+                    f"(klt hashed {entry.get('deck_sha256')!r})")
+    streams: list[bytes] = []
+    for stream, filename in (("stdout", _DECK_STDOUT), ("stderr", _DECK_STDERR)):
+        rel = entry.get(stream)
+        path = outdir / rel if isinstance(rel, str) and rel else None
+        if path is None or not path.is_file():
+            return fail(f"klt returned no raw {filename} stream for this unit")
+        streams.append(path.read_bytes())
+    log = streams[0] + b"\n" + streams[1]
+    if _ABORTED in log.decode("utf-8", errors="replace"):
+        return fail(f"the analysis aborted on the fleet (ngspice: '{_ABORTED}'); "
+                    f"see {outdir / entry['stdout']}")
+    u.log_path.parent.mkdir(parents=True, exist_ok=True)
+    u.log_path.write_bytes(log)
+    return UnitOutcome(u, "ok", log_path=u.log_path, seconds=seconds, job_id=job_id)
 
 
 def _corner_fields(c: dict) -> tuple[float, str | None, list[dict], list[dict], str | None]:
@@ -1733,29 +2249,57 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
                        seconds=seconds, job_id=job_id)
 
 
-def run_units(
-    units: list[BatchUnit],
+@dataclass(frozen=True)
+class _RequestKind:
+    """What differs between a corner request and a deck-list request inside
+    :func:`_submit`: how one group is staged (``named`` for ``--batch-set``),
+    how its report is recognised and collected, and the serial bound its
+    fleet job is given."""
+
+    stage: Callable[[list[int], bool], StagedRequest]
+    #: Raises on a report that is not this kind's -- before any evidence of
+    #: it is kept.
+    validate: Callable[[StagedRequest, dict], None]
+    collect: Callable[[StagedRequest, dict], list[UnitOutcome]]
+    bound: Callable[[StagedRequest], float]
+
+
+def _corner_bound(staged: StagedRequest) -> float:
+    """klt's own poll bound for a corner request: every corner it expands
+    to -- the sparse cells ``exclude`` carves back out included -- at the
+    deck's timeout, plus klt's allowance."""
+    return staged.units[0].timeout_s * (
+        len(staged.units) + len(staged.request.get("exclude", []))) + 1800 + 120
+
+
+def _deck_bound(staged: StagedRequest) -> float:
+    """The fleet's own bound on a deck-list job: the fully serial sum of its
+    units' timeouts, plus klt's allowance."""
+    return sum(u.timeout_s for u in staged.units) + _DECK_JOB_SLACK_S
+
+
+def _submit(
+    units: Sequence[BatchUnit | DeckUnit],
+    batches: list[list[int]],
     cfg: BatchConfig,
+    kind: _RequestKind,
     *,
-    tolerate_absent: bool = False,
-    jobs: int = 1,
-    on_outcome: Callable[[UnitOutcome], None] | None = None,
+    jobs: int,
+    on_outcome: Callable[[UnitOutcome], None] | None,
 ) -> list[UnitOutcome]:
-    """Submit ``units`` through ``klt sim --backend batch``; one outcome each,
-    in input order.
+    """Stage, submit, judge and deliver ``batches`` (index lists into
+    ``units``) -- the submission half :func:`run_units` and
+    :func:`run_decks` share, so a corner request and a deck-list request
+    cannot be submitted differently.
 
-    Units are grouped and staged by the same :func:`group_units` /
-    :func:`_stage_group` pair :func:`stage_requests` uses, so a submitted
-    request is packaged exactly as ``--emit-request`` would have written it.
-
-    ``tolerate_absent`` keeps a corner whose only error diagnostics are an
-    absent ``.meas`` (see :data:`ABSENT_MEASUREMENT_CODES`) as ``ok`` with
-    the gap listed in ``absent`` -- the contract of the control scripts,
-    where an absent measurement means "never happened". Request-level
-    failures become error outcomes for that request's units; a missing
-    ``klt`` raises :class:`KltMissing`.
+    Each group goes out as one request: one blocking ``klt sim`` apiece
+    (``jobs`` bound how many are in flight), or every request of the run
+    through ONE ``klt sim --batch-set`` (#440) when ``cfg.batch_set`` is
+    set. A refused request or malformed report is an error outcome for that
+    request's units only -- never a dropped or ``ok`` one -- and a run-wide
+    fatal rejection (:class:`BatchRunFatal`) halts every later request on
+    this config. A missing ``klt`` raises :class:`KltMissing`.
     """
-    batches = group_units(units)
     if not shutil.which(cfg.klt):
         raise KltMissing(
             f"'{cfg.klt}' not found on PATH; batch mode never falls back to a local ngspice run"
@@ -1763,15 +2307,15 @@ def run_units(
 
     results: list[UnitOutcome | None] = [None] * len(units)
 
-    def record(members: Sequence[BatchUnit], name: str, req_path: Path, report: dict) -> list[UnitOutcome]:
-        (req_path.parent / "report.json").write_text(
+    def keep(staged: StagedRequest, report: dict) -> None:
+        """Write the report beside its request, and into the evidence dir."""
+        (staged.path.parent / "report.json").write_text(
             json.dumps(report, indent=1, sort_keys=True) + "\n")
         if cfg.evidence_dir is not None:
             cfg.evidence_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(req_path, cfg.evidence_dir / f"klt-{name}.request.json")
-            shutil.copyfile(req_path.parent / "report.json",
-                            cfg.evidence_dir / f"klt-{name}.report.json")
-        return _collect_group(members, report, tolerate_absent, cfg)
+            shutil.copyfile(staged.path, cfg.evidence_dir / f"klt-{staged.name}.request.json")
+            shutil.copyfile(staged.path.parent / "report.json",
+                            cfg.evidence_dir / f"klt-{staged.name}.report.json")
 
     def deliver(indices: Sequence[int], outs: list[UnitOutcome]) -> None:
         for i, out in zip(indices, outs):
@@ -1781,22 +2325,21 @@ def run_units(
 
     def do_group(indices: list[int]) -> None:
         members = [units[i] for i in indices]
-        name = _group_name(members)
         try:
             if cfg.halted:
                 raise BatchRunFatal(f"not submitted: {cfg.halted}")
-            staged = _stage_group(units, cfg, indices)
-            req_path, request = staged.path, staged.request
-            n_corners = len(members) + len(request.get("exclude", []))
-            poll = cfg.poll_timeout_s or (members[0].timeout_s * n_corners + 1800 + 120)
+            staged = kind.stage(indices, False)
+            poll = cfg.poll_timeout_s or kind.bound(staged)
             # The capacity wait is additive, not part of ``poll`` (#467): klt
             # runs it on its own clock before the poll clock starts, so a
             # submit that waits out a full refusal window and then runs must
             # not be killed by our own subprocess bound. Mirrors the
             # ``cfg.wait_for_capacity_s * waves`` term in ``do_set``.
-            report = invoke_klt(req_path, req_path.parent / "klt", cfg,
+            report = invoke_klt(staged.path, staged.path.parent / "klt", cfg,
                                 poll + cfg.wait_for_capacity_s + cfg.client_slack_s)
-            outs = record(members, name, req_path, report)
+            kind.validate(staged, report)
+            keep(staged, report)
+            outs = kind.collect(staged, report)
         except KltMissing:
             raise
         except BatchRunFatal as exc:
@@ -1811,9 +2354,8 @@ def run_units(
         """Every request of the run through one ``klt sim --batch-set`` (#440).
         A member klt refused, or whose report is missing/malformed, is an error
         outcome for that member's units only -- never dropped, never ok."""
-        staged: list[StagedRequest] = [_stage_group(units, cfg, b, named=True) for b in batches]
-        longest = max(s.units[0].timeout_s * (len(s.units) + len(s.request.get("exclude", [])))
-                      + 1800 + 120 for s in staged)
+        staged: list[StagedRequest] = [kind.stage(b, True) for b in batches]
+        longest = max(kind.bound(s) for s in staged)
         waves = -(-len(staged) // max(1, cfg.max_in_flight))
         total = (cfg.poll_timeout_s or longest) * waves + cfg.wait_for_capacity_s * waves
         outdir = cfg.stage_root / "klt-set"
@@ -1841,9 +2383,9 @@ def run_units(
                         f"klt sim --batch-set: request {s.path.name} {entry.get('status')!r} with no "
                         f"report ({err.get('code', '?')}: {str(err.get('message', ''))[:600]})")
                 report = json.loads(Path(rpt).read_text())
-                if not isinstance(report, dict) or "corners" not in report or "error" in report:
-                    raise BatchResultError(f"request {s.path.name}: report is not a corner report")
-                outs = record(s.units, s.name, s.path, report)
+                kind.validate(s, report)
+                keep(s, report)
+                outs = kind.collect(s, report)
             except (BatchError, OSError, json.JSONDecodeError) as exc:
                 # The whole set was already submitted in one klt call, so
                 # halting cannot un-submit a member -- but it still refuses a
@@ -1867,6 +2409,84 @@ def run_units(
             for fut in [pool.submit(do_group, b) for b in batches]:
                 fut.result()
     return [r for r in results if r is not None]
+
+
+def run_units(
+    units: list[BatchUnit],
+    cfg: BatchConfig,
+    *,
+    tolerate_absent: bool = False,
+    jobs: int = 1,
+    on_outcome: Callable[[UnitOutcome], None] | None = None,
+) -> list[UnitOutcome]:
+    """Submit ``units`` through ``klt sim --backend batch``; one outcome each,
+    in input order.
+
+    Units are grouped and staged by the same :func:`group_units` /
+    :func:`_stage_group` pair :func:`stage_requests` uses, so a submitted
+    request is packaged exactly as ``--emit-request`` would have written it.
+
+    ``tolerate_absent`` keeps a corner whose only error diagnostics are an
+    absent ``.meas`` (see :data:`ABSENT_MEASUREMENT_CODES`) as ``ok`` with
+    the gap listed in ``absent`` -- the contract of the control scripts,
+    where an absent measurement means "never happened". Request-level
+    failures become error outcomes for that request's units; a missing
+    ``klt`` raises :class:`KltMissing`. Pre-composed decks go through
+    :func:`run_decks`, which shares this function's submission half.
+    """
+
+    def validate(staged: StagedRequest, report: dict) -> None:
+        if not isinstance(report, dict) or "corners" not in report or "error" in report:
+            raise BatchResultError(f"request {staged.path.name}: report is not a corner report")
+
+    return _submit(
+        units, group_units(units), cfg,
+        _RequestKind(
+            stage=lambda indices, named: _stage_group(units, cfg, indices, named=named),
+            validate=validate,
+            collect=lambda staged, report: _collect_group(
+                list(staged.units), report, tolerate_absent, cfg),
+            bound=_corner_bound,
+        ),
+        jobs=jobs, on_outcome=on_outcome,
+    )
+
+
+def run_decks(
+    units: list[DeckUnit],
+    cfg: BatchConfig,
+    *,
+    jobs: int = 1,
+    on_outcome: Callable[[UnitOutcome], None] | None = None,
+) -> list[UnitOutcome]:
+    """Submit pre-composed decks as ``klt sim`` deck-list requests; one
+    outcome each, in input order (#767).
+
+    Units are grouped by :func:`group_decks` -- one request, so one fleet
+    job, per group -- and staged by :func:`_stage_deck_group` into
+    ``<stage_root>/<group>/``. Submission, evidence, halting and delivery are
+    :func:`run_units`' own; what a deck unit must satisfy to be ``ok`` is
+    :func:`_judge_deck`, and there is no ``tolerate_absent``: klt parses
+    nothing on this path, so a measurement the log lacks is judged by the
+    caller against the log, as a local run would be. A group id klt cannot
+    use raises :class:`BatchIncompatible` before anything is staged; a
+    missing ``klt`` raises :class:`KltMissing`.
+    """
+
+    def validate(staged: StagedRequest, report: dict) -> None:
+        if not isinstance(report, dict) or report.get("mode") != DECK_MODE or "error" in report:
+            raise BatchResultError(f"request {staged.path.name}: report is not a deck-list report")
+
+    return _submit(
+        units, group_decks(units), cfg,
+        _RequestKind(
+            stage=lambda indices, named: _stage_deck_group(units, cfg, indices, named=named),
+            validate=validate,
+            collect=lambda staged, report: _collect_decks(list(staged.units), report, cfg),
+            bound=_deck_bound,
+        ),
+        jobs=jobs, on_outcome=on_outcome,
+    )
 
 
 def run_single(unit: BatchUnit, cfg: BatchConfig, *, tolerate_absent: bool) -> UnitOutcome:

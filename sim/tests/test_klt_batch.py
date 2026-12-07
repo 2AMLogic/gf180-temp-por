@@ -63,7 +63,7 @@ if "--batch-set" in args:
             rep = None
         if mode == "set_member_refused" and k == 0:
             rep = None
-        if isinstance(rep, dict) and "corners" in rep:
+        if isinstance(rep, dict) and ("corners" in rep or rep.get("mode") == "decks"):
             (d / "report.json").write_text(json.dumps(rep))
             entries.append({"index": k, "request": r, "status": "pass", "exit_code": 0,
                             "report": str(d / "report.json"), "error": None})
@@ -88,7 +88,8 @@ while True:
         n_prev += 1
 with fh:
     fh.write(json.dumps(req))
-(state / f"body-{n_prev}.spice").write_text((req_path.parent / req["netlist"]).read_text())
+if "netlist" in req:   # a corner request's body (a deck list ships no body)
+    (state / f"body-{n_prev}.spice").write_text((req_path.parent / req["netlist"]).read_text())
 
 if mode == "refuse":
     print(json.dumps({"error": {"message": "submission refused by the fleet"}})); sys.exit(1)
@@ -101,6 +102,96 @@ if mode == "timeout":
 if mode == "cap_then_ok" and not (state / "capped").exists():
     (state / "capped").write_text("1")
     print(json.dumps({"error": {"message": "exceeds BATCH_MAX_CONCURRENT_INSTANCES (4)"}})); sys.exit(1)
+
+if "decks" in req:
+    # A deck-list request (#767): klt composes and grades nothing, it runs
+    # each deck verbatim and returns the engine's two streams per unit. The
+    # fake "runs" a deck by printing what its `print m_<name>` lines ask for.
+    import hashlib
+    unit_root = Path(args[args.index("-o") + 1])
+    units = []
+    for k, d in enumerate(req["decks"]):
+        if mode == "drop_unit" and k == 0:
+            continue
+        raw = (req_path.parent / d["deck"]).read_bytes()
+        d_out = unit_root / d["id"]; d_out.mkdir(parents=True, exist_ok=True)
+        names = [ln.split()[1] for ln in raw.decode().splitlines()
+                 if ln.strip().startswith("print m_")]
+        lines = [f"{n} = 1.2500000000e-01" for n in names
+                 if not (mode == "missing_meas" and n == names[-1]) and mode != "all_absent"]
+        if mode == "aborted":
+            lines += ["Error: TSTOP is invalid, must be greater than zero.",
+                      "tran simulation(s) aborted"]
+        (d_out / "stdout.bin").write_bytes(("\n".join(lines) + "\n").encode())
+        (d_out / "stderr.bin").write_bytes(b"")
+        status, code, diags = "pass", 0, []
+        if mode == "failed_unit":
+            status, code, diags = "error", 1, [
+                {"severity": "error", "code": "engine_exit", "message": "ngspice exited with code 1"}]
+        if mode == "timeout_unit":
+            status, code, diags = "timeout", None, [
+                {"severity": "error", "code": "timeout", "message": "unit timed out"}]
+        unit = {"id": d["id"], "status": status, "exit_code": code,
+                "timed_out": status == "timeout", "duration_s": 0.5, "engine_version": "47",
+                "deck": d["deck"],
+                "deck_sha256": "0" * 64 if mode == "wrong_deck" else hashlib.sha256(raw).hexdigest(),
+                "stdout": f"{d['id']}/stdout.bin", "stderr": f"{d['id']}/stderr.bin",
+                "outputs": [], "missing_outputs": [], "host_resolved": [], "diagnostics": diags}
+        unit.update(json.loads(os.environ.get("FAKE_KLT_UNIT_PATCH", "{}")) if k == 0 else {})
+        units.append(unit)
+        if mode == "dup_unit" and k == 0:
+            units.append(dict(unit))
+        if mode == "extra_unit" and k == 0:
+            units.append({**unit, "id": "nobody-asked"})
+    if mode == "no_unit_log":
+        (unit_root / req["decks"][0]["id"] / "stdout.bin").unlink()
+
+
+def fleet_env():
+    """`environment` of the fake report, corner or deck-list alike: the fleet
+    job record plus the runner identity every failure mode varies."""
+    env = {"engine": "ngspice"}
+    if mode != "no_remote":
+        env["remote"] = {"provider": "aws-batch-fleet", "job_id": "klt-sim-fake",
+                         "runner_compatibility": "match"}
+        # The model card the runner executed, in klt 0.9.2's shape: a lowercase
+        # 64-hex string or null, plus klt's own client-vs-runner comparison
+        # (`match` / `mismatch` / `not_comparable` + reason).
+        sha = os.environ.get("FAKE_KLT_RUNNER_MODELS_SHA", "")
+        env["remote"]["runner_models_lib_sha256"] = sha or None
+        env["remote"]["models_lib_comparison"] = json.loads(
+            os.environ.get("FAKE_KLT_MODELS_COMPARISON", json.dumps(
+                {"status": "match"} if sha
+                else {"status": "not_comparable", "reason": "runner_hash_unavailable"})))
+        if mode == "mismatch":
+            env["remote"].update(runner_compatibility="mismatch", runner_klt_version="0.0.1",
+                                 client_klt_version="0.0.0+fake")
+        if mode == "legacy_remote":   # an older client that does not report the comparison
+            del env["remote"]["runner_compatibility"]
+            del env["remote"]["runner_models_lib_sha256"]
+            del env["remote"]["models_lib_comparison"]
+        if mode == "fleet_members":
+            # A multi-job submission: klt attaches the comparison per fleet
+            # member rather than on `environment.remote` itself.
+            env["remote"]["fleet"] = [
+                {"job_id": "klt-sim-fake-a", "runner_models_lib_sha256": sha or None,
+                 "models_lib_comparison": env["remote"]["models_lib_comparison"]},
+                {"job_id": "klt-sim-fake-b", "runner_models_lib_sha256": sha or None,
+                 "models_lib_comparison": env["remote"]["models_lib_comparison"]},
+            ]
+            del env["remote"]["runner_models_lib_sha256"]
+            del env["remote"]["models_lib_comparison"]
+    return env
+
+if "decks" in req:
+    report = {"schema_version": 3, "mode": "decks", "backend": "batch", "engine": "ngspice",
+              "status": "pass" if all(u["status"] == "pass" for u in units) else "error",
+              "unit_count": len(units), "passed": sum(u["status"] == "pass" for u in units),
+              "errored": sum(u["status"] == "error" for u in units),
+              "timed_out": sum(u["status"] == "timeout" for u in units),
+              "units": units, "outdir": str(unit_root), "environment": fleet_env()}
+    report.update(json.loads(os.environ.get("FAKE_KLT_REPORT_PATCH", "{}")))
+    print(json.dumps(report)); sys.exit(0)
 
 c = req["corners"]
 procs = [p["name"] if isinstance(p, dict) else p for p in c.get("process", [None])]
@@ -174,39 +265,8 @@ if mode == "dup_corner":
     corners.append(dict(corners[0]))
 if mode == "extra_corner":
     extra = dict(corners[0]); extra["temperature_c"] = 999; corners.append(extra)
-env = {"engine": "ngspice"}
-if mode != "no_remote":
-    env["remote"] = {"provider": "aws-batch-fleet", "job_id": "klt-sim-fake",
-                     "runner_compatibility": "match"}
-    # The model card the runner executed, in klt 0.9.2's shape: a lowercase
-    # 64-hex string or null, plus klt's own client-vs-runner comparison
-    # (`match` / `mismatch` / `not_comparable` + reason).
-    sha = os.environ.get("FAKE_KLT_RUNNER_MODELS_SHA", "")
-    env["remote"]["runner_models_lib_sha256"] = sha or None
-    env["remote"]["models_lib_comparison"] = json.loads(
-        os.environ.get("FAKE_KLT_MODELS_COMPARISON", json.dumps(
-            {"status": "match"} if sha
-            else {"status": "not_comparable", "reason": "runner_hash_unavailable"})))
-    if mode == "mismatch":
-        env["remote"].update(runner_compatibility="mismatch", runner_klt_version="0.0.1",
-                             client_klt_version="0.0.0+fake")
-    if mode == "legacy_remote":   # an older client that does not report the comparison
-        del env["remote"]["runner_compatibility"]
-        del env["remote"]["runner_models_lib_sha256"]
-        del env["remote"]["models_lib_comparison"]
-    if mode == "fleet_members":
-        # A multi-job submission: klt attaches the comparison per fleet
-        # member rather than on `environment.remote` itself.
-        env["remote"]["fleet"] = [
-            {"job_id": "klt-sim-fake-a", "runner_models_lib_sha256": sha or None,
-             "models_lib_comparison": env["remote"]["models_lib_comparison"]},
-            {"job_id": "klt-sim-fake-b", "runner_models_lib_sha256": sha or None,
-             "models_lib_comparison": env["remote"]["models_lib_comparison"]},
-        ]
-        del env["remote"]["runner_models_lib_sha256"]
-        del env["remote"]["models_lib_comparison"]
 print(json.dumps({"schema_version": 3, "status": "pass", "corner_count": len(corners),
-                   "environment": env, "corners": corners}))
+                   "environment": fleet_env(), "corners": corners}))
 '''
 
 FAKE_NGSPICE = '#!/bin/sh\necho "$@" >> "$FAKE_KLT_STATE/ngspice-called"\nexit 0\n'
@@ -442,6 +502,370 @@ class TranslationTests(BatchTestCase):
         self.assertIn("analysis_steps", self.calls() and json.loads((self.state / "req-0.json").read_text()))
         self.assertNoLocalNgspice()
 
+    # The shape `sim/temp-core-loop-stability` composes (#768): two solves,
+    # each followed by its own `let`s, the second measured with `meas` cards
+    # that read that solve's helper vectors. ngspice resolves a bare name in
+    # the current plot alone, so the second solve's `let`s reach the first
+    # solve's helpers only through its plot name (`op1.dc_vptat`).
+    TWO_SOLVE_MEAS_DECK = textwrap.dedent(
+        """\
+        * two solves, the second measured with `meas` cards
+        .param vdd_val=3.3
+        .include "{design}"
+        .lib "{lib}" tt
+        .temp 27.0
+        .control
+        set numdgt=10
+        set noaskquit
+        op
+        let dc_vptat = v(ptat)
+        let dc_vpg = v(xdut.pg)
+        let dc_vpgfb = v(pg_fb)
+        ac dec 30 1 10g
+        let loopgain_db = vdb(xdut.pg) - vdb(pg_fb)
+        let loopphase_deg = (vp(xdut.pg) - vp(pg_fb)) * 180 / 3.14159265358979
+        meas ac fc0db find frequency when loopgain_db=0 cross=1
+        meas ac phase_at_fc0db find loopphase_deg when loopgain_db=0 cross=1
+        let m_vptat_dc_v = op1.dc_vptat
+        let m_dc_bias_delta_mv = (op1.dc_vpg - op1.dc_vpgfb)*1e3
+        let m_dc_loopgain_db = loopgain_db[0]
+        let m_fc0db_mhz = fc0db/1e6
+        let m_phase_margin_deg = phase_at_fc0db
+        print m_vptat_dc_v
+        print m_dc_bias_delta_mv
+        print m_dc_loopgain_db
+        print m_fc0db_mhz
+        print m_phase_margin_deg
+        .endc
+        .end
+        """
+    )
+    TWO_SOLVE_MEASUREMENTS = (
+        ("fc0db", "spice", ".meas ac fc0db find frequency when loopgain_db=0 cross=1"),
+        ("phase_at_fc0db", "spice",
+         ".meas ac phase_at_fc0db find loopphase_deg when loopgain_db=0 cross=1"),
+        ("raw_m_vptat_dc_v", "expr", "s1.dc_vptat"),
+        ("raw_m_dc_bias_delta_mv", "expr", "(s1.dc_vpg - s1.dc_vpgfb)*1e3"),
+        ("raw_m_dc_loopgain_db", "expr", "(vdb(xdut.pg) - vdb(pg_fb))[0]"),
+        ("raw_m_fc0db_mhz", "expr", "fc0db/1e6"),
+        ("raw_m_phase_margin_deg", "expr", "phase_at_fc0db"),
+    )
+
+    def two_solve_meas(self, **edits) -> str:
+        """``TWO_SOLVE_MEAS_DECK`` with each ``old -> new`` line edit applied."""
+        deck = self.deck(self.TWO_SOLVE_MEAS_DECK)
+        for old, new in edits.items():
+            self.assertIn(old, deck)                       # the edit landed somewhere
+            deck = deck.replace(old, new)
+        return deck
+
+    def translated(self, deck, **kw):
+        return klt_batch.translate_deck(
+            deck, key="x", log_path=self.root / "x.log", pdk=self.pdk,
+            deck_dir=self.control / "decks", **kw,
+        )
+
+    def test_two_solve_deck_with_meas_cards_becomes_analysis_steps(self):
+        """Each control-block line rides the solve it follows. A helper `let`
+        nobody prints is an `intermediate` of its own step, so the step that
+        reads it plot-qualified reaches it by that step's name."""
+        u = self.unit(template=self.TWO_SOLVE_MEAS_DECK)
+        self.assertEqual([s[0] for s in u.steps], ["s1", "s2"])
+        self.assertEqual(u.steps[0][1], ("op", ""))
+        self.assertEqual(u.steps[0][2], (
+            ("dc_vptat", "intermediate", "v(ptat)"),
+            ("dc_vpg", "intermediate", "v(xdut.pg)"),
+            ("dc_vpgfb", "intermediate", "v(pg_fb)"),
+        ))
+        self.assertEqual(u.steps[1][1], ("ac", "dec 30 1 10g"))
+        self.assertEqual(u.steps[1][2], (
+            ("loopgain_db", "intermediate", "vdb(xdut.pg) - vdb(pg_fb)"),
+            ("loopphase_deg", "intermediate",
+             "(vp(xdut.pg) - vp(pg_fb)) * 180 / 3.14159265358979"),
+            *self.TWO_SOLVE_MEASUREMENTS,
+        ))
+        # the deck's own print names come back as klt-derived measurements
+        self.assertEqual(u.measurements, tuple(
+            (raw[4:], "expr", f"s2.{raw}") for raw, _, _ in self.TWO_SOLVE_MEASUREMENTS[2:]
+        ))
+        req = klt_batch._build_request([u], self.pdk, self.cfg())
+        self.assertNotIn("analysis", req)
+        self.assertEqual(req["analysis_steps"], [
+            {"name": "s1", "analysis": {"kind": "op", "args": ""}, "measurements": [
+                {"name": "dc_vptat", "expr": "v(ptat)", "intermediate": True},
+                {"name": "dc_vpg", "expr": "v(xdut.pg)", "intermediate": True},
+                {"name": "dc_vpgfb", "expr": "v(pg_fb)", "intermediate": True},
+            ]},
+            {"name": "s2", "analysis": {"kind": "ac", "args": "dec 30 1 10g"}, "measurements": [
+                {"name": "loopgain_db", "expr": "vdb(xdut.pg) - vdb(pg_fb)", "intermediate": True},
+                {"name": "loopphase_deg",
+                 "expr": "(vp(xdut.pg) - vp(pg_fb)) * 180 / 3.14159265358979", "intermediate": True},
+                {"name": "fc0db", "spice": ".meas ac fc0db find frequency when loopgain_db=0 cross=1"},
+                {"name": "phase_at_fc0db", "spice":
+                 ".meas ac phase_at_fc0db find loopphase_deg when loopgain_db=0 cross=1"},
+                {"name": "raw_m_vptat_dc_v", "expr": "s1.dc_vptat"},
+                {"name": "raw_m_dc_bias_delta_mv", "expr": "(s1.dc_vpg - s1.dc_vpgfb)*1e3"},
+                {"name": "raw_m_dc_loopgain_db", "expr": "(vdb(xdut.pg) - vdb(pg_fb))[0]"},
+                {"name": "raw_m_fc0db_mhz", "expr": "fc0db/1e6"},
+                {"name": "raw_m_phase_margin_deg", "expr": "phase_at_fc0db"},
+            ]},
+        ])
+        self.assertEqual([m["expr"] for m in req["measurements"]], [
+            "s2.raw_m_vptat_dc_v", "s2.raw_m_dc_bias_delta_mv", "s2.raw_m_dc_loopgain_db",
+            "s2.raw_m_fc0db_mhz", "s2.raw_m_phase_margin_deg",
+        ])
+
+    def test_a_later_solve_reaches_an_earlier_solves_printed_let_by_its_step(self):
+        """A printed `let` is the step's `raw_<name>` vector: `dc1.vdd` becomes
+        `s1.raw_vdd`, not `s1.vdd`."""
+        deck = self.two_solve_meas()
+        deck = deck.replace("let dc_vpgfb = v(pg_fb)\n", "let dc_vpgfb = v(pg_fb)\nprint dc_vpgfb\n")
+        u = self.translated(deck)
+        self.assertIn(("raw_dc_vpgfb", "expr", "v(pg_fb)"), u.steps[0][2])
+        # the deck's own print name is the derived measurement's name
+        self.assertIn(("dc_vpgfb", "expr", "s1.raw_dc_vpgfb"), u.measurements)
+        self.assertIn(("raw_m_dc_bias_delta_mv", "expr", "(s1.dc_vpg - s1.raw_dc_vpgfb)*1e3"),
+                      u.steps[1][2])
+
+    def test_a_two_solve_deck_with_meas_cards_runs_through_the_fake_klt_and_parses(self):
+        u = self.unit(template=self.TWO_SOLVE_MEAS_DECK)
+        (out,) = klt_batch.run_units([u], self.cfg())
+        self.assertTrue(out.ok, out.message)
+        self.assertEqual(
+            runner.parse_measurements(out.text()),
+            {"vptat_dc_v": 0.125, "dc_bias_delta_mv": 0.125, "dc_loopgain_db": 0.125,
+             "fc0db_mhz": 0.125, "phase_margin_deg": 0.125},
+        )
+        req = json.loads((self.state / "req-0.json").read_text())
+        self.assertEqual([s["name"] for s in req["analysis_steps"]], ["s1", "s2"])
+        self.assertNoLocalNgspice()
+
+    def test_a_meas_card_rides_only_a_solve_of_its_own_kind(self):
+        """klt refuses a step card whose `.meas` type differs from the step's
+        analysis; the harness refuses it before anything is staged."""
+        deck = self.two_solve_meas()
+        deck = deck.replace("let dc_vptat = v(ptat)\n",
+                            "meas ac misplaced find v(xdut.pg)\nlet dc_vptat = v(ptat)\n")
+        with self.assertRaises(klt_batch.BatchIncompatible) as caught:
+            self.translated(deck)
+        self.assertIn("`.meas ac` card `misplaced` follows the `op` solve", str(caught.exception))
+        self.assertEqual(self.calls(), [])
+
+    def test_a_later_solve_may_not_read_an_earlier_solves_vector_by_bare_name(self):
+        """ngspice resolves a bare name in the current plot alone: after a
+        further solve the local deck fails (`RHS "<name>" invalid`) or prints
+        nothing. Inlining the earlier `let` would instead re-evaluate its
+        expression in the later solve's plot and report a wrong value."""
+        card = "meas ac phase_at_fc0db find loopphase_deg when loopgain_db=0 cross=1"
+        cases = {
+            "let reads a helper": (
+                {"op1.dc_vptat": "dc_vptat"},
+                "`let m_vptat_dc_v` reads dc_vptat from an earlier solve by bare name"),
+            "card reads a helper": (
+                {card: card.replace("when loopgain_db=0", "when dc_vpg=0")},
+                "`meas phase_at_fc0db` reads dc_vpg from an earlier solve by bare name"),
+            "let reads a meas result": (
+                {"let m_fc0db_mhz = fc0db/1e6": "ac dec 30 1 1g\nlet m_fc0db_mhz = fc0db/1e6"},
+                "`let m_fc0db_mhz` reads fc0db from an earlier solve by bare name"),
+        }
+        for label, (edits, message) in cases.items():
+            with self.subTest(label):
+                with self.assertRaises(klt_batch.BatchIncompatible) as caught:
+                    self.translated(self.two_solve_meas(**edits))
+                self.assertIn(message, str(caught.exception))
+        # a `print` after a further solve: its vector is in the earlier plot
+        deck = self.two_solve_meas()
+        deck = deck.replace("print m_vptat_dc_v", "ac dec 30 1 1g\nprint m_vptat_dc_v")
+        with self.assertRaises(klt_batch.BatchIncompatible) as caught:
+            self.translated(deck)
+        self.assertIn("`print m_vptat_dc_v` is not in the solve that defined it",
+                      str(caught.exception))
+        self.assertEqual(self.calls(), [])
+
+    def test_a_vector_defined_in_two_solves_is_refused(self):
+        """Two steps would bind the same name, so a plot-qualified read of it
+        (`op1.dc_vptat`, `ac1.dc_vptat`) names either."""
+        for extra in ("let dc_vptat = v(pg_fb)", "meas ac dc_vptat find v(xdut.pg)"):
+            with self.subTest(extra):
+                deck = self.two_solve_meas()
+                deck = deck.replace("let loopgain_db = vdb(xdut.pg) - vdb(pg_fb)",
+                                    extra + "\nlet loopgain_db = vdb(xdut.pg) - vdb(pg_fb)")
+                with self.assertRaises(klt_batch.BatchIncompatible) as caught:
+                    self.translated(deck)
+                self.assertIn("`dc_vptat` is defined more than once",
+                              str(caught.exception))
+        self.assertEqual(self.calls(), [])
+
+    def test_a_file_scope_meas_card_still_has_no_solve_to_ride(self):
+        deck = self.two_solve_meas()
+        deck = deck.replace(".control\n", ".meas ac vpg_op find v(xdut.pg)\n.control\n")
+        with self.assertRaises(klt_batch.BatchIncompatible) as caught:
+            self.translated(deck)
+        self.assertIn("file-scope `.meas` card `vpg_op` in a deck with more than one solve",
+                      str(caught.exception))
+
+    # The shape every `run_corners.py` testbench whose `measure` block derives
+    # a quantity from a `.meas` result composes (#761): one solve, control-mode
+    # `meas` lines, then `let`s that read those results.
+    MEAS_DERIVED_DECK = textwrap.dedent(
+        """\
+        * one solve, `meas` results read back by `let`s
+        .param vdd_val=3.3
+        .include "{design}"
+        .lib "{lib}" tt
+        .temp 27.0
+        .control
+        set numdgt=10
+        set noaskquit
+        tran 10u 20m
+        meas tran iasrt1 avg i(vd1) from=0.5m to=0.95m
+        let rst_r = v(resetn)/(v(vdd)+0.001)
+        meas tran rst_min min rst_r from=1m to=2m
+        meas tran trel1 when v(resetn)=1.0 rise=1 td=1.002m
+        let m_iq_na = iasrt1*1e9
+        let m_pulse_ms = (trel1-1.001e-3)*1e3
+        let m_ratio = rst_min
+        let m_vdd = v(vdd)[0]
+        print m_iq_na
+        print m_pulse_ms
+        print m_ratio
+        print m_vdd
+        .endc
+        .end
+        """
+    )
+
+    def test_lets_reading_meas_results_become_a_one_step_request(self):
+        """A scalar request cannot carry this deck: klt runs a file-scope
+        `.meas` only after the whole `.control` block, so its result is not a
+        vector any `expr` let can read (on the fleet every such `let` failed
+        with `RHS "<name>" invalid` while the card printed a value)."""
+        u = self.unit(template=self.MEAS_DERIVED_DECK)
+        self.assertEqual(len(u.steps), 1)
+        name, analysis, step_meas = u.steps[0]
+        self.assertEqual((name, analysis), ("s1", ("tran", "10u 20m")))
+        # the control block's own order, line for line: a card, the helper
+        # `let` the next card reads, then that card
+        self.assertEqual(step_meas, (
+            ("iasrt1", "spice", ".meas tran iasrt1 avg i(vd1) from=0.5m to=0.95m"),
+            ("rst_r", "intermediate", "v(resetn)/(v(vdd)+0.001)"),
+            # control mode reads `par(...)` as a vector name, so the card keeps
+            # the text the deck wrote and reads the intermediate by its name
+            ("rst_min", "spice", ".meas tran rst_min min rst_r from=1m to=2m"),
+            ("trel1", "spice", ".meas tran trel1 when v(resetn)=1.0 rise=1 td=1.002m"),
+            ("raw_m_iq_na", "expr", "iasrt1*1e9"),
+            ("raw_m_pulse_ms", "expr", "(trel1-1.001e-3)*1e3"),
+            ("raw_m_ratio", "expr", "rst_min"),
+            ("raw_m_vdd", "expr", "v(vdd)[0]"),
+        ))
+        # the deck's own print names come back as klt-derived measurements
+        self.assertEqual(u.measurements, (
+            ("m_iq_na", "expr", "s1.raw_m_iq_na"),
+            ("m_pulse_ms", "expr", "s1.raw_m_pulse_ms"),
+            ("m_ratio", "expr", "s1.raw_m_ratio"),
+            ("m_vdd", "expr", "s1.raw_m_vdd"),
+        ))
+        req = klt_batch._build_request([u], self.pdk, self.cfg())
+        self.assertNotIn("analysis", req)
+        self.assertEqual([m["name"] for m in req["measurements"]],
+                         ["m_iq_na", "m_pulse_ms", "m_ratio", "m_vdd"])
+        self.assertEqual([m["expr"] for m in req["measurements"]],
+                         ["s1.raw_m_iq_na", "s1.raw_m_pulse_ms", "s1.raw_m_ratio", "s1.raw_m_vdd"])
+        (step,) = req["analysis_steps"]
+        self.assertEqual(step["analysis"], {"kind": "tran", "args": "10u 20m"})
+        self.assertEqual(step["measurements"], [
+            {"name": "iasrt1", "spice": ".meas tran iasrt1 avg i(vd1) from=0.5m to=0.95m"},
+            {"name": "rst_r", "expr": "v(resetn)/(v(vdd)+0.001)", "intermediate": True},
+            {"name": "rst_min", "spice": ".meas tran rst_min min rst_r from=1m to=2m"},
+            {"name": "trel1", "spice": ".meas tran trel1 when v(resetn)=1.0 rise=1 td=1.002m"},
+            {"name": "raw_m_iq_na", "expr": "iasrt1*1e9"},
+            {"name": "raw_m_pulse_ms", "expr": "(trel1-1.001e-3)*1e3"},
+            {"name": "raw_m_ratio", "expr": "rst_min"},
+            {"name": "raw_m_vdd", "expr": "v(vdd)[0]"},
+        ])
+
+    def test_ratified_limits_ride_the_derived_name_of_a_meas_derived_deck(self):
+        u = self.unit(
+            template=self.MEAS_DERIVED_DECK,
+            specs=(klt_batch.MeasurementSpec("m_pulse_ms", 1.0, None, "por-reset-pulse"),),
+        )
+        (entry,) = [m for m in klt_batch._build_request([u], self.pdk, self.cfg())["measurements"]
+                    if m["name"] == "m_pulse_ms"]
+        self.assertEqual(entry["limits"], {"min": 1.0})
+        self.assertEqual(entry["spec_row"], "por-reset-pulse")
+
+    def test_a_meas_derived_deck_runs_through_the_fake_klt_and_parses(self):
+        u = self.unit(template=self.MEAS_DERIVED_DECK)
+        (out,) = klt_batch.run_units([u], self.cfg())
+        self.assertTrue(out.ok, out.message)
+        self.assertEqual(set(out.values), {"m_iq_na", "m_pulse_ms", "m_ratio", "m_vdd"})
+        self.assertEqual(
+            runner.parse_measurements(out.text()),
+            {"iq_na": 0.125, "pulse_ms": 0.125, "ratio": 0.125, "vdd": 0.125},
+        )
+        req = json.loads((self.state / "req-0.json").read_text())
+        self.assertIn("analysis_steps", req)
+        self.assertNotIn("analysis", req)
+        self.assertNoLocalNgspice()
+
+    def test_a_let_that_does_not_read_a_meas_result_keeps_the_scalar_request(self):
+        deck = self.deck(self.MEAS_DERIVED_DECK).replace(
+            "let m_iq_na = iasrt1*1e9", "let m_iq_na = 2.0*1e9"
+        ).replace("let m_pulse_ms = (trel1-1.001e-3)*1e3", "let m_pulse_ms = 3.0*1e3"
+        ).replace("let m_ratio = rst_min", "let m_ratio = 4.0"
+        ).replace("let m_vdd = v(vdd)[0]", "let m_vdd = v(vdd)[0]")
+        u = klt_batch.translate_deck(
+            deck, key="x", log_path=self.root / "x.log", pdk=self.pdk, deck_dir=self.control / "decks",
+        )
+        self.assertEqual(u.steps, ())
+        self.assertEqual(u.measurements, (
+            ("iasrt1", "spice", ".meas tran iasrt1 avg i(vd1) from=0.5m to=0.95m"),
+            ("rst_min", "spice",
+             ".meas tran rst_min min par('v(resetn)/(v(vdd)+0.001)') from=1m to=2m"),
+            ("trel1", "spice", ".meas tran trel1 when v(resetn)=1.0 rise=1 td=1.002m"),
+            ("m_iq_na", "expr", "2.0*1e9"),
+            ("m_pulse_ms", "expr", "3.0*1e3"),
+            ("m_ratio", "expr", "4.0"),
+            ("m_vdd", "expr", "v(vdd)[0]"),
+        ))
+
+    def test_a_meas_name_is_recognized_only_as_a_whole_identifier(self):
+        deck = self.deck(self.MEAS_DERIVED_DECK)
+        # `trel10` is not `trel1`: with the other `let`s not reading a card
+        # either, the deck stays a scalar request.
+        no_read = (deck.replace("let m_pulse_ms = (trel1-1.001e-3)*1e3",
+                                "let m_pulse_ms = (trel10-1.001e-3)*1e3")
+                       .replace("let m_iq_na = iasrt1*1e9", "let m_iq_na = 1.0*1e9")
+                       .replace("let m_ratio = rst_min", "let m_ratio = 1.0"))
+        u = klt_batch.translate_deck(
+            no_read, key="x", log_path=self.root / "x.log", pdk=self.pdk,
+            deck_dir=self.control / "decks",
+        )
+        self.assertEqual(u.steps, ())
+        self.assertIn(("m_pulse_ms", "expr", "(trel10-1.001e-3)*1e3"), u.measurements)
+        # `v(trel1)` reads the vector `trel1`, which is the `meas` result
+        reads_node = deck.replace("let m_vdd = v(vdd)[0]", "let m_vdd = v(trel1)[0]")
+        u = klt_batch.translate_deck(
+            reads_node, key="x", log_path=self.root / "x.log", pdk=self.pdk,
+            deck_dir=self.control / "decks",
+        )
+        self.assertEqual([s[0] for s in u.steps], ["s1"])
+        self.assertIn(("raw_m_vdd", "expr", "v(trel1)[0]"), u.steps[0][2])
+
+    def test_a_let_reading_a_meas_result_before_that_meas_runs_is_refused(self):
+        card = "meas tran trel1 when v(resetn)=1.0 rise=1 td=1.002m\n"
+        deck = self.deck(self.MEAS_DERIVED_DECK).replace(card, "").replace(
+            ".endc\n", card + ".endc\n"
+        )
+        self.assertEqual(deck.count(card), 1)                      # the card moved, not copied
+        self.assertGreater(deck.index(card), deck.index("let m_pulse_ms"))
+        with self.assertRaises(klt_batch.BatchIncompatible) as caught:
+            klt_batch.translate_deck(
+                deck, key="x", log_path=self.root / "x.log", pdk=self.pdk,
+                deck_dir=self.control / "decks",
+            )
+        self.assertIn("reads `meas` result(s) trel1 before that `meas` runs", str(caught.exception))
+
     def test_single_analysis_request_is_unchanged(self):
         u = self.unit()
         self.assertEqual(u.steps, ())
@@ -504,6 +928,10 @@ class TranslationTests(BatchTestCase):
             "analysis expression": FILE_SCOPE_DECK.replace("{{stop_s}}", "{{stop_s*2}}"),
             "non-numeric analysis param": FILE_SCOPE_DECK.replace(
                 ".param stop_s=0.0026200999999999998", ".param stop_s={{t0+1m}}"),
+            # the per-supply window branch por-brownout-slew used to carry (#766)
+            "control if": CONTROL_DECK.replace(
+                ".endc",
+                "if vdd_pre > 3.465\nmeas tran vsg_hi min vsg from=0.02 to=0.03\nelse\nend\n.endc"),
         }
         for label, template in cases.items():
             with self.subTest(label):
@@ -969,6 +1397,83 @@ class GridTests(TbFixture):
             for m in req["measurements"]:
                 self.assertNotIn("limits", m, path.name)
                 self.assertNotIn("spec_row", m, path.name)
+
+    def test_a_testbench_deriving_its_measurements_from_meas_results_runs(self):
+        """The `run_corners.py` shape most of this repo's testbenches have:
+        control-mode `meas` lines, then `let`s reading them (#761). On a
+        scalar request every such `let` came back without a value and the
+        whole grid was an error; as a one-step request the grid is ok and the
+        derived values are parsed from the returned log."""
+        (self.root / "tb" / "x.spice").write_text("v1 out 0 pwl(0 0 1m 1)\n")
+        (self.root / "tb" / "tb.json").write_text(json.dumps({
+            "name": "x", "netlist": "x.spice",
+            "analyses": ["tran 10u 1m", "meas tran vhalf find v(out) at=0.5m"],
+            "measure": {"vhalf_v": "vhalf", "vhalf_mv": "vhalf*1e3"},
+        }))
+        self.tb = testbench.load(self.root / "tb")
+        res, _ = self.grid()
+        self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])
+        for r in res:
+            self.assertEqual(r.measurements, {"vhalf_v": 0.125, "vhalf_mv": 0.125})
+        paths = sorted(self.log_dir.glob("klt-*.request.json"))
+        self.assertEqual(len(paths), 2)                      # -40 C and 125 C
+        for path in paths:
+            req = json.loads(path.read_text())
+            self.assertNotIn("analysis", req)
+            (step,) = req["analysis_steps"]
+            self.assertEqual(step["name"], "s1")
+            self.assertEqual(step["analysis"], {"kind": "tran", "args": "10u 1m"})
+            self.assertEqual(step["measurements"], [
+                {"name": "vhalf", "spice": ".meas tran vhalf find v(out) at=0.5m"},
+                {"name": "raw_m_vhalf_v", "expr": "vhalf"},
+                {"name": "raw_m_vhalf_mv", "expr": "vhalf*1e3"},
+            ])
+            self.assertEqual(req["measurements"], [
+                {"name": "m_vhalf_v", "expr": "s1.raw_m_vhalf_v"},
+                {"name": "m_vhalf_mv", "expr": "s1.raw_m_vhalf_mv"},
+            ])
+        self.assertNoLocalNgspice()
+
+    def test_a_two_solve_testbench_with_meas_cards_runs(self):
+        """`sim/temp-core-loop-stability`'s `run_corners.py` shape (#768): an
+        `op` solve whose `let`s are read plot-qualified after an `ac` solve
+        measured with `meas` cards. Before #768 the deck was refused and the
+        whole grid was an error point set."""
+        (self.root / "tb" / "x.spice").write_text("v1 out 0 dc 1 ac 1\nr1 out 0 1k\n")
+        (self.root / "tb" / "tb.json").write_text(json.dumps({
+            "name": "x", "netlist": "x.spice",
+            "analyses": ["op", "let dc_a = v(out)", "ac dec 10 1 10meg", "let lg = vdb(out)",
+                         "meas ac f6 find frequency when lg=-6 cross=1"],
+            "measure": {"dc_a_v": "op1.dc_a", "f6_hz": "f6", "lg_db": "lg[0]"},
+        }))
+        self.tb = testbench.load(self.root / "tb")
+        res, _ = self.grid()
+        self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])
+        for r in res:
+            self.assertEqual(r.measurements, {"dc_a_v": 0.125, "f6_hz": 0.125, "lg_db": 0.125})
+        paths = sorted(self.log_dir.glob("klt-*.request.json"))
+        self.assertEqual(len(paths), 2)                      # -40 C and 125 C
+        for path in paths:
+            req = json.loads(path.read_text())
+            self.assertNotIn("analysis", req)
+            s1, s2 = req["analysis_steps"]
+            self.assertEqual(s1["analysis"], {"kind": "op", "args": ""})
+            self.assertEqual(s1["measurements"], [
+                {"name": "dc_a", "expr": "v(out)", "intermediate": True}])
+            self.assertEqual(s2["analysis"], {"kind": "ac", "args": "dec 10 1 10meg"})
+            self.assertEqual(s2["measurements"], [
+                {"name": "lg", "expr": "vdb(out)", "intermediate": True},
+                {"name": "f6", "spice": ".meas ac f6 find frequency when lg=-6 cross=1"},
+                {"name": "raw_m_dc_a_v", "expr": "s1.dc_a"},
+                {"name": "raw_m_f6_hz", "expr": "f6"},
+                {"name": "raw_m_lg_db", "expr": "(vdb(out))[0]"},
+            ])
+            self.assertEqual(req["measurements"], [
+                {"name": "m_dc_a_v", "expr": "s2.raw_m_dc_a_v"},
+                {"name": "m_f6_hz", "expr": "s2.raw_m_f6_hz"},
+                {"name": "m_lg_db", "expr": "s2.raw_m_lg_db"},
+            ])
+        self.assertNoLocalNgspice()
 
     def test_a_klt_graded_fail_corner_is_an_error_point_whose_values_are_dropped(self):
         """`_judge`'s contract, pinned: any non-`pass` corner status is a run
@@ -1501,6 +2006,85 @@ class BatchSetTests(BatchTestCase):
         self.assertNoLocalNgspice()
 
 
+class DeckListTests(BatchTestCase):
+    """``klt sim`` deck-list requests (#767) at the ``klt_batch`` seam:
+    grouping, what a submission stages, and what a submitted deck comes
+    back as. The Monte Carlo path built on them is ``test_run_mc_batch.py``."""
+
+    DECK = "* d\n.control\nset noaskquit\nprint m_v\nprint m_i\n.endc\n"
+
+    def unit(self, key, group, text=DECK, **kw):
+        return klt_batch.DeckUnit(key=key, group=group, text=text,
+                                  log_path=self.control / "logs" / f"{key}.log", **kw)
+
+    def test_units_sharing_a_group_share_one_request_in_first_appearance_order(self):
+        units = [self.unit("a0", "a"), self.unit("b0", "b"), self.unit("a1", "a")]
+        self.assertEqual(klt_batch.group_decks(units), [[0, 2], [1]])
+
+    def test_keys_klt_cannot_use_are_refused_before_anything_is_staged(self):
+        for keys in (["a/b"], ["."], [".."], [""], [7], ["a", "a"]):
+            with self.subTest(keys=keys), self.assertRaises(klt_batch.BatchIncompatible):
+                klt_batch.check_deck_keys(keys)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.root / "stage").exists())
+
+    def test_run_decks_stages_decks_includes_spiceinit_and_the_request_per_group(self):
+        frag = self.control / "frag.spice"
+        units = [self.unit("a0", "a vth", includes=(frag,), timeout_s=10),
+                 self.unit("a1", "a vth", includes=(frag,), timeout_s=10)]
+        outs = klt_batch.run_decks(units, self.cfg(batch_set=True))
+        self.assertEqual([(o.unit.key, o.status) for o in outs], [("a0", "ok"), ("a1", "ok")])
+        stage = self.root / "stage" / "a_vth"
+        self.assertEqual(json.loads((stage / "a_vth.json").read_text()), {
+            "backend": "batch", "engine": "ngspice",
+            "models": {"pdk": self.pdk.variant, "lib": "libs.tech/ngspice/sm141064.ngspice"},
+            "decks": [
+                {"id": "a0", "deck": "a0.spice", "inputs": [".spiceinit"], "timeout_s": 10},
+                {"id": "a1", "deck": "a1.spice", "inputs": [".spiceinit"], "timeout_s": 10},
+            ],
+            "options": {"timeout_s": 10},
+        })
+        self.assertEqual((stage / "a0.spice").read_bytes(), units[0].text.encode("utf-8"))
+        self.assertEqual((stage / "frag.spice").read_bytes(), frag.read_bytes())
+        # the file a local run's working directory holds, so the fleet's
+        # `ngspice -b` reads what a local one reads (#216)
+        self.assertEqual((stage / ".spiceinit").read_text(), runner.spiceinit_text())
+        self.assertEqual(sorted(p.name for p in stage.iterdir()),
+                         [".spiceinit", "a0.spice", "a1.spice", "a_vth.json", "frag.spice",
+                          "report.json"])
+
+    def test_an_explicit_poll_timeout_rides_the_batch_block(self):
+        units = [self.unit("a0", "a")]
+        outs = klt_batch.run_decks(units, self.cfg(batch_set=True, poll_timeout_s=99))
+        self.assertEqual([(o.unit.key, o.status) for o in outs], [("a0", "ok")])
+        request = json.loads((self.root / "stage" / "a" / "a.json").read_text())
+        self.assertEqual(request["batch"], {"poll_timeout_s": 99})
+
+    def test_two_different_includes_cannot_share_a_staged_name(self):
+        here = self.control / "frag.spice"
+        there = self.control / "decks" / "frag.spice"
+        there.write_text("* a different fragment\n")
+        units = [self.unit("a0", "a", includes=(here,)), self.unit("a1", "a", includes=(there,))]
+        with self.assertRaises(klt_batch.BatchIncompatible) as ctx:
+            klt_batch.run_decks(units, self.cfg(batch_set=True))
+        self.assertIn("'frag.spice'", str(ctx.exception))
+        self.assertEqual(self.calls(), [])
+
+    def test_run_decks_submits_one_request_per_group_and_joins_the_streams(self):
+        units = [self.unit("a0", "a"), self.unit("a1", "a"), self.unit("b0", "b")]
+        outs = klt_batch.run_decks(units, self.cfg(batch_set=True))
+        self.assertEqual([(o.unit.key, o.status, o.log_path.name) for o in outs],
+                         [("a0", "ok", "a0.log"), ("a1", "ok", "a1.log"), ("b0", "ok", "b0.log")])
+        for o in outs:
+            # stdout + "\n" + stderr, the local runner's own join
+            self.assertEqual(o.log_path.read_text(), "m_v = 1.2500000000e-01\nm_i = 1.2500000000e-01\n\n")
+        (call,) = [c for c in self.calls() if c[0] == "sim"]
+        first = call.index("--batch-set") + 1
+        self.assertEqual([Path(p).name for p in call[first:call.index("--max-in-flight")]],
+                         ["a.json", "b.json"])
+        self.assertNoLocalNgspice()
+
+
 class ResultValidationTests(BatchTestCase):
     """A report that disagrees with itself, or carries malformed values or
     containers, is an error outcome -- never ``ok``, never an unrelated
@@ -1980,6 +2564,142 @@ class EmitRequestCliTests(BatchTestCase):
         self.assertIsNone(seen["m_v_hys_guard_mv"][0])
         self.assertEqual(seen["m_rise_chatter_guard_ms"][0], {"min": 16.0})
         self.assertEqual(seen["m_por_raw_hi_droop_mv"][0], {"max": 50.0})
+
+    def test_temp_core_loop_stability_postlayout_is_81_units_in_3_two_step_requests(self):
+        """#768's acceptance criterion, on the committed manifest: the deck
+        takes an `op` and an `ac` solve and measures the `ac` with `.meas`
+        cards, which `translate_deck` used to refuse. It is now 81 units in
+        three requests, each a two-step `analysis_steps` request whose cards
+        ride the `ac` step and whose `op` helpers ride the first step as
+        intermediates."""
+        out = self.root / "loop-stability"
+        code, text = self.emit(
+            testbench="temp-core-loop-stability/testbench-postlayout", out=out)
+        self.assertEqual(code, cli.EXIT_OK, text)
+        paths = self.requests(out)
+        self.assertEqual(len(paths), 3)                      # one per temperature
+        for path in paths:
+            request = json.loads(path.read_text())
+            self.assertNotIn("analysis", request)
+            self.assertEqual(len(request["corners"]["process"]), 9)
+            self.assertEqual(len(request["corners"]["params"]["vdd_val"]), 3)
+            op, ac = request["analysis_steps"]
+            self.assertEqual(op["name"], "s1")
+            self.assertEqual(op["analysis"], {"kind": "op", "args": ""})
+            self.assertEqual(op["measurements"], [
+                {"name": name, "expr": expr, "intermediate": True}
+                for name, expr in (("dc_vptat", "v(ptat)"), ("dc_vctat", "v(ctat)"),
+                                   ("dc_vpg", "v(xdut.pg)"), ("dc_vpgfb", "v(pg_fb)"))
+            ])
+            self.assertEqual(ac["name"], "s2")
+            self.assertEqual(ac["analysis"], {"kind": "ac", "args": "dec 30 1 10g"})
+            self.assertEqual(ac["measurements"], [
+                {"name": "loopgain_db", "expr": "vdb(xdut.pg) - vdb(pg_fb)", "intermediate": True},
+                {"name": "loopphase_deg",
+                 "expr": "(vp(xdut.pg) - vp(pg_fb)) * 180 / 3.14159265358979", "intermediate": True},
+                {"name": "fc0db", "spice":
+                 ".meas ac fc0db find frequency when loopgain_db=0 cross=1"},
+                {"name": "phase_at_fc0db", "spice":
+                 ".meas ac phase_at_fc0db find loopphase_deg when loopgain_db=0 cross=1"},
+                {"name": "fpx0", "spice":
+                 ".meas ac fpx0 find frequency when loopphase_deg=0 cross=1"},
+                {"name": "gain_at_fpx0", "spice":
+                 ".meas ac gain_at_fpx0 find loopgain_db when loopphase_deg=0 cross=1"},
+                {"name": "raw_m_vptat_dc_v", "expr": "s1.dc_vptat"},
+                {"name": "raw_m_vctat_dc_v", "expr": "s1.dc_vctat"},
+                {"name": "raw_m_vpg_dc_v", "expr": "s1.dc_vpg"},
+                {"name": "raw_m_vpgfb_dc_v", "expr": "s1.dc_vpgfb"},
+                {"name": "raw_m_dc_bias_delta_mv", "expr": "(s1.dc_vpg - s1.dc_vpgfb)*1e3"},
+                {"name": "raw_m_dc_loopgain_db", "expr": "(vdb(xdut.pg) - vdb(pg_fb))[0]"},
+                {"name": "raw_m_fc0db_mhz", "expr": "fc0db/1e6"},
+                {"name": "raw_m_phase_margin_deg", "expr": "phase_at_fc0db"},
+                {"name": "raw_m_fpx0_mhz", "expr": "fpx0/1e6"},
+                {"name": "raw_m_gain_margin_db", "expr": "-1*gain_at_fpx0"},
+            ])
+            self.assertEqual(
+                [(m["name"], m["expr"], m.get("limits")) for m in request["measurements"]],
+                [("m_vptat_dc_v", "s2.raw_m_vptat_dc_v", None),
+                 ("m_vctat_dc_v", "s2.raw_m_vctat_dc_v", None),
+                 ("m_vpg_dc_v", "s2.raw_m_vpg_dc_v", None),
+                 ("m_vpgfb_dc_v", "s2.raw_m_vpgfb_dc_v", None),
+                 ("m_dc_bias_delta_mv", "s2.raw_m_dc_bias_delta_mv", {"min": -0.001, "max": 0.001}),
+                 ("m_dc_loopgain_db", "s2.raw_m_dc_loopgain_db", None),
+                 ("m_fc0db_mhz", "s2.raw_m_fc0db_mhz", None),
+                 ("m_phase_margin_deg", "s2.raw_m_phase_margin_deg", {"min": -180.0, "max": 180.0}),
+                 ("m_fpx0_mhz", "s2.raw_m_fpx0_mhz", None),
+                 ("m_gain_margin_db", "s2.raw_m_gain_margin_db", None)])
+        self.assertIn("81 unit(s) total", text)
+        self.assertEqual(self.calls(), [])
+        self.assertNoLocalNgspice()
+
+    #: por-brownout-slew's one step, in control-block order (#766): the two
+    #: cards and three helper vectors every supply point shares, then each of
+    #: the three per-supply window sets, then the printed `measure` lets.
+    SLEW_SHARED = ["vrst_pre", "bok_r", "rst_r", "praw_r", "rst_r_min_overall", "vdd_settled"]
+    SLEW_CARDS = [f"{base}_{supply}" for supply in ("hi", "nom", "lo")
+                  for base in ("bok_r_min", "rst_r_min", "praw_r_min", "vrst_floor", "vdd_dip")]
+    SLEW_KEYS = ["resetn_pre_dip_v", "vdd_dip_v", "bias_ok_ratio_min_in_dip",
+                 "resetn_ratio_min_in_dip", "por_raw_ratio_min_in_dip",
+                 "resetn_ratio_min_overall", "resetn_floor_in_dip_mv"]
+
+    def test_por_brownout_slew_stages_again(self):
+        """#766: the rung's deck picked one of three per-supply measurement
+        window sets with a `.control` `if`/`else` on a measured value, which
+        `translate_deck` refuses (the `control if` case in
+        `test_unsupported_constructs_fail_before_submission`), so neither
+        manifest could leave this host. With all three window sets measured
+        unconditionally and `measure` selecting among them, the 81-point grid
+        of each manifest stages as one one-step request per temperature, and
+        nothing a request carries holds a conditional or a bare `<`/`>`
+        (klt refuses the latter in an `expr`)."""
+        for name, manifest in (
+            ("schematic", "por-brownout-slew"),
+            ("extracted", str(SIM_DIR / "por-brownout-slew" / "testbench-postlayout")),
+        ):
+            with self.subTest(manifest=name):
+                out = self.root / f"slew-{name}"
+                code, text = self.emit(testbench=manifest, out=out)
+                self.assertEqual(code, cli.EXIT_OK, text)
+                paths = self.requests(out)
+                self.assertEqual(len(paths), 3)                      # -40, 27, 125 C
+                for path in paths:
+                    request = json.loads(path.read_text())
+                    self.assertEqual(len(request["corners"]["process"]), 9)
+                    self.assertEqual(len(request["corners"]["params"]["vdd_val"]), 3)
+                    self.assertNotIn("analysis", request)
+                    (step,) = request["analysis_steps"]
+                    self.assertEqual(step["analysis"], {"kind": "tran", "args": "20u 22.397m"})
+                    self.assertEqual([m["name"] for m in step["measurements"]],
+                                     self.SLEW_SHARED + self.SLEW_CARDS
+                                     + [f"raw_m_{k}" for k in self.SLEW_KEYS])
+                    self.assertEqual(
+                        [m for m in step["measurements"] if m.get("intermediate")],
+                        [{"name": n, "expr": e, "intermediate": True} for n, e in (
+                            ("bok_r", "v(xdut.bias_ok)/(v(vdd)+0.001)"),
+                            ("rst_r", "v(resetn)/(v(vdd)+0.001)"),
+                            ("praw_r", "v(xdut.por_raw)/(v(vdd)+0.001)"))],
+                    )
+                    for measurement in step["measurements"]:
+                        text_of = measurement.get("spice") or measurement["expr"]
+                        self.assertNotRegex(text_of, r"(^|\s)(if|else|end)(\s|$)")
+                        self.assertNotRegex(text_of, "[<>]")
+                    self.assertEqual(
+                        [(m["name"], m["expr"]) for m in request["measurements"]],
+                        [(f"m_{k}", f"s1.raw_m_{k}") for k in self.SLEW_KEYS],
+                    )
+                    # the ratified bounds ride the same five checks as before
+                    self.assertEqual(
+                        {m["name"]: m.get("limits") for m in request["measurements"]},
+                        {"m_resetn_pre_dip_v": {"min": 2.8}, "m_vdd_dip_v": {"max": 1.05},
+                         "m_bias_ok_ratio_min_in_dip": {"max": 0.5},
+                         "m_resetn_ratio_min_in_dip": {"max": 0.1},
+                         "m_resetn_ratio_min_overall": {"max": 0.15},
+                         "m_por_raw_ratio_min_in_dip": None,
+                         "m_resetn_floor_in_dip_mv": None},
+                    )
+                self.assertIn("81 unit(s) total", text)
+                self.assertEqual(self.calls(), [])
+                self.assertNoLocalNgspice()
 
 
 class ControlScriptWiringTests(BatchTestCase):

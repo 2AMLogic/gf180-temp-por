@@ -271,9 +271,9 @@ bound** on purpose: they are the margin, and a bound on them would report only
 the flip, never the movement that precedes it.
 
 (The extracted column above is the extraction #314 retired. On the current
-star extraction, record `20261002-180956-d4369b3`, the same 1 µs → 1.05 µs step
-costs 51 mV (2.695 → 2.643 V at `ff_125c_2.97v`), `tim_min_during_wide_chatter_v`
-bottoms at 0.379 V, and `tim_loss_wide_pct` is still negative at all 81 points
+klt 0.8.0 extraction, record `20261205-101551-836d27e`, the same 1 µs → 1.05 µs
+step costs 54 mV (2.680 → 2.626 V at `ff_125c_2.97v`), `tim_min_during_wide_chatter_v`
+bottoms at 0.382 V, and `tim_loss_wide_pct` is still negative at all 81 points
 — the verdict is unchanged and the droop is smaller; see
 ["The pulse-width / dwell-time delta"](#the-pulse-width--dwell-time-delta).)
 
@@ -850,12 +850,12 @@ supersedes `20260811-094940-4249351`, which supersedes the stamped
 which supersedes the same schematic record. See
 [#209](https://github.com/2AMLogic/gf180-temp-por/issues/209).
 
-**Current post-layout evidence: the star extraction (#322).** The table above
-was taken on the extraction #314 retired. All three grids were re-run, full
-81-point PVT, against the `layout/postlayout/por_output_chain.spice` committed
-today (the per-net star model described below), same stimulus:
+**Post-layout evidence on the star extraction, klt 0.6.0 (#322).** The table
+above was taken on the extraction #314 retired. All three grids were re-run,
+full 81-point PVT, against the `layout/postlayout/por_output_chain.spice` that
+#322 committed (the per-net star model described below), same stimulus:
 
-| Evidence (current) | Netlist provenance | Supersedes (pre-#314 record) |
+| Evidence (klt 0.6.0) | Netlist provenance | Supersedes (pre-#314 record) |
 | --- | --- | --- |
 | [`sim/por-output-chain-pulse/records/20261002-175842-1b8a4da.md`](../sim/por-output-chain-pulse/records/20261002-175842-1b8a4da.md) | extracted (star) | `20260811-055201-d0ee17d` |
 | [`sim/por-output-chain-deglitch/records/20261002-180956-d4369b3.md`](../sim/por-output-chain-deglitch/records/20261002-180956-d4369b3.md) | extracted (star) | `20260811-210344-5ea1df3` |
@@ -872,6 +872,30 @@ qualifying dip and the real delivered `IBIAS`. What moved, and by how much, is
 in ["The pulse-width / dwell-time delta"](#the-pulse-width--dwell-time-delta)
 below.
 
+**Current post-layout evidence: the klt 0.8.0 extraction (#761).** #400 moved
+the layout's `klt` pin to 0.8.0 and regenerated `layout/postlayout/`. The
+drawn devices came out byte-identical; the parasitic network did not — for
+this cell 159 cards on 18/18 nets, ΣR 66 805 Ω, ΣC 926.1 fF, of which
+8.770 fF is net-to-net coupling, against 131 cards on 18/20 nets, 66 418 Ω,
+901.4 fF and 81.195 fF on the 0.6.0 extraction. All three grids were re-run
+against it on the batch fleet, full 81-point PVT, same stimulus, each on a
+clean tree:
+
+| Evidence (current) | Netlist provenance | Supersedes (klt 0.6.0 record) |
+| --- | --- | --- |
+| [`sim/por-output-chain-pulse/records/20261205-101551-836d27e.md`](../sim/por-output-chain-pulse/records/20261205-101551-836d27e.md) | extracted | `20261002-175842-1b8a4da` |
+| [`sim/por-output-chain-deglitch/records/20261205-101551-836d27e.md`](../sim/por-output-chain-deglitch/records/20261205-101551-836d27e.md) | extracted | `20261002-180956-d4369b3` |
+| [`sim/por-output-chain-floor/records/20261205-101551-836d27e.md`](../sim/por-output-chain-floor/records/20261205-101551-836d27e.md) | extracted | `20261002-181248-add3577` |
+
+**All three are 81/81 PASS.** Per
+[DR-030](../spec/decision-records/DR-030-evidence-artifact-store.md) these
+records' raw logs and netlist snapshots live in the artifact store, named by
+the manifests beside them under `manifests/artifacts/`. No verdict moved:
+every timing figure came back within 1.5 % of the 0.6.0 extraction, toward
+schematic, and the floor did not move at all. The tables in
+["The pulse-width / dwell-time delta"](#the-pulse-width--dwell-time-delta)
+below carry this extraction as their last column.
+
 ### What "extracted" means for this cell specifically
 
 Per [`layout/postlayout/AUDIT.md`](../layout/postlayout/AUDIT.md)'s
@@ -881,17 +905,19 @@ cell, including the deglitch one-shot's two MiM caps (`XCDG` and the 4×
 is a **stronger** result than #18's original framing anticipated (which
 expected `XCDG`/`XCTIM` to still be schematic-ideal splices with parasitics
 added only on the surrounding routing) — see the issue's own "Dependency
-re-check" addendum. 18/20 nets carry first-order interconnect parasitics
-across 131 cards (ΣR 66 418 Ω, ΣC 901.4 fF, of which 81.2 fF is net-to-net
-coupling — almost all of it the deglitch timing cap's plate overlap to the
-ground rail); the 2 nets without drawn interconnect are body/plate/well ties
-the extraction deck's connectivity stack does not reach, tied per the
-schematic per AUDIT.md's "Body, well and plate ties" table. (Those figures
-are re-read from the committed `AUDIT.md` as of #316, 2026-10-02. They read
-`18/30` nets and ΣC 828.6 fF when this section was written; the ten untied
-nets that disappeared between then and now were MiM plate/well ties, and the
-ΣC moved when #314 regenerated the extraction against a newer `klt`. The
-records below are unedited and remain accurate for the netlist they name.) The 5 MiM caps
+re-check" addendum. All 18 nets carry interconnect parasitics, across 159
+cards (ΣR 66 805 Ω, ΣC 926.1 fF, of which 8.770 fF is net-to-net coupling);
+the well and substrate ties are the two the extraction deck's connectivity
+stack does not reach, tied per the schematic per AUDIT.md's "Body, well and
+plate ties" table. (Those figures are re-read from the committed `AUDIT.md`
+as of #761, 2026-12-05 — the klt 0.8.0 extraction #400 regenerated. On the
+0.6.0 star extraction they read 18/20 nets across 131 cards, ΣR 66 418 Ω,
+ΣC 901.4 fF with 81.195 fF of coupling, almost all of it the deglitch timing
+cap's plate overlap to the ground rail; they read `18/30` nets and ΣC
+828.6 fF when this section was written. The untied nets that disappeared in
+between were MiM plate/well ties, and ΣC moved each time the extraction was
+regenerated against a newer `klt`. The records below are unedited and remain
+accurate for the netlist they name.) The 5 MiM caps
 are extracted as `cap_mim_2f0_m4m5_noshield` and emitted as the
 electrically-identical `cap_mim_2f0_m3m4_noshield` (klayout-tools#315 — same
 2.0 fF/µm² device, stack-variant name only, not a splice or a schematic
@@ -1004,12 +1030,14 @@ the two `testbench-postlayout/tb.json` provenance notes that still described the
 retired extraction — both now done. The full grid confirms #319's reading
 across the process axis: `iq_asserted_1x_na` moves **+0.006 % to +0.009 %** at
 all 81 points against `20260811-055201-d0ee17d`
-(record `20261002-175842-1b8a4da`). The second needs nothing: it is two noise
+(record `20261002-175842-1b8a4da`), and on the klt 0.8.0 extraction
+(record `20261205-101551-836d27e`) `iq_asserted_1x_na` reads 27.7715 nA at
+`tt_27c_3.30v`, within 5 ppm of the pre-#314 figure. The second needs nothing: it is two noise
 values (on the full grid, 0.5–1.8 nV before, 3.2–8.0 nV now, against 300 mV).
 
 ### The pulse-width / dwell-time delta
 
-> **Which extraction these numbers belong to** (2026-10-02, #322). The current
+> **Which extraction these numbers belong to** (2026-10-02, #322). The
 > post-layout column below is the three **star-extraction** records listed in
 > [Post-layout re-run](#post-layout-re-run-issue-86) —
 > `20261002-175842-1b8a4da` (pulse), `20261002-180956-d4369b3` (deglitch) and
@@ -1020,6 +1048,11 @@ values (on the full grid, 0.5–1.8 nV before, 3.2–8.0 nV now, against 300 mV)
 > The schematic baseline is `20260802-205904-bdc077d` for the pulse and floor
 > rows and `20260811-210054-613ccb0` (the 30 µs-dip, real-`IBIAS` deck) for the
 > deglitch rows. Before #322 this section published the pre-#314 column alone.
+>
+> **The current extraction** (2026-12-05, #761). The last column of each table
+> below is the klt 0.8.0 extraction — `20261205-101551-836d27e` for all three
+> testbenches, full 81-point grids on a clean tree — which supersedes the 0.6.0
+> records. The earlier columns stay so both moves are visible.
 
 PR #180's own smoke sim on this cell put the post-layout one-shot at `+2.09 %`
 on `t_release_ms` at `tt_27c_3.30v`, which is where `layout/README.md` /
@@ -1027,79 +1060,90 @@ on `t_release_ms` at `tt_27c_3.30v`, which is where `layout/README.md` /
 be a timing/edge claim" — comes from. The full grids confirm it and give the
 shape across the whole PVT grid instead of one point.
 
-**`por-reset-pulse` (the one-shot width) widens by +3.7 % to +4.7 % over
-schematic** on the current extraction — +1.78 % to +2.26 % on top of the
-pre-#314 extraction's own +1.9 % to +2.4 % — consistent with more parasitic C
-(ΣC 901.4 fF against 828.6 fF, plus 81.195 fF of inter-net coupling) loading a
-nA-scale current-starved ramp:
+**`por-reset-pulse` (the one-shot width) widens by +2.9 % to +3.7 % over
+schematic** on the current extraction. The pre-#314 extraction added +1.9 %
+to +2.4 %, the 0.6.0 star extraction +1.8 % to +2.3 % more, and the klt 0.8.0
+extraction takes −0.77 % to −0.94 % back — consistent with parasitic C
+loading a nA-scale current-starved ramp: ΣC went 828.6 → 901.4 → 926.1 fF,
+while the inter-net coupling the 0.8.0 extraction reports fell from 81.195 fF
+to 8.770 fF:
 
-| Quantity | Schematic | Pre-#314 extraction | Star extraction (current) | Δ vs. pre-#314 | Δ vs. schematic |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `tpulse_1x_ms` min (`ff_-40c_2.97v`, the binding corner) | 4.2172 | 4.31816 | **4.41377** | +2.21 % | **+4.66 %** |
-| `tpulse_1x_ms` max (`ss_125c_3.63v`) | 7.75505 | 7.90046 | 8.04306 | +1.80 % | +3.71 % |
-| `tpulse_3x_ms` min (`ff_-40c_2.97v`) | 1.57985 | 1.61748 | **1.65314** | +2.20 % | +4.64 % |
-| `tpulse_3x_ms` max (`ss_125c_3.63v`) | 2.82289 | 2.87708 | 2.92883 | +1.80 % | +3.75 % |
-| `tpulse_1x_ms` at `tt_27c_3.30v` (nominal; PR #180's smoke point) | 5.78035 | 5.90136 | 6.01875 | +1.99 % | +4.12 % |
+| Quantity | Schematic | Pre-#314 extraction | Star extraction (0.6.0) | klt 0.8.0 extraction (current) | Δ vs. 0.6.0 | Δ vs. schematic |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `tpulse_1x_ms` min (`ff_-40c_2.97v`, the binding corner) | 4.2172 | 4.31816 | 4.41377 | **4.37244** | −0.94 % | **+3.68 %** |
+| `tpulse_1x_ms` max (`ss_125c_3.63v`) | 7.75505 | 7.90046 | 8.04306 | 7.98088 | −0.77 % | +2.91 % |
+| `tpulse_3x_ms` min (`ff_-40c_2.97v`) | 1.57985 | 1.61748 | 1.65314 | **1.63771** | −0.93 % | +3.66 % |
+| `tpulse_3x_ms` max (`ss_125c_3.63v`) | 2.82289 | 2.87708 | 2.92883 | 2.90625 | −0.77 % | +2.95 % |
+| `tpulse_1x_ms` at `tt_27c_3.30v` (nominal; PR #180's smoke point) | 5.78035 | 5.90136 | 6.01875 | 5.96775 | −0.85 % | +3.24 % |
 
-**The binding corner is re-identified from the new grid, not carried over**:
+**The binding corner is re-identified from each grid, not carried over**:
 the minimum of all 81 `tpulse_1x_ms` rows in `20261002-175842-1b8a4da` is
 `ff_-40c_2.97v`, and so is the minimum of `tpulse_3x_ms` — the same
 `FF / −40 °C / 2.97 V` corner
 ["The one-shot is a current-starved ramp"](#the-one-shot-is-a-current-starved-ramp-and-its-trip-is-vdd--v_sg)
-predicts, and the maximum stays at `ss_125c_3.63v`. #319's `tt`-column probe
-saw a uniform +1.97 % to +2.01 %; across the process axis the shift is
-**not** uniform — +1.78 % (`ss_125c_2.97v`) to +2.26 % (`ff_-40c_3.63v`), the
-largest shifts at the cold/fast end — but it is a widening at every one of the
-81 points, so the binding minimum moves *away* from the ≥1 ms floor: 4.41 ms
-at nominal `IBIAS`, **1.65 ms at 3× `IBIAS`**, both comfortably over 1 ms.
+predicts — and the maximum stays at `ss_125c_3.63v`; both hold in
+`20261205-101551-836d27e`. #319's `tt`-column probe saw a uniform +1.97 % to
++2.01 %; across the process axis the 0.6.0 shift was **not** uniform — +1.78 %
+(`ss_125c_2.97v`) to +2.26 % (`ff_-40c_3.63v`), the largest shifts at the
+cold/fast end — and the 0.8.0 shift back is +0.77 % to +0.94 % at every point.
+The pulse is still wider than schematic at all 81 points, so the binding
+minimum sits *away* from the ≥1 ms floor: **4.37 ms at nominal `IBIAS` and
+1.64 ms at 3× `IBIAS`** on the current extraction (4.41 / 1.65 on the 0.6.0
+one), both comfortably over 1 ms.
 
 **`por-reset-valid-floor` does not move.** Every one of the 81 points is
-within −0.05 % to +0.03 % of the pre-#314 record. Worst-case ratio **0.00594 ×
-VDD** at `sf_125c_2.97v` (pre-#314 0.00594×, schematic 0.0055×; 17× under the
-0.1× limit), worst-case absolute **1.972 mV** at `ss_-40c_2.97v` (pre-#314
-1.972 mV, schematic 1.74 mV; 152× under 300 mV). The floor is a DC
+within −0.05 % to +0.03 % of the pre-#314 record, and within −0.002 % to
++0.009 % of the 0.6.0 record. Worst-case ratio **0.00594 × VDD** at
+`sf_125c_2.97v` (pre-#314 0.00594×, schematic 0.0055×; 17× under the 0.1×
+limit), worst-case absolute **1.972 mV** at `ss_-40c_2.97v` (pre-#314
+1.972 mV, schematic 1.74 mV; 152× under 300 mV) — the same corners and the
+same values on both later extractions. The floor is a DC
 leakage-against-pull-down ratio, and nothing the star model adds carries DC
 current on that path.
 
-**The deglitch dwell is where the star extraction moved things most — and it
-moved them *longer*, on both edges.** The pre-#314 extraction shortened the
-falling (qualifying-dip) edge and lengthened the rising one against schematic;
-the asymmetry is diagnosed in
+**The deglitch dwell is where the extractions moved things most — and the
+0.6.0 star extraction moved them *longer*, on both edges.** The pre-#314
+extraction shortened the falling (qualifying-dip) edge and lengthened the
+rising one against schematic; the asymmetry is diagnosed in
 [Root cause of the deglitch asymmetry](#root-cause-of-the-deglitch-asymmetry-and-why-cdg-is-not-resized-issue-182)
-below. On the current extraction every falling-edge dwell is **+7.4 % to
+below. On the 0.6.0 extraction every falling-edge dwell is **+7.4 % to
 +13.3 %** longer than on the retired one, and every rising-edge dwell **+5.9 %
-to +7.1 %** longer — several times the ~2 % the one-shot moved. At matched
-corners (nominal `IBIAS`, `dwell_pgdg_1x_us`):
+to +7.1 %** longer — several times the ~2 % the one-shot moved. On the klt
+0.8.0 extraction they then come back **−1.51 % to −0.65 %** (falling) and
+**−0.77 % to −0.65 %** (rising) — the same direction and size as the one-shot
+this time. At matched corners (nominal `IBIAS`, `dwell_pgdg_1x_us`):
 
-| Corner | Schematic | Pre-#314 extraction | Star extraction (current) | Δ vs. pre-#314 | Δ vs. schematic |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `ff_125c_2.97v` | 1.86 | 1.34 | 1.50 | +11.9 % | −19.4 % |
-| `ff_125c_3.63v` | 2.01 | 1.28 | **1.45** | +13.3 % | **−27.9 %** |
-| `ss_-40c_2.97v` | 4.41 | 4.17 | 4.48 | +7.4 % | +1.6 % |
-| `ss_-40c_3.63v` | 4.58 | 4.06 | 4.39 | +8.1 % | −4.1 % |
+| Corner | Schematic | Pre-#314 extraction | Star extraction (0.6.0) | klt 0.8.0 (current) | Δ vs. 0.6.0 | Δ vs. schematic |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `ff_125c_2.97v` | 1.86 | 1.34 | 1.50 | 1.48 | −1.3 % | −20.4 % |
+| `ff_125c_3.63v` | 2.01 | 1.28 | 1.45 | **1.43** | −1.4 % | **−28.9 %** |
+| `ss_-40c_2.97v` | 4.41 | 4.17 | 4.48 | 4.45 | −0.7 % | +0.9 % |
+| `ss_-40c_3.63v` | 4.58 | 4.06 | 4.39 | 4.35 | −0.9 % | −5.0 % |
 
 So the asymmetry against schematic **persists** — the falling edge is still
 shorter than schematic at 80 of 81 points, the rising edge (`dwell_rise_1x_us`)
-now +16.3 % to +23.6 % longer — but the erosion of the falling edge is partly
-reversed. That matters on the side of this filter the design treats as tight
++15.5 % to +22.7 % longer on the current extraction (+16.3 % to +23.6 % on the
+0.6.0 one) — but the erosion of the falling edge is partly reversed. That
+matters on the side of this filter the design treats as tight
 (["Deglitch dwell"](#deglitch-dwell--cdg-is-bounded-on-both-sides): "this
 capacitor is not free to grow"):
 
-- The grid-wide minimum falling dwell at nominal `IBIAS` is **1.45 µs at
-  `ff_125c_3.63v`** (pre-#314 1.28 µs, schematic 1.86 µs). Against the
-  **1.07 µs** dwell of the documented prior failure (the pre-resize
-  `CDG` = 98 fF cut, which let a 1 µs qualifying glitch through at 30/81
-  points), that is **36 % above** it, where the retired extraction sat 20 %
-  above and the schematic 74 %.
+- The grid-wide minimum falling dwell at nominal `IBIAS` is **1.43 µs at
+  `ff_125c_3.63v`** (1.45 µs on the 0.6.0 extraction, 1.28 µs pre-#314,
+  1.86 µs schematic). Against the **1.07 µs** dwell of the documented prior
+  failure (the pre-resize `CDG` = 98 fF cut, which let a 1 µs qualifying
+  glitch through at 30/81 points), that is **34 % above** it, where the 0.6.0
+  extraction sat 36 % above, the pre-#314 one 20 % and the schematic 74 %.
 - `pgdg_min_during_chatter` — the direct measurement that a 1 µs `POR_RAW`
-  glitch does not move the filter output — has a grid minimum of **2.695 V at
-  `ff_125c_2.97v`** against its 2.5 V bound: **+7.8 % headroom**, where the
-  retired extraction left +1.4 % (2.536 V). At the wider 1.05 µs burst
-  (`pgdg_min_during_wide_chatter`) the minimum is 2.643 V (pre-#314 2.452 V),
-  and `tim_loss_wide_pct` is still negative at all 81 points (worst −0.097 %),
-  i.e. the one-shot loses no charge anywhere on the grid.
+  glitch does not move the filter output — has a grid minimum of **2.680 V at
+  `ff_125c_2.97v`** against its 2.5 V bound: **+7.2 % headroom**, where the
+  0.6.0 extraction left +7.8 % (2.695 V) and the pre-#314 one +1.4 % (2.536 V).
+  At the wider 1.05 µs burst (`pgdg_min_during_wide_chatter`) the minimum is
+  2.626 V (2.643 V on 0.6.0, 2.452 V pre-#314), and `tim_loss_wide_pct` is
+  still negative at all 81 points (worst −0.093 %), i.e. the one-shot loses no
+  charge anywhere on the grid.
 
-No check fails at either extraction; the point is the direction. The
+No check fails at any of the three extractions; the point is the direction. The
 falling-edge margin the #182 section calls "visibly less headroom against a
 real extracted layout than the schematic ever measured" is still less than
 schematic, by less than that section measured.
@@ -1112,26 +1156,26 @@ at the real delivered `IBIAS` (91.0251 nA) — the quantity
 `por-brownout`'s `T_dip,min` = 30 µs from. It is published per corner precisely
 so a re-run can show this:
 
-| | Schematic | Pre-#314 extraction | Star extraction (current) |
-| --- | ---: | ---: | ---: |
-| slowest crossing, grid max | 23.12 µs (`ss_-40c_3.63v`)¹ | 20.77 µs (`ss_-40c_2.97v`) | **22.34 µs (`ss_-40c_2.97v`)** |
-| fastest crossing, grid min | 9.58 µs (`ff_125c_2.97v`) | 6.14 µs (`ff_125c_3.63v`) | 6.99 µs (`ff_125c_3.63v`) |
-| margin of the slowest crossing to the 30 µs bound | +29.8 %¹ | +44.4 % | **+34.3 %** |
+| | Schematic | Pre-#314 extraction | Star extraction (0.6.0) | klt 0.8.0 (current) |
+| --- | ---: | ---: | ---: | ---: |
+| slowest crossing, grid max | 23.12 µs (`ss_-40c_3.63v`)¹ | 20.77 µs (`ss_-40c_2.97v`) | 22.34 µs (`ss_-40c_2.97v`) | **22.16 µs (`ss_-40c_2.97v`)** |
+| fastest crossing, grid min | 9.58 µs (`ff_125c_2.97v`) | 6.14 µs (`ff_125c_3.63v`) | 6.99 µs (`ff_125c_3.63v`) | 6.89 µs (`ff_125c_3.63v`) |
+| margin of the slowest crossing to the 30 µs bound | +29.8 %¹ | +44.4 % | +34.3 % | **+35.4 %** |
 
 ¹ The deck reports this crossing to 10 ns; DR-027 and
 `control/dwell_results.md` quote it as **23.110 µs**, and the +29.8 % is
 DR-027's own figure against that value.
 
-**The slowest post-layout crossing moved materially: +1.57 µs (+7.6 %), from
-20.77 µs to 22.34 µs**, at the same corner, and every one of the 81 points
+**On the 0.6.0 extraction the slowest post-layout crossing moved materially:
++1.57 µs (+7.6 %), from 20.77 µs to 22.34 µs**, at the same corner, and every one of the 81 points
 moved by +7.6 % to +13.8 % (+0.80 to +1.63 µs). It is a PASS at all 81 points,
 but a PASS is not "unchanged":
 
 - **Against the 23.110 µs the bound was cut from**: the extracted netlist's
   slowest crossing is still below it, but now by **0.77 µs (3.3 %)** where it
   was 2.34 µs. The retired extraction let DR-027 say "the extracted netlist is
-  *faster*"; on the current extraction that is still true at the worst corner,
-  barely, and the three `ss_-40c` rows (22.34 / 22.06 / 21.71 µs) are now the
+  *faster*"; on the 0.6.0 extraction that was still true at the worst corner,
+  barely, and the three `ss_-40c` rows (22.34 / 22.06 / 21.71 µs) were its
   three slowest extracted points.
 - **The pinned value is unchanged.** DR-027 §5's rule — smallest multiple of
   5 µs at least 1.10× the slowest crossing across *both* netlist levels — is
@@ -1148,12 +1192,24 @@ but a PASS is not "unchanged":
   stronger statement than the contingency (which DR-027 checked with a 600 µs
   probe dip) needs.
 
+On the klt 0.8.0 extraction the slowest crossing comes back **0.18 µs
+(−0.8 %) shorter, at the same corner: 22.16 µs at `ss_-40c_2.97v`**, and every
+point moved by −1.43 % to −0.81 % (−0.19 to −0.09 µs). The three `ss_-40c`
+rows read 22.16 / 21.87 / 21.52 µs. It is now 0.95 µs (4.1 %) under the
+23.110 µs the bound was cut from, where the 0.6.0 extraction left 0.77 µs; the
+margin to the bound is +35.4 %; and the pinned value is still **30 µs** — the
+extracted crossing alone would give 25 µs and would have to pass 27.27 µs,
+5.1 µs from here, to move the rule. The never-trips contingency is still not
+triggered: `dwell_pgdg_stress_us` resolved at all 81 points and
+`pgdg_min_during_halfib_dip_v` peaks at 0.0309 V (`sf_-40c_3.63v`).
+
 What was **not** re-run: `control/run_dwell_sweep.py`, the 324-run open-ended
 probe sweep the bound was cut from, whose `control/dwell_results.md`
 `postlayout` columns and DR-027 §3's "20.77 µs worst" still describe the
 retired extraction. The deck measures the same crossing at the same bias — on
 the retired extraction the deck and the control agreed exactly (20.77 µs at
-`ss_-40c_2.97v`) — so 22.34 µs is the current number, but regenerating the
+`ss_-40c_2.97v`) — so the grid's 22.16 µs is the current number (22.34 µs on
+the 0.6.0 extraction), but regenerating the
 control (and leaving the decision record's wording to the operator) is tracked
 as [#324](https://github.com/2AMLogic/gf180-temp-por/issues/324).
 
@@ -1174,13 +1230,16 @@ diagnose the delta the section above measured. They are diagnoses, not
 records — the corner-grid evidence stays in `records/` (`sim/README.md`,
 "Control experiments").
 
-> **Extraction note** (#322; re-measured in #533). The post-layout numbers in
-> this section are the three controls re-run on the current **star**
-> extraction — the same decks that first diagnosed this asymmetry on the
-> extraction #314 retired. The diagnosis is unchanged: the falling-edge
-> erosion is **partly reversed, not gone** — the grid-minimum falling dwell is
-> 1.45 µs (1.28 µs on the retired extraction, 1.86 µs schematic) and
-> `pgdg_min_during_chatter`'s grid minimum is 2.695 V (2.536 V on the retired
+> **Extraction note** (#322; re-measured in #533 and #761). The post-layout
+> numbers in this section are from the controls re-run on the current **klt
+> 0.8.0** extraction — the same decks that first diagnosed this asymmetry on
+> the extraction #314 retired. Only `run_deglitch_asym_probe.py` was re-run
+> for #761; `run_cdg_tradeoff.py` and `run_glitch_width_sweep.py` below still
+> carry their 0.6.0 (star) numbers. The diagnosis is unchanged: the
+> falling-edge erosion is **partly reversed, not gone** — the grid-minimum
+> falling dwell is 1.43 µs (1.45 µs on the 0.6.0 extraction, 1.28 µs on the
+> retired one, 1.86 µs schematic) and `pgdg_min_during_chatter`'s grid
+> minimum is 2.680 V (2.695 V on the 0.6.0 extraction, 2.536 V on the retired
 > one) — see
 > ["The pulse-width / dwell-time delta"](#the-pulse-width--dwell-time-delta).
 
@@ -1217,11 +1276,11 @@ Decomposing each edge's dwell as `(V_trip − V0) / slope`
 | | `V0` (ramp's start) | slope | `V_trip` (`NDG` at `PGDG` = 1.0 V) | journey `V_trip − V0` | dwell |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | falling, schematic | 0.1012 V | +0.31625 V/µs | 0.7144 V | 0.6132 V | 2.009 µs |
-| falling, post-layout | 0.3631 V | +0.25241 V/µs | 0.7200 V | 0.3569 V | 1.445 µs |
-| | | −20.2 % | **+0.8 %** | −41.8 % | −28.1 % |
+| falling, post-layout | 0.3652 V | +0.25446 V/µs | 0.7201 V | 0.3549 V | 1.425 µs |
+| | | −19.5 % | **+0.8 %** | −42.1 % | −29.1 % |
 | rising, schematic | 3.2269 V | −0.23840 V/µs | 0.7040 V | 2.5229 V | 10.719 µs |
-| rising, post-layout | 2.9588 V | −0.17201 V/µs | 0.7010 V | 2.2578 V | 13.253 µs |
-| | | −27.8 % | **−0.4 %** | −10.5 % | **+23.6 %** |
+| rising, post-layout | 2.9554 V | −0.17306 V/µs | 0.7009 V | 2.2545 V | 13.154 µs |
+| | | −27.4 % | **−0.4 %** | −10.6 % | **+22.7 %** |
 
 **The `XMG1`/`XMG2` trip-point hypothesis is refuted.** `V_trip` moves by
 under 1 % on either edge, and on neither extraction could it have moved by
@@ -1258,28 +1317,29 @@ capacitances onto the schematic netlist, one group at a time
 | variant | `V0` | slope | dwell |
 | --- | ---: | ---: | ---: |
 | `schematic` | 0.1012 V | +0.31625 V/µs | 2.009 µs |
-| `sch+cndg` — only the 52.68 fF on `NDG` | 0.0922 V | +0.25192 V/µs | **2.549 µs** |
+| `sch+cndg` — only the 53.18 fF on `NDG` | 0.0920 V | +0.25151 V/µs | **2.554 µs** |
 | `sch+ctail` — only the 34.12 / 34.26 fF on `NDGP` / `NDGN` | 0.3952 V | +0.32764 V/µs | **1.000 µs** |
-| `sch+call` — all three | 0.3336 V | +0.26246 V/µs | 1.489 µs |
-| `postlayout` (the real extracted netlist) | 0.3631 V | +0.25241 V/µs | 1.445 µs |
+| `sch+call` — all three | 0.3333 V | +0.26177 V/µs | 1.494 µs |
+| `postlayout` (the real extracted netlist) | 0.3652 V | +0.25446 V/µs | 1.425 µs |
 
-Clean separation: the `NDG` shunt moves the **slope** and nothing else, and on
-its own it *lengthens* the dwell by 27 %. The tail-node shunts move **`V0`**
-and nothing else, and on their own they *halve* it. `sch+call` lands within
-about 3 % of the real extracted netlist — 1.489 µs against 1.445 µs, on the long
-side — and within 0.5 % at `tt_27c_3.30v` and `ss_-40c_2.97v`, so those three
-capacitances are essentially the whole story. **The decomposition conclusion
-survives the corrected `NDG` shunt, and tightens** (#716, #719): with that
-shunt read from the extraction rather than from a hand copy 26.8 % light,
-`sch+call` moved from 6 % *short* of the netlist on this control's previous
-run to 3 % *long* of it. What is left over is what the three lumped shunts
-leave out — the extraction's larger drawn junction areas, the other nets'
-parasitics and the star model's series arms.
+Clean separation: the `NDG` shunt moves the **slope** (−20 %, with `V0` barely
+moved at −9 %), and on its own it *lengthens* the dwell by 27 %. The
+tail-node shunts move **`V0`** and nothing else (the slope moves +4 %), and on
+their own they *halve* it. `sch+call` lands within 5 % of the real extracted
+netlist — 1.494 µs against 1.425 µs, on the long side — and within 2 % at
+`tt_27c_3.30v` and 1 % at `ss_-40c_2.97v`, so those three capacitances are
+essentially the whole story. **The decomposition conclusion survives the
+corrected `NDG` shunt, and tightens** (#716, #719): with that shunt read from the extraction rather than
+from a hand copy 26.8 % light, `sch+call` moved from 6 % *short* of the
+netlist on this control's pre-#716 run to 3 % *long* of it on the 0.6.0
+extraction and 5 % on the klt 0.8.0 one. What is left over is what the three
+lumped shunts leave out — the extraction's larger drawn junction areas, the
+other nets' parasitics and the star model's series arms.
 
 The arithmetic is first-order but it closes: `NDGP` carries 34.1 fF and swings
 ~2.46 V when `XMDGPI` turns on (3.63 V down to the 1.17 V it tracks mid-ramp),
 so it dumps ~84 fC; the falling ramp itself only has to move ~181 fC (`CDG`
-242 fF plus the extraction's 52.7 fF on `NDG`, across the schematic's 0.613 V
+242 fF plus the extraction's 53.2 fF on `NDG`, across the schematic's 0.613 V
 journey). **A tail node carrying one seventh of `CDG` moves half the dwell**,
 because it swings four times as far as the ramp does.
 
@@ -1305,14 +1365,16 @@ the testbench applies) needs 13 µm × 13 µm, which **breaks
 spec to make results pass, so that size is not available. The re-measured
 table closes the middle exit too: 12 µm × 12 µm — the one size that used to
 fit, with 2.3 % to spare on the pre-#314 extraction — now sits at −3.8 %, so
-on the current extraction the as-drawn 11 µm is the only size that clears the
-ceiling at all (+13.7 %), and its floor is 1.25 µs.
+on the 0.6.0 extraction the as-drawn 11 µm is the only size that clears the
+ceiling at all (+13.7 %), and its floor is 1.25 µs. (#761 re-ran neither
+`run_cdg_tradeoff.py` nor `run_glitch_width_sweep.py`: this table, the floor
+and the DR-027 note below are the 0.6.0 extraction's.)
 
 > **Read against 30 µs, this paragraph's arithmetic changes and its conclusion
 > is no longer self-evident.** [DR-027](../spec/decision-records/DR-027-por-brownout-tdip-recost.md)
 > (#236, pinned by #251) re-cost `T_dip,min` from 10 µs to **30 µs**, under
-> which 13 µm × 13 µm's ceiling — 12.30 µs on the current extraction, 11.68 µs
-> when it was rejected — fits, as does 14 µm × 14 µm's (14.37 µs now, 13.75 µs
+> which 13 µm × 13 µm's ceiling — 12.30 µs on the 0.6.0 extraction, 11.68 µs
+> when it was rejected — fits, as does 14 µm × 14 µm's (14.37 µs on 0.6.0, 13.75 µs
 > then). The trade-off this section closes out is therefore **re-opened by the
 > re-cost**, and the same measurement that re-opened it also moves the *other*
 > side of the ledger: at the `IBIAS` the assembly really delivers the as-drawn
@@ -1329,7 +1391,7 @@ it binds on). `por-brownout`'s 10 µs ceiling is met
 post-layout with 19.7 % headroom
 on the full grid (`20260811-095259-865cea8`; the +13.7 % in the table above is
 the same control deck's single-corner re-measurement of that point on the
-current star extraction)
+0.6.0 star extraction)
 and stays exactly where [DR-008](../spec/decision-records/DR-008-target-spec-ratification.md)
 put it. What changes is this document: the floor is now stated as a measured
 glitch-rejection width rather than left implicit, and it is **1.25× post-layout
@@ -1342,13 +1404,14 @@ Two observations that are worth more than any capacitor in this cell:
 
 - **The `IBIAS` envelope is still the real constraint, and now it has a
   number.** The ceiling check runs at *half* nominal `IBIAS` and reads
-  8.63 µs on the current extraction (8.02 µs when first measured); at
-  nominal `IBIAS` the same corner reads 4.48 µs (4.17 µs then). The dwell
+  8.63 µs on the 0.6.0 extraction (8.02 µs when first measured); at
+  nominal `IBIAS` the same corner reads 4.45 µs on the klt 0.8.0 extraction
+  (4.48 µs on the 0.6.0 one, 4.17 µs when first measured). The dwell
   goes as
   1/`IBIAS`, so every 1 % of low-side `IBIAS` tolerance #11 recovers is ~1 % of
   ceiling headroom, and **21.8 % of it pays for the 12 µm × 12 µm resize
   outright** — with the floor margin that buys. (That ledger is the pre-#314
-  extraction's: on the current one 12 µm no longer clears the ratified 10 µs
+  extraction's: on the 0.6.0 one 12 µm no longer clears the ratified 10 µs
   ceiling at all — table above — so the resize question now lives entirely
   under DR-027's note.) See
   [Hand-off to #11](#hand-off-to-11-the-ibias-envelope-is-the-real-constraint).
@@ -1356,11 +1419,12 @@ Two observations that are worth more than any capacitor in this cell:
   read "the tail parasitic did this" as "route `NDGP`/`NDGN` shorter and the
   problem goes away". It does go away — and takes ceiling headroom with it, for
   exactly the same reason: `sch+cndg` (the `NDG` shunt with the tail shunts
-  removed) reads 5.355 µs at `ss_-40c_2.97v` against the post-layout netlist's
-  4.483 µs on the current extraction, which scales to ≈10.3 µs at half `IBIAS`,
-  i.e. ~3 % *over* the ceiling — where this control's previous run, with the
-  `NDG` shunt hand-copied at 38.58 fF, read 5.101 µs, ≈9.8 µs, ~2 % under it
-  (the pre-#314 post-layout netlist itself: 4.167 µs, 8.02 µs there). The two bounds move together whichever node is
+  removed) reads 5.364 µs at `ss_-40c_2.97v` against the post-layout netlist's
+  4.446 µs on the klt 0.8.0 extraction, which scales to ≈10.3 µs at half `IBIAS`,
+  i.e. ~3 % *over* the ceiling — where the 0.6.0 run read 5.355 µs against
+  4.483 µs, and the run before it, with the `NDG` shunt hand-copied at
+  38.58 fF, 5.101 µs, ≈9.8 µs, ~2 % under it (the pre-#314 post-layout
+  netlist itself: 4.167 µs, 8.02 µs there). The two bounds move together whichever node is
   touched. Under the
   `IBIAS` tolerance assumed today there is no capacitance in this cell that
   separates them; a tighter `IBIAS` envelope is what creates the room.
@@ -1523,7 +1587,10 @@ append-only).
 
 Each script regenerates its own `results.md` / `width_results.md` /
 `cdg_results.md`, its `decks/` and its raw `logs/` in place. The traces the
-first one writes are git-ignored and regenerable (`sim/README.md`).
+first one writes are git-ignored and regenerable (`sim/README.md`). On a host
+with `KLT_SIM_BACKEND=batch` each of these submits to the fleet instead; the
+records and the probe outputs cited above were taken that way, with
+`--klt-pin 0.9.0` to match the fleet runner.
 
 ## Reproducing the evidence
 
