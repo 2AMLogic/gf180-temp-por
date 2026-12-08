@@ -101,8 +101,8 @@ Direction, each with the question to answer first.
   For the assembly #755 answered it: two thirds of the 1.060 mm² box was
   empty floorplan, and compacting it took the footprint to 0.575086 mm²
   (954.5 × 602.5 µm; DR-033). The four functional sub-cells still sum to
-  about 0.34 mm² inside that box, 42 % of it spacing *inside* the cells and
-  13 % drawn device geometry
+  about 0.34 mm² inside that box; of the footprint, 40 % is spacing *inside*
+  the cells, 3 % well and implant enclosure and 13 % drawn device geometry
   ([`layout/reports/area-breakdown.md`](../layout/reports/area-breakdown.md)),
   so what remains is cell-level density and device sizing — an area figure;
   the inventory row above counts five sub-cells plus the top. DR-031 adds an

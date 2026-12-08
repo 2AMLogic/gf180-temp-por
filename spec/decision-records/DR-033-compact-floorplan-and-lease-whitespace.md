@@ -127,8 +127,10 @@ a pad: the five pins are labels on routing and no pad cell is drawn.
   within half a percent, trading width for height. With nothing to gain it
   departs from the documented POR row for no return.
 - **Re-lay out the sub-cells** — not in this record. Inside their own boxes,
-  71 % is spacing between drawn shapes (244 779 µm²) against 74 368 µm² of
-  device geometry (an outline-inclusive measure, see "Consequences"). That is the next lever and it means re-drawing four proven
+  67 % is spacing, where no layer is drawn (229 491 µm²), and a further 4 %
+  is well and implant enclosure past the active regions (15 288 µm²),
+  against 74 368 µm² of device geometry (an outline-inclusive measure, see
+  "Consequences"). That is the next lever and it means re-drawing four proven
   cells; it is recorded under "Consequences", not attempted here.
 - **Shrink devices** — not a layout decision. See "Consequences".
 
@@ -161,8 +163,9 @@ same from the whitespace. The 954.5 × 602.5 µm footprint did not move.
    but an outline-inclusive figure, not a floor on electrical device area:
    the `resistor` class takes the salicide-block outline, which encloses each
    structure's legs, heads and dummy legs alike (`layout/area_breakdown.py`) —
-   with 244 779 µm² (42.5 % of the footprint) of spacing
-   between shapes. The largest single structure is the POR sense divider:
+   with 229 491 µm² (39.9 % of the footprint) of spacing where no layer is
+   drawn, and 15 288 µm² of well and implant enclosure beyond the active
+   regions, which is drawn but is neither device nor wire. The largest single structure is the POR sense divider:
    38 604 µm² of poly-resistor stack, 52.3 % of `por_comparator`'s box and
    77 % of the whole budget. `layout/floorplan.md` predicted as much before it
    was drawn ("of order 0.045 mm² ... essentially the whole block's ≤0.05 mm²

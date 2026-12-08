@@ -24,8 +24,12 @@ marks its devices with:
 * **mos / resistor / pnp / mim** -- device geometry;
 * **tap** -- ungated diffusion: taps, well ties and guard rings;
 * **route** -- the remaining interconnect;
-* **spacing** -- everything else inside the cell's own box: design-rule
-  keep-out between drawn shapes, and the cell's own placement slack.
+* **well/implant** -- Nwell, Pplus and Nplus drawn outside every class above:
+  the enclosure a well or implant extends past its active region, which is
+  drawn geometry and not empty space;
+* **spacing** -- everything else inside the cell's own box: what no layer
+  above draws on, i.e. design-rule keep-out between shapes and the cell's own
+  placement slack.
 
 Two things here are the tools' own, quoted rather than re-derived:
 ``klt economy``'s verdict on the area budget and its coverage of the bounding
@@ -92,6 +96,11 @@ DEVICE_LAYERS = (
 
 #: Sub-cell interconnect layers, after the device classes have claimed theirs.
 WIRE_LAYERS = (bc.POLY2, bc.METAL1, bc.METAL2, bc.METAL3, bc.METAL5)
+
+#: Wells and implants. They enclose the diffusion they serve and so extend
+#: past it; the part outside every device, tap and wire class is drawn, so it
+#: is reported on its own instead of being counted as ``spacing``.
+WELL_LAYERS = (bc.NWELL, bc.PPLUS, bc.NPLUS)
 
 #: One character per decile of a tile's coverage by drawn geometry, least
 #: covered first: a tile under 10 % covered reads as a blank, one at 90 % or
@@ -290,6 +299,11 @@ def cell_partition(layout):
         wires |= _region(layout, top, spec)
     classes.append(("route", (wires - comp - claimed).merged()))
 
+    wells = kdb.Region()
+    for spec in WELL_LAYERS:
+        wells |= _region(layout, top, spec)
+    classes.append(("well/implant", (wells - comp - wires - claimed).merged()))
+
     taken = kdb.Region()
     for _name, region in classes:
         taken |= region
@@ -330,6 +344,14 @@ def load_economy(digest: str, area_um2: float) -> dict:
         raise SystemExit(
             f"{_shown(ECONOMY)} carries no `budget` block: run_checks.sh must "
             f"pass `--budget-um2 {AREA_BUDGET_MM2 * 1e6:g}`"
+        )
+    recorded_budget = data["budget"].get("budget_um2")
+    expected_budget = AREA_BUDGET_MM2 * 1e6
+    if recorded_budget != expected_budget:
+        raise SystemExit(
+            f"{_shown(ECONOMY)} judged the footprint against a budget of "
+            f"{recorded_budget} um2, not the {expected_budget:g} um2 this report "
+            f"states: regenerate it with `bash layout/run_checks.sh {TOP}`"
         )
     return data
 

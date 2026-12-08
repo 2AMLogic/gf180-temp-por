@@ -97,6 +97,8 @@ class CellPartitionTest(unittest.TestCase):
         rect(bc.FUSETOP, 70.7, 0.7, 79.3, 9.3)
         rect(bc.METAL1, 0, 30, 100, 31)  # a wire over bare field
         rect(bc.METAL1, 0, 0, 10, 2)  # the MOS's own strap, over its diffusion
+        rect(bc.NWELL, 18, -1, 32, 4)  # a well past its tap: 14x5 less the 10x2 tap
+        rect(bc.PPLUS, 90, 20, 95, 24)  # an implant over bare field, nothing under it
 
     def partition(self):
         box, classes = ab.cell_partition(self.layout)
@@ -121,7 +123,8 @@ class CellPartitionTest(unittest.TestCase):
                 "mos": 20.0,  # the gated diffusion
                 "tap": 20.0,
                 "route": 104.0,  # the field wire plus the gate's field overhang
-                "spacing": 2762.0,
+                "well/implant": 70.0,  # the well's rim plus the stray implant
+                "spacing": 2692.0,
             },
         )
 
@@ -288,6 +291,18 @@ class CommittedLayoutTest(unittest.TestCase):
             ab.ECONOMY = other
             try:
                 with self.assertRaisesRegex(SystemExit, "measures the footprint as"):
+                    ab.measure()
+            finally:
+                ab.ECONOMY = original
+
+    def test_an_economy_report_for_another_budget_is_refused(self):
+        original = ab.ECONOMY
+        report = json.loads(ab.ECONOMY.read_text())
+        other_budget = dict(report["budget"], budget_um2=1_000_000.0, status="pass")
+        with tempfile.TemporaryDirectory() as tmp:
+            ab.ECONOMY = self.economy(tmp, budget=other_budget)
+            try:
+                with self.assertRaisesRegex(SystemExit, "judged the footprint against"):
                     ab.measure()
             finally:
                 ab.ECONOMY = original
