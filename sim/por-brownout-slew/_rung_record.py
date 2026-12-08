@@ -19,11 +19,12 @@ source record.
 
 ``DERIVED_SUFFIXES`` / ``is_source_record()`` are the one shared place that
 knows which ``records/*.md`` filename stems are themselves derived records
-(``analyze_boundary.py``'s ``-boundary`` and ``analyze_transition_band.py``'s
-``-transition-band``) rather than a raw ladder "rung" record ``parse_record``
-can actually parse. Both scripts glob the same ``records/`` directory and
-must skip every derived-record kind, not just their own, or they crash trying
-to parse a sibling script's output as an 81-point grid (#122).
+(``analyze_boundary.py``'s ``-boundary``, ``analyze_transition_band.py``'s
+``-transition-band`` and ``sim/postlayout_delta.py``'s ``-postlayout-delta``)
+rather than a raw ladder "rung" record ``parse_record`` can actually parse.
+Both scripts glob the same ``records/`` directory and must skip every
+derived-record kind, not just their own, or they crash trying to parse a
+sibling script's output as an 81-point grid (#122; the delta companion, #791).
 
 ``Rung.provenance`` / ``rungs_of()`` are the same idea applied to the OTHER
 way this ladder can be silently mixed (#188). Since #86/#87 a rung can be run
@@ -73,15 +74,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
-DERIVED_SUFFIXES = ("-boundary", "-transition-band")
+DERIVED_SUFFIXES = ("-boundary", "-transition-band", "-postlayout-delta")
 
 
 def is_source_record(path: Path) -> bool:
     """True if ``path`` is a raw ladder rung record, not a derived one.
 
     Only a true trailing-stem match excludes a record -- a rung record whose
-    id merely *contains* "boundary" or "transition-band" mid-string (not as
-    its own filename suffix) is still a source record and must be parsed.
+    id merely *contains* "boundary", "transition-band" or "postlayout-delta"
+    mid-string (not as its own filename suffix) is still a source record and
+    must be parsed.
     """
     return not any(path.stem.endswith(suffix) for suffix in DERIVED_SUFFIXES)
 
