@@ -111,15 +111,21 @@ EXPECTED_SLEW = {
     "20260811-211601-431ce50": 2.3,
     # the ratified rung on the committed post-layout netlist (#766)
     "20261205-124849-4f1c558": 2.3,
+    # the same rung re-run on the post-#733 extraction (#791)
+    "20261207-231253-806dad2": 2.3,
 }
 
 #: The records each #251 re-run contests at 2.30 mV/us at its provenance: the
-#: ladder's original rung there and, extracted only, the #766 re-run (which
-#: supersedes that #251 record in turn). A choice of the #251 record drops
-#: them all.
+#: ladder's original rung there and, extracted only, the #766 and #791 re-runs
+#: (each of which supersedes the record before it in turn). A choice of the
+#: #251 record drops them all.
 CONTESTED_BY_RERUN = {
     "schematic": ("20260802-113700-3c3e728",),
-    "extracted": ("20260811-111437-88888f3", "20261205-124849-4f1c558"),
+    "extracted": (
+        "20260811-111437-88888f3",
+        "20261205-124849-4f1c558",
+        "20261207-231253-806dad2",
+    ),
 }
 
 
@@ -247,6 +253,39 @@ class CommittedRecordTests(unittest.TestCase):
         )
         superseded = rr.parse_record(RECORDS_DIR / f"{RUNG_BEFORE_NUMBER_RECORDS['extracted']}.md")
         self.assertTrue(all(superseded.status[c] for c in ("ff_125c_2.97v", "ss_-40c_2.97v")))
+
+    #: The #791 re-run of that rung on the post-#733 extraction.
+    POST_733_RECORD = "20261207-231253-806dad2"
+
+    def test_the_re_run_on_the_post_733_extraction_reads_the_same_four_failures(self):
+        """#791: PR #764 moved the extraction (two Nwells tied, sum-C 1961.7 ->
+        1985.0 fF in bias_core) and this record re-runs the ratified rung on
+        it. It is an ordinary rung record that supersedes the #766 one, and
+        its verdict column is the #766 finding unchanged: 77 PASS, the same
+        four FAIL."""
+        rung = rr.parse_record(RECORDS_DIR / f"{self.POST_733_RECORD}.md")
+        self.assertEqual(
+            (rung.slew_mvus, rung.provenance, rung.label), (2.3, "extracted", "e-slew-2.30mvus")
+        )
+        self.assertEqual(len(rung.status), 81)
+        before = rr.parse_record(RECORDS_DIR / f"{self.COMMITTED_NETLIST_RECORD}.md")
+        self.assertEqual(
+            sorted(c for c, passed in rung.status.items() if not passed),
+            sorted(c for c, passed in before.status.items() if not passed),
+        )
+
+    def test_a_postlayout_delta_companion_is_not_a_rung_record(self):
+        """#791 gave this experiment its first ``sim/postlayout_delta.py``
+        companion (``-postlayout-delta``). Its Claim carries no rung, so
+        ``rungs_of()`` must skip it like the other derived records (#122) --
+        the live companion is skipped, and a rung record that merely mentions
+        the suffix mid-id is still a source record."""
+        live = RECORDS_DIR / f"{self.POST_733_RECORD}-postlayout-delta.md"
+        self.assertTrue(live.is_file())
+        self.assertFalse(rr.is_source_record(live))
+        self.assertTrue(
+            rr.is_source_record(RECORDS_DIR / f"{self.POST_733_RECORD}-postlayout-delta-x.md")
+        )
 
 
 def _committed_sources() -> list:
