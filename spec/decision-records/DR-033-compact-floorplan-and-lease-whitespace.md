@@ -77,8 +77,10 @@ bounding box the way the breakdown's top-level half does, but not in the
   move in to hug that band. Every adjacency `layout/floorplan.md`'s ranked plan
   asks for is kept — `temp_core` alone above the seam, `bias_core` at the row's
   seam-facing left edge, `por_output_chain` at the right edge beside `RESETn`
-  — and each cell's pins keep their positions relative to their own cell, so
-  every escape is the same shape as before, only shorter.
+  — and the pins move with their cells. The comparator's vertical `POR_RAW`
+  escape grows from 38.6 to 159.1 µm. Its pin moves up 180.5 µm while its
+  trunk moves up 60 µm. Across the whole block, the extracted parasitic
+  capacitance falls from 7 308.6 to 6 795.5 fF.
 - `temp_core`'s placement is unchanged at the origin.
 
 **2. Lease the whitespace, so it cannot drift back out.** `TOP_LEASES` in
@@ -86,8 +88,10 @@ bounding box the way the breakdown's top-level half does, but not in the
 band, and `_top_assert_leased` measures them on the placed instances at build
 time. The upper bound is the compaction: a gap that grows past its lease fails
 the generator and must be re-derived in the table, beside its number. The
-lower bound is the collision guard: a sub-cell may grow into a gap by a few
-microns. Against the floorplan this record replaces, 8 of the 16 leases fail.
+lower bound allows limited growth toward a neighbour. The seam moat clears
+both `bias_core` and `por_comparator` by 14.5 µm, measured from its implant
+edge to each cell's top edge. Each gap has its own 8–18 µm band. The old
+floorplan violates 9 of the 17 bands.
 
 **3. Re-stamp the `area` row's measured value; change nothing else in it.**
 The footprint is **954.5 × 602.5 µm = 575 086.25 µm² (0.57508625 mm²)**,
@@ -168,9 +172,9 @@ same from the whitespace. The 954.5 × 602.5 µm footprint did not move.
    x = 566.25 µm and the top rail ends at x = 904.0 µm, so 337.75 × 213.0 µm
    (71 941 µm², 12.5 %) beside `temp_core` stays empty above the seam. The rest is the leased clearances.
 
-Reaching 0.05 mm² therefore needs smaller devices and denser sub-cells — a
-circuit decision with its own re-verification — not more floorplan work. That
-is an operator-level question about the budget and is not decided here.
+Meeting 0.05 mm² requires redesign inside the sub-cells. Whether their
+existing device sizes can meet the budget after repacking remains open.
+Changing the budget requires an operator decision.
 
 **Layout evidence is regenerated on `main` with #532's sub-cells**, under the
 pinned `klt 0.8.0` / klayout 0.30.12 (the pin #400 moved to): `temp_por_top`
@@ -193,25 +197,26 @@ islands are within the 20 µm limit. `bias_core`'s two wells are islands 1 and
 2, at `measured_max_distance_um` 17.201 µm and 14.001 µm. The earlier failing
 figures (41.201 µm and 29.001 µm) are the pre-#733 history: #733 drew the tie
 post and interior tap stripes each well was missing, and the compaction
-moves every sub-cell rigidly, so it changes no distance inside one. The re-extracted top-level
-parasitic capacitance sum falls 7 308.6 → 6 795.5 fF (−7.0 %), shorter wires;
-that is an observation from the extraction, not a performance result.
+moves every sub-cell rigidly, so it changes no distance inside one.
+`layout/postlayout/AUDIT.md` records the 7.0 % decrease in total extracted
+capacitance. Circuit performance on the compacted extraction remains unmeasured.
 
 **Bad, and stated plainly.**
 
 - **The seam separation shrinks and no evidence bounds the cost.**
   `por_comparator`'s cell box moves from 210.3 to 29.8 µm below `temp_core` (`dy` −400 →
   −219.5 µm), and `bias_core`'s separation falls from 89.8 to 29.8 µm (its top
-  moved −123.75 → −63.75 µm against `temp_core`'s bottom at −33.95 µm): the `temp_core` trim-switch row and `por_comparator`'s
-  core/`SNS`, the pair `layout/floorplan.md`'s isolation plan names, are not
-  separately measured here; the 7× is the ratio of the cell-box clearances
-  above, not a device-to-device distance. The moat width and the ties are unchanged, so the structure holds,
-  but the coupling it must attenuate grew. `klt pex` models no substrate
-  coupling and the deck cannot check a guard ring (klayout-tools#303), so no
-  report in this repository bounds the margin. This record accepts that
-  change as **un-evidenced**, not as shown harmless; if the margin matters,
-  the lease on that gap is the one to widen (and the area it costs is the
-  trade).
+  moved −123.75 → −63.75 µm against `temp_core`'s bottom at −33.95 µm).
+  The sevenfold reduction applies to the comparator's **cell-box clearance**.
+  The minimum straight-line distance from the trim-switch active regions
+  (COMP) to the comparator's `SNS` input channel (`XMINA`, COMP ∩ Poly2)
+  falls from **409.3 to 260.8 µm**. The nearest switch is `XSW4`. In the
+  two top-level GDS streams, the closest corners are (288, −32) µm on the
+  switch and (471.3, −398) µm before compaction or (471.3, −217.5) µm after
+  compaction on the input channel. The moat and ties retain their geometry.
+  Closer devices may increase substrate coupling. The extraction omits that
+  mechanism, and the deck cannot verify guard-ring isolation
+  (klayout-tools#303). The resulting isolation margin remains unmeasured.
 - **No `Area-Eff` row or `economy-review` verdict is recorded.** This record
   adds the `klt economy` run such a row would be built from and argues
   efficiency above, but it does not claim the row: efficiency is stated here
@@ -228,9 +233,8 @@ that is an observation from the extraction, not a performance result.
   *measured against the pre-compaction extraction*. They stay
   valid for the netlists they name, per `sim/`'s append-only rule, and
   re-recording them is separate work.
-- **The leases are a maintenance obligation.** A sub-cell that grows more than
-  a few microns, or any floorplan edit that widens a gap, now fails the build
-  and has to re-derive a lease deliberately.
+- **The leases are a maintenance obligation.** A change that moves a measured
+  clearance outside its band fails the build and requires revisiting that lease.
 - **The breakdown adds a committed report to keep current.** It is regenerated
   by `layout/run_checks.sh` and checked in CI; a layout change that skips the
   regeneration fails there rather than silently misdescribing the block.

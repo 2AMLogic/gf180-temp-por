@@ -4417,6 +4417,7 @@ TOP_LEASES: tuple[tuple[str, float, float], ...] = (
     ("VDD rail below the perimeter ring", 6.0, 10.0),
     ("domain-seam moat below temp_core", 8.0, 16.0),
     ("bias_core below the domain-seam moat", 8.0, 18.0),
+    ("por_comparator below the domain-seam moat", 8.0, 18.0),
     ("por_comparator beside bias_core", 8.0, 18.0),
     ("por_output_chain below por_comparator", 8.0, 18.0),
     ("por_output_chain's right edge beside por_comparator's", -0.5, 0.5),
@@ -4706,6 +4707,7 @@ def _top_clearances(placed: dict[str, object]) -> dict[str, float]:
         ),
         "domain-seam moat below temp_core": bottom["temp_core"] - moat_top,
         "bias_core below the domain-seam moat": moat_bottom - top["bias_core"],
+        "por_comparator below the domain-seam moat": moat_bottom - top["por_comparator"],
         "por_comparator beside bias_core": left["por_comparator"] - right["bias_core"],
         "por_output_chain below por_comparator": (
             bottom["por_comparator"] - top["por_output_chain"]

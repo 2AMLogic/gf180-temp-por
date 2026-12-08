@@ -106,6 +106,15 @@ class LeaseBitesOnBothSidesTest(unittest.TestCase):
         message = failures(placed(temp_core=(-3.0, -41.0, 566.25, 179.055)))
         self.assertIn("domain-seam moat below temp_core: 3.750 um, leased [8, 16]", message)
 
+    def test_comparator_can_cross_its_moat_lease_while_bias_core_stays_put(self):
+        for top, gap in ((-55.0, 5.75), (-70.0, 20.75)):
+            with self.subTest(top=top):
+                message = failures(placed(por_comparator=(444.25, -229.45, 889.75, top)))
+                self.assertIn(
+                    f"por_comparator below the domain-seam moat: {gap:.3f} um, leased [8, 18]",
+                    message,
+                )
+
     def test_a_sub_cell_shrinking_away_fails_too(self):
         message = failures(placed(bias_core=(-5.75, -349.95, 431.35, -75.0)))
         self.assertIn("bias_core below the domain-seam moat: 25.750 um, leased", message)

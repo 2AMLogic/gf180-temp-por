@@ -1465,9 +1465,10 @@ the 120.5 µm of height `por_comparator` leaves below `bias_core`'s top, so the
 three always-on cells fill one 895.5 × 286.2 µm band, and then brings the
 perimeter ring, the rails, the seam moat and the left-margin columns in to hug
 that band. `temp_core` stays at the origin and every adjacency the ranked plan
-asks for survives; each cell's pins keep their positions relative to their own
-cell, so every escape is the shape it was, only shorter. The footprint falls to
-**954.5 × 602.5 µm = 575 086.25 µm²** and the whitespace to 35.9 %.
+asks for survives. The comparator's vertical `POR_RAW` escape grows from 38.6
+to 159.1 µm. Across the whole block, extracted capacitance falls from 7 308.6
+to 6 795.5 fF. The footprint falls to **954.5 × 602.5 µm = 575 086.25 µm²**
+and the whitespace to 35.8 %.
 `TOP_LEASES` then names each clearance of the new floorplan with a two-sided
 band and `_top_assert_leased` measures them on the placed instances at build
 time: a gap that grows past its lease fails the generator, and so does a
