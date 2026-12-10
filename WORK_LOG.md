@@ -9,6 +9,11 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-08
+
+- **PR #793**: evidence(sim): refresh the twelve post-#733 post-layout records and derive their delta companions
+- **Issue #791** (closed): Refresh post-layout sim records against the post-#733 bias_core and top-cell extraction
+
 ### 2026-12-07
 
 - **PR #790**: refactor(sim): remove the uncalled klt_batch.stage_deck_requests
@@ -423,22 +428,4 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 - **Issue #346** (closed): Auditor: sim/selftest.sh PVT smoke fails when klt client and batch runner versions differ
 - **Issue #348** (closed): T1 items 1, 2, 9, 10: cite artifact-anchored evidence now that klt signoff can bind it
 - **Issue #342** (closed): signoff: move the T1 grader pin to klt 0.6.0 so the verdict of record includes item 11
-
-### 2026-10-08
-
-- **PR #355**: ci: test the documented Python 3.9 floor
-- **PR #352**: Add make test as single source of truth for unit-test suites
-- **PR #332**: sim/harness: fail-closed klt sim batch backend (#331)
-- **PR #337**: fix(sim/harness): close fail-open klt batch paths found on the live fleet (#331)
-- **PR #340**: characterize: return failure when an experiment is killed by a signal
-- **PR #341**: signoff: verify supply ERC evidence hashes against current GDS and spec
-- **PR #343**: sim harness: reserve evidence record IDs before runs
-- **PR #344**: fix: reject contradictory or malformed klt batch corner results
-
-- **Issue #354** (closed): CI: test the documented Python 3.9 floor (or raise the documented floor)
-- **Issue #345** (closed): Test entry points disagree: make check and npm test skip the signoff suite; add one make test source of truth
-- **Issue #339** (closed): sim harness: reserve evidence record IDs before runs to prevent log collisions
-- **Issue #335** (closed): batch results: reject contradictory success labels and malformed measurement values
-- **Issue #334** (closed): signoff: verify supply ERC evidence hashes against the current GDS and spec
-- **Issue #333** (closed): characterize: return failure when an experiment subprocess is killed by a signal
 
