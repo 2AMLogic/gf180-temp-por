@@ -283,14 +283,14 @@
         "ppolyf_u_1k": 27
       },
       "device_total": 239,
-      "parasitic_cards": 1150,
+      "parasitic_cards": 1152,
       "coverage": {
         "nets_total": 136,
         "nets_with_parasitics": 136,
         "fraction": 1.0,
-        "total_resistance_ohm": 281949.2966,
-        "total_capacitance_ff": 7308.626405,
-        "coupling_capacitance_ff": 12.802176,
+        "total_resistance_ohm": 281556.1452,
+        "total_capacitance_ff": 6795.506206,
+        "coupling_capacitance_ff": 12.817238,
         "distributed_rc": false,
         "critical_nets": []
       },
@@ -349,7 +349,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "595bc0a078f355b2e823b67bb487f831bbd2332bb786ec2c9a890d1cadf560b1"
+        "gds_sha256": "c31e59d0435cf16967076521e62f286dffab8deb88010fd75f8cc690407ed6bd"
       },
       "lvs_status": "match"
     }

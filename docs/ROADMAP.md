@@ -28,8 +28,9 @@ Position on the klayout-tools T1 ("sim-validated") checklist, read from
 | 11 | Power delivery | met | `erc_supply.json`, zero findings |
 
 - The target spec is ratified (DR-008); decisions are in `spec/decision-records/`.
-- The assembled footprint is 1.06026 mm² (1334.5 × 794.5 µm) against a
-  0.05 mm² planning bound, recorded as not met and not relaxed (DR-022).
+- The assembled footprint is 0.575086 mm² (954.5 × 602.5 µm), down from
+  1.060 mm² after #755's floorplan compaction (DR-033), against a 0.05 mm²
+  planning bound, recorded as not met and not relaxed (DR-022).
 - The temperature-accuracy rows miss their `[3σ]` targets (DR-029). DR-031
   (merged, #454) chooses the fix: chop the `temp_core` amplifier, widen the
   gain mirror, halve the trim ladder. The schematic change is PR #457.
@@ -96,11 +97,16 @@ Unblocked by a named item above or by an upstream change.
 
 Direction, each with the question to answer first.
 
-- **Area.** What limits the layout: device sizing, routing, or cell assembly
-  (DR-022's four functional sub-cells sum to about 0.34 mm² inside a
-  1.06026 mm² (1334.5 × 794.5 µm) box — an area figure; the inventory row
-  above counts five sub-cells plus the top)? DR-031 adds an output-filter
-  capacitor of about 10 000 µm² (#458, item 4).
+- **Area.** What limits the layout: device sizing, routing, or cell assembly?
+  For the assembly #755 answered it: two thirds of the 1.060 mm² box was
+  empty floorplan, and compacting it took the footprint to 0.575086 mm²
+  (954.5 × 602.5 µm; DR-033). The four functional sub-cells still sum to
+  about 0.34 mm² inside that box; of the footprint, 40 % is spacing *inside*
+  the cells, 3 % well and implant enclosure and 13 % drawn device geometry
+  ([`layout/reports/area-breakdown.md`](../layout/reports/area-breakdown.md)),
+  so what remains is cell-level density and device sizing — an area figure;
+  the inventory row above counts five sub-cells plus the top. DR-031 adds an
+  output-filter capacitor of about 10 000 µm² (#458, item 4).
 - **Cross-domain IR drop and crosstalk.** Unanswered by any record in `sim/`.
   Which extraction features (distributed route resistance, lateral coupling)
   must klayout-tools provide before the question can be put?

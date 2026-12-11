@@ -10,7 +10,7 @@
   "files": [
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "sha256:b2fa9a843aaea5c758c635be25a218578453d1bd7721c11209e94fd8cee4dc5e"
+      "sha256": "sha256:4693e93eda73a6cdd2166fdca68a02d46d775cc6f012048d19498e0301d30d7f"
     },
     {
       "path": "LICENSE",
@@ -18,11 +18,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "sha256:3ea2129b78dd487ea228b6bd91a15f251b0796572f8882604c66297a8a1df4bc"
+      "sha256": "sha256:03df6348c081ab0c78037e5bd62dd5d6403d829223da3d2e6fd8bb34426e2a77"
     },
     {
       "path": "spec/target-spec.md",
-      "sha256": "sha256:66bc3917df75c6ed6a99966498e7a9514a453b5995218d94e7219aeb2596968d"
+      "sha256": "sha256:14a33fbb7f01ba9a433441ca9baec16bcc3ddf8789fda5a1ba92d82593009e6f"
     }
   ]
 }

@@ -2006,13 +2006,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.106,
+      "device_extraction": 0.098,
       "diagnostics": 0.0,
       "netlist_write": 0.002,
       "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.002
+      "netlist_normalized_hash": 0.001
     },
-    "total_seconds": 0.205,
-    "unattributed_seconds": 0.093
+    "total_seconds": 0.18,
+    "unattributed_seconds": 0.078
   }
 }
