@@ -3,7 +3,7 @@
 Current workflow state, maintained by Guide.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-07T23:41:28Z (snapshot; compare against live labels)_
+_Generated: 2026-12-10T19:42:43Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -43,7 +43,6 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#755**: Compact the layout toward the 0.05 mm2 area budget (measured 1.06 mm2, 21x over)
-- **#791**: Refresh post-layout sim records against the post-#733 bias_core and top-cell extraction
 
 ## PRs Awaiting Review
 
@@ -55,7 +54,7 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-_None._
+- **#762**: layout: compact temp_por_top to 0.575 mm2, lease the whitespace, and record the footprint by contributor — closes #755
 
 ## Proposed
 
@@ -73,7 +72,6 @@ Issues carrying `loom:curated`.
 - **#508**: run_dwell_sweep.py's dwell_results.md carries no `- git:` provenance line (the fleet-scale fourth of the deglitch control set) *(curated)* *(held)*
 - **#551**: Re-run temp_por_top PEX grid: pex.json still cites the pre-#518 GDS revision *(curated)* *(held)*
 - **#755**: Compact the layout toward the 0.05 mm2 area budget (measured 1.06 mm2, 21x over) *(curated)*
-- **#791**: Refresh post-layout sim records against the post-#733 bias_core and top-cell extraction *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -91,11 +89,11 @@ _None._
 | Very important | 1 |
 | Important | 5 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 2 |
-| Held, no other bucket | 8 |
+| In Progress (`loom:building`) | 1 |
+| Held, no other bucket | 9 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 0 |
-| Curated | 13 |
+| Approved PRs awaiting merge | 1 |
+| Curated | 12 |
 | Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

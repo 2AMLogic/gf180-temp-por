@@ -94,7 +94,7 @@ jobs:
         # build that PRODUCED layout/reports/ -- see signoff/toolchain.json
         # for why the two cannot be the same version.
         run: |
-          pip install "klayout-tools[yield]==0.9.1"
+          pip install "klayout-tools==0.9.1"
           klt --version
           klt --version | grep -qx 'klt 0.9.1' || {
             echo "expected klt 0.9.1, got: $(klt --version)" >&2
@@ -139,7 +139,7 @@ jobs:
         # build_cells -> GDS -> postlayout -> testbench staleness chain, whose
         # last link sim/build_tb.py --check already gates above. Needs the
         # klayout python module, which comes transitively from the
-        # klayout-tools[yield] install above. With the module absent the
+        # klayout-tools install above. With the module absent the
         # import raises and this step fails -- it cannot pass vacuously.
         run: python3 layout/build_cells.py --check
 
