@@ -9,6 +9,11 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-11
+
+- **PR #796**: ci: install base klayout-tools without the yield extra
+- **Issue #633** (closed): Drop the unused native yield dependency from headless CI
+
 ### 2026-12-08
 
 - **PR #793**: evidence(sim): refresh the twelve post-#733 post-layout records and derive their delta companions
