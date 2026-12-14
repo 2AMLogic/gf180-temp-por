@@ -73,6 +73,96 @@ does not depend on this row: it was measured from scratch against a clean
 tree (`sim/por-brownout-slew/records/20260811-110825-73ef5e3.md` and
 siblings), not from this comparison.
 
+### Re-run on the compacted extraction (#794): which margins moved
+
+PR #762 ([#755](https://github.com/2AMLogic/gf180-temp-por/issues/755),
+[DR-033](../spec/decision-records/DR-033-compact-floorplan-and-lease-whitespace.md))
+compacted the floorplan and regenerated
+`layout/postlayout/temp_por_top.spice`: the top cell's extracted ΣC fell
+7 308.6 → 6 795.5 fF (−7.0 %), ΣR 281 949 → 281 556 Ω, 1 150 → 1 152
+parasitic cards, and the comparator's `POR_RAW` escape grew 38.6 → 159.1 µm.
+The eight `testbench-postlayout/` fragments that inline the top cell were
+rebuilt with it, so the newest extracted record of each of the eight
+full-assembly benches named a testbench netlist that no longer existed in
+the tree. The other thirteen post-layout benches inline a sub-cell
+extraction (`bias_core`, `temp_core`, `por_comparator` or `por_output_chain`),
+none of which the compaction touched; their newest records still name the
+committed fragments.
+
+Those eight were re-run on the committed fragments, each the full 81-point
+PVT grid on the batch fleet, and appended as new records, each with a
+`sim/postlayout_delta.py` companion against the same schematic baseline its
+predecessor's companion used:
+
+| Experiment | Extracted record | Supersedes (prior extracted) | Verdict, before → after |
+| --- | --- | --- | --- |
+| [`por-vth`](../sim/por-vth/) | [`20261214-184457-f608aa5`](../sim/por-vth/records/20261214-184457-f608aa5.md) | `20261207-231253-806dad2` | **81/81 PASS → 81/81 PASS** |
+| [`por-ramp-rate`](../sim/por-ramp-rate/) | [`20261214-183043-2fb9a79`](../sim/por-ramp-rate/records/20261214-183043-2fb9a79.md) | `20261207-231253-806dad2` | **81/81 PASS → 81/81 PASS** |
+| [`por-brownout`](../sim/por-brownout/) | [`20261214-183043-2fb9a79`](../sim/por-brownout/records/20261214-183043-2fb9a79.md) | `20261207-231253-806dad2` | 0/81 PASS → 0/81 PASS |
+| [`por-brownout-slew`](../sim/por-brownout-slew/) (rung `e-slew-2.30mvus`) | [`20261214-183042-2fb9a79`](../sim/por-brownout-slew/records/20261214-183042-2fb9a79.md) | `20261207-231253-806dad2` | **77/81 PASS → 77/81 PASS** (the same 4 corners) |
+| [`por-brownout-spurious`](../sim/por-brownout-spurious/) | [`20261214-183042-2fb9a79`](../sim/por-brownout-spurious/records/20261214-183042-2fb9a79.md) | `20261207-232741-d7e4a8b` | 17 PASS / 25 FAIL / 39 ERROR → the same, at the same corners |
+| [`por-glitch`](../sim/por-glitch/) | [`20261214-183043-2fb9a79`](../sim/por-glitch/records/20261214-183043-2fb9a79.md) | `20261207-231253-806dad2` | 0/81 PASS → 0/81 PASS |
+| [`temp-accuracy-vt`](../sim/temp-accuracy-vt/) | [`20261214-183043-2fb9a79`](../sim/temp-accuracy-vt/records/20261214-183043-2fb9a79.md) | `20261207-231253-806dad2` | 33 PASS / 75 FAIL, 108 points → the same |
+| [`temp-por-top-release`](../sim/temp-por-top-release/) | [`20261214-183043-2fb9a79`](../sim/temp-por-top-release/records/20261214-183043-2fb9a79.md) | `20261207-231253-806dad2` | 27/81 PASS → 27/81 PASS |
+
+**No verdict moves.** Per-corner status is identical at all 675 corner-rows,
+and no check flips between pass and fail across the 5 823 (check × corner)
+pairs on rows that are not ERROR. Each companion's schematic → extracted
+transition table is identical, row for row, to its predecessor's — the same
+measurements, the same `ok -> ok` / `MISS -> MISS`, at the same binding
+corners — so the only `ok -> MISS` regressions are the two
+`por-brownout-slew` already carried (`bias_ok_ratio_min_in_dip`,
+`resetn_ratio_min_in_dip`, #777).
+
+**What the compaction moved, per spec row.** A row's margin is the
+worst-case distance from its ratified bound over the grid, read from the two
+extracted records' own per-corner tables (the superseded record and the one
+that replaces it):
+
+| Spec row | Measurement (ratified bound) | pre-compaction worst | compacted worst | margin before → after | margin moved? |
+|---|---|---|---|---|---|
+| `por-vth-rise` | `vpor_rise_v` (2.47000 V–2.73000 V) | 2.58927 V … 2.63507 V | 2.58914 V … 2.63494 V | ≥ 94.9 mV → ≥ 95.1 mV | no — every edge within 0.130 mV |
+| `por-vth-fall` | `vpor_fall_v` (2.22000 V–2.63000 V) | 2.40261 V … 2.45126 V | 2.40257 V … 2.45110 V | ≥ 178.7 mV → ≥ 178.9 mV | no — every edge within 0.160 mV |
+| `por-hysteresis` | `v_hys_mv` (100.000 mV–250.000 mV) | 169.546 mV … 215.828 mV | 169.538 mV … 215.825 mV | ≥ 34.2 mV → ≥ 34.2 mV | no — every edge within 0.008 mV |
+| `por-ramp-rate` | `vddrel_*_v` release rail vs VPOR↑,min (≥ 2.47 V) | 1 V/s: 2.57643 → 2.57631 V (`bjt_ff_125c_2.97v`); 10 V/s: 2.63188 → 2.63111 V (`bjt_ff_125c_3.30v`); 0.1 V/µs: 2.97000 → 2.97000 V (`bjt_ff_-40c_2.97v`); 1 V/µs: 2.97000 → 2.97000 V (`bjt_ff_-40c_2.97v`) | ≥ 106.4 → ≥ 106.3 mV | no — largest edge move 0.77 mV (`vddrel_10vs_v`) |
+| `por-ramp-rate` | `resetn_at_1v_1mvs_mv`, RESETn at a 1 V rail on the 1 V/µs ramp (≤ 300 mV) | 3.868 mV (`ss_27c_3.30v`) | 3.894 mV (`ss_27c_3.30v`) | 296.1 mV → 296.1 mV | no — the largest of the eight `resetn_at_*_mv` probes |
+| `por-ramp-rate` | `chatter_*_us` double-pulse guard (±1 ns, four rates) | 0 ns at every rate | 0 ns at every rate | 1 ns → 1 ns | no |
+| `por-brownout` (c) | `resetn_ratio_min_in_dip` at the ratified 2.30 mV/µs rung (ratio ≤ 0.1) | 0.99863 (`ss_-40c_2.97v`) | 0.99866 (`ss_-40c_2.97v`) | -0.8986 → -0.8987 | no — `MISS → MISS` at the same `ss_-40c_2.97v`; the rung's 4 failing corners are the same four (#777) |
+| `por-brownout` (a)/(b) | `t_reassert_us` re-assert inside the 50 µs qualifying dip (≤ 50 µs) | 63.16 µs (`fs_-40c_2.97v`) | 52.26 µs (`fs_-40c_2.97v`) | 13.16 µs short → 2.26 µs short | **yes** — the worst corner moves 10.90 µs toward the bound; all 81 corners still `MISS` (DR-011 / DR-019) |
+| `por-reset-pulse` | `t_pulse_regen_ms` (≥ 1.0000 ms) | 4.9361 ms (`ff_125c_2.97v`) | 4.9369 ms (`ff_125c_2.97v`) | 3.9 ms → 3.9 ms | no — within 0.001 ms |
+| `por-reset-valid-floor` | `resetn_floor_in_dip_mv` (≤ 100 mV at the 1.0 V dip rail) | 1000.0 mV | 1000.0 mV | MISS by 900 mV → MISS by 900 mV | no — RESETn never re-asserts in the dip at any corner (the `por-brownout` failure above) |
+| `por-brownout` (spurious assert) | `vdd_at_praw_b6_v` (≤ 2.73000 V) | 2.42452 V (`res_ff_125c_2.97v`) | 2.42433 V (`res_ff_125c_2.97v`) | 305.5 mV → 305.7 mV | no — the 0.77 mV/µs branch, the one that passes; b1/b3 `MISS → MISS` unchanged |
+| `por-brownout` carve-out (`por-glitch`) | `resetn_min_after_glitch_v` after the 300 ns, 0.2 V glitch (≥ 2.5 V) | -3.177e-05 V (`sf_-40c_3.30v`) | -3.438e-05 V (`sf_-40c_3.30v`) | MISS by 2.50 V → MISS by 2.50 V | no — `MISS → MISS` at all 81 corners on both: RESETn asserts and regenerates a pulse (DR-014 / DR-017) |
+| `temp-vt-transfer` | `vptat_v` (0.90000 V–2.10000 V) | 1.00288 V … 1.71512 V | 1.00290 V … 1.71513 V | ≥ 102.9 mV → ≥ 102.9 mV | no — every edge within 0.020 mV |
+| `temp-vt-transfer` | `vctat_v` (0.40000 V–0.85000 V) | 0.46269 V … 0.78359 V | 0.46269 V … 0.78359 V | ≥ 62.7 mV → ≥ 62.7 mV | no — every edge within 0.002 mV |
+| `temp-vt-transfer` | `vout_margin_v` (≥ 0.00000 V) | 0.26269 V (`bjt_ff_125c_2.97v`) | 0.26269 V (`bjt_ff_125c_2.97v`) | 262.7 mV → 262.7 mV | no — within 0.002 mV |
+| `temp-accuracy-untrimmed` | `terr_untrim_c` (-3.0000 °C–3.0000 °C) | -0.5078 °C … -0.1031 °C | -0.5057 °C … -0.1011 °C | ≥ 2492.2 m°C → ≥ 2494.3 m°C | no — every edge within 2.089 m°C |
+| `temp-supply-sensitivity` | `terr_supply_c` (-0.3300 °C–0.3300 °C) | -0.0914 °C … 0.0357 °C | -0.0914 °C … 0.0360 °C | ≥ 238.6 m°C → ≥ 238.6 m°C | no — every edge within 0.232 m°C |
+| `temp-iq` | `temp_iq_ua` (≤ 20.0000 µA) | 15.7266 µA (`ff_125c_3.63v`) | 15.7263 µA (`ff_125c_3.63v`) | 4.2734 µA → 4.2737 µA | no — within 0.0003 µA |
+| `por-iq` | `iq_por_ua` (< 3.0 µA, DR-018; both benches read the same value) | 2.38452 µA (`ff_125c_3.63v`) | 2.38437 µA (`ff_125c_3.63v`) | ≥ 0.6155 → ≥ 0.6156 µA | no — the testbench check still carries the withdrawn 1.0 µA and reads `MISS → MISS` at the same 54 corners |
+| `por-drive` | `resetn_released_v` (≥ 2.80000 V) | 2.96999 V (`ff_125c_2.97v`) | 2.96999 V (`ff_125c_2.97v`) | 170.0 mV → 170.0 mV | no — unchanged at every digit recorded |
+
+The `por-ramp-rate` row's release-rail cell gives each rate's binding
+corner; its margin is the 1 V/s one, the tightest. `por-brownout-spurious`'s
+two failing branches (`vdd_at_praw_b1_v`, `vdd_at_praw_b3_v`) are the
+DR-013 finding and read `MISS → MISS` at the same corners.
+
+One margin moved, and it moved toward its bound: `por-brownout`'s
+`t_reassert_us`. At 80 of the 81 corners the re-assert time is within
+±0.01 µs of its pre-compaction value (51.60–52.01 µs, 1.6–2.0 µs past the
+50 µs bound). The 81st, `fs_-40c_2.97v`, was an outlier on the pre-compaction
+netlist at 63.16 µs; on the compacted one it reads 52.26 µs, in line with the
+rest of the grid. Every corner still fails the ≤ 50 µs check, which is
+DR-011's finding — this deck's 1 µs dip edge is outside the falling-slew
+clause (c) DR-019 re-costed to 2.30 mV/µs — and the re-cost of that bound
+from the committed netlist stays with
+[#777](https://github.com/2AMLogic/gf180-temp-por/issues/777). Every other
+checked margin moves by under 1 % of itself; the largest is
+`vddrel_10vs_v` at 0.77 mV against a 161 mV margin.
+
+Nothing in `spec/` changes: no bound is met or missed differently, so this
+re-run re-costs nothing. `area`'s own number is DR-033's and did not move.
+
 ### What "extracted" means for this assembly
 
 > **Update, 2026-08-19 (#259, #270).** The one ideal device described below
