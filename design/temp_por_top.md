@@ -73,6 +73,119 @@ does not depend on this row: it was measured from scratch against a clean
 tree (`sim/por-brownout-slew/records/20260811-110825-73ef5e3.md` and
 siblings), not from this comparison.
 
+### Re-run on the compacted extraction (#794): which margins moved
+
+PR #762 ([#755](https://github.com/2AMLogic/gf180-temp-por/issues/755),
+[DR-033](../spec/decision-records/DR-033-compact-floorplan-and-lease-whitespace.md))
+compacted the floorplan and regenerated
+`layout/postlayout/temp_por_top.spice`: the top cell's extracted ΣC fell
+7 308.6 → 6 795.5 fF (−7.0 %), ΣR 281 949 → 281 556 Ω, 1 150 → 1 152
+parasitic cards, and the comparator's `POR_RAW` escape grew 38.6 → 159.1 µm.
+The eight `testbench-postlayout/` fragments that inline the top cell were
+rebuilt with it, so the newest extracted record of each of the eight
+full-assembly benches named a testbench netlist that no longer existed in
+the tree. The other thirteen post-layout benches inline a sub-cell
+extraction (`bias_core`, `temp_core`, `por_comparator` or `por_output_chain`),
+none of which the compaction touched; their newest records still name the
+committed fragments.
+
+The batch fleet re-ran all eight benches on the committed fragments. Seven
+grids have 81 points. The temperature grid has 108 because it adds a 25 °C
+trim anchor at each process and supply. Each new record has a
+`sim/postlayout_delta.py` companion that uses its predecessor's schematic
+baseline.
+
+| Experiment | Extracted record | Supersedes (prior extracted) | Verdict, before → after |
+| --- | --- | --- | --- |
+| [`por-vth`](../sim/por-vth/) | [`20261214-184457-f608aa5`](../sim/por-vth/records/20261214-184457-f608aa5.md) | `20261207-231253-806dad2` | **81/81 PASS → 81/81 PASS** |
+| [`por-ramp-rate`](../sim/por-ramp-rate/) | [`20261214-183043-2fb9a79`](../sim/por-ramp-rate/records/20261214-183043-2fb9a79.md) | `20261207-231253-806dad2` | **81/81 PASS → 81/81 PASS** |
+| [`por-brownout`](../sim/por-brownout/) | [`20261214-183043-2fb9a79`](../sim/por-brownout/records/20261214-183043-2fb9a79.md) | `20261207-231253-806dad2` | 0/81 PASS → 0/81 PASS |
+| [`por-brownout-slew`](../sim/por-brownout-slew/) (rung `e-slew-2.30mvus`) | [`20261214-183042-2fb9a79`](../sim/por-brownout-slew/records/20261214-183042-2fb9a79.md) | `20261207-231253-806dad2` | **77/81 PASS → 77/81 PASS** (the same 4 corners) |
+| [`por-brownout-spurious`](../sim/por-brownout-spurious/) | [`20261214-183042-2fb9a79`](../sim/por-brownout-spurious/records/20261214-183042-2fb9a79.md) | `20261207-232741-d7e4a8b` | 17 PASS / 25 FAIL / 39 ERROR → the same, at the same corners |
+| [`por-glitch`](../sim/por-glitch/) | [`20261214-183043-2fb9a79`](../sim/por-glitch/records/20261214-183043-2fb9a79.md) | `20261207-231253-806dad2` | 0/81 PASS → 0/81 PASS |
+| [`temp-accuracy-vt`](../sim/temp-accuracy-vt/) | [`20261214-183043-2fb9a79`](../sim/temp-accuracy-vt/records/20261214-183043-2fb9a79.md) | `20261207-231253-806dad2` | 33 PASS / 75 FAIL, 108 points → the same |
+| [`temp-por-top-release`](../sim/temp-por-top-release/) | [`20261214-183043-2fb9a79`](../sim/temp-por-top-release/records/20261214-183043-2fb9a79.md) | `20261207-231253-806dad2` | 27/81 PASS → 27/81 PASS |
+
+**No verdict moves.** Per-corner status is identical at all 675 corner-rows,
+and no check flips between pass and fail across the 5 823 (check × corner)
+pairs on rows that are not ERROR. Each companion's schematic → extracted
+transition table is identical, row for row, to its predecessor's — the same
+measurements, the same `ok -> ok` / `MISS -> MISS`, at the same binding
+corners — so the only `ok -> MISS` regressions are the two
+`por-brownout-slew` already carried (`bias_ok_ratio_min_in_dip`,
+`resetn_ratio_min_in_dip`, #777).
+
+The table compares the two extracted records for each bench. Positive margin is
+headroom to the nearest limit. A negative margin indicates a miss. Rows
+marked *bench* use a testbench threshold. The spec requirements are in the
+[target specification](../spec/target-spec.md).
+
+| Spec row | Measurement and limit | Pre-compaction | Compacted | Worst margin before → after |
+|---|---|---|---|---|
+| `por-vth-rise` | `vpor_rise_v`, 2.47–2.73 V | 2.58927…2.63507 V | 2.58914…2.63494 V | +94.93 → +95.06 mV |
+| `por-vth-fall` | `vpor_fall_v`, 2.22–2.63 V | 2.40261…2.45126 V | 2.40257…2.45110 V | +178.74 → +178.90 mV |
+| `por-hysteresis` | `v_hys_mv`, 100–250 mV | 169.546…215.828 mV | 169.538…215.825 mV | +34.172 → +34.175 mV |
+| `por-ramp-rate` | `vddrel_*_v` ≥ VPOR↑,min (2.47 V) at 1 V/s, 10 V/s, 0.1 V/µs and 1 V/µs, respectively | 2.57643, 2.63188, 2.97000, 2.97000 V | 2.57631, 2.63111, 2.97000, 2.97000 V | +106.43 → +106.31 mV at 1 V/s |
+| `por-ramp-rate` | *Bench* ≤300 mV for RESETn low during the ramp. Worst of eight probes is at a 1 V rail on the 1 V/µs ramp (`ss_27c_3.30v`) | 3.868 mV | 3.894 mV | +296.13 → +296.11 mV |
+| `por-ramp-rate` | *Bench* ±1 ns between first and last release crossing, checking for a double pulse at all four rates | 0 ns | 0 ns | +1 → +1 ns |
+| `por-brownout` (c) | `resetn_ratio_min_in_dip` ≤0.1 at the 2.30 mV/µs rung (`ss_-40c_2.97v`) | 0.998633 | 0.998659 | −0.898633 → −0.898659 |
+| `por-brownout` (fast edge) | *Bench* `t_reassert_us` ≤50 µs on the 1 µs dip edge, outside the ratified falling-slew envelope (`fs_-40c_2.97v`) | 63.16 µs | 52.26 µs | **−13.16 → −2.26 µs** |
+| `por-reset-pulse` | `t_pulse_regen_ms` ≥1 ms after recovery (`ff_125c_2.97v`) | 4.93615 ms | 4.93687 ms | +3.93615 → +3.93687 ms |
+| `por-reset-valid-floor` | *Bench* sample of `resetn_floor_in_dip_mv` against the 100 mV valid-low limit at a 1 V rail. On the fast edge RESETn is still released at sample time (DR-011) | 1000.0 mV | 1000.0 mV | −900 → −900 mV |
+| `por-brownout` (spurious assert) | `vdd_at_praw_b3_v` ≤2.73 V. Worst measured branch, 1.0 ms edge (`ss_125c_3.63v`) | 3.22068 V | 3.22062 V | **−490.68 → −490.62 mV** |
+| `por-brownout` (spurious assert) | `vdd_at_praw_b1_v` ≤2.73 V, 0.3 ms edge (`res_ff_125c_3.63v`) | 3.21202 V | 3.21200 V | −482.02 → −482.00 mV |
+| `por-brownout` (spurious assert) | `vdd_at_praw_b6_v` ≤2.73 V, 3.0 ms edge (`res_ff_125c_2.97v`) | 2.42452 V | 2.42433 V | +305.48 → +305.67 mV |
+| `por-brownout` carve-out (`por-glitch`) | *Bench* `resetn_min_after_glitch_v` ≥2.5 V after a 300 ns dip to 0.2 V. The ratified deglitch carve-out applies to POR_RAW (DR-014 / DR-017) | −3.177e−5 V | −3.438e−5 V | −2.50 → −2.50 V, all 81 corners miss |
+| `temp-vt-transfer` | *Bench* PTAT window, 0.9–2.1 V | 1.00288…1.71512 V | 1.00290…1.71513 V | +102.88 → +102.90 mV |
+| `temp-vt-transfer` | *Bench* CTAT window, 0.4–0.85 V | 0.46269…0.78359 V | 0.46269…0.78359 V | +62.69 → +62.69 mV |
+| `temp-vt-transfer` | Both outputs must stay between 0.2 V and VDD − 0.2 V. `vout_margin_v` is the minimum distance to either limit across the two pads (`bjt_ff_125c_2.97v`) | 0.262686 V | 0.262688 V | +262.686 → +262.688 mV |
+| `temp-accuracy-untrimmed` | `terr_untrim_c`, systematic contribution to ±3 °C | −0.5078…−0.1031 °C | −0.5057…−0.1011 °C | +2.4922 → +2.4943 °C |
+| `temp-accuracy-trimmed` | After 25 °C gain trim, systematic error plus half-LSB quantisation against ±1.5 °C (`res_ff_125c_3.63v`) | −0.3642…+0.7699 °C | −0.3642…+0.7677 °C | +0.7301 → +0.7323 °C |
+| `temp-supply-sensitivity` | Peak-to-peak over 2.97–3.63 V at fixed process and temperature, ≤0.33 °C (0.5 °C/V over 0.66 V) | 0.126020 °C | 0.125788 °C | +0.2040 → +0.2042 °C at `res_ss`, 125 °C |
+| `temp-supply-sensitivity` | *Bench* `terr_supply_c` at each rail relative to a 3.30 V reference DUT, ±0.33 °C | −0.0914…+0.0357 °C | −0.0914…+0.0360 °C | +0.2386 → +0.2386 °C |
+| `temp-iq` | Incremental `temp_iq_ua` <20 µA (`ff_125c_3.63v`) | 15.7266 µA | 15.7263 µA | +4.2734 → +4.2737 µA |
+| `por-iq` | Reset-asserted `iq_por_ua` <3.0 µA (DR-018, `ff_125c_3.63v`) | 2.38452 µA | 2.38437 µA | +0.6155 → +0.6156 µA |
+| `iq-total` | Released, sensor-enabled `iq_total_ua` against the independent <21 µA ceiling (DR-018, `ff_125c_3.63v`) | 18.1111 µA | 18.1107 µA | +2.8889 → +2.8893 µA |
+| `por-drive` | *Bench* `resetn_released_v` ≥2.8 V checks release into 5 pF (`ff_125c_2.97v`). The spec requires push-pull drive | 2.96999 V | 2.96999 V | +169.99 → +169.99 mV |
+
+At 1 V/s, `bjt_ff` at 125 °C sets the ramp-release minimum, at 3.63 V
+before compaction and at all three rails to the printed precision after
+compaction. At 10 V/s the minimum shifts from 3.63 V to 3.30 V at the same
+process and temperature. Both faster ramps release at the settled rail.
+
+**Brownout timing.** The largest change is the fast-edge bench's diagnostic
+margin. At `fs_-40c_2.97v` RESETn re-asserts 10.90 µs sooner. At the other
+80 corners the times differ by at most 0.01 µs (51.60–52.01 µs on both
+extractions). All 81 miss the deck's 50 µs window. The ratified guarantee
+requires a dip below 2.22 V lasting at least 30 µs and a falling slew no
+faster than 2.30 mV/µs. At that slew the same four corners still fail, one
+on RESETn and three on the BIAS_OK diagnostic. [Rung follow-up #777](https://github.com/2AMLogic/gf180-temp-por/issues/777)
+
+**Spurious assertions.** Both records report measurements at the same 42 of
+81 corners. The b1, b3 and b6 branches exceed 2.73 V at 20, 13 and zero
+of those corners, respectively. The other 39 rows are ERROR because no b1
+crossing was measured. At −40 °C they comprise every corner except
+`ff_-40c_2.97v` (26 rows). At 27 °C they comprise `tt`, `ss`, `fs`,
+`res_ss`, `bjt_ff` and `bjt_ss` at both 3.30 and 3.63 V, plus `sf` at
+3.63 V (13 rows). The branch margins above cover only the measured corners.
+
+**Temperature and current.** For supply sensitivity, take the span of
+`terr_untrim_c` across the three rails in each of 36 process/temperature
+groups. For trim, recover V(PTAT) from the higher-precision error column
+using the deck equation `V(PTAT) = (T_K + terr_untrim_c) × K₀`, with K₀ = 0.004308842 V/K.
+The existing `derive_trimmed` reduction uses each process/supply group's own
+25 °C anchor and adds half an LSB in the worse direction. All 81 non-anchor
+points fit the deterministic trim budget on both extractions. Local mismatch
+is covered separately by DR-029. The POR current check in the records still
+uses the withdrawn 1.0 µA ceiling and reports 54 misses on the release grid
+and 75 on the temperature grid. [Temperature reduction](../sim/temp-accuracy-vt/analyze_derived.py) · [DR-029](../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md)
+
+The 2.8 V push-pull release check and the individual PTAT/CTAT pad windows
+are bench diagnostics. The specified output headroom holds on both grids,
+with 262.686 → 262.688 mV to spare at the limiting pad. Across the two
+extractions, each measured spec margin stays on the same side of its bound. The 10.90 µs fast-edge improvement is the only margin in
+the table that changes by more than 1 % of its prior magnitude.
+
 ### What "extracted" means for this assembly
 
 > **Update, 2026-08-19 (#259, #270).** The one ideal device described below

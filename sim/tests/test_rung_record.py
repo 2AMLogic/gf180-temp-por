@@ -113,18 +113,21 @@ EXPECTED_SLEW = {
     "20261205-124849-4f1c558": 2.3,
     # the same rung re-run on the post-#733 extraction (#791)
     "20261207-231253-806dad2": 2.3,
+    # the same rung re-run on the compacted extraction (#794)
+    "20261214-183042-2fb9a79": 2.3,
 }
 
 #: The records each #251 re-run contests at 2.30 mV/us at its provenance: the
-#: ladder's original rung there and, extracted only, the #766 and #791 re-runs
-#: (each of which supersedes the record before it in turn). A choice of the
-#: #251 record drops them all.
+#: ladder's original rung there and, extracted only, the #766, #791 and #794
+#: re-runs (each of which supersedes the record before it in turn). A choice of
+#: the #251 record drops them all.
 CONTESTED_BY_RERUN = {
     "schematic": ("20260802-113700-3c3e728",),
     "extracted": (
         "20260811-111437-88888f3",
         "20261205-124849-4f1c558",
         "20261207-231253-806dad2",
+        "20261214-183042-2fb9a79",
     ),
 }
 
@@ -269,6 +272,25 @@ class CommittedRecordTests(unittest.TestCase):
         )
         self.assertEqual(len(rung.status), 81)
         before = rr.parse_record(RECORDS_DIR / f"{self.COMMITTED_NETLIST_RECORD}.md")
+        self.assertEqual(
+            sorted(c for c, passed in rung.status.items() if not passed),
+            sorted(c for c, passed in before.status.items() if not passed),
+        )
+
+    #: The #794 re-run of that rung on the compacted extraction (DR-033).
+    COMPACTED_RECORD = "20261214-183042-2fb9a79"
+
+    def test_the_re_run_on_the_compacted_extraction_reads_the_same_four_failures(self):
+        """#794: PR #762 compacted the floorplan (sum-C 7308.6 -> 6795.5 fF in
+        temp_por_top) and this record re-runs the ratified rung on it. It is
+        an ordinary rung record that supersedes the #791 one, and its verdict
+        column is the #766 finding unchanged: 77 PASS, the same four FAIL."""
+        rung = rr.parse_record(RECORDS_DIR / f"{self.COMPACTED_RECORD}.md")
+        self.assertEqual(
+            (rung.slew_mvus, rung.provenance, rung.label), (2.3, "extracted", "e-slew-2.30mvus")
+        )
+        self.assertEqual(len(rung.status), 81)
+        before = rr.parse_record(RECORDS_DIR / f"{self.POST_733_RECORD}.md")
         self.assertEqual(
             sorted(c for c, passed in rung.status.items() if not passed),
             sorted(c for c, passed in before.status.items() if not passed),
