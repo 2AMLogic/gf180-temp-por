@@ -3,12 +3,12 @@
 Current workflow state, maintained by Guide.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-13T23:02:04Z (snapshot; compare against live labels)_
+_Generated: 2026-12-14T20:15:50Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#762**: layout: compact temp_por_top to 0.575 mm2, lease the whitespace, and record the footprint by contributor *(held: champion ratification hold)*
+_None._
 
 ## Very Important
 
@@ -25,7 +25,6 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 - **#452**: temp_core: implement amplifier chop/auto-zero, gain mirror fix and trim re-balance (#415 step 2/3) *(held)*
 - **#453**: temp-accuracy-mc: re-run Monte Carlo and klt yield grade on revised temp_core (#415 step 3/3) *(held)*
 - **#685**: Run the 15-sample POR threshold probe for PR #675 on a batch submit host *(held)*
-- **#794**: Re-run the post-layout grids on the compacted extraction: committed records name pre-compaction testbench netlists *(held)*
 
 ## Ready
 
@@ -43,7 +42,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#755**: Compact the layout toward the 0.05 mm2 area budget (measured 1.06 mm2, 21x over)
+_None._
 
 ## PRs Awaiting Review
 
@@ -55,7 +54,7 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#762**: layout: compact temp_por_top to 0.575 mm2, lease the whitespace, and record the footprint by contributor — closes #755 *(held: champion ratification hold)*
+_None._
 
 ## Proposed
 
@@ -72,7 +71,6 @@ Issues carrying `loom:curated`.
 - **#452**: temp_core: implement amplifier chop/auto-zero, gain mirror fix and trim re-balance (#415 step 2/3) *(curated)* *(held)*
 - **#508**: run_dwell_sweep.py's dwell_results.md carries no `- git:` provenance line (the fleet-scale fourth of the deglitch control set) *(curated)* *(held)*
 - **#551**: Re-run temp_por_top PEX grid: pex.json still cites the pre-#518 GDS revision *(curated)* *(held)*
-- **#755**: Compact the layout toward the 0.05 mm2 area budget (measured 1.06 mm2, 21x over) *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -86,15 +84,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 0 |
 | Very important | 1 |
-| Important | 6 |
+| Important | 5 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 8 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 1 |
-| Curated | 12 |
+| Approved PRs awaiting merge | 0 |
+| Curated | 11 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

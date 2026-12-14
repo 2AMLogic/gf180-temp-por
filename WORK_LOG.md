@@ -9,6 +9,13 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-14
+
+- **PR #798**: evidence(sim): re-run eight post-layout grids on the compacted netlist
+- **PR #762**: layout: compact temp_por_top to 0.575 mm2, lease the whitespace, and record the footprint by contributor
+- **Issue #794** (closed): Re-run the post-layout grids on the compacted extraction: committed records name pre-compaction testbench netlists
+- **Issue #755** (closed): Compact the layout toward the 0.05 mm2 area budget (measured 1.06 mm2, 21x over)
+
 ### 2026-12-11
 
 - **PR #796**: ci: install base klayout-tools without the yield extra
