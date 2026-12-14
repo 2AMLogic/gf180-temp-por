@@ -159,7 +159,7 @@ superseded record's deck, run today on that record's own netlist, passes at
 all four corners. `dVDD/dt|fall,max = 2.30 mV/µs` stands as ratified until
 DR-019 is re-costed from the committed netlist
 ([#777](https://github.com/2AMLogic/gf180-temp-por/issues/777)); the re-run
-changes neither the bound nor the table above, and four extracted records
+changes neither the bound nor the table above, and five extracted records
 now sit at 2.30 mV/µs, so `--use-record` (below) says which one the derived
 records carry.
 
@@ -174,6 +174,19 @@ corners, `resetn_ratio_min_in_dip` = 0.9986 at `ss_-40c_2.97v` and
 companion (the first this experiment has carried) names the same two
 schematic-to-extracted regressions the #766 record carries against the same
 schematic baseline.
+
+**The same rung on the compacted extraction (#794).** PR #762 compacted
+`temp_por_top`'s floorplan
+([DR-033](../../../spec/decision-records/DR-033-compact-floorplan-and-lease-whitespace.md))
+and moved the extraction again: the top cell's ΣC fell 7308.6 → 6795.5 fF and
+the comparator's `POR_RAW` escape grew 38.6 → 159.1 µm. Record
+[`20261214-183042-2fb9a79`](../records/20261214-183042-2fb9a79.md) re-runs
+the 2.30 mV/µs rung on it and reads the same **77/81**: the same four
+corners, `resetn_ratio_min_in_dip` = 0.9987 at `ss_-40c_2.97v` and
+`bias_ok_ratio_min_in_dip` = 0.9989 at the three `ff_125c_*` points, against
+0.9986 and 0.9989 before. Its
+[`-postlayout-delta`](../records/20261214-183042-2fb9a79-postlayout-delta.md)
+companion names the same two schematic-to-extracted regressions.
 
 ## Where the result lands
 
