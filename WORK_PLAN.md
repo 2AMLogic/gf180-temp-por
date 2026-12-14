@@ -3,12 +3,12 @@
 Current workflow state, maintained by Guide.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-10T19:42:43Z (snapshot; compare against live labels)_
+_Generated: 2026-12-13T23:02:04Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-_None._
+- **#762**: layout: compact temp_por_top to 0.575 mm2, lease the whitespace, and record the footprint by contributor *(held: champion ratification hold)*
 
 ## Very Important
 
@@ -25,6 +25,7 @@ _None._
 - **#452**: temp_core: implement amplifier chop/auto-zero, gain mirror fix and trim re-balance (#415 step 2/3) *(held)*
 - **#453**: temp-accuracy-mc: re-run Monte Carlo and klt yield grade on revised temp_core (#415 step 3/3) *(held)*
 - **#685**: Run the 15-sample POR threshold probe for PR #675 on a batch submit host *(held)*
+- **#794**: Re-run the post-layout grids on the compacted extraction: committed records name pre-compaction testbench netlists *(held)*
 
 ## Ready
 
@@ -54,7 +55,7 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#762**: layout: compact temp_por_top to 0.575 mm2, lease the whitespace, and record the footprint by contributor — closes #755
+- **#762**: layout: compact temp_por_top to 0.575 mm2, lease the whitespace, and record the footprint by contributor — closes #755 *(held: champion ratification hold)*
 
 ## Proposed
 
@@ -75,7 +76,7 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#633**: Drop the unused native yield dependency from headless CI *(hermit)* *(held)*
+_None._
 
 ## Epics
 
@@ -85,15 +86,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 0 |
+| Operator merge-risk holds | 1 |
 | Very important | 1 |
-| Important | 5 |
+| Important | 6 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 1 |
-| Held, no other bucket | 9 |
+| Held, no other bucket | 8 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 1 |
 | Curated | 12 |
-| Architect / Hermit proposals | 1 |
+| Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
