@@ -336,6 +336,38 @@ the deck-hash consistency gate above; only the GDS-hash gate applies to its
 report (`stats.json`'s spliced-in `provenance.gds_sha256`, same convention as
 `drc.json`/`extract.json`).
 
+**4b. The area budget, as the tool judges it** — for `temp_por_top` alone,
+`run_checks.sh` also records [`klt economy`](https://github.com/2AMLogic/klayout-tools)
+(`reports/temp_por_top/economy.json`, #755): its PASS/FAIL against the area
+budget (`--budget-um2`, the number read from `area_breakdown.py`), the union
+of drawn layers over the bounding box, the largest empty regions (`largest_empty_regions`),
+and the dead margin on each edge. It exits 0 whether the budget passes or
+fails — the verdict is in the report's `budget` block — and the report names
+its GDS in `provenance.input.content_hash`, so the GDS-hash gate covers it:
+
+```bash
+klt economy layout/cells/temp_por_top.gds --top temp_por_top \
+  --budget-um2 50000 --grid-cols 40 --grid-rows 24 --format json
+```
+
+**4c. The footprint by contributor** — `stats.json` says how big the box is;
+this says what fills it. After the per-cell loop, a run whose scope includes
+`temp_por_top` re-renders [`reports/area-breakdown.md`](reports/area-breakdown.md):
+
+```bash
+python3 layout/area_breakdown.py            # (re)write the report
+python3 layout/area_breakdown.py --check    # exit 1 if it is stale (CI runs this)
+```
+
+It partitions the top cell's bounding box into disjoint contributors that sum
+to exactly 100 % of it — each sub-cell's placed box, the guard ring and seam
+moat, the rails, each net's top-level wiring, and the whitespace left over —
+and then partitions each sub-cell's own box by the PDK's device markers.
+Geometry comes from the committed GDS; the top cell is rebuilt in memory and
+must reproduce that GDS byte for byte before its net tags are used (#755).
+The budget verdict and the coverage figures it quotes are `klt economy`'s own,
+read from `economy.json`, which has to name the same GDS.
+
 **5. Negative controls — the part that makes step 3 mean anything.** A
 mis-wired LVS invocation that compares nothing also reports `match`, so a clean
 run is not by itself evidence. `layout/lvs_reference.py --corrupt` re-derives
@@ -360,6 +392,7 @@ layout/
                                   deck reports (#497), which #400's pin move
                                   landed on
   build_cells.py                 builds cells/*.gds, byte-reproducibly
+  area_breakdown.py              splits temp_por_top's footprint by contributor
   lvs_reference.py               derives cells/*.reference.spice from design/netlist/
   postlayout.py                  derives postlayout/*.spice from the extraction
   cells/
@@ -387,6 +420,10 @@ layout/
     <cell>/extracted-parasitics.*  the --parasitics extraction (postlayout.py)
     <cell>/postlayout-smoke.json   that cell's smoke result
     temp_por_top/erc_supply.json   T1 item 11's klt erc supply report (#300)
+    temp_por_top/economy.json      klt economy: the area-budget verdict, coverage
+                                  and empty regions (#755)
+    area-breakdown.md              the footprint by contributor (area_breakdown.py,
+                                  #755); sums to stats.json's bounding box
 ```
 
 `postlayout.py` writes only the `extracted-parasitics.*` pair; the DRC/LVS
@@ -759,7 +796,7 @@ Recorded result (`layout/reports/bias_core/`):
 | negative control `topology` | detected (exit 3; `device.unmatched` 1, `topology` 6) |
 | negative control `device-param` | detected (exit 3; `device.property` 5, `topology` 6) |
 | negative control `passive-param` | detected (exit 3; `device.property` 11, `topology` 9) |
-| `klt tap-distance` (klt 0.9.1, per point, 20 µm limit) | **pass** — every point of p+ diffusion outside Poly2 in each Nwell is within 20 µm of an n+ tap in the same well. The maximum is 17.201 µm for the PMOS source/drain diffusion (2 taps) and 14.001 µm for the PNP emitters. Islands 3 and 4 of the [top-cell report](../signoff/evidence/tap-distance/temp_por_top.tap-distance.json) give the same maxima as the standalone `bias_core.gds` measurement. |
+| `klt tap-distance` (klt 0.9.1, per point, 20 µm limit) | **pass** — every point of p+ diffusion outside Poly2 in each Nwell is within 20 µm of an n+ tap in the same well. The maximum is 17.201 µm for the PMOS source/drain diffusion (2 taps) and 14.001 µm for the PNP emitters. Islands 1 and 2 of the [top-cell report](../signoff/evidence/tap-distance/temp_por_top.tap-distance.json) give the same maxima as the standalone `bias_core.gds` measurement. |
 
 ### `por_comparator` — the POR threshold comparator (#69, sense divider #91)
 
@@ -1345,10 +1382,10 @@ only approximates.
 
 **What actually crosses the seam, exactly.** Four left-margin Metal3 columns
 straddle the moat's `y`, all of them inside the moat's own `x`-span: two
-signals — `IBIAS` (`x = -60`, up to `temp_core`) and `RESETn`/`EN` (`x = -56`) —
-and two supplies — `VSS` down to the bottom rail (`x = -48`, which is also the
+signals — `IBIAS` (`x = -18`, up to `temp_core`) and `RESETn`/`EN` (`x = -22`) —
+and two supplies — `VSS` down to the bottom rail (`x = -30`, which is also the
 rings' tie net) and the POR domain's own `VDD` riser up to the top rail
-(`x = -64`). `temp_core`'s `VDD` tap (`x = -52`) is the one left-margin column
+(`x = -14`). `temp_core`'s `VDD` tap (`x = -26`) is the one left-margin column
 that does not cross, because the top rail is on its side of the seam. The
 isolation claim does not rest on the *count*: it rests on **none of the four
 being drawn on Metal1/COMP**, the layers the moat is made of, so every crossing
@@ -1371,6 +1408,7 @@ stream otherwise:
 | different-net shapes respect the deck's own spacing rule | under-spacing DRC would catch, caught earlier and by name |
 | each guard ring merges to **one polygon with exactly one hole** | a ring with a gap in one segment — still connected, still on `VSS`, but no longer a ring |
 | every Via1/Via2 is covered by metal on **both** levels | a via drawn a hair off its landing pad (an open, not a short) |
+| every clearance of the floorplan is inside its `TOP_LEASES` band | a gap that has grown back past its lease, or a sub-cell that has grown into one (#755) |
 
 Each of these was negative-controlled by deliberately introducing the defect it
 describes and confirming the check fires. What is *still* a design-review claim,
@@ -1414,6 +1452,36 @@ that boundary needed no change. See `build_cells.py`'s `TOP_PLACEMENT` comment
 for the full derivation and the gap sweep (0–105 µm past the old value) that
 picked a value with comfortable margin on both sides rather than the
 narrowest one that merely stopped complaining.
+
+**The compaction (#755).** #97's move kept every margin it found, and the
+margins it did not move had never been derived from anything: by the time #532
+landed, 64 % of the assembled footprint was empty.
+`layout/reports/area-breakdown.md` — regenerated by `run_checks.sh` from
+`layout/area_breakdown.py`, which splits the bounding box into contributors
+that sum to exactly 100 % of it — read that state as 343 709 µm² of sub-cell
+boxes against 682 218 µm² of whitespace in a 1 060 260 µm² box. None of it was
+tool-bound. The compaction moves `por_output_chain` out of its own column into
+the 120.5 µm of height `por_comparator` leaves below `bias_core`'s top, so the
+three always-on cells fill one 895.5 × 286.2 µm band, and then brings the
+perimeter ring, the rails, the seam moat and the left-margin columns in to hug
+that band. `temp_core` stays at the origin and every adjacency the ranked plan
+asks for survives. The comparator's vertical `POR_RAW` escape grows from 38.6
+to 159.1 µm. Across the whole block, extracted capacitance falls from 7 308.6
+to 6 795.5 fF. The footprint falls to **954.5 × 602.5 µm = 575 086.25 µm²**
+and the whitespace to 35.8 %.
+`TOP_LEASES` then names each clearance of the new floorplan with a two-sided
+band and `_top_assert_leased` measures them on the placed instances at build
+time: a gap that grows past its lease fails the generator, and so does a
+sub-cell that grows into one by more than its band allows. Both halves are
+workarounds for tool gaps, filed as
+[klayout-tools#8990](https://github.com/2AMLogic/klayout-tools/issues/8990)
+(a leaf cell's area by device class) and
+[klayout-tools#8991](https://github.com/2AMLogic/klayout-tools/issues/8991)
+(a named clearance check); `klt economy --attribute` already makes the
+top-level partition and is not in the pinned 0.8.0.
+[DR-033](../spec/decision-records/DR-033-compact-floorplan-and-lease-whitespace.md)
+records the decision, what the `area` budget covers, and what still separates
+the footprint from it.
 
 **Zero residual violations.** Rebuilding with the re-derived floorplan first
 dropped the 92 placement-collision violations to 2 — both
@@ -1459,9 +1527,9 @@ recorded at `layout/reports/temp_por_top/stats.json`):
 
 ```
 top_cell: temp_por_top
-bbox_um: (-140.25, -540.25) - (1194.25, 254.25)  1334.5 x 794.5
-area_um2: 424578.7727
-density: 0.4004476945165114
+bbox_um: (-44.25, -394.25) - (910.25, 208.25)  954.5 x 602.5
+area_um2: 402062.0571
+density: 0.6991334901503905
 ```
 
 These three measures of block area exclude pads. The target-spec row uses
@@ -1469,18 +1537,24 @@ the top cell's bounding box.
 
 | Measure | Value | Source |
 | --- | ---: | --- |
-| **This cell's bounding-box footprint (the row's measurement convention)** | **1334.5 × 794.5 µm = 1 060 260.25 µm² (1.06026025 mm²)** | `stats.json`'s `bbox_um` |
+| **This cell's bounding-box footprint (the row's measurement convention)** | **954.5 × 602.5 µm = 575 086.25 µm² (0.57508625 mm²)** — 1334.5 × 794.5 µm = 1.060 mm² before the #755 compaction | `stats.json`'s `bbox_um` |
 | Sum of the four sub-cells' own bounding boxes (`bias_core` 437.1 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.005 µm) | 344 196 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward, and `bias_core`'s 1.7 µm when #733 opened room for the `XMPIB` tie post |
-| Drawn-polygon area summed across layers | 424 578.8 µm² ≈ 0.424579 mm² | `stats.json`'s `total.area_um2` |
+| Drawn-polygon area summed across layers | 402 062.1 µm² ≈ 0.402062 mm² | `stats.json`'s `total.area_um2` |
+| Per-contributor split of the footprint | sub-cells 344 196 µm² (59.9 %), guard ring + seam moat 15 347 µm² (2.7 %), rails 6 594 µm² (1.1 %), top-level routing 3 257 µm² (0.6 %), whitespace 205 693 µm² (35.8 %) | `layout/reports/area-breakdown.md` |
 
-The footprint is ~3.1× the sum of the sub-cells' own boxes; the gap is
-floorplan spacing (`TOP_PLACEMENT`'s instance layout, the full-width rails,
-the perimeter guard ring and the domain-seam moat — see "The floorplan
-re-derivation itself" above), not a stray shape inflating the box. Both the
-footprint and the sub-cell sum are over the `≤0.05 mm²` wave-1 planning
-budget `spec/target-spec.md#area` carried before this measurement (21.2× and
-6.9× respectively) — see DR-022 for the full reasoning and the ratified
-disposition.
+The footprint is 1.67× the sum of the sub-cells' own boxes; the gap is
+floorplan spacing — the leased clearances between instances, the rails, the
+perimeter guard ring and the domain-seam moat, plus the stretch of the
+temp-sensor domain right of `temp_core` that the wider POR domain forces (see
+"The compaction (#755)" above) — not a stray shape inflating the box. The
+third row is not coverage: it adds every drawn layer's own area, so stacked
+layers are counted once each, and the union of every drawn layer is
+139 965 µm² (24.3 % of the footprint). Both the footprint and the sub-cell sum
+are over the `≤0.05 mm²` wave-1 planning budget
+`spec/target-spec.md#area` carried before this measurement (11.5× and 6.9×
+respectively) — see DR-022 for the convention and the ratified disposition, and
+[DR-033](../spec/decision-records/DR-033-compact-floorplan-and-lease-whitespace.md)
+for the compaction and the remaining gap.
 
 ### `por_comparator_bias_okb_inv` — the flow's original proof cell (#16)
 
@@ -2054,10 +2128,10 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:595bc0a078f355b2e823b67bb487f831bbd2332bb786ec2c9a890d1cadf560b1`,
+  sha256:c31e59d0435cf16967076521e62f286dffab8deb88010fd75f8cc690407ed6bd`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
-  sha256:fbbcb2812c550e1a845a24adaba851d4d90e4b6149112ff43d6a6a642a8bf1c4`,
+  sha256:7d95fad80fa55ffb6c8902fe6b719b8ba163baeaca9ca3e12229a1d21eb7123c`,
   matching the committed spec (first recorded for #300, moved by #310's
   `ties[]` additions, by the `_comment` removal, by #532 and by #733 — see
   "`erc.missing_tie`: now computed" below for what #310 changed and why the
@@ -2103,7 +2177,7 @@ same GDS pin. The regeneration did move the spec's content hash once more:
 and the spec schema has no comment convention, so the inline `_comment`
 justification block moved verbatim to the sidecar
 [`temp_por_top.erc-supply-spec-NOTES.md`](cells/temp_por_top.erc-supply-spec-NOTES.md)
-(`provenance.spec.content_hash` is now `sha256:fbbcb281…`; it was `sha256:773047b1…` before #532 re-stamped the spec and `sha256:efb62a55…` before #733 did). `signoff/README.md`'s
+(`provenance.spec.content_hash` is now `sha256:7d95fad8…`; it was `sha256:fbbcb281…` before #755 moved the spec's absolute boxes with the floorplan, `sha256:efb62a55…` before #733 re-stamped it, and `sha256:773047b1…` before #532 did). `signoff/README.md`'s
 item 11 section carries the claim-side half of this account, including the
 spec-declaration coverage disclosure (`layers_in_stream_without_declaration`)
 that the `klt 0.7.0` tiers doc asks a `met` claim to quote.

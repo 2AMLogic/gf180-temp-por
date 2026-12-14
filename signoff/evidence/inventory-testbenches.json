@@ -340,7 +340,7 @@
         },
         {
           "path": "sim/por-brownout/testbench-postlayout/tb_por_brownout_postlayout.spice",
-          "sha256": "sha256:b9cf0404f7212b16ecab6418f2ee72ad1532fe3370ec0dbf0fb615d7a74f5d86"
+          "sha256": "sha256:d4709ccbc1ed556bc8dd014a2dc6b79f8b2a36a72abcef3547580b2e62f187b9"
         },
         {
           "path": "sim/por-brownout/testbench/stimulus.spice",
@@ -380,7 +380,7 @@
         },
         {
           "path": "sim/por-brownout-slew/testbench-postlayout/tb_por_brownout_slew_postlayout.spice",
-          "sha256": "sha256:15d4919d5c95f7b8795f73c2a57f9f1abc7b8338cf31a56116a829d64ad6b046"
+          "sha256": "sha256:77fc8db26209285227c6b2437737d5b932b18278cb529db3c58e419b184c70cd"
         },
         {
           "path": "sim/por-brownout-slew/testbench/README.md",
@@ -428,7 +428,7 @@
         },
         {
           "path": "sim/por-brownout-spurious/testbench-postlayout/tb_por_brownout_spurious_postlayout.spice",
-          "sha256": "sha256:0b3cc7a8c4ab4408a44e2041eb514a53e13f925cb53e6a9aeeba6de8830dec43"
+          "sha256": "sha256:7dbaa09f5dd83a04a3f87aa8ba068b4fd7d1bdeaf9831630dfb29ec1a775a9df"
         },
         {
           "path": "sim/por-brownout-spurious/testbench/stimulus.spice",
@@ -508,7 +508,7 @@
         },
         {
           "path": "sim/por-glitch/testbench-postlayout/tb_por_glitch_postlayout.spice",
-          "sha256": "sha256:8ea551d860375f841b4246c37e6da7648e515f6545cf734f48c22db17dc7b937"
+          "sha256": "sha256:bf03a06fc2694fc65914a48b7e8c28051698790a6790b43cb234cbdadb853e26"
         },
         {
           "path": "sim/por-glitch/testbench/stimulus.spice",
@@ -708,7 +708,7 @@
         },
         {
           "path": "sim/por-ramp-rate/testbench-postlayout/tb_por_ramp_rate_postlayout.spice",
-          "sha256": "sha256:8866bd2624898e9d8a866587897402c059d6b08c315ee16890fc1a4987659724"
+          "sha256": "sha256:b3217aab60d0b15e360d89112f85728645557ac2e4715adf8ce95a3ea011189e"
         },
         {
           "path": "sim/por-ramp-rate/testbench/stimulus.spice",
@@ -819,7 +819,7 @@
         },
         {
           "path": "sim/por-vth/testbench-postlayout/tb_por_vth_postlayout.spice",
-          "sha256": "sha256:d9d15fd7657cc30533911b8f16a6c0de5556769f35a565883112f08b105ca804"
+          "sha256": "sha256:4fb56547596302744de2f3040f136e222358387d638023f6ba5200192c8913fe"
         },
         {
           "path": "sim/por-vth/testbench/stimulus.spice",
@@ -958,7 +958,7 @@
         },
         {
           "path": "sim/temp-accuracy-vt/testbench-postlayout/tb_temp_accuracy_vt_postlayout.spice",
-          "sha256": "sha256:3349cb6598a8eb656e1d85950c4a9be90fee436e5dea7f67a617250f9be0829f"
+          "sha256": "sha256:ad8f0ee9974cb6f678c458d2abb886a9757dde9134eec81a4f96d3ccaeb6e1cc"
         },
         {
           "path": "sim/temp-accuracy-vt/testbench/stimulus.spice",
@@ -1119,7 +1119,7 @@
         },
         {
           "path": "sim/temp-por-top-release/testbench-postlayout/tb_temp_por_top_postlayout.spice",
-          "sha256": "sha256:236b22d3db2f32e3b20389a460a4ffdb9f3c8995fc47a379c76b959fc41f9b11"
+          "sha256": "sha256:71c90d825518378f87224339553246b9f1141623dc41ad8c13c1f151f8fb097b"
         },
         {
           "path": "sim/temp-por-top-release/testbench/stimulus.spice",

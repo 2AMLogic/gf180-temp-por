@@ -198,13 +198,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.0,
-      "device_extraction": 0.005,
+      "device_extraction": 0.004,
       "diagnostics": 0.0,
       "netlist_write": 0.0,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.0
     },
-    "total_seconds": 0.089,
-    "unattributed_seconds": 0.083
+    "total_seconds": 0.079,
+    "unattributed_seconds": 0.075
   }
 }
