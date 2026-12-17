@@ -9,6 +9,10 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-16
+
+- **PR #800**: Bump Repo Skills 0.27.4 -> 0.29.20
+
 ### 2026-12-14
 
 - **PR #798**: evidence(sim): re-run eight post-layout grids on the compacted netlist
@@ -418,26 +422,4 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 - **PR #380**: ci: pin checks job to ubuntu-24.04 for the Python 3.9 leg
 - **Issue #379** (closed): CI: python 3.9 matrix leg fails — setup-python has no 3.9 build for ubuntu-latest (Ubuntu 26.04)
 - **PR #377**: Bump Repo Skills 0.24.3 -> 0.24.7
-
-### 2026-10-17
-
-- **PR #372**: refactor(sim): share toolchain-locating preamble across control scripts
-- **Issue #371** (closed): Dedupe the PDK/ngspice environment preamble across the 20 sim control scripts (and unify its exit code)
-- **PR #368**: refactor(sim): share read_bare_logs() across the por-brownout-slew controls
-- **Issue #367** (closed): Dedupe four read_logs() copies in por-brownout-slew controls into sim/harness
-
-### 2026-10-16
-
-- **PR #365**: Bump Repo Skills 0.24.1 -> 0.24.3
-
-### 2026-10-15
-
-- **PR #363**: feat(sim): add --klt-pin to pin the batch client to the runner's klt version
-- **PR #361**: feat(signoff): cite audited hash-bound evidence for T1 items 1, 2, 9, 10
-- **PR #359**: Bump Repo Skills 0.19.5 -> 0.24.1
-- **PR #351**: signoff: move the T1 grader pin to klt 0.6.0 so the verdict of record includes item 11
-
-- **Issue #346** (closed): Auditor: sim/selftest.sh PVT smoke fails when klt client and batch runner versions differ
-- **Issue #348** (closed): T1 items 1, 2, 9, 10: cite artifact-anchored evidence now that klt signoff can bind it
-- **Issue #342** (closed): signoff: move the T1 grader pin to klt 0.6.0 so the verdict of record includes item 11
 
