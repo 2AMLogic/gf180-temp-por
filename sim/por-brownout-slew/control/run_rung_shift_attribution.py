@@ -1,0 +1,821 @@
+#!/usr/bin/env python3
+"""Which extracted-netlist change moved the ratified 2.30 mV/us rung? (#777)
+
+    python3 sim/por-brownout-slew/control/run_rung_shift_attribution.py \
+        --backend batch --klt-pin <fleet runner's klt version>
+    python3 sim/por-brownout-slew/control/run_rung_shift_attribution.py --report-only
+
+WHAT THIS ADDS
+
+`spec/target-spec.md#por-brownout` clause (c) ratifies `dVDD/dt|fall,max` =
+2.30 mV/us on the strength of extracted record 20260811-211601-431ce50
+(81/81, August 2026). On the committed post-layout netlist the same rung reads
+77/81 (records 20261205-124849-4f1c558, 20261207-231253-806dad2 and
+20261214-183042-2fb9a79): `ss_-40c_2.97v` no longer brings `RESETn` to
+valid-low inside the dip, and the three `ff_125c_*` points keep `BIAS_OK` at
+the rail through it. DR-019 named four candidate layout changes made after
+the record; which one moved the rung, and on which nets, was not known.
+
+Two questions, answered in two parts, both one-variable:
+
+PART A -- WHICH CHANGE. The extracted netlist is regenerated, never edited,
+so its own first-parent history on `main` is the list of changes that could
+have moved anything. Every version of `layout/postlayout/temp_por_top.spice`
+that history holds is materialized from git (`git show <sha>:<path>`) and run
+at the two binding points. The step that flips both verdicts is the change.
+Each version's own header says which `klt` build extracted it and the sha256
+of the GDS it extracted, so a step taken at one GDS is a re-extraction and a
+step taken at two GDSes is a layout change -- read off the netlists, not
+looked up.
+
+PART B -- WHICH NETS. On the committed netlist, named nets' interconnect is
+removed or rescaled and the deck re-run, in the method of
+`run_net_attribution.py` (#214): the star model `layout/postlayout.py` emits
+gives every net two loads, its arms' resistance and its lumped/coupling
+capacitance, and `short_nets(..., parts=...)` takes either half or both away.
+Groups first (which cell), then the R/C split of the group (which kind of
+load), then one net at a time (which net), then a rescaling ladder around the
+carrier (how much of it the rung needs back -- the number a layout fix has to
+hit).
+
+WHAT IT CANNOT DECIDE
+
+A control is not a record (sim/README.md, "Control experiments"): it runs two
+corner families, so it says nothing about the 81-point grid, substantiates no
+spec row, and does not touch DR-019's bound. The corner-grid evidence stays
+in ../records/. It also does not restore anything: whether the targets in the
+rescaling tables are drawable is a layout question this control only quantifies.
+
+POINTS
+
+The rung itself: 2.30 mV/us, the 1.0 V / 50 us dip of ../testbench/. Two
+families, each at all three supplies, because the three points of a family do
+not agree with each other (#74):
+
+  * `ss` / -40 C -- RESETn's margin to the window close; the family record
+    20261214-183042-2fb9a79 fails at 2.97 V and passes at 3.30 / 3.63 V.
+  * `ff` / 125 C -- when BIAS_OK falls; failed at all three supplies.
+
+B1, B2 and B4 run at all three supplies of a family; B3 (one net at a time)
+at the family's binding supply only, because B1/B2 already show every supply
+of the family flipping with the group.
+
+OUTPUTS, regenerated on every run:
+
+    netlists/rsa-<variant>.spice      the variant DUT netlists as run
+    netlists/rsa-hist-<sha>.spice     PART A's versions, `git show`n from the
+                                      pinned commits; NOT committed (git
+                                      already has them), re-materialized here
+    decks/rsa-<variant>-<point>.spice the exact deck as run
+    logs/rsa-<variant>-<point>.log    raw ngspice output, verbatim
+    rung_shift_attribution_results.md the tables, read from those logs
+
+The `rsa-` prefix keeps this control's files out of the `a-`/`b-`, `pl-` and
+`na-` namespaces of the three sibling controls.
+
+On the batch backend every deck of one PART-B section ships as ONE `klt sim`
+deck-list request (one fleet job per section) -- `runner.run_decks`'s
+per-deck path would be one blocking submission per deck, ~200 here.
+
+Stdlib only, no virtualenv required.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+CONTROL_DIR = Path(__file__).resolve().parent
+EXPERIMENT_DIR = CONTROL_DIR.parent
+REPO_ROOT = CONTROL_DIR.parents[2]
+
+sys.path.insert(0, str(REPO_ROOT / "sim"))
+
+from harness import HARNESS_VERSION, cliutil, klt_batch, runner  # noqa: E402
+
+from postlayout_delta import parasitic_cards, parasitics_by_net  # noqa: E402
+
+
+def _load(path: Path, name: str):
+    """Import a control script by path -- it is a script, not a module."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+# run_net_attribution.py owns the one net-shorting manipulation in this
+# directory (`short_nets`, on the one parser, `postlayout_delta.parasitic_cards`)
+# and loads run_band_mechanism.py by path for its `deck()`; reuse both rather
+# than fork a second copy of either.
+rna = _load(CONTROL_DIR / "run_net_attribution.py", "run_net_attribution")
+band = rna.band
+
+EXTRACTED = rna.EXTRACTED
+NETLIST_DIR = CONTROL_DIR / "netlists"
+PREFIX = "rsa"
+RESULTS_NAME = "rung_shift_attribution_results.md"
+
+#: The rung in question -- DR-019's ratified bound, quoted, not re-derived.
+SLEW_MVUS = 2.30
+
+#: The two corner families the committed netlist fails in, with the
+#: measurement each one fails on.
+Family = tuple[str, float]            # (corner, temp C)
+SS_40: Family = ("ss", -40.0)
+FF_125: Family = ("ff", 125.0)
+FAMILIES = (SS_40, FF_125)
+SUPPLIES_V = band.SUPPLIES_V
+
+#: The two points record 20261214-183042-2fb9a79's failures reduce to: the
+#: one `ss_-40c` supply that fails, and one of the three identical `ff_125c`
+#: ones. PART A runs only these -- it asks when the verdicts flipped, and
+#: the grid records already say which points carry each verdict.
+BINDING_POINTS = (("ss", -40.0, 2.97), ("ff", 125.0, 3.30))
+
+BIAS_OK_KEY = "bias_ok_ratio_min_in_dip"
+
+#: PART B's cell groups, as `run_net_attribution.py` resolves them.
+AMP_NETS = ("xbias__NA", "xbias__NB", "xbias__N1", "xbias__N2", "xbias__PG",
+            "xbias__NZ", "xbias__NBTOP")
+
+#: PART B's rescaling ladders. Absolute fF for the deglitch node so the
+#: superseded extraction's own value can sit on the ladder as a rung.
+NDG_C_F_TARGETS_FF = (30.0, 38.7, 45.0, 48.0, 60.0)
+AMP_R_FACTORS = (0.25, 0.5, 0.75)
+
+SHORT_PREFIX = rna.SHORT_PREFIX
+SCALE_PREFIX = "* RESCALED by run_rung_shift_attribution.py: "
+
+_HEADER_KLT = re.compile(r"\bklt (\S+), deck")
+_HEADER_GDS = re.compile(r"^\s*\*\s+GDS sha256 ([0-9a-f]+)", re.MULTILINE)
+#: The pre-#314 model's own spelling of one net's lumped C, read ONLY to put
+#: the superseded extraction's value on the rescaling ladder as a rung.
+_LEGACY_C_CARD = re.compile(r"^C_\d+\s+xpor__NDG__par\s+VSS\s+(\S+)", re.MULTILINE)
+_INCLUDE_LINE = re.compile(r'^(\.(?:include|lib))\s+"([^"]+)"(.*)$')
+
+Point = tuple[str, float, float]       # (corner, temp C, vdd)
+
+
+def point_id(point: Point) -> str:
+    corner, temp, vdd = point
+    return f"{corner}_{temp:g}c_{vdd:.2f}v"
+
+
+def family_points(family: Family) -> tuple[Point, ...]:
+    return tuple((family[0], family[1], v) for v in SUPPLIES_V)
+
+
+# --------------------------------------------------------------------------
+# variants
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Variant:
+    """One arm: a DUT netlist and the points it is run at."""
+
+    key: str
+    section: str                  # fleet group == one deck-list request
+    title: str
+    #: The DUT netlist. `None` => the committed extraction itself.
+    netlist: Path | None
+    points: tuple[Point, ...]
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class Version:
+    """One first-parent commit of the extracted netlist (PART A)."""
+
+    sha: str
+    date: str
+    subject: str
+    klt: str
+    gds_sha: str
+    digest: str
+
+
+def _write(key: str, text: str, note: str = "") -> Path:
+    """Write one variant DUT netlist under ``netlists/``, behind a header
+    that says what was done to the committed extraction to make it."""
+    NETLIST_DIR.mkdir(exist_ok=True)
+    path = NETLIST_DIR / f"{PREFIX}-{key}.spice"
+    header = [
+        f"* {path.name} -- variant for run_rung_shift_attribution.py (#777); not the DUT of any record",
+        f"* {note}" if note else "* see the script's PART A table",
+        f"* source: {EXTRACTED.relative_to(REPO_ROOT).as_posix()} "
+        f"(sha256 {hashlib.sha256(EXTRACTED.read_bytes()).hexdigest()})",
+        "* GENERATED -- do not edit; re-run the script.",
+        "*",
+    ]
+    path.write_text("\n".join(header) + "\n" + text)
+    return path
+
+
+def _net_summary(shorted: dict) -> str:
+    cards = sum(s.cards for s in shorted.values())
+    terms = sum(s.terminals for s in shorted.values())
+    return f"{cards} card(s), {terms} terminal(s)"
+
+
+def cell_groups() -> dict[str, tuple[str, ...]]:
+    """The cell groups, resolved against the netlist on disk (#214's rule)."""
+    parasitics = parasitics_by_net(EXTRACTED)
+    return {
+        "por": rna.cell_nets(parasitics, "xpor__"),
+        "bias": rna.cell_nets(parasitics, "xbias__")
+        + tuple(n for n in ("IBIAS", "VREF") if n in parasitics),
+        "cmp": rna.cell_nets(parasitics, "xcmp__")
+        + tuple(n for n in ("BIAS_OK", "POR_RAW") if n in parasitics),
+        "temp": rna.cell_nets(parasitics, "xtemp__")
+        + tuple(n for n in ("PTAT", "CTAT", "RESETn") if n in parasitics),
+        "all": tuple(sorted(parasitics)),
+    }
+
+
+def rescale(netlist: Path, kind: str, targets: dict[str, float | None],
+            factor: float | None = None) -> str:
+    """``netlist``'s text with every ``kind`` card of each named net given a
+    new value: ``targets[net]`` outright, or the card's own value times
+    ``factor`` when that target is ``None``. The superseded card stays as a
+    comment above its replacement. ``kind`` is ``"capacitance"`` (a net's
+    lumped C, in F) or ``"resistance"`` (its star arms, in ohm).
+    """
+    wanted = {net: (target if target is not None else factor) for net, target in targets.items()}
+    scaled: dict[str, float] = {}
+    for card in parasitic_cards(netlist):
+        if card.kind != kind or not card.nets or card.nets[0] not in wanted:
+            continue
+        value = wanted[card.nets[0]]
+        scaled[card.line] = card.value * value if targets[card.nets[0]] is None else value
+    if not scaled:
+        raise SystemExit(
+            f"no {kind} card for {', '.join(targets)} in {netlist}: the net names "
+            "are stale, or layout/postlayout.py's model changed shape"
+        )
+    out: list[str] = []
+    for raw in netlist.read_text().splitlines():
+        if raw in scaled:
+            tokens = raw.split()
+            tokens[-1] = f"{scaled[raw]:.10g}"
+            out.append(SCALE_PREFIX + raw)
+            out.append(" ".join(tokens))
+        else:
+            out.append(raw)
+    return "\n".join(out) + "\n"
+
+
+def build_variants() -> list[Variant]:
+    """PART B's arm list, each variant's netlist written under ``netlists/``."""
+    groups = cell_groups()
+    parasitics = parasitics_by_net(EXTRACTED)
+    everything = groups["all"]
+    ss = family_points(SS_40)
+    ff = family_points(FF_125)
+    both = ss + ff
+    arms: list[Variant] = [Variant("ext", "b1", "the committed extraction, untouched",
+                                   EXTRACTED, both)]
+
+    def short(key: str, section: str, title: str, nets, points, parts="rc", note=""):
+        text, shorted = rna.short_nets(EXTRACTED, tuple(nets), parts=parts)
+        what = {"rc": "interconnect removed (arms collapsed, capacitors commented out)",
+                "r": "ARMS collapsed onto their hubs, every capacitor kept",
+                "c": "CAPACITANCE commented out, every arm kept"}[parts]
+        path = _write(key, text, f"{title}: {what} -- {_net_summary(shorted)}")
+        return Variant(key, section, title, path, tuple(points), note or _net_summary(shorted))
+
+    # B1: which cell.
+    arms.append(short("por", "b1", "every net `por_output_chain` owns (`xpor__*`)", groups["por"], both))
+    arms.append(short("bias", "b1", "every net `bias_core` owns, plus `IBIAS`/`VREF`", groups["bias"], both))
+    arms.append(short("cmp", "b1", "every net `por_comparator` owns, plus `BIAS_OK`/`POR_RAW`", groups["cmp"], both))
+    arms.append(short("temp", "b1", "every net `temp_core` owns, plus `PTAT`/`CTAT`/`RESETn`", groups["temp"], both))
+    arms.append(short("all", "b1", "every parasitic-carrying net", everything, both))
+
+    # B2: which kind of load -- the star model's two halves, taken separately.
+    arms.append(short("allr", "b2", "all 136 nets' star ARMS collapsed, every capacitor kept", everything, both, "r"))
+    arms.append(short("allc", "b2", "all 136 nets' CAPACITANCE removed, every arm kept", everything, both, "c"))
+    arms.append(short("porr", "b2", "`xpor__*` arms collapsed, capacitors kept", groups["por"], both, "r"))
+    arms.append(short("porc", "b2", "`xpor__*` capacitance removed, arms kept", groups["por"], both, "c"))
+    arms.append(short("biasr", "b2", "`xbias__*`+`IBIAS`/`VREF` arms collapsed, capacitors kept", groups["bias"], both, "r"))
+
+    # B3: which net -- one net of the carrying group at a time, in the
+    # family that group's load moves. At that family's binding supply only:
+    # B1/B2 already show every supply of the family flipping with the group.
+    ss0, ff0 = BINDING_POINTS
+    for net in groups["por"]:
+        arms.append(short(f"n-{net.removeprefix('xpor__').lower()}", "b3a", f"`{net}` alone", (net,), (ss0,)))
+    for net in AMP_NETS:
+        arms.append(short(f"a-{net.removeprefix('xbias__').lower()}", "b3b", f"`{net}` arms alone", (net,), (ff0,), "r"))
+    arms.append(short("a-amp", "b3b", "the seven amplifier nets' arms together", AMP_NETS, (ff0,), "r"))
+    for net in AMP_NETS:
+        rest = tuple(n for n in AMP_NETS if n != net)
+        arms.append(short(f"a-amp-{net.removeprefix('xbias__').lower()}", "b3b",
+                          f"the amplifier arms EXCEPT `{net}`", rest, (ff0,), "r"))
+
+    # B4: how much -- a ladder on the carrier each family's failure rides on.
+    ndg = parasitics["xpor__NDG"]["c_f"] * 1e15
+    for target in NDG_C_F_TARGETS_FF:
+        text = rescale(EXTRACTED, "capacitance", {"xpor__NDG": target * 1e-15})
+        key = f"c-ndg-{target:g}ff"
+        title = f"C(`xpor__NDG`) set to {target:g} fF (committed: {ndg:.1f} fF)"
+        arms.append(Variant(key, "b4", title, _write(key, text, title), ss))
+    for factor in AMP_R_FACTORS:
+        text = rescale(EXTRACTED, "resistance", {n: None for n in AMP_NETS}, factor=factor)
+        key = f"r-amp-{factor:g}"
+        title = f"the seven amplifier nets' arms scaled x{factor:g}"
+        arms.append(Variant(key, "b4", title, _write(key, text, title), ff))
+    return arms
+
+
+def netlist_versions() -> list[Version]:
+    """Every first-parent commit of ``HEAD``'s history that changed the
+    extracted netlist, oldest first, each with the `klt` build and GDS sha its
+    own header names."""
+    rel = EXTRACTED.relative_to(REPO_ROOT).as_posix()
+    log = subprocess.check_output(
+        ["git", "log", "--first-parent", "--reverse",
+         "--format=%H%x09%cs%x09%s", "HEAD", "--", rel],
+        cwd=REPO_ROOT, text=True,
+    )
+    versions = []
+    for line in log.splitlines():
+        sha, date, subject = line.split("\t", 2)
+        text = subprocess.check_output(
+            ["git", "show", f"{sha}:{rel}"], cwd=REPO_ROOT, text=True
+        )
+        klt = _HEADER_KLT.search(text)
+        gds = _HEADER_GDS.search(text)
+        if not klt or not gds:
+            raise SystemExit(f"{sha[:8]}: extracted netlist header lacks its klt/GDS line")
+        versions.append(Version(sha, date, subject, klt.group(1), gds.group(1),
+                                hashlib.sha256(text.encode()).hexdigest()))
+    if not versions:
+        raise SystemExit("git history holds no version of the extracted netlist")
+    return versions
+
+
+def build_history(versions: list[Version]) -> list[Variant]:
+    """PART A's arms: materialize each version's netlist from git."""
+    rel = EXTRACTED.relative_to(REPO_ROOT).as_posix()
+    arms = []
+    for v in versions:
+        text = subprocess.check_output(["git", "show", f"{v.sha}:{rel}"], cwd=REPO_ROOT, text=True)
+        path = _write(f"hist-{v.sha[:8]}", text)
+        arms.append(Variant(f"hist-{v.sha[:8]}", "a", v.subject, path, BINDING_POINTS))
+    return arms
+
+
+# --------------------------------------------------------------------------
+# decks
+# --------------------------------------------------------------------------
+
+
+def deck_name(variant: Variant, point: Point) -> str:
+    return f"{PREFIX}-{variant.key}-{point_id(point)}"
+
+
+def compose(pdk, options: list[str], variant: Variant, point: Point) -> str:
+    corner, temp, vdd = point
+    return band.deck(pdk, options, vdd, SLEW_MVUS, None, variant.netlist,
+                     corner_name=corner, temp_c=temp)
+
+
+def for_fleet(text: str, pdk) -> tuple[str, tuple[Path, ...]]:
+    """``text`` with exactly its file references respelled for transport.
+
+    The same deck `runner.run_batch_decks` ships (#767): the PDK's two files
+    through ``$PDK_ROOT``, and the fragment and DUT netlist by bare name,
+    because a deck-list request stages every include flat beside the decks.
+    Anything else is left alone. A reference that is not one of those three
+    kinds is refused rather than shipped -- an absolute path the fleet cannot
+    stage would simulate as a different circuit, silently.
+    """
+    root = f"$PDK_ROOT/{pdk.variant}"
+    design = pdk.design_include.relative_to(pdk.path).as_posix()
+    lib = pdk.model_lib.relative_to(pdk.path).as_posix()
+    decks_dir = CONTROL_DIR / "decks"
+    includes: list[Path] = []
+    out: list[str] = []
+    for line in text.split("\n"):
+        m = _INCLUDE_LINE.match(line)
+        if m:
+            kind, target, rest = m.groups()
+            if target == str(pdk.design_include):
+                out.append(f'{kind} "{root}/{design}"{rest}')
+                continue
+            if target == str(pdk.model_lib):
+                out.append(f'{kind} "{root}/{lib}"{rest}')
+                continue
+            if target.startswith("/"):
+                raise SystemExit(f"deck names {target!r}: an absolute include the fleet cannot stage")
+            includes.append((decks_dir / target).resolve())
+            out.append(f'{kind} "{Path(target).name}"{rest}')
+            continue
+        out.append(line)
+    names = [p.name for p in includes]
+    if len(set(names)) != len(names):
+        raise SystemExit("two includes would be staged under one name: " + ", ".join(sorted(names)))
+    return "\n".join(out), tuple(dict.fromkeys(includes))
+
+
+def run(arms: list[Variant], pdk, options, args, batch) -> tuple[dict[str, dict[str, float]], dict[str, str]]:
+    """Compose and run every (variant, point) deck; ``{deck name: measurements}``
+    plus the fleet job id each deck came back on (empty locally)."""
+    pairs = [(v, p) for v in arms for p in v.points]
+    if args.only:
+        pairs = [(v, p) for v, p in pairs if args.only in deck_name(v, p)]
+        if not pairs:
+            raise SystemExit(f"--only {args.only!r} matches no deck")
+    jobs = [(deck_name(v, p), compose(pdk, options, v, p)) for v, p in pairs]
+    decks_dir = CONTROL_DIR / "decks"
+    decks_dir.mkdir(exist_ok=True)
+    (CONTROL_DIR / "logs").mkdir(exist_ok=True)
+    for name, text in jobs:
+        (decks_dir / f"{name}.spice").write_text(text)
+    if batch is None:
+        results = runner.run_decks(jobs, CONTROL_DIR, args.jobs)
+        return results, {}
+
+    units = []
+    for (variant, point), (name, text) in zip(pairs, jobs):
+        shipped, includes = for_fleet(text, pdk)
+        units.append(klt_batch.DeckUnit(
+            key=name, group=f"{PREFIX}-{variant.section}",
+            text=shipped, log_path=CONTROL_DIR / "logs" / f"{name}.log",
+            includes=includes, timeout_s=args.timeout,
+        ))
+    cfg = klt_batch.BatchConfig(pdk=pdk, stage_root=CONTROL_DIR / "batch", klt=args.klt)
+    cfg.evidence_dir = CONTROL_DIR / "batch" / "evidence"
+    outcomes = klt_batch.run_decks(units, cfg, jobs=args.jobs)
+    results: dict[str, dict[str, float]] = {}
+    job_of: dict[str, str] = {}
+    failed = []
+    for out in outcomes:
+        if not out.ok:
+            failed.append(f"{out.unit.key}: {out.message}")
+            continue
+        results[out.unit.key] = runner.parse_bare_measurements(out.text())
+        job_of[out.unit.key] = out.job_id
+    if failed:
+        raise SystemExit(f"{len(failed)} deck(s) did not come back clean:\n  " + "\n  ".join(failed))
+    return results, job_of
+
+
+# --------------------------------------------------------------------------
+# report
+# --------------------------------------------------------------------------
+
+
+def _verdict_resetn(res: dict, bound: float) -> str:
+    return band.resetn_verdict(res.get("rst_r_min"), bound)
+
+
+def _verdict_bias_ok(res: dict, bound: float) -> str:
+    value = res.get("bok_r_min")
+    if value is None:
+        return "—"
+    return "PASS" if value <= bound else "**FAIL**"
+
+
+def _family_cells(variant: Variant, res, family: Family, rst_bound: float, bok_bound: float) -> list[str]:
+    """One family's three supply points as three ``verdict (number)`` cells.
+
+    `ss` / -40 C: `RESETn`'s margin to the window close in us. `ff` / 125 C:
+    when `BIAS_OK` fell, in us after the dip start. A point the variant was
+    not run at renders empty rather than borrowing a sibling's value.
+    """
+    cells = []
+    for point in family_points(family):
+        r = res.get(deck_name(variant, point))
+        if r is None or "vdd_pre" not in r:
+            cells.append("")
+            continue
+        if family == SS_40:
+            number = band.fmt_us(band.margin_to_close_us(point[2], SLEW_MVUS, r.get("t_rst")))
+            cells.append(f"{_verdict_resetn(r, rst_bound)} ({number} µs)")
+        else:
+            number = band.fmt_us(band.us_after_dip(r.get("t_bok")))
+            cells.append(f"{_verdict_bias_ok(r, bok_bound)} ({number} µs)")
+    return cells
+
+
+def write_results(pdk, manifest, arms, versions, hist_arms, res, job_of) -> None:
+    rst_bound = band.bound_for(manifest, band.RESETN_RATIO_KEY)
+    bok_bound = band.bound_for(manifest, BIAS_OK_KEY)
+    parasitics = parasitics_by_net(EXTRACTED)
+    total_c = sum(v["c_f"] for v in parasitics.values()) * 1e15
+    total_r = sum(v["r_ohm"] for v in parasitics.values())
+    by_key = {v.key: v for v in arms}
+    lines: list[str] = []
+    add = lines.append
+
+    add("# Which extracted-netlist change moved the 2.30 mV/us rung — results (#777)")
+    add("")
+    add("**Generated by `run_rung_shift_attribution.py`. Do not edit — re-run it.** "
+        "Every number below is read out of `logs/rsa-*.log` by that script; nothing here is "
+        "transcribed by hand.")
+    add("")
+    add(f"Rung: {SLEW_MVUS:g} mV/µs (DR-019's ratified `dVDD/dt|fall,max`), the 1.0 V / 50 µs dip of "
+        "`../testbench/`. Committed extraction: `layout/postlayout/temp_por_top.spice`, sha256 "
+        f"`{runner.sha256_file(EXTRACTED)[:16]}…`, {len(parasitics)} parasitic-carrying nets, "
+        f"ΣC {total_c:.1f} fF, ΣR {total_r:.0f} Ω. pdk={pdk.variant}@{pdk.version}, "
+        f"harness={HARNESS_VERSION}.")
+    add("")
+    add("Reading the cells: `ss_-40c` columns are `RESETn`'s verdict and its **margin to the dip "
+        "window's close in µs** (negative = valid-low reached after the window closed); "
+        "`ff_125c` columns are `BIAS_OK`'s verdict and **when it fell, in µs after the dip "
+        f"start**. Verdict bounds are the manifest's own: `resetn_ratio_min_in_dip` ≤ {rst_bound}, "
+        f"`{BIAS_OK_KEY}` ≤ {bok_bound}. **never** = the event did not happen in the deck.")
+    add("")
+
+    # ---- Part A --------------------------------------------------------
+    add("## Part A — which change: the extracted netlist's own history")
+    add("")
+    add("Every first-parent commit on `main` that changed `layout/postlayout/temp_por_top.spice`, "
+        "oldest first, each run at the two binding points. `klt` and `GDS` are read from that "
+        "version's own header: **a step at one GDS is a re-extraction; a step across two GDSes is "
+        "a layout change.** The versions are `git show`n from the named commits, not committed "
+        "under `netlists/`.")
+    add("")
+    add("| version | date | change (`klt`, GDS sha) | `ss_-40c_2.97v` | `ff_125c_3.30v` |")
+    add("|---|---|---|---|---|")
+    flips = []
+    prev = None
+    for v, arm in zip(versions, hist_arms):
+        a = res.get(deck_name(arm, BINDING_POINTS[0]), {})
+        b = res.get(deck_name(arm, BINDING_POINTS[1]), {})
+        va = _verdict_resetn(a, rst_bound) if a else "—"
+        vb = _verdict_bias_ok(b, bok_bound) if b else "—"
+        ma = band.fmt_us(band.margin_to_close_us(2.97, SLEW_MVUS, a.get("t_rst"))) if a else "—"
+        mb = band.fmt_us(band.us_after_dip(b.get("t_bok"))) if b else "—"
+        mark = ""
+        if prev is not None and (va != prev[0] or vb != prev[1]):
+            flips.append((prev[2], v))
+            mark = " ◀ **verdicts change**"
+        add(f"| `{v.sha[:8]}` | {v.date} | {v.subject} (klt `{v.klt}`, GDS `{v.gds_sha[:12]}…`) "
+            f"| {va} ({ma} µs) | {vb} ({mb} µs) |{mark}")
+        prev = (va, vb, v)
+    add("")
+
+    # ---- Part B --------------------------------------------------------
+    def table(title: str, intro: str, keys: list[str], family: Family):
+        """One section's variants at one family's supplies. ``family`` says
+        which measurement the cells carry -- not inferred from what a variant
+        was run at, because the untouched `ext` arm runs at both -- and the
+        columns are the supplies the listed variants were run at."""
+        shown = tuple(p for p in family_points(family)
+                      if any(p in by_key[k].points for k in keys if k != "ext"))
+        add(title)
+        add("")
+        add(intro)
+        add("")
+        add("| variant | what was changed | " + " | ".join(f"{p[2]:.2f} V" for p in shown) + " |")
+        add("|---|---|" + "---|" * len(shown))
+        for key in keys:
+            v = by_key[key]
+            cells = []
+            for point in shown:
+                r = res.get(deck_name(v, point))
+                if r is None or "vdd_pre" not in r:
+                    cells.append("")
+                elif family == SS_40:
+                    cells.append(f"{_verdict_resetn(r, rst_bound)} "
+                                 f"({band.fmt_us(band.margin_to_close_us(point[2], SLEW_MVUS, r.get('t_rst')))} µs)")
+                else:
+                    cells.append(f"{_verdict_bias_ok(r, bok_bound)} "
+                                 f"({band.fmt_us(band.us_after_dip(r.get('t_bok')))} µs)")
+            add(f"| `{v.key}` | {v.title} | " + " | ".join(cells) + " |")
+        add("")
+
+    add("## Part B — which nets: one load removed at a time, on the committed netlist")
+    add("")
+    add("Manipulated with `run_net_attribution.py`'s `short_nets` (the one net-shorting "
+        "manipulation in this directory, on `postlayout_delta.parasitic_cards`): a named net's "
+        "`<net>__t<k>` terminals are collapsed onto their hub (its arms' resistance gone, no "
+        "terminal opened) and its lumped/coupling capacitors are commented out. `parts=r` keeps "
+        "every capacitor; `parts=c` keeps every arm. Every other line is the source netlist's, "
+        "byte for byte.")
+    add("")
+    add("### B1 — which cell")
+    add("")
+    add("Each cell's whole interconnect removed, one cell at a time (the top-level nets a cell "
+        "drives or receives named with it, as `run_net_attribution.py` groups them).")
+    add("")
+    groups = cell_groups()
+    add("| variant (run at both families) | nets | ΣC removed | ΣR removed | `ss_-40c` 2.97 / 3.30 / 3.63 V | `ff_125c` 2.97 / 3.30 / 3.63 V |")
+    add("|---|---|---:|---:|---|---|")
+    for key in ("ext", "por", "bias", "cmp", "temp", "all"):
+        v = by_key[key]
+        if key == "ext":
+            nets_txt, c_txt, r_txt = "— (nothing removed)", "0 fF", "0 Ω"
+        else:
+            nets = groups[key]
+            nets_txt = f"{len(nets)} net(s): {v.title}"
+            c_txt = f"{sum(parasitics[n]['c_f'] for n in nets) * 1e15:.1f} fF"
+            r_txt = f"{sum(parasitics[n]['r_ohm'] for n in nets):.0f} Ω"
+        ss = " / ".join(_family_cells(v, res, SS_40, rst_bound, bok_bound))
+        ff = " / ".join(_family_cells(v, res, FF_125, rst_bound, bok_bound))
+        add(f"| `{key}` | {nets_txt} | {c_txt} | {r_txt} | {ss} | {ff} |")
+    add("")
+    add("### B2 — which kind of load: the star model's two halves, taken separately")
+    add("")
+    add("| variant (run at both families) | what was removed | `ss_-40c` 2.97 / 3.30 / 3.63 V | `ff_125c` 2.97 / 3.30 / 3.63 V |")
+    add("|---|---|---|---|")
+    for key in ("ext", "allr", "allc", "porr", "porc", "biasr"):
+        v = by_key[key]
+        ss = " / ".join(_family_cells(v, res, SS_40, rst_bound, bok_bound))
+        ff = " / ".join(_family_cells(v, res, FF_125, rst_bound, bok_bound))
+        add(f"| `{key}` | {v.title} | {ss} | {ff} |")
+    add("")
+    add("### B3 — which net: one net of the carrying group at a time")
+    add("")
+    table("#### B3a — the `xpor__*` nets, `ss_-40c` family",
+          "Each `por_output_chain` net's whole interconnect removed, alone.", 
+          ["ext"] + [v.key for v in arms if v.section == "b3a"], SS_40)
+    table("#### B3b — the `bias_core` amplifier nets' arms, `ff_125c` family",
+          "The error amplifier's nodes (its inputs `NA`/`NB`, the `RT` tap `NBTOP`, its mirror "
+          "`N1`/`N2`, its output `PG`, its compensation node `NZ`): each net's arms collapsed "
+          "alone, all seven together, then all but one.",
+          ["ext", "a-amp"] + [v.key for v in arms if v.section == "b3b" and v.key != "a-amp"], FF_125)
+    add("### B4 — how much: a rescaling ladder on each family's carrier")
+    add("")
+    ndg = parasitics["xpor__NDG"]["c_f"] * 1e15
+    ndg0 = res.get(deck_name(by_key["n-ndg"], BINDING_POINTS[0]), {})
+    table("#### B4a — C(`xpor__NDG`) in fF, `ss_-40c` family",
+          f"The deglitch node's lumped capacitance set to each value (the committed extraction "
+          f"draws {ndg:.1f} fF); 38.7 fF is the value the superseded extraction put on the same "
+          "net. This is the number a layout change has to get under. Zero is B3a's `n-ndg`: "
+          f"{_verdict_resetn(ndg0, rst_bound)} ({band.fmt_us(band.margin_to_close_us(2.97, SLEW_MVUS, ndg0.get('t_rst')))} µs).",
+          ["ext"] + [v.key for v in arms if v.section == "b4" and v.key.startswith("c-")],
+          SS_40)
+    table("#### B4b — the seven amplifier nets' arms scaled, `ff_125c` family",
+          "Every `R<net>_t<k>` arm of `NA`, `NB`, `N1`, `N2`, `PG`, `NZ`, `NBTOP` multiplied by "
+          "the factor.",
+          ["ext"] + [v.key for v in arms if v.section == "b4" and v.key.startswith("r-")],
+          FF_125)
+
+    # ---- reading -------------------------------------------------------
+    # ---- reading -------------------------------------------------------
+    def verdict_at(variant: Variant, point: Point) -> str:
+        r = res.get(deck_name(variant, point))
+        if not r:
+            return "(not run)"
+        if point[1] < 0:
+            return _verdict_resetn(r, rst_bound)
+        return _verdict_bias_ok(r, bok_bound)
+
+    def flips_to_pass(variant: Variant, point: Point) -> bool:
+        return verdict_at(variant, point) == "PASS"
+
+    ss_point, ff_point = BINDING_POINTS
+    add("## Reading, derived from the tables above")
+    add("")
+    for before, after in flips:
+        if before.gds_sha == after.gds_sha:
+            add(f"- **The verdicts change at `{after.sha[:8]}`** ({after.date}, "
+                f"“{after.subject}”), arriving from `{before.sha[:8]}`. Same GDS "
+                f"(`{after.gds_sha[:12]}…`): a **re-extraction**, `{before.klt}` → `{after.klt}`, "
+                "of a layout that did not move.")
+        else:
+            add(f"- The verdicts change at `{after.sha[:8]}` ({after.date}, "
+                f"“{after.subject}”), arriving from `{before.sha[:8]}`: GDS "
+                f"`{before.gds_sha[:12]}…` → `{after.gds_sha[:12]}…`, a layout change "
+                f"(and `{before.klt}` → `{after.klt}`).")
+    if flips:
+        first_flip = flips[0][1]
+        idx = versions.index(first_flip)
+        v0 = tuple(verdict_at(hist_arms[idx], pt) for pt in BINDING_POINTS)
+        same, moved = [], []
+        for v, arm in zip(versions[idx + 1:], hist_arms[idx + 1:]):
+            pair = tuple(verdict_at(arm, pt) for pt in BINDING_POINTS)
+            (same if pair == v0 else moved).append(v)
+        shas = ", ".join(f"`{v.sha[:8]}`" for v in same)
+        add(f"- Of the {len(same) + len(moved)} version(s) after `{first_flip.sha[:8]}`, "
+            f"{len(same)} read the same two verdicts as it"
+            + (f" ({shas})" if same else "")
+            + (f"; {len(moved)} differ ({', '.join('`' + v.sha[:8] + '`' for v in moved)})."
+               if moved else ".")
+            + " So the MiM-cap routes, the DRC fixes, the taps, the later re-extractions and "
+              "the compaction neither moved the rung back nor further -- to the resolution of "
+              "these two points." if same else "")
+        later_flips = [v for _, v in flips[1:]]
+        if later_flips:
+            add("- Further verdict changes: "
+                + "; ".join(f"`{v.sha[:8]}` ({v.date})" for v in later_flips) + ".")
+    add(f"- History: {len(versions)} version(s), `{versions[0].sha[:8]}` ({versions[0].date}) to "
+        f"`{versions[-1].sha[:8]}` ({versions[-1].date}); the committed netlist is "
+        f"`{versions[-1].sha[:8]}`.")
+    add("")
+    add("### B1/B2/B3 -- what flips each binding point")
+    add("")
+    for pt in BINDING_POINTS:
+        base = verdict_at(by_key["ext"], pt)
+        groups_flip = [v.key for v in arms if v.section == "b1" and flips_to_pass(v, pt)]
+        split = {v.key: verdict_at(v, pt) for v in arms if v.section == "b2"}
+        nets = [v.key for v in arms if v.section in ("b3a", "b3b")
+                and pt in v.points and flips_to_pass(v, pt)]
+        add(f"- `{point_id(pt)}` (untouched: {base}): cell groups that flip it: "
+            + (", ".join(f"`{k}`" for k in groups_flip) or "none")
+            + ". R/C split: "
+            + ", ".join(f"`{k}` {v}" for k, v in split.items())
+            + ". Single nets that flip it: "
+            + (", ".join(f"`{k}`" for k in nets) or "none") + ".")
+    add("")
+    add("### B4 -- the thresholds")
+    add("")
+    ladder = [by_key["ext"]] + [v for v in arms if v.section == "b4" and v.key.startswith("c-")]
+    rows = []
+    for v in ladder:
+        r = res.get(deck_name(v, ss_point), {})
+        c = ndg if v.key == "ext" else float(v.key.split("-")[-1].removesuffix("ff"))
+        rows.append((c, verdict_at(v, ss_point), r))
+    rows.sort()
+    passing = [c for c, verdict, _ in rows if verdict == "PASS"]
+    failing = [c for c, verdict, _ in rows if verdict != "PASS"]
+    def ff_one(value: float) -> str:
+        return f"{value:.1f} fF"
+
+    add(f"- C(`xpor__NDG`) at `{point_id(ss_point)}`: PASS at "
+        + (", ".join(ff_one(c) for c in passing) or "no tested value")
+        + "; FAIL at " + (", ".join(ff_one(c) for c in failing) or "no tested value")
+        + f" (committed: {ndg:.1f} fF).")
+    ladder = [by_key["ext"], by_key["a-amp"]] + [v for v in arms if v.section == "b4" and v.key.startswith("r-")]
+    cells = []
+    for v in ladder:
+        f = ("x1 (committed)" if v.key == "ext" else "x0 (collapsed)" if v.key == "a-amp"
+             else "x" + v.key.split("-")[-1])
+        cells.append(f"{f}: {verdict_at(v, ff_point)}")
+    add(f"- The seven amplifier nets' arms at `{point_id(ff_point)}`: " + "; ".join(cells) + ".")
+    if job_of:
+        jobs = sorted(set(job_of.values()))
+        add(f"- Fleet job(s): {', '.join('`' + j + '`' for j in jobs)} "
+            f"({len(res)} decks, backend batch).")
+    add("")
+    add("---")
+    add("")
+    add("A control, not a record (sim/README.md): two corner families, no claim about the "
+        "81-point grid, no spec row touched. The grid evidence is in `../records/`.")
+    add("")
+    (CONTROL_DIR / RESULTS_NAME).write_text("\n".join(lines))
+    print(f"wrote {CONTROL_DIR / RESULTS_NAME}")
+
+
+# --------------------------------------------------------------------------
+# main
+# --------------------------------------------------------------------------
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--report-only", action="store_true",
+                        help="re-derive the results file from the logs already on disk")
+    parser.add_argument("--only", metavar="SUBSTRING",
+                        help="run only the decks whose name contains this (a local debug probe)")
+    parser.add_argument("--jobs", type=int, default=2,
+                        help="concurrent local ngspice runs / fleet requests (default 2)")
+    parser.add_argument("--timeout", type=int, default=600,
+                        help="per-deck timeout on the fleet, seconds")
+    klt_batch.add_backend_argument(parser)
+    args = parser.parse_args(argv)
+
+    toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, need_ngspice=False)
+    if toolchain is None:
+        return cliutil.EXIT_ENVIRONMENT
+    backend, pdk, _ = toolchain
+    manifest = cliutil.load_manifest(band.MANIFEST)
+    options = manifest["options"]
+
+    versions = netlist_versions()
+    hist_arms = build_history(versions)
+    arms = build_variants()
+
+    if args.report_only:
+        res = runner.read_bare_logs(CONTROL_DIR, f"{PREFIX}-*.log")
+        job_of: dict[str, str] = {}
+        if not res:
+            print("no rsa-* logs to report from -- run without --report-only first", file=sys.stderr)
+            return 1
+    else:
+        batch = (klt_batch.BatchConfig(pdk=pdk, stage_root=CONTROL_DIR / "batch", klt=args.klt)
+                 if backend == klt_batch.BACKEND_BATCH else None)
+        all_arms = hist_arms + arms
+        print(f"running {sum(len(v.points) for v in all_arms)} decks "
+              f"({len(hist_arms)} history versions x {len(BINDING_POINTS)} points + "
+              f"{sum(len(v.points) for v in arms)} variant points) at {SLEW_MVUS:g} mV/us "
+              f"on the {backend} backend ...")
+        res, job_of = run(all_arms, pdk, options, args, batch)
+    write_results(pdk, manifest, arms, versions, hist_arms, res, job_of)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

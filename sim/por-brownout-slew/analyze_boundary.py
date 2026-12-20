@@ -131,17 +131,28 @@ def main(argv: list[str] | None = None) -> int:
         f"note). Its own bracket: PASS up to {binding[1]:.6g} mV/us, FAIL "
         f"from {binding[2]:.6g} mV/us."
     )
-    lines.append(
-        f"- **Ratified worst-case bound**: `dVDD/dt|fall,max` = "
-        f"**{ratified:.6g} mV/us** -- the fastest tested rung with a clean "
-        f"81/81 PASS"
-        + (
-            f"; the next-tested rung above it, {next_fail:.6g} mV/us, is NOT "
-            "a clean pass, bracketing the bound tightly."
-            if next_fail is not None
-            else "."
+    if ratified is None:
+        # A ladder with no clean 81/81 rung at all (#777: the extracted
+        # ladder on the committed netlist fails at its slowest tested rung).
+        # Said plainly rather than formatted: there is no number to print.
+        lines.append(
+            "- **Ratified worst-case bound**: **no tested rung passes 81/81** "
+            "-- the slowest tested rung already fails, so this ladder brackets "
+            "nothing on the safe side and a bound cannot be read from it. "
+            "Slower rungs would have to be run first."
         )
-    )
+    else:
+        lines.append(
+            f"- **Ratified worst-case bound**: `dVDD/dt|fall,max` = "
+            f"**{ratified:.6g} mV/us** -- the fastest tested rung with a clean "
+            f"81/81 PASS"
+            + (
+                f"; the next-tested rung above it, {next_fail:.6g} mV/us, is NOT "
+                "a clean pass, bracketing the bound tightly."
+                if next_fail is not None
+                else "."
+            )
+        )
     lines.append("")
     lines.append("## Per-corner bracket")
     lines.append("")
@@ -212,10 +223,14 @@ def main(argv: list[str] | None = None) -> int:
             "(not mechanism) to digital metastability's non-monotonic "
             "resolution time near a decision threshold. The ratified bound "
             "above is chosen on the SAFE side of this transition band "
-            f"({total_corners}/{total_corners} PASS at {ratified:.6g} "
-            "mV/us, with matching robust margins -- see the source record "
-            "-- not merely a bisected midpoint one step above a single "
-            "FAIL), so it is not undermined by the non-monotonicity. The "
+            + (f"({total_corners}/{total_corners} PASS at {ratified:.6g} "
+               "mV/us, with matching robust margins -- see the source record "
+               "-- not merely a bisected midpoint one step above a single "
+               "FAIL), so it is not undermined by the non-monotonicity. "
+               if ratified is not None else
+               "(where one exists; this ladder has none), so where one "
+               "exists it is not undermined by the non-monotonicity. ")
+            + "The "
             "zone's shape has already been characterized in a follow-up "
             "record (issue #74, see `analyze_transition_band.py`), filed "
             "the way DR-011 filed #61 for a distinct finding surfaced by "
@@ -237,7 +252,8 @@ def main(argv: list[str] | None = None) -> int:
     out_path.write_text("\n".join(lines))
     print(f"wrote {out_path}")
     print(f"binding corner: {binding[0]} (fails from {binding[2]:.6g} mV/us)")
-    print(f"ratified bound: {ratified:.6g} mV/us")
+    print(f"ratified bound: {ratified:.6g} mV/us" if ratified is not None
+          else "ratified bound: (no tested rung passes 81/81)")
     return 0
 
 
