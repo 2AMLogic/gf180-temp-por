@@ -67,6 +67,7 @@ import importlib.util
 import io
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -534,6 +535,162 @@ class ReportRegenerationTests(unittest.TestCase):
             (root / "SOURCES").write_text(f"open_pdks {m.group(2)}\n")
         return Pdk(path=root, variant=m.group(1), source="unit test")
 
+    def test_rung_shift_report_rejects_incomplete_measurements(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        ss, ff = rsa.BINDING_POINTS
+        variant = rsa.Variant("ext", "b1", "committed extraction", rsa.EXTRACTED, (ss, ff))
+        ss_name, ff_name = (rsa.deck_name(variant, point) for point in (ss, ff))
+        with self.assertRaises(SystemExit) as exc:
+            rsa.render_results(
+                {}, [variant], [], [],
+                {ss_name: {"vdd_pre": 2.97, "rst_r_min": math.inf}}, [], self.out,
+            )
+        self.assertIn(f"{ff_name}: missing log", str(exc.exception))
+        self.assertIn(f"{ss_name}: missing or invalid rst_r_min, bok_r_min", str(exc.exception))
+
+    def _copy_rung_shift_run(self, rsa):
+        for folder in ("decks", "logs", "netlists"):
+            dest = self.out / folder
+            dest.mkdir()
+            for path in (self.CONTROL / folder).glob("rsa-*"):
+                if not path.name.startswith("rsa-hist-") or folder != "netlists":
+                    shutil.copy(path, dest)
+        for name in (rsa.RUN_NAME, rsa.RESULTS_NAME):
+            shutil.copy(self.CONTROL / name, self.out)
+
+    def test_shallow_history_preserves_attribution_report_and_receipt(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        shallow = self.out / "shallow"
+        # Borrow the object store to avoid copying the project's evidence into
+        # the fixture. Git still cuts the first-parent log at the depth-one tip.
+        common = subprocess.check_output(
+            ["git", "rev-parse", "--git-common-dir"], cwd=REPO_ROOT, text=True,
+        ).strip()
+        subprocess.run(
+            ["git", "clone", "-q", "--depth=1", "--no-checkout", "--reference",
+             str(REPO_ROOT / common), REPO_ROOT.as_uri(), str(shallow)], check=True,
+        )
+        control = shallow / rsa.CONTROL_REL
+        control.mkdir(parents=True)
+        archive = {name: (self.CONTROL / name).read_bytes()
+                   for name in (rsa.RESULTS_NAME, rsa.RUN_NAME)}
+        for name, data in archive.items():
+            (control / name).write_bytes(data)
+        with unittest.mock.patch.object(rsa, "REPO_ROOT", shallow), \
+                unittest.mock.patch.object(rsa, "CONTROL_DIR", control), \
+                unittest.mock.patch.object(rsa.cliutil, "locate_backend_toolchain") as toolchain:
+            for args in (["--backend", "batch"], ["--report-only"]):
+                with self.subTest(args=args), self.assertRaisesRegex(SystemExit, "full Git history"):
+                    rsa.main(args)
+                self.assertEqual({p.name: p.read_bytes() for p in control.iterdir()}, archive)
+            toolchain.assert_not_called()
+
+    def test_rung_shift_report_reproduces_from_saved_deck_provenance(self):
+        import harness
+
+        with unittest.mock.patch.object(harness, "HARNESS_VERSION", "9.9.9"):
+            rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+            self._copy_rung_shift_run(rsa)
+            (self.out / rsa.RESULTS_NAME).unlink()
+            with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
+                    unittest.mock.patch.dict(os.environ, {"PDK": "gf180mcuC"}), \
+                    unittest.mock.patch.object(rsa.cliutil, "locate_backend_toolchain") as toolchain, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(rsa.main(["--report-only"]), 0)
+            toolchain.assert_not_called()
+        self.assertEqual(
+            (self.out / rsa.RESULTS_NAME).read_bytes(),
+            (self.CONTROL / rsa.RESULTS_NAME).read_bytes(),
+        )
+
+    def test_rung_shift_replay_refuses_changed_stimulus_settings(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        report = self.out / rsa.RESULTS_NAME
+        original = report.read_bytes()
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out):
+            for module, setting, value, parameter in (
+                (rsa.band, "T_DWELL_S", 100e-6, "t_dwell"),
+                (rsa.band, "T_DIP_S", 30e-3, "t_dip"),
+                (rsa.band, "DIP_V", 0.9, "dip_v"),
+                (rsa, "SLEW_MVUS", 2.4, "t_edge"),
+            ):
+                with self.subTest(setting=setting), unittest.mock.patch.object(module, setting, value):
+                    with self.assertRaisesRegex(SystemExit, parameter):
+                        rsa.main(["--report-only"])
+                    self.assertEqual(report.read_bytes(), original)
+
+    def test_failed_rung_shift_submission_preserves_completed_run(self):
+        from harness.pdk import Pdk
+
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        pdk = Pdk(path=self.out / "gf180mcuC", variant="gf180mcuC", source="test")
+
+        def snapshot():
+            return {p.relative_to(self.out): rsa.runner.sha256_file(p)
+                    for p in self.out.rglob("*") if p.is_file()
+                    and "batch" not in p.relative_to(self.out).parts}
+
+        before = snapshot()
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
+                unittest.mock.patch.object(rsa.cliutil, "locate_backend_toolchain",
+                                           return_value=("batch", pdk, None)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, r"146 deck\(s\) did not come back clean"):
+                rsa.main(["--backend", "batch", "--klt", "/bin/false"])
+            self.assertEqual(snapshot(), before)
+            self.assertEqual(rsa.main(["--report-only"]), 0)
+            self.assertEqual(snapshot(), before)
+
+    def test_rung_shift_report_rejects_changed_run_inputs_and_logs(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        dut = self.out / "dut.spice"
+        shutil.copy(rsa.EXTRACTED, dut)
+        report = self.out / rsa.RESULTS_NAME
+        report.write_text("previous full report\n")
+        name = "rsa-ext-ss_-40c_2.97v"
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
+                unittest.mock.patch.object(rsa, "EXTRACTED", dut):
+            for path, altered, reason in (
+                (dut, rsa.rescale(dut, "capacitance", {"xpor__NDG": 51.2e-15}), "temp_por_top"),
+                (self.out / "decks" / f"{name}.spice", "* different deck\n", name),
+                (self.out / "logs" / f"{name}.log", "rst_r_min = 0\n", name),
+                (self.out / "netlists/rsa-por.spice", "* changed variant\n", "rsa-por"),
+            ):
+                with self.subTest(path=path):
+                    old = path.read_bytes()
+                    path.write_text(altered)
+                    with self.assertRaisesRegex(SystemExit, reason):
+                        rsa.main(["--report-only"])
+                    self.assertEqual(report.read_text(), "previous full report\n")
+                    self.assertEqual(path.read_text(), altered)
+                    path.write_bytes(old)
+
+    def test_rung_shift_report_rejects_missing_or_mixed_deck_provenance(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        ss, ff = rsa.BINDING_POINTS
+        variant = rsa.Variant("ext", "b1", "committed extraction", rsa.EXTRACTED, (ss, ff))
+        points = {rsa.deck_name(variant, point): point for point in (ss, ff)}
+        decks = self.out / "decks"
+        decks.mkdir()
+        shutil.copy(self.CONTROL / "decks" / f"{rsa.deck_name(variant, ss)}.spice", decks)
+        ff_deck = decks / f"{rsa.deck_name(variant, ff)}.spice"
+        base = (self.CONTROL / "decks" / ff_deck.name).read_text()
+        with self.assertRaisesRegex(SystemExit, "cannot read saved deck"):
+            rsa.deck_provenance(points, self.out)
+        for old, new, reason in (
+            ("* pdk=", "* unknown=", "lacks PDK/harness provenance"),
+            ("* pdk=", "* pdk=other-", "common PDK/harness provenance"),
+            ("@", "@other-", "common PDK/harness provenance"),
+            ("harness=", "harness=other-", "common PDK/harness provenance"),
+        ):
+            with self.subTest(new=new):
+                ff_deck.write_text(base.replace(old, new))
+                with self.assertRaisesRegex(SystemExit, reason):
+                    rsa.deck_provenance(points, self.out)
+
     def test_band_mechanism_report_reproduces_from_the_committed_logs(self):
         band = _load(self.CONTROL / "run_band_mechanism.py", "run_band_mechanism")
         from harness import cliutil, runner
@@ -908,6 +1065,25 @@ class DerivedRecordRegenerationTests(unittest.TestCase):
 
     def test_schematic_boundary_record_reproduces_from_its_rungs(self):
         self._assert_boundary_reproduces("20260802-134958-dd0cd60-boundary.md", [])
+
+    def test_extracted_boundary_on_the_committed_netlist_reproduces_from_its_rungs(self):
+        """#777: the extracted ladder's boundary record carries a named record
+        at each of its four contested slews (the 2.30 mV/us re-run on the
+        compacted extraction, and the three rungs re-taken beside it), so the
+        re-run needs all four ``--use-record`` values to reproduce it."""
+        argv = ["--provenance", "extracted"]
+        for record in (
+            "20261214-183042-2fb9a79",
+            "20261220-001748-3ab4cff",
+            "20261220-002305-8a24156",
+            "20261220-002606-69ac3e9",
+        ):
+            argv += ["--use-record", record]
+        self._assert_boundary_reproduces("20261220-002606-69ac3e9-boundary.md", argv)
+        report = (self.records / "20261220-002606-69ac3e9-boundary.md").read_text()
+        self.assertIn("no tested rung passes 81/81", report)
+        self.assertIn("0 corner(s) show a FAIL", report)
+        self.assertIn("| `ff_125c_3.30v` | (none tested) | 2.3 | no |", report)
 
     def test_transition_band_preserves_the_archive_and_cites_it_in_new_reports(self):
         original = "20260802-134958-dd0cd60"

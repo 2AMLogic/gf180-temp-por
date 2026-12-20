@@ -319,7 +319,7 @@ def _star_terminal(card_line: str, hub: str) -> str:
 
 
 def short_nets(
-    netlist: Path, nets: tuple[str, ...]
+    netlist: Path, nets: tuple[str, ...], *, parts: str = "rc"
 ) -> tuple[str, dict[str, NetShort]]:
     """``netlist``'s text with each named net's interconnect made ideal.
 
@@ -330,6 +330,14 @@ def short_nets(
     load now gone -- its star arms, its lumped C and every coupling capacitor
     it is on -- are **commented out**. Returns the text and a per-net
     :class:`NetShort` of what was removed.
+
+    ``parts`` selects which half of the star model's load goes (``run_rung_
+    shift_attribution.py`` (#777) uses the split to say whether a shift rides
+    on a net's resistance or on its capacitance): ``"rc"``, the default, is
+    both moves as described; ``"r"`` collapses the terminals and comments out
+    only the arms, leaving every capacitor in place; ``"c"`` comments out only
+    the capacitors and leaves every arm and terminal node as drawn. A part
+    that removes nothing is not in the returned mapping at all.
 
     Every other line -- devices on other nets, the subcircuit header, comments,
     and the cards of every net NOT named -- is passed through byte-for-byte,
@@ -349,6 +357,8 @@ def short_nets(
     different question (issue #316; #314 added the first version of this
     refusal when the model changed under the previous manipulation).
     """
+    if parts not in ("rc", "r", "c"):
+        raise SystemExit(f"short_nets: parts must be 'rc', 'r' or 'c', got {parts!r}")
     wanted = set(nets)
     counts = {net: {"arms": 0, "capacitors": 0, "couplings": 0} for net in nets}
     collapse: dict[str, str] = {}   # <net>__t<k> -> <net>
@@ -358,19 +368,26 @@ def short_nets(
         owners = [net for net in card.nets if net in wanted]
         if not owners:
             continue
-        drop.add(card.line)
         if card.kind == "resistance":
+            if "r" not in parts:
+                continue
+            drop.add(card.line)
             hub = card.nets[0]
             collapse[_star_terminal(card.line, hub)] = hub
             counts[hub]["arms"] += 1
-        elif card.kind == "capacitance":
-            counts[owners[0]]["capacitors"] += 1
         else:
-            for net in owners:
-                counts[net]["couplings"] += 1
+            if "c" not in parts:
+                continue
+            drop.add(card.line)
+            if card.kind == "capacitance":
+                counts[owners[0]]["capacitors"] += 1
+            else:
+                for net in owners:
+                    counts[net]["couplings"] += 1
 
     source = netlist.read_text()
-    _assert_star_is_complete(netlist, source, wanted, collapse, drop)
+    if "r" in parts:
+        _assert_star_is_complete(netlist, source, wanted, collapse, drop)
 
     pattern = (
         re.compile(
