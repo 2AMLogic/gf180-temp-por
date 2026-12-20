@@ -813,6 +813,44 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         self.assertIn("record ID collision", self._refusal(self.BOUNDARY, august))
         self.assertEqual(self._snapshot(), before)
 
+    def test_boundary_reuses_august_schematic_archive_with_a_named_rung(self):
+        archive = "20260802-134958-dd0cd60-boundary.md"
+        shutil.copy(RECORDS_DIR / archive, self.records)
+        before = self._snapshot()
+        self.assertEqual(self._run(self.BOUNDARY, ["--use-record", "20260802-113700-3c3e728"]), 0)
+        self.assertEqual(self._snapshot(), before)
+
+    def test_explicit_and_implicit_extraction_reuse_the_first_archive(self):
+        for path in self.records.glob("*.md"):
+            if path.stem not in DECEMBER_LADDER_CHOICE:
+                path.unlink()
+        archive = self.records / f"{max(DECEMBER_LADDER_CHOICE)}-boundary.md"
+        implicit = ["--provenance", "extracted"]
+        explicit = [*implicit, "--use-record", DECEMBER_LADDER_CHOICE[0]]
+        for first, second in ((explicit, implicit), (implicit, explicit)):
+            with self.subTest(first=first):
+                self.assertEqual(self._run(self.BOUNDARY, first), 0)
+                before = self._snapshot()
+                self.assertEqual(self._run(self.BOUNDARY, second), 0)
+                self.assertEqual(self._snapshot(), before)
+                archive.unlink()
+
+    def test_boundary_rejects_altered_conclusions_and_metadata(self):
+        archive = self.records / f"{max(DECEMBER_LADDER_CHOICE)}-boundary.md"
+        original = (RECORDS_DIR / archive.name).read_text()
+        args = ["--provenance", "extracted", "--use-record", DECEMBER_LADDER_CHOICE[0]]
+        for old, new in (
+            ("no tested rung passes 81/81", "one tested rung passes 81/81"),
+            ("**Extracted DUT sha256**: `", "**Extracted DUT sha256**: `00"),
+            ("2.3 mV/us\n", "2.31 mV/us\n"),
+        ):
+            with self.subTest(old=old):
+                altered = original.replace(old, new, 1)
+                self.assertNotEqual(original, altered)
+                archive.write_text(altered)
+                self.assertIn("record ID collision", self._refusal(self.BOUNDARY, args))
+                self.assertEqual(archive.read_text(), altered)
+
     def test_boundary_requires_choices_only_for_repeated_slews_on_the_selected_dut(self):
         argv = ["--provenance", "extracted", "--use-record", "20260811-110825-73ef5e3"]
         message = self._refusal(self.BOUNDARY, argv)

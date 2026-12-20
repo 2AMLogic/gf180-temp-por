@@ -510,20 +510,34 @@ def _family_cells(variant: Variant, res, family: Family, rst_bound: float, bok_b
     return cells
 
 
-def deck_provenance(names: list[str], evidence_dir: Path) -> tuple[str, str]:
-    """Require a common PDK and harness in all of the measured decks."""
+def deck_provenance(points: dict[str, Point], evidence_dir: Path) -> tuple[str, str]:
+    """Check the reporting stimulus against each measured deck and identify its toolchain."""
     by_provenance: dict[tuple[str, str], str] = {}
-    for name in names:
+    for name, (_, _, vdd) in points.items():
         path = evidence_dir / "decks" / f"{name}.spice"
         try:
             with path.open() as deck:
                 next(deck, "")  # title
                 header = next(deck, "").rstrip("\n")
+                parameters = re.findall(r"^\.param (\w+)=(\S+)$", deck.read(), re.MULTILINE)
         except OSError as exc:
             raise SystemExit(f"{name}: cannot read saved deck: {exc}") from exc
         match = re.fullmatch(r"\* pdk=(\S+@\S+) +harness=(\S+)", header)
         if not match:
             raise SystemExit(f"{name}: saved deck lacks PDK/harness provenance")
+
+        # band.deck writes times to ten significant digits. Match that
+        # precision before using its timing helpers on the saved log.
+        expected = {
+            "dip_v": repr(band.DIP_V),
+            "t_dip": f"{band.T_DIP_S:.10g}",
+            "t_dwell": f"{band.T_DWELL_S:.10g}",
+            "t_edge": f"{band.edge_s(vdd, SLEW_MVUS):.10g}",
+        }
+        for key, value in expected.items():
+            measured = [literal for param, literal in parameters if param == key]
+            if measured != [value]:
+                raise SystemExit(f"{name}: saved deck {key} {measured} differs from report setting {value}")
         by_provenance.setdefault(match.groups(), name)
     if len(by_provenance) != 1:
         details = "; ".join(
@@ -535,9 +549,9 @@ def deck_provenance(names: list[str], evidence_dir: Path) -> tuple[str, str]:
 
 
 def render_results(manifest, arms, versions, hist_arms, res, jobs, evidence_dir) -> str:
-    names = [deck_name(variant, point) for variant in hist_arms + arms for point in variant.points]
+    points = {deck_name(v, p): p for v in hist_arms + arms for p in v.points}
     incomplete = []
-    for name in names:
+    for name in points:
         if name not in res:
             incomplete.append(f"{name}: missing log")
             continue
@@ -552,7 +566,7 @@ def render_results(manifest, arms, versions, hist_arms, res, jobs, evidence_dir)
             + ("\n  …" if len(incomplete) > 10 else "")
         )
 
-    pdk, harness = deck_provenance(names, evidence_dir)
+    pdk, harness = deck_provenance(points, evidence_dir)
     rst_bound = band.bound_for(manifest, band.RESETN_RATIO_KEY)
     bok_bound = band.bound_for(manifest, BIAS_OK_KEY)
     by_key = {v.key: v for v in arms}
@@ -569,7 +583,8 @@ def render_results(manifest, arms, versions, hist_arms, res, jobs, evidence_dir)
         "Every number below is read out of `logs/rsa-*.log` by that script; nothing here is "
         "transcribed by hand.")
     add("")
-    add(f"Rung: {SLEW_MVUS:g} mV/µs (DR-019's ratified `dVDD/dt|fall,max`), the 1.0 V / 50 µs dip of "
+    add(f"Rung: {SLEW_MVUS:g} mV/µs (DR-019's ratified `dVDD/dt|fall,max`), "
+        f"the {band.DIP_V} V / {band.T_DWELL_S * 1e6:g} µs dip of "
         "`../testbench/`. Committed extraction: `layout/postlayout/temp_por_top.spice`, sha256 "
         f"`{runner.sha256_file(extracted)[:16]}…`, {len(parasitics)} parasitic-carrying nets, "
         f"ΣC {total_c:.1f} fF, ΣR {total_r:.0f} Ω. pdk={pdk}, "

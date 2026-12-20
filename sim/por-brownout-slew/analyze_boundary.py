@@ -93,6 +93,19 @@ def extracted_dut_sha(rung: Rung) -> str:
     return dut[1].decode("ascii")
 
 
+def archived_source_block(archived: bytes, rungs: list[Rung], sources: list[str],
+                          dut_line: str | None) -> list[str]:
+    """Render the same ladder with the selection metadata used in the archive."""
+    archived_lines = set(archived.split(b"\n"))
+    block = [dut_line] if dut_line and dut_line.encode() in archived_lines else []
+    block.extend(sources)
+    heading, *choices = use_record_lines(rungs, [r.record_id for r in rungs])
+    selected = [line for line in choices if line.encode() in archived_lines]
+    if selected:
+        block.extend([heading, *selected])
+    return block
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -169,12 +182,13 @@ def main(argv: list[str] | None = None) -> int:
         )
     sources_start = len(lines)
     sources = derived_from_lines(rungs, "analyze_boundary.py")
+    dut_line = f"- **Extracted DUT sha256**: `{dut_sha}`" if dut_sha else None
     selection = args.use_record
-    if dut_sha and any(r.record_id in selection for r in rungs):
+    if dut_line and any(r.record_id in selection for r in rungs):
         # Each of these IDs selects the same extraction. Record the full set
         # of carried rungs so equivalent choices reproduce the same archive.
         selection = [r.record_id for r in rungs]
-        lines.append(f"- **Extracted DUT sha256**: `{dut_sha}`")
+        lines.append(dut_line)
     lines.extend(sources)
     # Only when --use-record carried a rung of this ladder, for the same
     # reason as the provenance line above: a default run renders exactly
@@ -326,10 +340,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"wrote {out_path}")
     except RecordExists:
         archived = out_path.read_bytes()
-        # The original extracted archives predate the DUT and selection
-        # bullets. Compare their complete source list, table and prose too.
-        legacy = "\n".join(lines[:sources_start] + sources + lines[sources_end:])
-        if archived != report.encode("utf-8") and not (dut_sha and archived == legacy.encode("utf-8")):
+        # Explicit and implicit choices can carry the same sources. Verify the
+        # entire report, including every optional line the archive contains.
+        block = archived_source_block(archived, rungs, sources, dut_line)
+        expected = "\n".join(lines[:sources_start] + block + lines[sources_end:])
+        if archived != expected.encode("utf-8"):
             raise SystemExit(f"{out_path}: record ID collision with a different archived boundary") from None
         print(f"reused {out_path}")
     if binding is not None:

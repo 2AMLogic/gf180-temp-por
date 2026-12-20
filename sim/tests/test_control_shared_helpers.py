@@ -576,6 +576,23 @@ class ReportRegenerationTests(unittest.TestCase):
             (self.CONTROL / rsa.RESULTS_NAME).read_bytes(),
         )
 
+    def test_rung_shift_replay_refuses_changed_stimulus_settings(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        report = self.out / rsa.RESULTS_NAME
+        original = report.read_bytes()
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out):
+            for module, setting, value, parameter in (
+                (rsa.band, "T_DWELL_S", 100e-6, "t_dwell"),
+                (rsa.band, "T_DIP_S", 30e-3, "t_dip"),
+                (rsa.band, "DIP_V", 0.9, "dip_v"),
+                (rsa, "SLEW_MVUS", 2.4, "t_edge"),
+            ):
+                with self.subTest(setting=setting), unittest.mock.patch.object(module, setting, value):
+                    with self.assertRaisesRegex(SystemExit, parameter):
+                        rsa.main(["--report-only"])
+                    self.assertEqual(report.read_bytes(), original)
+
     def test_failed_rung_shift_submission_preserves_completed_run(self):
         from harness.pdk import Pdk
 
@@ -628,23 +645,24 @@ class ReportRegenerationTests(unittest.TestCase):
         rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
         ss, ff = rsa.BINDING_POINTS
         variant = rsa.Variant("ext", "b1", "committed extraction", rsa.EXTRACTED, (ss, ff))
-        names = [rsa.deck_name(variant, point) for point in (ss, ff)]
+        points = {rsa.deck_name(variant, point): point for point in (ss, ff)}
         decks = self.out / "decks"
         decks.mkdir()
-        base = "* run\n* pdk=gf180mcuD@version  harness=0.1.0\n"
-        (decks / f"{names[0]}.spice").write_text(base)
+        shutil.copy(self.CONTROL / "decks" / f"{rsa.deck_name(variant, ss)}.spice", decks)
+        ff_deck = decks / f"{rsa.deck_name(variant, ff)}.spice"
+        base = (self.CONTROL / "decks" / ff_deck.name).read_text()
         with self.assertRaisesRegex(SystemExit, "cannot read saved deck"):
-            rsa.deck_provenance(names, self.out)
-        for text, reason in (
-            ("* run\n* missing provenance\n", "lacks PDK/harness provenance"),
-            (base.replace("gf180mcuD", "gf180mcuC"), "common PDK/harness provenance"),
-            (base.replace("@version", "@other"), "common PDK/harness provenance"),
-            (base.replace("0.1.0", "0.2.0"), "common PDK/harness provenance"),
+            rsa.deck_provenance(points, self.out)
+        for old, new, reason in (
+            ("* pdk=", "* unknown=", "lacks PDK/harness provenance"),
+            ("* pdk=", "* pdk=other-", "common PDK/harness provenance"),
+            ("@", "@other-", "common PDK/harness provenance"),
+            ("harness=", "harness=other-", "common PDK/harness provenance"),
         ):
-            with self.subTest(text=text):
-                (decks / f"{names[1]}.spice").write_text(text)
+            with self.subTest(new=new):
+                ff_deck.write_text(base.replace(old, new))
                 with self.assertRaisesRegex(SystemExit, reason):
-                    rsa.deck_provenance(names, self.out)
+                    rsa.deck_provenance(points, self.out)
 
     def test_band_mechanism_report_reproduces_from_the_committed_logs(self):
         band = _load(self.CONTROL / "run_band_mechanism.py", "run_band_mechanism")
