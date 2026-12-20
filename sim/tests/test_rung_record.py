@@ -41,9 +41,11 @@ written to.
 from __future__ import annotations
 
 import contextlib
+import functools
 import importlib.util
 import io
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -115,12 +117,18 @@ EXPECTED_SLEW = {
     "20261207-231253-806dad2": 2.3,
     # the same rung re-run on the compacted extraction (#794)
     "20261214-183042-2fb9a79": 2.3,
+    # the 2.40 / 2.45 / 2.50 mV/us rungs re-taken on the compacted extraction (#777)
+    "20261220-001748-3ab4cff": 2.4,
+    "20261220-002305-8a24156": 2.45,
+    "20261220-002606-69ac3e9": 2.5,
+    # the ratified rung on the restored extraction (#777)
+    "20261220-043415-d865fa6": 2.3,
 }
 
 #: The records each #251 re-run contests at 2.30 mV/us at its provenance: the
 #: ladder's original rung there and, extracted only, the #766, #791 and #794
-#: re-runs (each of which supersedes the record before it in turn). A choice of
-#: the #251 record drops them all.
+#: re-runs (each of which supersedes the record before it in turn) and the #777
+#: restoration. A choice of the #251 record drops them all.
 CONTESTED_BY_RERUN = {
     "schematic": ("20260802-113700-3c3e728",),
     "extracted": (
@@ -128,8 +136,48 @@ CONTESTED_BY_RERUN = {
         "20261205-124849-4f1c558",
         "20261207-231253-806dad2",
         "20261214-183042-2fb9a79",
+        "20261220-043415-d865fa6",
     ),
 }
+
+#: The #777 re-takes of the 2.40 / 2.45 / 2.50 mV/us rungs on the committed
+#: post-layout netlist. Each contests its #188 rung at that slew, so the
+#: extracted ladder refuses without a choice at four slews; a per-run choice
+#: that carries the re-takes drops the three #188 records.
+LADDER_RETAKE_RECORDS = (
+    "20261220-001748-3ab4cff",
+    "20261220-002305-8a24156",
+    "20261220-002606-69ac3e9",
+)
+DECEMBER_LADDER_CHOICE = ("20261214-183042-2fb9a79", *LADDER_RETAKE_RECORDS)
+CONTESTED_BY_RETAKE = (
+    "20260811-111307-0c68175",
+    "20260811-111125-794bf81",
+    "20260811-110956-0aae891",
+)
+
+
+def _ladder_choice(provenance: str) -> list[str]:
+    """The per-run ``--use-record`` values that resolve every contest on a
+    live ladder: the #251 re-run at 2.30 mV/us, plus -- extracted only --
+    the #777 re-takes."""
+    chosen = [RUNG_BEFORE_NUMBER_RECORDS[provenance]]
+    if provenance == "extracted":
+        chosen += list(LADDER_RETAKE_RECORDS)
+    return chosen
+
+
+def _dropped_by_choice(provenance: str) -> set[str]:
+    """The records ``_ladder_choice(provenance)`` leaves out of the ladder."""
+    dropped = set(CONTESTED_BY_RERUN[provenance])
+    if provenance == "extracted":
+        dropped |= set(CONTESTED_BY_RETAKE)
+    return dropped
+
+
+def _use_record_flags(values: list[str]) -> list[str]:
+    """``values`` as the repeatable flag spells them on a command line."""
+    return [part for value in values for part in (USE_RECORD_FLAG, value)]
 
 
 #: Spelled here rather than imported, so the tests pin the CLI surface a
@@ -580,25 +628,30 @@ class CommittedLadderChoiceTests(unittest.TestCase):
     """
 
     def test_each_ladder_carries_the_chosen_record_at_the_contested_slew(self):
-        for provenance, chosen in RUNG_BEFORE_NUMBER_RECORDS.items():
+        for provenance in rr.PROVENANCES:
+            chosen = _ladder_choice(provenance)
             with self.subTest(provenance=provenance):
-                ladder = rr.rungs_of(RECORDS_DIR, provenance, chosen=[chosen])
+                ladder = rr.rungs_of(RECORDS_DIR, provenance, chosen=chosen)
                 carried = [r.record_id for r in ladder]
-                self.assertEqual([r.record_id for r in ladder if r.slew_mvus == 2.3], [chosen])
-                for dropped in CONTESTED_BY_RERUN[provenance]:
+                self.assertEqual([r.record_id for r in ladder if r.slew_mvus == 2.3],
+                                 chosen[:1])
+                for record in chosen[1:]:
+                    self.assertIn(record, carried)
+                for dropped in _dropped_by_choice(provenance):
                     self.assertNotIn(dropped, carried)
 
     def test_every_other_rung_of_the_provenance_is_still_carried(self):
-        for provenance, chosen in RUNG_BEFORE_NUMBER_RECORDS.items():
+        for provenance in rr.PROVENANCES:
             with self.subTest(provenance=provenance):
                 committed = {
                     r.record_id for r in _committed_sources()
                     if r.provenance == provenance
                 }
-                ladder = rr.rungs_of(RECORDS_DIR, provenance, chosen=[chosen])
+                ladder = rr.rungs_of(RECORDS_DIR, provenance,
+                                     chosen=_ladder_choice(provenance))
                 self.assertEqual(
                     {r.record_id for r in ladder},
-                    committed - set(CONTESTED_BY_RERUN[provenance]),
+                    committed - _dropped_by_choice(provenance),
                 )
                 self.assertEqual(
                     [r.slew_mvus for r in ladder],
@@ -613,7 +666,7 @@ class CommittedLadderChoiceTests(unittest.TestCase):
                 message = cm.exception.code
                 self.assertIn("more than one rung at the same slew", message)
                 self.assertIn(RUNG_BEFORE_NUMBER_RECORDS[provenance], message)
-                for contested in CONTESTED_BY_RERUN[provenance]:
+                for contested in _dropped_by_choice(provenance):
                     self.assertIn(contested, message)
                 self.assertIn(USE_RECORD_FLAG, message)
 
@@ -685,7 +738,9 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         ):
             with self.subTest(script=script, argv=argv):
                 message = self._refusal(script, argv)
-                self.assertIn("more than one rung at the same slew", message)
+                expected = ("one extracted DUT" if "extracted" in argv
+                            else "more than one rung at the same slew")
+                self.assertIn(expected, message)
                 self.assertIn(USE_RECORD_FLAG, message)
                 self.assertEqual(self._snapshot(), self.before)
 
@@ -700,15 +755,188 @@ class DerivedRecordChoiceTests(unittest.TestCase):
             self.assertNotIn(dropped, derived_from)
 
     def test_boundary_writes_a_new_record_citing_the_chosen_extracted_rung(self):
-        chosen = RUNG_BEFORE_NUMBER_RECORDS["extracted"]
-        argv = ["--provenance", "extracted", "--use-record", chosen]
+        """The record is named after the chronologically last source it
+        carried, the newest of the #777 re-takes."""
+        argv = ["--provenance", "extracted", *_use_record_flags(DECEMBER_LADDER_CHOICE)]
         self.assertEqual(self._run(self.BOUNDARY, argv), 0)
-        derived = f"{chosen}-boundary.md"
+        derived = f"{LADDER_RETAKE_RECORDS[-1]}-boundary.md"
         self._assert_only_new_file(derived)
         derived_from = self._field(derived, "Derived from")
-        self.assertIn(f"`{chosen}`", derived_from)
-        for dropped in CONTESTED_BY_RERUN["extracted"]:
-            self.assertNotIn(dropped, derived_from)
+        for record in DECEMBER_LADDER_CHOICE:
+            self.assertIn(f"`{record}`", derived_from)
+        for dropped in _dropped_by_choice("extracted"):
+            if dropped not in DECEMBER_LADDER_CHOICE:
+                self.assertNotIn(dropped, derived_from)
+        self.assertNotIn(RUNG_BEFORE_NUMBER_RECORDS["extracted"], derived_from)
+        for august in ("20260811-110825-73ef5e3", "20260811-063855-6d69544"):
+            self.assertNotIn(august, derived_from)
+
+    def test_boundary_accepts_single_rung_extractions(self):
+        for record_id in ("20261205-124849-4f1c558", "20261207-231253-806dad2"):
+            with self.subTest(record_id=record_id):
+                argv = ["--provenance", "extracted", "--use-record", record_id]
+                self.assertEqual(self._run(self.BOUNDARY, argv), 0)
+                derived = f"{record_id}-boundary.md"
+                self._assert_only_new_file(derived)
+                report = (self.records / derived).read_text()
+                self.assertIn("**Extracted DUT sha256**", report)
+                self.assertIn("no tested rung passes 81/81", report)
+                sources = self._field(derived, "Derived from").split("- **Rung selection**")[0]
+                self.assertIn(f"`{record_id}`", sources)
+                self.assertEqual(sources.count("/81 PASS"), 1)
+                self.before = self._snapshot()
+
+    def test_boundary_selects_all_rungs_of_the_named_extraction(self):
+        argv = ["--provenance", "extracted", "--use-record", DECEMBER_LADDER_CHOICE[0]]
+        self.assertEqual(self._run(self.BOUNDARY, argv), 0)
+        derived = f"{LADDER_RETAKE_RECORDS[-1]}-boundary.md"
+        self._assert_only_new_file(derived)
+        sources = self._field(derived, "Derived from").split("- **Rung selection**")[0]
+        self.assertEqual(sources.count("/81 PASS"), 4)
+        for record_id in DECEMBER_LADDER_CHOICE:
+            self.assertIn(f"`{record_id}`", sources)
+
+    def test_boundary_preserves_existing_archives_for_extraction_choices(self):
+        for archive in RECORDS_DIR.glob("*-boundary.md"):
+            shutil.copy(archive, self.records)
+        before = self._snapshot()
+        for record_id in DECEMBER_LADDER_CHOICE:
+            with self.subTest(record_id=record_id):
+                self.assertEqual(self._run(self.BOUNDARY, [
+                    "--provenance", "extracted", "--use-record", record_id,
+                ]), 0)
+                self.assertEqual(self._snapshot(), before)
+
+        august = ["--provenance", "extracted", "--use-record", "20260811-111437-88888f3"]
+        self.assertEqual(self._run(self.BOUNDARY, august), 0)
+        self.assertEqual(self._snapshot(), before)
+
+        # Dropping an earlier source changes the ladder but keeps its latest
+        # record ID. Neither the legacy archive nor any other record may change.
+        (self.records / "20260811-063855-6d69544.md").unlink()
+        before = self._snapshot()
+        self.assertIn("record ID collision", self._refusal(self.BOUNDARY, august))
+        self.assertEqual(self._snapshot(), before)
+
+    def test_august_archive_replays_beside_a_dirty_or_unavailable_stored_rung(self):
+        from harness import evidence_store, report
+        from harness.testbench import Testbench
+        from testutil import FAKE_BROKER_ENV, fake_klt_get
+
+        mod = _load(EXPERIMENT_DIR / self.BOUNDARY, "analyze_boundary")
+        august = "20260811-111437-88888f3"
+        december = "20261205-124849-4f1c558"
+        for path in self.records.glob("202612*.md"):
+            if path.stem != december:
+                path.unlink()
+        shutil.copy(RECORDS_DIR / f"{august}-boundary.md", self.records)
+
+        # Supply the bytes named by the actual December manifest through the
+        # artifact-get stand-in. The replay checkout lacks its run commit.
+        root = self.records / "checkout"
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        fragment = root / mod.EXTRACTED_FRAGMENT
+        fragment.parent.mkdir(parents=True)
+        fragment.write_bytes(subprocess.check_output(
+            ["git", "show", f"4f1c5587:{mod.EXTRACTED_FRAGMENT}"], cwd=REPO_ROOT,
+        ))
+        experiment = fragment.parent.parent
+        tb = Testbench(fragment.parent, fragment.stem, fragment)
+        snapshot = report.write_netlist_snapshot(tb, experiment, december, root / "fixture")
+        manifest = evidence_store.manifest_relpath(experiment.name, december)
+        (root / manifest).parent.mkdir(parents=True)
+        shutil.copy(REPO_ROOT / manifest, root / manifest)
+        name = f"{experiment.name}/{december}/netlist-snapshots/{december}.spice"
+        measured = snapshot.read_bytes()
+        objects = {name: measured.replace(b"* Frozen", b"* Broken", 1)}
+        get = fake_klt_get(objects)
+        fetch = functools.partial(evidence_store.fetch_snapshot, klt=sys.executable,
+                                  env=FAKE_BROKER_ENV, run=get)
+        args = ["--provenance", "extracted", "--use-record", august]
+        record = self.records / f"{december}.md"
+        clean = record.read_text()
+        with unittest.mock.patch.object(mod, "REPO_ROOT", root), \
+                unittest.mock.patch.object(mod, "RECORDS_DIR", self.records), \
+                unittest.mock.patch.object(evidence_store, "fetch_snapshot", fetch), \
+                contextlib.redirect_stdout(io.StringIO()):
+            before = self._snapshot()
+            # A changed header leaves the fragment intact but invalidates the object.
+            with self.assertRaisesRegex(SystemExit, "differs from its artifact manifest"):
+                mod.main(args)
+            self.assertEqual(self._snapshot(), before)
+            objects[name] = measured
+            for state in ("(clean)", "(dirty)"):
+                with self.subTest(state=state):
+                    record.write_text(clean.replace("(clean)", state))
+                    before = self._snapshot()
+                    self.assertEqual(mod.main(args), 0)
+                    with self.assertRaisesRegex(SystemExit, "one extracted DUT"):
+                        mod.main([*args, "--use-record", december])
+                    self.assertEqual(self._snapshot(), before)
+            # The second replay can use the verified cache. No corner logs
+            # or unrelated run were requested.
+            self.assertEqual([cmd[3] for cmd in get.calls if cmd[-1] != "--help"],
+                             [f"{root / manifest}#{name}"] * 2)
+            record.write_text(record.read_text().replace(tb.netlist_sha256, "0" * 64))
+            before = self._snapshot()
+            with self.assertRaisesRegex(SystemExit, "differs from the recorded sha256"):
+                mod.main(args)
+            self.assertEqual(self._snapshot(), before)
+
+    def test_boundary_reuses_august_schematic_archive_with_a_named_rung(self):
+        archive = "20260802-134958-dd0cd60-boundary.md"
+        shutil.copy(RECORDS_DIR / archive, self.records)
+        before = self._snapshot()
+        self.assertEqual(self._run(self.BOUNDARY, ["--use-record", "20260802-113700-3c3e728"]), 0)
+        self.assertEqual(self._snapshot(), before)
+
+    def test_explicit_and_implicit_extraction_reuse_the_first_archive(self):
+        for path in self.records.glob("*.md"):
+            if path.stem not in DECEMBER_LADDER_CHOICE:
+                path.unlink()
+        archive = self.records / f"{max(DECEMBER_LADDER_CHOICE)}-boundary.md"
+        implicit = ["--provenance", "extracted"]
+        explicit = [*implicit, "--use-record", DECEMBER_LADDER_CHOICE[0]]
+        for first, second in ((explicit, implicit), (implicit, explicit)):
+            with self.subTest(first=first):
+                self.assertEqual(self._run(self.BOUNDARY, first), 0)
+                before = self._snapshot()
+                self.assertEqual(self._run(self.BOUNDARY, second), 0)
+                self.assertEqual(self._snapshot(), before)
+                archive.unlink()
+
+    def test_boundary_rejects_altered_conclusions_and_metadata(self):
+        archive = self.records / f"{max(DECEMBER_LADDER_CHOICE)}-boundary.md"
+        original = (RECORDS_DIR / archive.name).read_text()
+        args = ["--provenance", "extracted", "--use-record", DECEMBER_LADDER_CHOICE[0]]
+        for old, new in (
+            ("no tested rung passes 81/81", "one tested rung passes 81/81"),
+            ("**Extracted DUT sha256**: `", "**Extracted DUT sha256**: `00"),
+            ("2.3 mV/us\n", "2.31 mV/us\n"),
+        ):
+            with self.subTest(old=old):
+                altered = original.replace(old, new, 1)
+                self.assertNotEqual(original, altered)
+                archive.write_text(altered)
+                self.assertIn("record ID collision", self._refusal(self.BOUNDARY, args))
+                self.assertEqual(archive.read_text(), altered)
+
+    def test_boundary_requires_choices_only_for_repeated_slews_on_the_selected_dut(self):
+        argv = ["--provenance", "extracted", "--use-record", "20260811-110825-73ef5e3"]
+        message = self._refusal(self.BOUNDARY, argv)
+        self.assertIn("more than one rung at the same slew", message)
+        self.assertIn("20260811-111437-88888f3", message)
+        self.assertIn("20260811-211601-431ce50", message)
+        for record_id in DECEMBER_LADDER_CHOICE:
+            self.assertNotIn(record_id, message)
+        self.assertEqual(self._snapshot(), self.before)
+
+    def test_boundary_refuses_choices_from_different_extractions(self):
+        argv = ["--provenance", "extracted", *_use_record_flags([
+            "20260811-211601-431ce50", *LADDER_RETAKE_RECORDS,
+        ])]
+        self.assertIn("one extracted DUT", self._refusal(self.BOUNDARY, argv))
+        self.assertEqual(self._snapshot(), self.before)
 
     def test_transition_band_writes_a_new_record_citing_the_chosen_schematic_rung(self):
         chosen = RUNG_BEFORE_NUMBER_RECORDS["schematic"]
@@ -725,19 +953,21 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         carry the ``--use-record`` value the re-run needs, since without it
         the script refuses on the same records."""
         schematic = RUNG_BEFORE_NUMBER_RECORDS["schematic"]
-        extracted = RUNG_BEFORE_NUMBER_RECORDS["extracted"]
-        for script, argv, suffix in (
-            (self.BOUNDARY, ["--use-record", schematic], "boundary"),
-            (self.BOUNDARY, ["--provenance", "extracted", "--use-record", extracted],
-             "boundary"),
-            (self.TRANSITION_BAND, ["--use-record", schematic], "transition-band"),
+        for script, provenance, suffix, newest in (
+            (self.BOUNDARY, "schematic", "boundary", schematic),
+            (self.BOUNDARY, "extracted", "boundary", LADDER_RETAKE_RECORDS[-1]),
+            (self.TRANSITION_BAND, "schematic", "transition-band", schematic),
         ):
+            argv = ([] if provenance == "schematic" else ["--provenance", provenance])
+            chosen = (DECEMBER_LADDER_CHOICE if provenance == "extracted"
+                      else _ladder_choice(provenance))
+            argv += _use_record_flags(chosen)
             with self.subTest(script=script, argv=argv):
                 self.assertEqual(self._run(script, argv), 0)
-                chosen = argv[-1]
-                selection = self._field(f"{chosen}-{suffix}.md", "Rung selection")
+                selection = self._field(f"{newest}-{suffix}.md", "Rung selection")
                 self.assertIn(USE_RECORD_FLAG, selection)
-                self.assertIn(f"`{chosen}`", selection)
+                for record_id in chosen:
+                    self.assertIn(f"`{record_id}`", selection)
 
     def test_the_other_ladders_choice_leaves_no_trace_in_this_record(self):
         """The same two values passed to the schematic record: only the

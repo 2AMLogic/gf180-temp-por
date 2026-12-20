@@ -156,12 +156,11 @@ dip (`resetn_ratio_min_in_dip` = 0.9987 against ≤ 0.1), and the three
 `ff_125c_*` points keep `BIAS_OK`/VDD at the rail through it (0.9989 against
 ≤ 0.5). It is the netlist that moved, not the deck or the engine: the
 superseded record's deck, run today on that record's own netlist, passes at
-all four corners. `dVDD/dt|fall,max = 2.30 mV/µs` stands as ratified until
-DR-019 is re-costed from the committed netlist
-([#777](https://github.com/2AMLogic/gf180-temp-por/issues/777)); the re-run
-changes neither the bound nor the table above, and five extracted records
-now sit at 2.30 mV/µs, so `--use-record` (below) says which one the derived
-records carry.
+all four corners. `dVDD/dt|fall,max = 2.30 mV/µs` remains the ratified
+target for the restoration tracked in
+[#777](https://github.com/2AMLogic/gf180-temp-por/issues/777). Five extracted
+records now sit at 2.30 mV/µs. The `--use-record` flag selects a record
+when deriving a boundary.
 
 **The same rung on the post-#733 extraction (#791).** PR #764 tied
 `bias_core`'s two Nwells and moved the extraction again. Record
@@ -187,6 +186,62 @@ corners, `resetn_ratio_min_in_dip` = 0.9987 at `ss_-40c_2.97v` and
 0.9986 and 0.9989 before. Its
 [`-postlayout-delta`](../records/20261214-183042-2fb9a79-postlayout-delta.md)
 companion names the same two schematic-to-extracted regressions.
+
+**The pre-restoration ladder (#777).** The operator's ruling on #777
+was to fix the design before the spec, so the first question was which
+change to the extracted netlist moved the ratified rung. The control
+[`control/run_rung_shift_attribution.py`](../control/run_rung_shift_attribution.py)
+answers it in
+[`control/rung_shift_attribution_results.md`](../control/rung_shift_attribution_results.md):
+the rung moves at `6573e07c` (#317), the **klt 0.2.0 → 0.6.0 re-extraction
+of one and the same GDS**. Every earlier measured version passes the two binding
+points and every subsequent version in that run fails them, so the MiM-cap routes, the
+DRC fixes, the taps, the 0.8.0 re-extraction and the compaction are not the
+cause. The older deck had put each net's interconnect on a dangling R-C leg
+on the sub-cells' nets only — no series resistance between a net's
+terminals, and nothing at all on `VDD`/`VSS`/`IBIAS`/`VREF`/`BIAS_OK`/
+`POR_RAW`/`RESETn` or inside `temp_core`. The two failures ride on different
+halves of what it missed: the `ss_-40c` miss on the **capacitance** of the
+deglitch node `xpor__NDG` (53.2 fF, against 38.7 fF in the older extraction;
+48 fF already passes), the `ff_125c` false-valid on the **series
+resistance** of `bias_core`'s error-amplifier nets, `xbias__NBTOP` above all.
+
+The four rungs below were measured before the layout restoration under #777.
+A DR-019 re-cost decision was conditional on DRC-clean restoration proving infeasible.
+
+| Rung | August extraction (#188) | Pre-restoration extraction (klt 0.8.0) |
+| ---: | ---: | ---: |
+| 2.30 mV/µs | 81/81 | 77/81 ([`20261214-183042-2fb9a79`](../records/20261214-183042-2fb9a79.md)) |
+| 2.40 mV/µs | 81/81 | 77/81 ([`20261220-001748-3ab4cff`](../records/20261220-001748-3ab4cff.md)) |
+| 2.45 mV/µs | 81/81 | 77/81 ([`20261220-002305-8a24156`](../records/20261220-002305-8a24156.md)) |
+| 2.50 mV/µs | 80/81 | 77/81 ([`20261220-002606-69ac3e9`](../records/20261220-002606-69ac3e9.md)) |
+
+It is the same four corners at every rung — `ss_-40c_2.97v` with
+`resetn_ratio_min_in_dip` ≈ 0.9986 and the three `ff_125c_*` points with
+`bias_ok_ratio_min_in_dip` ≈ 0.9989 — so on the pre-restoration netlist the
+failure band reaches down to the slowest rung tested and the derived
+boundary record
+[`20261220-002606-69ac3e9-boundary.md`](../records/20261220-002606-69ac3e9-boundary.md)
+reports that no tested rung passes 81/81 on this extraction. The August
+3.40 and 3.46 mV/µs results remain in the August ladder.
+
+**The ratified rung restored (#777).** The restoration that baseline was
+measured for removed the two loads the attribution isolated:
+`bias_core`'s tap `XRT` is drawn beside the gate that reads it and
+`por_output_chain` draws `NDG` only between its own risers
+([`design/temp_por_top.md`](../../../design/temp_por_top.md), "The ratified
+rung restored on a DRC-clean layout"). Record
+[`20261220-043415-d865fa6`](../records/20261220-043415-d865fa6.md) re-runs
+the 2.30 mV/µs rung on the re-extracted netlist (DUT sha256 `28915254…`) and
+reads **81/81**: `resetn_ratio_min_in_dip` = −1.9e-05 at `ss_-40c_2.97v` and
+`bias_ok_ratio_min_in_dip` ≤ −1.6e-06 at the three `ff_125c_*` points. It is
+the only rung measured on that extraction, so
+`analyze_boundary.py --provenance extracted --use-record 20261220-043415-d865fa6`
+derives
+[`20261220-043415-d865fa6-boundary.md`](../records/20261220-043415-d865fa6-boundary.md)
+with every corner passing the one rung and the ratified bound unchanged at
+2.30 mV/µs. The table above stays the baseline it was taken on; no other
+rung has been run on the restored extraction.
 
 ## Where the result lands
 
@@ -214,25 +269,32 @@ companion names the same two schematic-to-extracted regressions.
 
 **A rung and its re-run at one slew: `--use-record`.** `_rung_record.py`
 refuses a ladder with two rungs at one slew (#217) rather than silently
-choosing between a rung and its re-run, and since #251 re-ran the 2.30 mV/µs
-rung at both provenances, both scripts stop at that refusal on the live
-`records/`. Each takes a repeatable `--use-record <record-id>` naming the
-record the ladder carries at a contested slew — once per contested slew, an
-operator's per-run choice (#723); nothing is read from any record's
-`Supersedes` field, and the derived record says which value it was derived
-under:
+choosing between a rung and its re-run. Each script takes a repeatable
+`--use-record <record-id>` naming the record the ladder carries at a
+contested slew, an operator's per-run choice (#723). For an extracted
+boundary, the named record also selects the extraction. Only slews with
+multiple records on that DUT require further choices. The derived record
+cites the selections, which are independent of the records' `Supersedes`
+fields:
 
 ```bash
 python3 sim/por-brownout-slew/analyze_boundary.py \
     --use-record 20260811-211339-551a860
 python3 sim/por-brownout-slew/analyze_boundary.py --provenance extracted \
-    --use-record 20260811-211601-431ce50
+    --use-record 20261214-183042-2fb9a79 \
+    --use-record 20261220-001748-3ab4cff \
+    --use-record 20261220-002305-8a24156 \
+    --use-record 20261220-002606-69ac3e9
+python3 sim/por-brownout-slew/analyze_boundary.py --provenance extracted \
+    --use-record 20261220-043415-d865fa6
 python3 sim/por-brownout-slew/analyze_transition_band.py \
     --use-record 20260811-211339-551a860
 ```
 
 A record of the other provenance is ignored, so the same values can be
-passed for both ladders. An id that is no rung record, two ids at one slew,
-or an id at a slew with no contest is refused. The flag only lets an
-operator say which record is current *per run*: whether to commit the
-derived records these produce stays a separate decision.
+passed for both ladders. An unknown record ID or two IDs at one slew are
+refused. For a schematic ladder, choosing a record at an uncontested slew
+is also refused. For an extracted boundary, all named extracted records
+must share a DUT hash. A single `--use-record 20261205-124849-4f1c558`, for
+example, derives the boundary from the 2.30 mV/µs rung measured on that
+extraction.

@@ -388,6 +388,50 @@ with the reference then **45…407 mV** from its settled value
 `ok_droop_mv` ≤ 0.016 mV: the flag is a hard rail-to-rail logic level for
 `por_comparator`'s inverter, never a partially resolved analog one.
 
+### Post-layout: the tap's own wire was part of it (#777)
+
+`RT` is 5 % of `R1`, so the detector's whole input offset is `I · RT` —
+its PTAT 2.1–3.6 mV — and anything in series with `RT` on the wire the loop
+current flows through counts as part of the tap. Until #777 the drawn `XRT`
+closed `bias_core`'s resistor bank, about 300 µm of 0.4 µm Poly2 from the
+two terminals it feeds (`XMP2`'s drain and `XMOKB`'s gate), and `klt 0.6.0`'s
+per-net star ([#314](https://github.com/2AMLogic/gf180-temp-por/issues/314))
+is the first extraction model that puts a net's wire resistance in its
+current path rather than on a stub. The superseded extraction priced
+`NBTOP` at 7972 Ω with `RT`'s terminal 3986 Ω from the hub the gate reads:
+about 4 kΩ in series with a 27 kΩ tap, a sixth of it, so the detector
+tripped at a sixth more current droop than it was drawn to. The attribution
+([`sim/por-brownout-slew/control/rung_shift_attribution_results.md`](../sim/por-brownout-slew/control/rung_shift_attribution_results.md),
+#802) is a one-variable control, and of the star model's two loads it is
+the series **arms** that carry the three `ff` / 125 °C points: remove every
+capacitance in the netlist and they still fail; collapse the arms of
+`NBTOP` alone, its capacitance and every other net left as extracted, and
+`BIAS_OK` falls 640.5 µs into the dip at `ff_125c_3.30v` again; scale the
+seven amplifier nets' arms together and ×0.5 passes where ×0.75 fails.
+
+That is enough to matter in exactly one place. On a brownout at the
+2.30 mV/µs rail `dVDD/dt|fall,max` ratifies, `BIAS_OK` stayed at the rail
+through the whole dip at all three `ff` / 125 °C supplies —
+`bias_ok_ratio_min_in_dip` = 0.9989 against ≤ 0.5 — on every extracted
+record from
+[`20261205-124849-4f1c558`](../sim/por-brownout-slew/records/20261205-124849-4f1c558.md)
+to [`20261214-183042-2fb9a79`](../sim/por-brownout-slew/records/20261214-183042-2fb9a79.md),
+where the August extraction had read 81/81.
+
+No re-route can shorten a tap that has to cross the cell, so the resistor
+moved instead: `XRT` is now drawn directly above `XMOKB`, its `NBTOP` head a
+micron or two of track from the gate that reads it, both heads dropping on
+Metal2 to their own row tracks
+([`layout/README.md`](../layout/README.md) § "`bias_core`"). The restored
+extraction reads 1605 Ω end to end with `RT`'s terminal 577 Ω from the hub,
+and passes the 2.30 mV/µs rung 81/81
+([`20261220-043415-d865fa6`](../sim/por-brownout-slew/records/20261220-043415-d865fa6.md)),
+all three `ff_125c` supplies included. What that trades away is stated
+rather than hidden: `RT` no longer sits in the bank row beside `R1`, so the
+`RT / R1` ratio that fixes the 5 % trip level keeps its first-order matching
+(every leg is still the one drawn width) and loses the side-by-side placement
+it had.
+
 ### Settling and dropout
 
 | Property | Measured | Note |

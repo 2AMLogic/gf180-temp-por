@@ -69,7 +69,7 @@ from __future__ import annotations
 
 import argparse
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
@@ -216,13 +216,16 @@ def add_use_record_argument(parser: argparse.ArgumentParser) -> None:
         "sits at the same slew, carry RECORD-ID there and drop the others at "
         "that slew; repeat once per contested slew. An operator's per-run "
         "choice (#723): nothing is read from any record's Supersedes field. "
+        "For an extracted boundary, the named records also select the "
+        "extraction and only contests within it need choices. "
         "A record of the other provenance is ignored, so the same values can "
         "be passed for both ladders.",
     )
 
 
 def rungs_of(
-    records_dir: Path, provenance: str, chosen: Iterable[str] = ()
+    records_dir: Path, provenance: str, chosen: Iterable[str] = (), *,
+    dut_sha_of: Callable[[Rung], str] | None = None,
 ) -> list[Rung]:
     """The ``provenance`` ladder under ``records_dir``, in increasing-slew
     order.
@@ -249,6 +252,10 @@ def rungs_of(
     it. Refused, each naming ``--use-record``: an id that is no rung record;
     two ids at one slew; an id at a slew with no contest (an ignored flag
     value is a silent mistake); and a contested slew no id settles.
+
+    When ``dut_sha_of`` is supplied for an extracted boundary, select the
+    DUT named by ``chosen`` before resolving contests within that DUT. An
+    uncontested rung can also be named to identify the extraction.
     """
     if provenance not in PROVENANCES:
         raise ValueError(f"unknown provenance {provenance!r}; expected one of {PROVENANCES}")
@@ -262,11 +269,25 @@ def rungs_of(
             f"(saw {len(rungs)} rung record(s) at "
             f"{sorted({r.provenance for r in rungs})})"
         )
+    chosen = list(dict.fromkeys(chosen))
+    source_ids = {r.record_id for r in rungs}
+    unknown = [c for c in chosen if c not in source_ids]
+    if unknown:
+        raise SystemExit(
+            f"{USE_RECORD_FLAG} {unknown[0]}: no rung record with that id "
+            "-- a record id is the `Record <id>` first line of a rung "
+            "record, not of a derived one"
+        )
+    if dut_sha_of is not None:
+        selected = _select_extraction(selected, chosen, dut_sha_of)
+
     by_slew: dict[float, list[str]] = {}
     for r in selected:
         by_slew.setdefault(r.slew_mvus, []).append(r.record_id)
     contested = {slew: ids for slew, ids in by_slew.items() if len(ids) > 1}
-    keep = _chosen_for_ladder(rungs, selected, contested, chosen)
+    keep = _chosen_for_ladder(
+        selected, contested, chosen, allow_uncontested=dut_sha_of is not None,
+    )
     unresolved = {
         slew: ids for slew, ids in contested.items() if not keep & set(ids)
     }
@@ -289,11 +310,29 @@ def rungs_of(
     return selected
 
 
+def _select_extraction(
+    rungs: list[Rung], chosen: list[str], dut_sha_of: Callable[[Rung], str],
+) -> list[Rung]:
+    """Keep all measured rungs sharing the DUT of the chosen records."""
+    by_dut: dict[str, list[Rung]] = {}
+    for rung in rungs:
+        by_dut.setdefault(dut_sha_of(rung), []).append(rung)
+    selected = {
+        sha for sha, group in by_dut.items() if any(r.record_id in chosen for r in group)
+    } or set(by_dut)
+    if len(selected) != 1:
+        details = "; ".join(
+            f"{sha}: {', '.join(r.record_id for r in by_dut[sha])}" for sha in sorted(selected)
+        )
+        raise SystemExit(f"choose --use-record values from one extracted DUT ({details})")
+    return by_dut[selected.pop()]
+
+
 def _chosen_for_ladder(
-    rungs: list[Rung],
     selected: list[Rung],
     contested: dict[float, list[str]],
-    chosen: Iterable[str],
+    chosen: list[str], *,
+    allow_uncontested: bool,
 ) -> set[str]:
     """The ``chosen`` ids that settle a contest on this ladder (#723).
 
@@ -301,17 +340,9 @@ def _chosen_for_ladder(
     ignored, since an ignored flag value is a silent mistake. The one thing
     left out without a word is an id of the other provenance: it is not this
     ladder's to carry, and passing one flag value list for both ladders is
-    the point.
+    the point. With DUT selection, an uncontested rung is also a valid
+    choice of extraction.
     """
-    chosen = list(dict.fromkeys(chosen))
-    source_ids = {r.record_id for r in rungs}
-    unknown = [c for c in chosen if c not in source_ids]
-    if unknown:
-        raise SystemExit(
-            f"{USE_RECORD_FLAG} {unknown[0]}: no rung record with that id "
-            "-- a record id is the `Record <id>` first line of a rung "
-            "record, not of a derived one"
-        )
     slew_of = {r.record_id: r.slew_mvus for r in selected}
     here = [c for c in chosen if c in slew_of]
     at_slew: dict[float, list[str]] = {}
@@ -326,7 +357,7 @@ def _chosen_for_ladder(
         )
     provenance = selected[0].provenance
     stray = [c for c in here if slew_of[c] not in contested]
-    if stray:
+    if stray and not allow_uncontested:
         c = stray[0]
         raise SystemExit(
             f"{USE_RECORD_FLAG} {c}: that is the only {provenance} rung at "

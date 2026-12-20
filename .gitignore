@@ -128,6 +128,12 @@ sim/pdk.local.json
 # the evidence copies live in logs/ and corners/.
 sim/*/control/batch/
 
+# Historical versions of an extracted netlist that a control re-materializes
+# with `git show` on every run (sim/por-brownout-slew/control/
+# run_rung_shift_attribution.py, #777): git already stores them, and the
+# decks that include them name the commit they came from.
+sim/*/control/netlists/rsa-hist-*.spice
+
 # Staging area for a new run's raw evidence bytes before they go to the
 # artifact store (DR-030). Lives under sim/.work/, already ignored above;
 # named here because new campaigns must never commit what is staged in it.

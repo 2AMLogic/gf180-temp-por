@@ -186,6 +186,129 @@ with 262.686 → 262.688 mV to spare at the limiting pad. Across the two
 extractions, each measured spec margin stays on the same side of its bound. The 10.90 µs fast-edge improvement is the only margin in
 the table that changes by more than 1 % of its prior magnitude.
 
+### The ratified rung before layout restoration (#777): the klt 0.6.0 re-extraction moved it, on two nets' loads
+
+`dVDD/dt|fall,max = 2.30 mV/µs` was ratified on extracted record
+[`20260811-211601-431ce50`](../sim/por-brownout-slew/records/20260811-211601-431ce50.md)
+(81/81, August 2026). The pre-restoration extraction passed 77/81 at the same rung
+([`20261214-183042-2fb9a79`](../sim/por-brownout-slew/records/20261214-183042-2fb9a79.md)):
+at `ss_-40c_2.97v` `RESETn` reaches valid-low only on the recovery edge, and
+at the three `ff_125c_*` points `BIAS_OK` stays at the rail through the dip.
+The operator's ruling on
+[#777](https://github.com/2AMLogic/gf180-temp-por/issues/777) is to fix the
+design before the spec, which first needs the shift attributed. The control
+[`sim/por-brownout-slew/control/run_rung_shift_attribution.py`](../sim/por-brownout-slew/control/run_rung_shift_attribution.py)
+does that; every number below is from its
+[`rung_shift_attribution_results.md`](../sim/por-brownout-slew/control/rung_shift_attribution_results.md).
+
+**Which change.** The extracted netlist is regenerated, never edited, so its
+own first-parent history is the list of candidate changes. Run at the two
+binding points, every version through `c78408fb` (#271, 2026-08-19) passes
+both. From `6573e07c` (#317, 2026-10-02) through the pre-restoration
+extraction, every measured version fails both.
+`6573e07c` is the **klt 0.2.0 → 0.6.0 re-extraction of the same GDS**: the
+layout did not move between those two versions. The MiM-cap routes, the
+DRC fixes, the November taps, the 0.8.0 re-extraction, the `Nwell` ties and
+the compaction are therefore not the cause; nine versions follow
+`6573e07c` and read the same two verdicts. What the older deck left out is
+the whole difference: it hung one dangling R-C leg off the sub-cells' nets
+and extracted nothing on the top-level nets or on any of `temp_core`'s
+transistor nodes, and it put no series resistance between a net's own
+terminals. The
+0.6.0 deck extracts a star on every net — arms from a hub to each terminal,
+and a lumped capacitance on the hub.
+
+**Which nets — the two failures ride on different halves of that star.**
+
+- `ss_-40c_2.97v` (a 10.5 µs near-miss: `RESETn` reaches valid-low 10.5 µs
+  after the dip window closes) rides on **capacitance**. Removing every
+  `por_output_chain` net's capacitance restores +358.0 µs of margin;
+  collapsing the same nets' arms and keeping their capacitance leaves the
+  miss at −10.6 µs. Net by net, `xpor__NDG` alone restores +350.4 µs;
+  `xpor__PDN` (+394.3 µs) and `xpor__PGDG` (+175.8 µs) each also suffice
+  alone, `xpor__TIM` passes by 0.9 µs, and the other nine do not. The
+  deglitch node is the carrier: with
+  `C(xpor__NDG)` rescaled, 48 fF passes (+72.4 µs), the pre-restoration 53.2 fF
+  fails, and 38.7 fF — the value the 0.2.0 deck put on the same net —
+  gives +181.8 µs, close to the 208.8 µs `c78408fb` carries.
+- `ff_125c_*` (`BIAS_OK` never falls) rides on **resistance**. Collapsing
+  the arms of every `bias_core` net makes `BIAS_OK` fall at 344–403 µs
+  after the dip starts; removing every net's capacitance in the extraction
+  leaves it at the rail. Narrowed to the error amplifier's seven nodes
+  (`NA`, `NB`, `N1`, `N2`,
+  `PG`, `NZ`, `NBTOP`): collapsing all seven restores it, leaving `NBTOP`
+  out of the seven does not, and `NBTOP` alone is the one net that restores
+  it on its own. `N1`, `N2`, `PG` and `NZ` contribute nothing (leaving any
+  of them out changes the result by at most 0.1 µs); `NA` and `NB` help.
+  `NBTOP` is the `RT` tap the settle comparator's input pair looks at, and
+  that detector trips on a small `NBTOP`–`NA` difference (95.2 % of the
+  loop current, `design/bias_core.md`), so a resistive drop on that node is
+  the kind of load that can move it. Scaled, the seven arms pass at ×0.5
+  and fail at ×0.75.
+
+**Restoration baseline.** Tested examples for the two layout changes are
+48 fF on `NDG` and scaling all seven amplifier nets' arms to ×0.5. Local
+review controls also passed at 51.2 fF on `NDG` at `ss_-40c_2.97v` and
+with only the `NBTOP`, `NA` and `NB` arms scaled to ×0.60 at all three
+`ff_125c` supplies. These are sufficient values for the measured points.
+Restoration still requires a DRC-clean layout and an 81/81 run at
+2.30 mV/µs on the resulting extraction.
+
+The pre-restoration baseline covers 2.30 / 2.40 / 2.45 /
+2.50 mV/µs
+([`20261220-001748-3ab4cff`](../sim/por-brownout-slew/records/20261220-001748-3ab4cff.md),
+[`20261220-002305-8a24156`](../sim/por-brownout-slew/records/20261220-002305-8a24156.md),
+[`20261220-002606-69ac3e9`](../sim/por-brownout-slew/records/20261220-002606-69ac3e9.md))
+with the same four failures at every rung. The derived boundary record
+[`20261220-002606-69ac3e9-boundary.md`](../sim/por-brownout-slew/records/20261220-002606-69ac3e9-boundary.md)
+gives no measured bound for this extraction. Under #777, the ladder goes
+to the operator for a DR-019 re-cost decision only if DRC-clean restoration
+proves infeasible.
+
+### The ratified rung restored on a DRC-clean layout (#777)
+
+The two loads the attribution isolated were each removed at its source, in
+the generator ([`layout/build_cells.py`](../layout/build_cells.py)):
+`bias_core`'s settle-detector tap `XRT` now sits directly above `XMOKB`, the
+device whose gate reads it, instead of closing the resistor bank ~300 µm
+away, and `por_output_chain` draws the deglitch node `NDG` only between its
+own risers, with the `XCDG` escape landing between two of them
+([`design/bias_core.md`](bias_core.md), "Post-layout: the tap's own wire was
+part of it";
+[`design/por_output_chain.md`](por_output_chain.md)). On the re-extracted
+netlist `xbias__NBTOP` reads 1605 Ω with `RT`'s terminal 577 Ω from the hub
+(7972 Ω and 3986 Ω before) and `xpor__NDG` 27.9 fF (53.2 fF before), below
+the lightest rung of the attribution's ladder.
+
+**DRC and LVS.** Regenerated with the pinned `klt 0.8.0`
+(`bash layout/run_checks.sh bias_core por_output_chain temp_por_top`): DRC
+clean, LVS match and every applicable negative control detected on all three
+cells; the top cell's `klt erc` supply read still at `erc_finding_count: 0`
+and its `DF.13_LV` tap-distance measurement passing on all eight Nwell
+islands, each re-pinned to the new top-level GDS (`sha256:fec5706f…`) by
+`signoff/check.py`.
+
+**The rung.** Record
+[`20261220-043415-d865fa6`](../sim/por-brownout-slew/records/20261220-043415-d865fa6.md)
+re-runs 2.30 mV/µs on the restored extraction (full 81-point grid, batch
+fleet, 3 jobs) and reads **81/81 PASS**: at `ss_-40c_2.97v`
+`resetn_ratio_min_in_dip` = −1.93e-05 against ≤ 0.1 (0.9987 before), and at
+the three `ff_125c_*` supplies `bias_ok_ratio_min_in_dip` ≤ −1.6e-06 against
+≤ 0.5 (0.9989 before). `analyze_boundary.py --provenance extracted
+--use-record 20261220-043415-d865fa6` derives
+[`20261220-043415-d865fa6-boundary`](../sim/por-brownout-slew/records/20261220-043415-d865fa6-boundary.md):
+every corner passes the rung, the ratified worst-case bound is 2.3 mV/µs,
+and DR-019's bound stands as ratified — no re-cost is needed. The record's
+[`-postlayout-delta`](../sim/por-brownout-slew/records/20261220-043415-d865fa6-postlayout-delta.md)
+companion against the schematic record `20260811-211339-551a860` re-evaluates
+every check on both records' points and finds no regression: each of the five
+checked measurements reads ok → ok at every corner.
+
+**Not re-run.** The other post-layout experiments of the table above still
+describe the extraction before this change; each record stays frozen against
+its own netlist snapshot. Re-running them on the restored extraction is
+outside #777's scope.
+
 ### What "extracted" means for this assembly
 
 > **Update, 2026-08-19 (#259, #270).** The one ideal device described below
