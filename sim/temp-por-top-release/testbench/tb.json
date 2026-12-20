@@ -5,11 +5,21 @@
   "netlist": "tb_temp_por_top.spice",
   "nominal_supply_v": 3.3,
   "supply_tolerance": 0.1,
-  "temperatures_c": [-40, 27, 125],
-  "corners": ["full"],
-  "options": ["reltol=1e-5", "abstol=1e-15", "vntol=1e-9"],
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-5",
+    "abstol=1e-15",
+    "vntol=1e-9"
+  ],
   "analyses": [
-    "tran 10u 30m",
+    "tran 1u 30m",
     "meas tran iq_pre avg i(vsup) from=1.5m to=1.9m",
     "meas tran vrst_pre find v(resetn) at=1.9m",
     "meas tran vib_pre find v(xdut.ibias) at=1.9m",
@@ -18,8 +28,10 @@
     "meas tran trel when v(resetn)=1.0 rise=1",
     "meas tran vrst_post find v(resetn) at=28m",
     "meas tran vib_post find v(xdut.ibias) at=28m",
-    "meas tran vptat_post find v(ptat) at=28m",
-    "meas tran vctat_post find v(ctat) at=28m"
+    "meas tran vptat_post avg v(ptat) from=27m to=29m",
+    "meas tran vptat_post_max max v(ptat) from=27m to=29m",
+    "meas tran vptat_post_min min v(ptat) from=27m to=29m",
+    "meas tran vctat_post avg v(ctat) from=27m to=29m"
   ],
   "measure": {
     "vibias_asserted_v": "vib_pre",
@@ -31,7 +43,8 @@
     "vptat_asserted_mv": "vptat_pre*1e3",
     "vptat_released_v": "vptat_post",
     "vctat_released_v": "vctat_post",
-    "iq_por_ua": "-iq_pre*1e6"
+    "iq_por_ua": "-iq_pre*1e6",
+    "vptat_ripple_mv": "(vptat_post_max-vptat_post_min)*1e3"
   },
   "checks": {
     "vibias_asserted_v": {
@@ -62,7 +75,7 @@
       "description": "DR-005 startup ordering step 6, second half, and the end-to-end proof the lockup is gone: releasing RESETn really does enable temp_core and the PTAT output comes alive. That arrow is the one the old lockup closed on itself. The spread floor is a harness-integrity check -- a PTAT output that does not move with temperature means .temp or a .lib section failed to apply."
     },
     "vctat_released_v": {
-      "min": 0.40,
+      "min": 0.4,
       "max": 0.85,
       "min_spread_pct": 30.0,
       "description": "same, on the CTAT pad (VEB of temp_core's 1x PNP)."
@@ -75,6 +88,10 @@
     "iq_por_ua": {
       "max": 1.0,
       "description": "spec/target-spec.md#por-iq (<1 uA), the assembled block, in the state the row is defined in (section 5 rule 1: RESETn asserted, rail settled, sensor disabled). EXPECTED TO FAIL. This is the ALREADY-OWNED overrun design/bias_core.md 'Iq apportionment' records at 2.37x from the per-cell numbers; this row is the first time it is measured on the real assembly instead of summed across records. DR-010 does not address it and does not pretend to -- it is a magnitude problem pending its own re-cost decision record through #1, whereas DR-010 fixed a liveness defect. The check is left at the RATIFIED 1.0 uA and allowed to fail: per CLAUDE.md and target-spec.md section 5, the target is not relaxed to make a result pass."
+    },
+    "vptat_ripple_mv": {
+      "max": 1.0,
+      "description": "DR-031 section 2 requirement: PTAT ripple <= 1 mV pk-pk after the on-chip filter, on the real four-cell assembly with RESETn released"
     }
   }
 }
