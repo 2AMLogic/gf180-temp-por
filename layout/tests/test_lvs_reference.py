@@ -265,7 +265,7 @@ class GoldenNetlistTests:
     so each such assertion stopped asserting its own cell."""
 
     def golden_text(self):
-        return (REPO_ROOT / "design" / "netlist" / f"{self.CELL}.spice").read_text()
+        return lr.golden_text(f"{self.CELL}.spice")
 
     def golden(self):
         return lr.parse_devices(lr.subckt_body(self.golden_text(), self.CELL))
@@ -954,6 +954,18 @@ class GuardTest(unittest.TestCase):
         with self.assertRaises(lr.ReferenceError) as caught:
             lr.build(CELL)
         self.assertIn("nf=2", str(caught.exception))
+
+
+class LayoutSourceRevisionTest(unittest.TestCase):
+    def test_pinned_sources_reject_a_modified_export(self):
+        for source in lr.LAYOUT_SOURCE_REVISIONS:
+            golden = lr.golden_text(source)
+            with tempfile.TemporaryDirectory() as tmp, self.subTest(source=source):
+                path = Path(tmp) / source
+                path.write_text(golden + "* changed\n")
+                with unittest.mock.patch.object(lr, "golden_path", return_value=path):
+                    with self.assertRaisesRegex(lr.ReferenceError, "digest differs"):
+                        lr.golden_text(source)
 
 
 class TempCoreTest(

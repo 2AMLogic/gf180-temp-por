@@ -8,6 +8,7 @@
 *   terminal on it, R<net>_t<k> the arm between them.
 *   klt 0.8.0, deck gf180mcu,
 *   GDS sha256 bb959a85a179b168...
+* Layout schematic source: layout/netlist/pre-dr031/temp_core.spice (commit ed6f00b887610c21eaaeb8aacffbd121cea361cb)
 * Net names are the schematic's, restored through klt lvs's own net
 *   correspondence -- match, 69/69 nets, every one paired.
 *

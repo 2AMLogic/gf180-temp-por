@@ -180,6 +180,11 @@ def _cell_caveat(entry: dict) -> str:
     stats = entry["coverage"]
     ideal_units = sum(item["units"] for item in entry["ideal_devices"])
     clauses = [f"{entry['cell']} -- {entry['device_total']} drawn devices, {ideal_units} ideal"]
+    for revision in entry.get("layout_source_revisions", []):
+        clauses.append(
+            f"layout schematic source {revision['path']} "
+            f"(commit {revision['commit']})"
+        )
     for item in entry["ideal_devices"]:
         where = (
             f"instance {item['instance']}'s {item['name']}" if item["instance"] else item["name"]

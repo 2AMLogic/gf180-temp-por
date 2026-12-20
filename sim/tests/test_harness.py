@@ -351,6 +351,9 @@ class TestbenchTests(unittest.TestCase):
         for item in entry["substitutions"]:
             self.assertIn(f"{item['extracted_as']} emitted as {item['emitted_as']}", note)
         self.assertIn(f"extracted with klt {entry['provenance']['klt_version']}", note)
+        for revision in entry.get("layout_source_revisions", []):
+            self.assertIn(revision["path"], note)
+            self.assertIn(revision["commit"], note)
         self.assertEqual(tb.provenance()["netlist_provenance_note"], note)
 
     def test_a_multi_cell_fragment_gets_one_caveat_per_cited_cell(self):

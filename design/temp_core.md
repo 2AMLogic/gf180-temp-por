@@ -686,7 +686,7 @@ hand-inlined copy that has since drifted.
 
 ## DR-031 revision: chopped amplifier, gain mirror, trim re-balance
 
-Schematic-level record of the revision [DR-031](../spec/decision-records/DR-031-temp-core-chopped-amplifier-and-gain-fix.md) chose after DR-029 measured the amplifier offset and gain terms over budget (2026-12-20). Layout is **not** redrawn for it: everything below is schematic-level evidence, `layout/tests` is red against this schematic until the cell is redrawn, and the post-layout section further down describes the previous netlist.
+Schematic-level record of the revision [DR-031](../spec/decision-records/DR-031-temp-core-chopped-amplifier-and-gain-fix.md) chose after DR-029 measured the amplifier offset and gain terms over budget (2026-12-20). The committed physical revision predates DR-031. The layout checks reproduce that revision from the pinned [pre-DR-031 schematic export](../layout/netlist/pre-dr031/temp_core.spice), and the post-layout section further down describes the same physical revision. The DR-031 PVT measurements below are schematic-level evidence. The redraw is tracked in #458.
 
 ### What changed
 

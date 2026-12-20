@@ -483,6 +483,27 @@ python3 sim/build_tb.py                  # regenerate the sim/ fragments that
                                          # sim/README.md)
 ```
 
+### DR-031 schematic and physical revisions
+
+The committed `temp_core.gds` and its instance inside `temp_por_top.gds`
+represent the pre-DR-031 design. Their LVS references, geometry generator
+and PEX exports use the exact schematic export from commit
+`ed6f00b887610c21eaaeb8aacffbd121cea361cb`, preserved under
+`layout/netlist/pre-dr031/temp_core.spice`. The top-level assembly uses the
+current, unchanged instance wiring and checks the pinned leaf's pinout.
+The pinned export's digest is verified at read time. The committed LVS
+reference bytes (including the original export-path header) still match
+the hashes in the LVS reports. The source revision appears in the
+post-layout netlists and audit. All other layout sources continue to
+come from `design/netlist/`.
+
+The schematic-level benches exercise DR-031. The post-layout designer
+check and startup benches retain their pre-DR-031 stimulus and measurements.
+New records from the existing physical implementation carry its source
+revision in the audit-derived provenance. The layout redraw in #458 must remove
+the source pin and update the physical benches for DR-031, then regenerate
+the GDS, references, extraction reports and post-layout artifacts.
+
 CI also gates `postlayout.py --check` itself (issue #573): it is stdlib-only,
 so the headless `checks` job runs it on both matrix legs, binding the
 committed `layout/postlayout/` exports to the committed `layout/cells/*.gds`.

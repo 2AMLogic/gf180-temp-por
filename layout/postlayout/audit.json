@@ -270,7 +270,14 @@
         },
         "gds_sha256": "bb959a85a179b16878f1eb28bccd4d18c37f02f5cf97dff38026b674bc1c70bb"
       },
-      "lvs_status": "match"
+      "lvs_status": "match",
+      "layout_source_revisions": [
+        {
+          "path": "layout/netlist/pre-dr031/temp_core.spice",
+          "commit": "ed6f00b887610c21eaaeb8aacffbd121cea361cb",
+          "sha256": "c017e15399812a21ff04ac037d785e3c6b1fa77b5b0c45080fcacf6b9a5e64d4"
+        }
+      ]
     },
     {
       "cell": "temp_por_top",
@@ -351,7 +358,14 @@
         },
         "gds_sha256": "fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9"
       },
-      "lvs_status": "match"
+      "lvs_status": "match",
+      "layout_source_revisions": [
+        {
+          "path": "layout/netlist/pre-dr031/temp_core.spice",
+          "commit": "ed6f00b887610c21eaaeb8aacffbd121cea361cb",
+          "sha256": "c017e15399812a21ff04ac037d785e3c6b1fa77b5b0c45080fcacf6b9a5e64d4"
+        }
+      ]
     }
   ]
 }
