@@ -121,12 +121,14 @@ EXPECTED_SLEW = {
     "20261220-001748-3ab4cff": 2.4,
     "20261220-002305-8a24156": 2.45,
     "20261220-002606-69ac3e9": 2.5,
+    # the ratified rung on the restored extraction (#777)
+    "20261220-043415-d865fa6": 2.3,
 }
 
 #: The records each #251 re-run contests at 2.30 mV/us at its provenance: the
 #: ladder's original rung there and, extracted only, the #766, #791 and #794
-#: re-runs (each of which supersedes the record before it in turn). A choice of
-#: the #251 record drops them all.
+#: re-runs (each of which supersedes the record before it in turn) and the #777
+#: restoration. A choice of the #251 record drops them all.
 CONTESTED_BY_RERUN = {
     "schematic": ("20260802-113700-3c3e728",),
     "extracted": (
@@ -134,6 +136,7 @@ CONTESTED_BY_RERUN = {
         "20261205-124849-4f1c558",
         "20261207-231253-806dad2",
         "20261214-183042-2fb9a79",
+        "20261220-043415-d865fa6",
     ),
 }
 

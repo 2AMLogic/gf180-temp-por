@@ -148,15 +148,15 @@
   ],
   "environment": {
     "engine": "klayout",
-    "engine_version": "0.30.12",
+    "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "1c15063e64a5d3c9973db3a26b844a52737d8c05e8af0c37460386885d0eade5",
+    "layout_sha256": "13234269e991c8d1fb901f97d630965a3c218a0982192c2abd4d3fb014d64836",
     "reference_sha256": "410171f7aecb25fa3ab10fd44e0753e8f95de8311726cee18ac9aad60fe5448a",
     "extracted_netlist": null
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.12",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -175,10 +175,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:1c15063e64a5d3c9973db3a26b844a52737d8c05e8af0c37460386885d0eade5",
+      "content_hash": "sha256:13234269e991c8d1fb901f97d630965a3c218a0982192c2abd4d3fb014d64836",
       "role": "layout"
     },
-    "klayout_version_mismatch": false
+    "klayout_version_mismatch": true
   },
   "mismatches": [
     {
@@ -262,22 +262,22 @@
       "pin": true
     },
     {
-      "layout": "\\$17",
+      "layout": "\\$18",
       "reference": "KS1",
       "pin": false
     },
     {
-      "layout": "\\$18",
+      "layout": "\\$19",
       "reference": "KS2",
       "pin": false
     },
     {
-      "layout": "\\$19",
+      "layout": "\\$20",
       "reference": "KS3",
       "pin": false
     },
     {
-      "layout": "\\$20",
+      "layout": "\\$21",
       "reference": "KS4",
       "pin": false
     },
@@ -287,7 +287,7 @@
       "pin": false
     },
     {
-      "layout": "\\$11",
+      "layout": "\\$12",
       "reference": "N2",
       "pin": false
     },
@@ -297,7 +297,7 @@
       "pin": false
     },
     {
-      "layout": "\\$23",
+      "layout": "\\$11",
       "reference": "NB",
       "pin": false
     },
@@ -312,27 +312,27 @@
       "pin": false
     },
     {
-      "layout": "\\$21",
+      "layout": "\\$22",
       "reference": "NKG",
       "pin": false
     },
     {
-      "layout": "\\$12",
+      "layout": "\\$13",
       "reference": "NKM",
       "pin": false
     },
     {
-      "layout": "\\$15",
+      "layout": "\\$16",
       "reference": "NOKL",
       "pin": false
     },
     {
-      "layout": "\\$14",
+      "layout": "\\$15",
       "reference": "NOKO",
       "pin": false
     },
     {
-      "layout": "\\$16",
+      "layout": "\\$17",
       "reference": "NOKX",
       "pin": false
     },
@@ -357,7 +357,7 @@
       "pin": false
     },
     {
-      "layout": "\\$13",
+      "layout": "\\$14",
       "reference": "TOK",
       "pin": false
     },

@@ -8,7 +8,7 @@
   "top": "bias_core",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/bias_core/extracted.spice",
-  "netlist_sha256": "e2ceb7fc492ef30ed6955f549f1b87175a08175e10a67976e21607aa473d7e4f",
+  "netlist_sha256": "c3a030e6cfe52eb2bb2036cbc22b340bac61f8ed8ecd0c411adc15d0395d297e",
   "netlist_normalized_sha256": "7d94e51fa82e3d1508c455d2735dfb1f128ef9a1bf1ff90f07e4a6b717540229",
   "status": "extracted",
   "device_count": 70,
@@ -86,7 +86,7 @@
       "name": "$1",
       "class": "nfet",
       "nets": {
-        "s": "\\$17",
+        "s": "\\$18",
         "g": "VDD",
         "d": "VDD",
         "b": "VSS"
@@ -106,8 +106,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$15",
-        "d": "\\$15",
+        "g": "\\$16",
+        "d": "\\$16",
         "b": "VSS"
       },
       "params": {
@@ -125,8 +125,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$15",
-        "d": "\\$14",
+        "g": "\\$16",
+        "d": "\\$15",
         "b": "VSS"
       },
       "params": {
@@ -144,8 +144,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$21",
-        "d": "\\$14",
+        "g": "\\$22",
+        "d": "\\$15",
         "b": "VSS"
       },
       "params": {
@@ -163,8 +163,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$14",
-        "d": "\\$16",
+        "g": "\\$15",
+        "d": "\\$17",
         "b": "VSS"
       },
       "params": {
@@ -202,7 +202,7 @@
       "nets": {
         "s": "VSS",
         "g": "\\$10",
-        "d": "\\$11",
+        "d": "\\$12",
         "b": "VSS"
       },
       "params": {
@@ -220,7 +220,7 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$16",
+        "g": "\\$17",
         "d": "BIAS_OK",
         "b": "VSS"
       },
@@ -239,7 +239,7 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$11",
+        "g": "\\$12",
         "d": "\\$3",
         "b": "VSS"
       },
@@ -258,8 +258,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$12",
-        "d": "\\$21",
+        "g": "\\$13",
+        "d": "\\$22",
         "b": "VSS"
       },
       "params": {
@@ -278,7 +278,7 @@
       "nets": {
         "s": "VDD",
         "g": "\\$7",
-        "d": "\\$12",
+        "d": "\\$13",
         "b": "VDD"
       },
       "params": {
@@ -295,9 +295,9 @@
       "name": "$2",
       "class": "nfet",
       "nets": {
-        "s": "\\$18",
-        "g": "\\$17",
-        "d": "\\$17",
+        "s": "\\$19",
+        "g": "\\$18",
+        "d": "\\$18",
         "b": "VSS"
       },
       "params": {
@@ -316,7 +316,7 @@
       "nets": {
         "s": "VDD",
         "g": "\\$7",
-        "d": "\\$13",
+        "d": "\\$14",
         "b": "VDD"
       },
       "params": {
@@ -335,7 +335,7 @@
       "nets": {
         "s": "VDD",
         "g": "\\$7",
-        "d": "\\$16",
+        "d": "\\$17",
         "b": "VDD"
       },
       "params": {
@@ -353,7 +353,7 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$16",
+        "g": "\\$17",
         "d": "BIAS_OK",
         "b": "VDD"
       },
@@ -504,9 +504,9 @@
       "name": "$3",
       "class": "nfet",
       "nets": {
-        "s": "\\$19",
-        "g": "\\$18",
-        "d": "\\$18",
+        "s": "\\$20",
+        "g": "\\$19",
+        "d": "\\$19",
         "b": "VSS"
       },
       "params": {
@@ -523,9 +523,9 @@
       "name": "$30",
       "class": "pfet",
       "nets": {
-        "s": "\\$13",
+        "s": "\\$14",
         "g": "\\$34",
-        "d": "\\$14",
+        "d": "\\$15",
         "b": "VDD"
       },
       "params": {
@@ -542,9 +542,9 @@
       "name": "$31",
       "class": "pfet",
       "nets": {
-        "s": "\\$13",
+        "s": "\\$14",
         "g": "\\$4",
-        "d": "\\$15",
+        "d": "\\$16",
         "b": "VDD"
       },
       "params": {
@@ -581,8 +581,8 @@
       "class": "pfet",
       "nets": {
         "s": "\\$9",
-        "g": "\\$23",
-        "d": "\\$11",
+        "g": "\\$11",
+        "d": "\\$12",
         "b": "VDD"
       },
       "params": {
@@ -673,9 +673,9 @@
       "name": "$4",
       "class": "nfet",
       "nets": {
-        "s": "\\$20",
-        "g": "\\$19",
-        "d": "\\$19",
+        "s": "\\$21",
+        "g": "\\$20",
+        "d": "\\$20",
         "b": "VSS"
       },
       "params": {
@@ -748,7 +748,7 @@
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
         "a": "VDD",
-        "b": "\\$16"
+        "b": "\\$17"
       },
       "params": {
         "c_f": 7.73592e-14,
@@ -826,9 +826,9 @@
       "name": "$5",
       "class": "nfet",
       "nets": {
-        "s": "\\$21",
-        "g": "\\$20",
-        "d": "\\$20",
+        "s": "\\$22",
+        "g": "\\$21",
+        "d": "\\$21",
         "b": "VSS"
       },
       "params": {
@@ -1016,7 +1016,7 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$21",
+        "g": "\\$22",
         "d": "\\$3",
         "b": "VSS"
       },
@@ -1136,7 +1136,7 @@
       "name": "$66",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$11",
+        "a": "\\$12",
         "b": "\\$38",
         "w": "VSS"
       },
@@ -1153,7 +1153,7 @@
       "name": "$67",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$23",
+        "a": "\\$11",
         "b": "\\$37",
         "w": "VSS"
       },
@@ -1223,7 +1223,7 @@
       "name": "$70",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$23",
+        "a": "\\$11",
         "b": "\\$36",
         "w": "VSS"
       },
@@ -1260,8 +1260,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$12",
-        "d": "\\$12",
+        "g": "\\$13",
+        "d": "\\$13",
         "b": "VSS"
       },
       "params": {
@@ -1280,7 +1280,7 @@
       "name": "BIAS_OK",
       "pin": true,
       "device_count": 2,
-      "net_id": 22,
+      "net_id": 23,
       "pin_index": 0,
       "label_positions_um": [
         {
@@ -1357,7 +1357,7 @@
     {
       "name": "\\$11",
       "pin": false,
-      "device_count": 4,
+      "device_count": 3,
       "net_id": 11,
       "pin_index": null,
       "label_positions_um": []
@@ -1373,7 +1373,7 @@
     {
       "name": "\\$13",
       "pin": false,
-      "device_count": 3,
+      "device_count": 4,
       "net_id": 13,
       "pin_index": null,
       "label_positions_um": []
@@ -1381,7 +1381,7 @@
     {
       "name": "\\$14",
       "pin": false,
-      "device_count": 4,
+      "device_count": 3,
       "net_id": 14,
       "pin_index": null,
       "label_positions_um": []
@@ -1397,7 +1397,7 @@
     {
       "name": "\\$16",
       "pin": false,
-      "device_count": 5,
+      "device_count": 4,
       "net_id": 16,
       "pin_index": null,
       "label_positions_um": []
@@ -1405,7 +1405,7 @@
     {
       "name": "\\$17",
       "pin": false,
-      "device_count": 3,
+      "device_count": 5,
       "net_id": 17,
       "pin_index": null,
       "label_positions_um": []
@@ -1437,16 +1437,16 @@
     {
       "name": "\\$21",
       "pin": false,
-      "device_count": 4,
+      "device_count": 3,
       "net_id": 21,
       "pin_index": null,
       "label_positions_um": []
     },
     {
-      "name": "\\$23",
+      "name": "\\$22",
       "pin": false,
-      "device_count": 3,
-      "net_id": 23,
+      "device_count": 4,
+      "net_id": 22,
       "pin_index": null,
       "label_positions_um": []
     },
@@ -1684,7 +1684,7 @@
     }
   ],
   "warnings": [
-    "29 poly-layer shapes not part of any recognised nfet/pfet gate touch contact at 2+ separate points (the resistor-body signature) and carry no resistor-marker layer at all; this deck may not model the device class drawn here, and its terminals have been absorbed into ordinary interconnect as an unintended short -- see docs/cli/extract.md's 'Known limitation: unmodelled device geometry'.",
+    "28 poly-layer shapes not part of any recognised nfet/pfet gate touch contact at 2+ separate points (the resistor-body signature) and carry no resistor-marker layer at all; this deck may not model the device class drawn here, and its terminals have been absorbed into ordinary interconnect as an unintended short -- see docs/cli/extract.md's 'Known limitation: unmodelled device geometry'.",
     "2 drawn capacitors ('cap_mim_2f0_m4m5_noshield') written as a fixed-value 'C' card (the deck's nominal area+perimeter value) -- PDK process corners (e.g. mimcap_ff/mimcap_ss) do not apply to it, so schematic-vs-extracted deltas at non-typical corners include a capacitor-corner term; pass --pdk to bind the PDK capacitor subcircuit instead. See docs/cli/extract.md's 'SPICE model binding' section."
   ],
   "black_box_regions": [],
@@ -1738,15 +1738,6 @@
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": 46.8,
-        "right": 262.2,
-        "top": 47.2
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": -1.0,
         "bottom": 47.6,
         "right": 255.6,
         "top": 48.0
@@ -1766,7 +1757,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": 49.2,
-        "right": 264.2,
+        "right": 262.2,
         "top": 49.6
       },
       "reason": "unmarked"
@@ -1775,7 +1766,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": 50.0,
-        "right": 266.2,
+        "right": 264.2,
         "top": 50.4
       },
       "reason": "unmarked"
@@ -1881,6 +1872,15 @@
     },
     {
       "bbox_um": {
+        "left": 10.85,
+        "bottom": 46.8,
+        "right": 91.3,
+        "top": 47.2
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
         "left": 257.0,
         "bottom": -3.2,
         "right": 426.6,
@@ -1917,7 +1917,7 @@
     },
     {
       "bbox_um": {
-        "left": 265.0,
+        "left": 267.0,
         "bottom": 0.0,
         "right": 426.6,
         "top": 0.4
@@ -1941,15 +1941,6 @@
         "top": 2.0
       },
       "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": 267.0,
-        "bottom": 2.4,
-        "right": 426.6,
-        "top": 2.8
-      },
-      "reason": "unmarked"
     }
   ],
   "merged_net_labels": [],
@@ -1971,7 +1962,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.12",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -1990,10 +1981,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:1c15063e64a5d3c9973db3a26b844a52737d8c05e8af0c37460386885d0eade5",
+      "content_hash": "sha256:13234269e991c8d1fb901f97d630965a3c218a0982192c2abd4d3fb014d64836",
       "role": "layout"
     },
-    "gds_sha256": "1c15063e64a5d3c9973db3a26b844a52737d8c05e8af0c37460386885d0eade5"
+    "gds_sha256": "13234269e991c8d1fb901f97d630965a3c218a0982192c2abd4d3fb014d64836"
   },
   "parasitics": null,
   "spef_path": null,
@@ -2006,13 +1997,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.098,
+      "device_extraction": 0.056,
       "diagnostics": 0.0,
-      "netlist_write": 0.002,
+      "netlist_write": 0.001,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.001
     },
-    "total_seconds": 0.18,
-    "unattributed_seconds": 0.078
+    "total_seconds": 0.145,
+    "unattributed_seconds": 0.085
   }
 }

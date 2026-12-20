@@ -11,14 +11,14 @@
         "ppolyf_u_1k": 24
       },
       "device_total": 70,
-      "parasitic_cards": 301,
+      "parasitic_cards": 302,
       "coverage": {
         "nets_total": 47,
         "nets_with_parasitics": 47,
         "fraction": 1.0,
-        "total_resistance_ohm": 133249.831,
-        "total_capacitance_ff": 1985.045354,
-        "coupling_capacitance_ff": 0.319728,
+        "total_resistance_ohm": 126885.0583,
+        "total_capacitance_ff": 1932.136984,
+        "coupling_capacitance_ff": 0.378755,
         "distributed_rc": false,
         "critical_nets": []
       },
@@ -54,7 +54,7 @@
       ],
       "provenance": {
         "klt_version": "0.8.0",
-        "klayout_version": "0.30.12",
+        "klayout_version": "0.30.14",
         "deck": {
           "name": "gf180mcu",
           "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
@@ -71,7 +71,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "1c15063e64a5d3c9973db3a26b844a52737d8c05e8af0c37460386885d0eade5"
+        "gds_sha256": "13234269e991c8d1fb901f97d630965a3c218a0982192c2abd4d3fb014d64836"
       },
       "lvs_status": "match"
     },
@@ -149,14 +149,14 @@
         "cap_mim_2f0_m4m5_noshield": 5
       },
       "device_total": 33,
-      "parasitic_cards": 159,
+      "parasitic_cards": 151,
       "coverage": {
         "nets_total": 18,
         "nets_with_parasitics": 18,
         "fraction": 1.0,
-        "total_resistance_ohm": 66804.9624,
-        "total_capacitance_ff": 926.067514,
-        "coupling_capacitance_ff": 8.769971,
+        "total_resistance_ohm": 64903.9449,
+        "total_capacitance_ff": 901.015197,
+        "coupling_capacitance_ff": 8.238726,
         "distributed_rc": false,
         "critical_nets": []
       },
@@ -183,7 +183,7 @@
       ],
       "provenance": {
         "klt_version": "0.8.0",
-        "klayout_version": "0.30.12",
+        "klayout_version": "0.30.14",
         "deck": {
           "name": "gf180mcu",
           "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
@@ -200,7 +200,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "79a1439bdf87109c1b599bcd1a7cccd46b15037fa5eccbbce233f0b3c0c39a52"
+        "gds_sha256": "942e85d7e9acbb954cf449611d3b32b7c4d42008d7e27a0c34ffdb0acf4a69d7"
       },
       "lvs_status": "match"
     },
@@ -283,14 +283,14 @@
         "ppolyf_u_1k": 27
       },
       "device_total": 239,
-      "parasitic_cards": 1152,
+      "parasitic_cards": 1145,
       "coverage": {
         "nets_total": 136,
         "nets_with_parasitics": 136,
         "fraction": 1.0,
-        "total_resistance_ohm": 281556.1452,
-        "total_capacitance_ff": 6795.506206,
-        "coupling_capacitance_ff": 12.817238,
+        "total_resistance_ohm": 273290.355,
+        "total_capacitance_ff": 6717.548039,
+        "coupling_capacitance_ff": 12.332034,
         "distributed_rc": false,
         "critical_nets": []
       },
@@ -332,7 +332,7 @@
       ],
       "provenance": {
         "klt_version": "0.8.0",
-        "klayout_version": "0.30.12",
+        "klayout_version": "0.30.14",
         "deck": {
           "name": "gf180mcu",
           "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
@@ -349,7 +349,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "c31e59d0435cf16967076521e62f286dffab8deb88010fd75f8cc690407ed6bd"
+        "gds_sha256": "fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9"
       },
       "lvs_status": "match"
     }

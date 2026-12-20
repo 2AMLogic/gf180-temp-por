@@ -74,7 +74,9 @@ report requires all expected logs and their verdict measurements, plus the
 saved deck headers identifying the PDK and harness used to run them.
 Full runs stage their inputs, decks and logs privately. The published
 rung_shift_attribution_run.json pins the complete set by SHA-256.
-Report-only verifies these pins before replacing the results file.
+Report-only rebuilds the history entries named in the receipt, in their
+original first-parent order. Its DUT comes from the last measured commit.
+It verifies the input and file hashes before replacing the results file.
 
 The `rsa-` prefix keeps this control's files out of the `a-`/`b-`, `pl-` and
 `na-` namespaces of the three sibling controls.
@@ -348,10 +350,10 @@ def build_variants(netlist_dir: Path, extracted: Path) -> list[Variant]:
     return arms
 
 
-def netlist_versions() -> list[Version]:
+def netlist_versions(recorded_files: dict[str, str] | None = None) -> list[Version]:
     """Every first-parent commit of ``HEAD``'s history that changed the
     extracted netlist, oldest first, each with the `klt` build and GDS sha its
-    own header names."""
+    own header names. A replay uses the history prefix recorded by its run."""
     # A shallow boundary looks like an addition of every file in its tree,
     # even when that commit did not change the extracted netlist.
     shallow = subprocess.check_output(
@@ -364,8 +366,17 @@ def netlist_versions() -> list[Version]:
          "--format=%H%x09%cs%x09%s", "HEAD", "--", DUT_REL],
         cwd=REPO_ROOT, text=True,
     )
+    history = log.splitlines()
+    if recorded_files is not None:
+        # A full run writes one history netlist for every change through its
+        # tip. Verify that exact prefix before opening any netlists from Git.
+        recorded = {path for path in recorded_files if path.startswith(f"netlists/{PREFIX}-hist-")}
+        history = history[:len(recorded)]
+        paths = {f"netlists/{PREFIX}-hist-{line[:8]}.spice" for line in history}
+        if not recorded or paths != recorded:
+            raise SystemExit(f"{DUT_REL}: Git history differs from the completed attribution run")
     versions = []
-    for line in log.splitlines():
+    for line in history:
         sha, date, subject = line.split("\t", 2)
         text = subprocess.check_output(
             ["git", "show", f"{sha}:{DUT_REL}"], cwd=REPO_ROOT, text=True
@@ -592,7 +603,8 @@ def render_results(manifest, arms, versions, hist_arms, res, jobs, evidence_dir)
     add("")
     add(f"Rung: {SLEW_MVUS:g} mV/µs (DR-019's ratified `dVDD/dt|fall,max`), "
         f"the {band.DIP_V} V / {band.T_DWELL_S * 1e6:g} µs dip of "
-        "`../testbench/`. Committed extraction: `layout/postlayout/temp_por_top.spice`, sha256 "
+        "`../testbench/`. Attributed extraction: `layout/postlayout/temp_por_top.spice` "
+        f"as committed when this control ran, sha256 "
         f"`{runner.sha256_file(extracted)[:16]}…`, {len(parasitics)} parasitic-carrying nets, "
         f"ΣC {total_c:.1f} fF, ΣR {total_r:.0f} Ω. pdk={pdk}, "
         f"harness={harness}.")
@@ -894,25 +906,28 @@ def main(argv: list[str] | None = None) -> int:
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args(argv)
 
-    versions = netlist_versions()
-    toolchain = None
-    if not args.report_only:
-        toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, need_ngspice=False)
-        if toolchain is None:
-            return cliutil.EXIT_ENVIRONMENT
-    scratch = CONTROL_DIR / "batch"
-    scratch.mkdir(exist_ok=True)
-    # Mirror the relative include paths so decks replay from control/decks
-    # after publication. Keep filtered runs for inspection.
-    if args.only:
-        stage = Path(tempfile.mkdtemp(prefix="debug-", dir=scratch))
-        return campaign(args, stage, toolchain, versions)
+    try:
+        recorded_files = None
+        if args.report_only:
+            recorded_files = json.loads((CONTROL_DIR / RUN_NAME).read_text())["files"]
+        versions = netlist_versions(recorded_files)
+        toolchain = None
+        if not args.report_only:
+            toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, need_ngspice=False)
+            if toolchain is None:
+                return cliutil.EXIT_ENVIRONMENT
+        scratch = CONTROL_DIR / "batch"
+        scratch.mkdir(exist_ok=True)
+        # Mirror the relative include paths so decks replay from control/decks
+        # after publication. Keep filtered runs for inspection.
+        if args.only:
+            stage = Path(tempfile.mkdtemp(prefix="debug-", dir=scratch))
+            return campaign(args, stage, toolchain, versions)
 
-    with tempfile.TemporaryDirectory(prefix="run-", dir=scratch) as tmp:
-        try:
+        with tempfile.TemporaryDirectory(prefix="run-", dir=scratch) as tmp:
             return campaign(args, Path(tmp), toolchain, versions)
-        except (OSError, json.JSONDecodeError, KeyError) as exc:
-            raise SystemExit(f"Cannot verify the attribution run: {exc}") from exc
+    except (OSError, json.JSONDecodeError, KeyError) as exc:
+        raise SystemExit(f"Cannot verify the attribution run: {exc}") from exc
 
 
 def campaign(args, stage: Path, toolchain, versions: list[Version]) -> int:
@@ -922,9 +937,16 @@ def campaign(args, stage: Path, toolchain, versions: list[Version]) -> int:
     for rel, src in sources.items():
         dest = stage / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, dest)
+        if args.report_only and rel == DUT_REL:
+            dest.write_bytes(subprocess.check_output(
+                ["git", "show", f"{versions[-1].sha}:{DUT_REL}"], cwd=REPO_ROOT,
+            ))
+        else:
+            shutil.copyfile(src, dest)
     inputs = {rel: runner.sha256_file(stage / rel) for rel in sources}
     extracted = stage / DUT_REL
+    if args.report_only:
+        sources[DUT_REL] = extracted
     staged = stage if args.only else stage / CONTROL_REL
     manifest = cliutil.load_manifest(stage / manifest_rel)
     source_sha = inputs[DUT_REL]

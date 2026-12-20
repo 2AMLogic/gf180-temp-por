@@ -8,7 +8,7 @@
   "top": "temp_por_top",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/temp_por_top/extracted.spice",
-  "netlist_sha256": "fe3d39968fbbaa818c34d103ca7e886df91ced45f806711133f5561d4b3aa50f",
+  "netlist_sha256": "27382fa625b8aa8d383a8c1c8f3f157dfb7bcbacf180eba2ffd230f528847829",
   "netlist_normalized_sha256": "d8f6bd4451f59ddcdab0c561276915c3e86392b7ffb83f170c103caf5e2ac3bf",
   "status": "extracted",
   "device_count": 239,
@@ -111,9 +111,9 @@
       "name": "$10",
       "class": "nfet",
       "nets": {
-        "s": "\\$23",
-        "g": "\\$22",
-        "d": "\\$22",
+        "s": "\\$24",
+        "g": "\\$23",
+        "d": "\\$23",
         "b": "VSS"
       },
       "params": {
@@ -137,7 +137,7 @@
       "nets": {
         "s": "VDD",
         "g": "EN|RESETn",
-        "d": "\\$37",
+        "d": "\\$38",
         "b": "VDD"
       },
       "params": {
@@ -160,7 +160,7 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$37",
+        "g": "\\$38",
         "d": "EN|RESETn",
         "b": "VDD"
       },
@@ -376,8 +376,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$14",
-        "d": "\\$14",
+        "g": "\\$15",
+        "d": "\\$15",
         "b": "VSS"
       },
       "params": {
@@ -640,8 +640,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$14",
-        "d": "\\$23",
+        "g": "\\$15",
+        "d": "\\$24",
         "b": "VSS"
       },
       "params": {
@@ -904,7 +904,7 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$23",
+        "g": "\\$24",
         "d": "\\$5",
         "b": "VSS"
       },
@@ -1077,7 +1077,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$40"
+        "e": "\\$25"
       },
       "params": {},
       "instance_path": [
@@ -1093,7 +1093,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$40"
+        "e": "\\$25"
       },
       "params": {},
       "instance_path": [
@@ -1109,7 +1109,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$40"
+        "e": "\\$25"
       },
       "params": {},
       "instance_path": [
@@ -1125,7 +1125,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$40"
+        "e": "\\$25"
       },
       "params": {},
       "instance_path": [
@@ -1140,8 +1140,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$17",
-        "d": "\\$17",
+        "g": "\\$18",
+        "d": "\\$18",
         "b": "VSS"
       },
       "params": {
@@ -1165,7 +1165,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$50"
+        "e": "\\$49"
       },
       "params": {},
       "instance_path": [
@@ -1181,7 +1181,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$40"
+        "e": "\\$25"
       },
       "params": {},
       "instance_path": [
@@ -1197,7 +1197,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$51"
+        "e": "\\$50"
       },
       "params": {},
       "instance_path": [
@@ -1213,7 +1213,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$40"
+        "e": "\\$25"
       },
       "params": {},
       "instance_path": [
@@ -1229,7 +1229,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$40"
+        "e": "\\$25"
       },
       "params": {},
       "instance_path": [
@@ -1245,7 +1245,7 @@
       "nets": {
         "c": "VSS",
         "b": "VSS",
-        "e": "\\$40"
+        "e": "\\$25"
       },
       "params": {},
       "instance_path": [
@@ -1324,8 +1324,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$17",
-        "d": "\\$16",
+        "g": "\\$18",
+        "d": "\\$17",
         "b": "VSS"
       },
       "params": {
@@ -1427,7 +1427,7 @@
       "name": "$155",
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
-        "a": "\\$28",
+        "a": "\\$29",
         "b": "VSS"
       },
       "params": {
@@ -1446,7 +1446,7 @@
       "name": "$156",
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
-        "a": "\\$31",
+        "a": "\\$32",
         "b": "VSS"
       },
       "params": {
@@ -1465,7 +1465,7 @@
       "name": "$157",
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
-        "a": "\\$31",
+        "a": "\\$32",
         "b": "VSS"
       },
       "params": {
@@ -1485,7 +1485,7 @@
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
         "a": "VDD",
-        "b": "\\$18"
+        "b": "\\$19"
       },
       "params": {
         "c_f": 7.73592e-14,
@@ -1504,7 +1504,7 @@
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
         "a": "\\$5",
-        "b": "\\$39"
+        "b": "\\$40"
       },
       "params": {
         "c_f": 8.15064e-13,
@@ -1523,8 +1523,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$23",
-        "d": "\\$16",
+        "g": "\\$24",
+        "d": "\\$17",
         "b": "VSS"
       },
       "params": {
@@ -1546,7 +1546,7 @@
       "name": "$160",
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
-        "a": "\\$31",
+        "a": "\\$32",
         "b": "VSS"
       },
       "params": {
@@ -1565,7 +1565,7 @@
       "name": "$161",
       "class": "cap_mim_2f0_m4m5_noshield",
       "nets": {
-        "a": "\\$31",
+        "a": "\\$32",
         "b": "VSS"
       },
       "params": {
@@ -1758,8 +1758,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$16",
-        "d": "\\$18",
+        "g": "\\$17",
+        "d": "\\$19",
         "b": "VSS"
       },
       "params": {
@@ -2002,7 +2002,7 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$18",
+        "g": "\\$19",
         "d": "BIAS_OK",
         "b": "VSS"
       },
@@ -2515,7 +2515,7 @@
       "nets": {
         "s": "VSS",
         "g": "IBIAS",
-        "d": "\\$25",
+        "d": "\\$26",
         "b": "VSS"
       },
       "params": {
@@ -2758,8 +2758,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$26",
-        "d": "\\$26",
+        "g": "\\$27",
+        "d": "\\$27",
         "b": "VSS"
       },
       "params": {
@@ -2869,7 +2869,7 @@
       "name": "$214",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$42",
+        "a": "\\$48",
         "b": "\\$66",
         "w": "VSS"
       },
@@ -2891,7 +2891,7 @@
       "name": "$215",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$42",
+        "a": "\\$48",
         "b": "\\$65",
         "w": "VSS"
       },
@@ -2913,7 +2913,7 @@
       "name": "$216",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$43",
+        "a": "\\$47",
         "b": "\\$65",
         "w": "VSS"
       },
@@ -2935,7 +2935,7 @@
       "name": "$217",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$43",
+        "a": "\\$47",
         "b": "\\$64",
         "w": "VSS"
       },
@@ -2957,7 +2957,7 @@
       "name": "$218",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$44",
+        "a": "\\$46",
         "b": "\\$64",
         "w": "VSS"
       },
@@ -2979,7 +2979,7 @@
       "name": "$219",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$44",
+        "a": "\\$46",
         "b": "\\$70",
         "w": "VSS"
       },
@@ -3002,8 +3002,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$26",
-        "d": "\\$27",
+        "g": "\\$27",
+        "d": "\\$28",
         "b": "VSS"
       },
       "params": {
@@ -3069,7 +3069,7 @@
       "name": "$222",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$46",
+        "a": "\\$44",
         "b": "\\$69",
         "w": "VSS"
       },
@@ -3091,7 +3091,7 @@
       "name": "$223",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$46",
+        "a": "\\$44",
         "b": "\\$68",
         "w": "VSS"
       },
@@ -3113,7 +3113,7 @@
       "name": "$224",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$47",
+        "a": "\\$43",
         "b": "\\$68",
         "w": "VSS"
       },
@@ -3135,7 +3135,7 @@
       "name": "$225",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$47",
+        "a": "\\$43",
         "b": "\\$67",
         "w": "VSS"
       },
@@ -3157,7 +3157,7 @@
       "name": "$226",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$48",
+        "a": "\\$42",
         "b": "\\$67",
         "w": "VSS"
       },
@@ -3179,7 +3179,7 @@
       "name": "$227",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$48",
+        "a": "\\$42",
         "b": "\\$71",
         "w": "VSS"
       },
@@ -3201,7 +3201,7 @@
       "name": "$228",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$51",
+        "a": "\\$50",
         "b": "\\$71",
         "w": "VSS"
       },
@@ -3223,7 +3223,7 @@
       "name": "$229",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$39",
+        "a": "\\$40",
         "b": "\\$63",
         "w": "VSS"
       },
@@ -3245,9 +3245,9 @@
       "name": "$23",
       "class": "nfet",
       "nets": {
-        "s": "\\$27",
+        "s": "\\$28",
         "g": "POR_RAW",
-        "d": "\\$28",
+        "d": "\\$29",
         "b": "VSS"
       },
       "params": {
@@ -3313,7 +3313,7 @@
       "name": "$232",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$13",
+        "a": "\\$14",
         "b": "\\$62",
         "w": "VSS"
       },
@@ -3335,7 +3335,7 @@
       "name": "$233",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$24",
+        "a": "\\$13",
         "b": "\\$61",
         "w": "VSS"
       },
@@ -3357,7 +3357,7 @@
       "name": "$234",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$40",
+        "a": "\\$25",
         "b": "\\$61",
         "w": "VSS"
       },
@@ -3380,7 +3380,7 @@
       "class": "ppolyf_u_1k",
       "nets": {
         "a": "\\$6",
-        "b": "\\$49",
+        "b": "\\$51",
         "w": "VSS"
       },
       "params": {
@@ -3401,8 +3401,8 @@
       "name": "$236",
       "class": "ppolyf_u_1k",
       "nets": {
-        "a": "\\$24",
-        "b": "\\$49",
+        "a": "\\$13",
+        "b": "\\$51",
         "w": "VSS"
       },
       "params": {
@@ -3490,8 +3490,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$28",
-        "d": "\\$29",
+        "g": "\\$29",
+        "d": "\\$30",
         "b": "VSS"
       },
       "params": {
@@ -3514,8 +3514,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$29",
-        "d": "\\$30",
+        "g": "\\$30",
+        "d": "\\$31",
         "b": "VSS"
       },
       "params": {
@@ -3538,8 +3538,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$30",
-        "d": "\\$31",
+        "g": "\\$31",
+        "d": "\\$32",
         "b": "VSS"
       },
       "params": {
@@ -3562,8 +3562,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$26",
-        "d": "\\$32",
+        "g": "\\$27",
+        "d": "\\$33",
         "b": "VSS"
       },
       "params": {
@@ -3586,8 +3586,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$32",
-        "d": "\\$33",
+        "g": "\\$33",
+        "d": "\\$34",
         "b": "VSS"
       },
       "params": {
@@ -3611,7 +3611,7 @@
       "nets": {
         "s": "VSS",
         "g": "EN|RESETn",
-        "d": "\\$32",
+        "d": "\\$33",
         "b": "VSS"
       },
       "params": {
@@ -3657,9 +3657,9 @@
       "name": "$30",
       "class": "nfet",
       "nets": {
-        "s": "\\$34",
-        "g": "\\$33",
-        "d": "\\$37",
+        "s": "\\$35",
+        "g": "\\$34",
+        "d": "\\$38",
         "b": "VSS"
       },
       "params": {
@@ -3682,8 +3682,8 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$29",
-        "d": "\\$34",
+        "g": "\\$30",
+        "d": "\\$35",
         "b": "VSS"
       },
       "params": {
@@ -3706,7 +3706,7 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$37",
+        "g": "\\$38",
         "d": "EN|RESETn",
         "b": "VSS"
       },
@@ -3899,7 +3899,7 @@
       "nets": {
         "s": "VSS",
         "g": "\\$12",
-        "d": "\\$13",
+        "d": "\\$14",
         "b": "VSS"
       },
       "params": {
@@ -4162,7 +4162,7 @@
       "class": "nfet",
       "nets": {
         "s": "VSS",
-        "g": "\\$13",
+        "g": "\\$14",
         "d": "\\$5",
         "b": "VSS"
       },
@@ -4425,7 +4425,7 @@
       "name": "$6",
       "class": "nfet",
       "nets": {
-        "s": "\\$19",
+        "s": "\\$20",
         "g": "VDD",
         "d": "VDD",
         "b": "VSS"
@@ -4693,9 +4693,9 @@
       "name": "$7",
       "class": "nfet",
       "nets": {
-        "s": "\\$20",
-        "g": "\\$19",
-        "d": "\\$19",
+        "s": "\\$21",
+        "g": "\\$20",
+        "d": "\\$20",
         "b": "VSS"
       },
       "params": {
@@ -4767,7 +4767,7 @@
       "nets": {
         "s": "VDD",
         "g": "\\$5",
-        "d": "\\$50",
+        "d": "\\$49",
         "b": "VDD"
       },
       "params": {
@@ -4934,7 +4934,7 @@
       "class": "pfet",
       "nets": {
         "s": "\\$11",
-        "g": "\\$50",
+        "g": "\\$49",
         "d": "\\$12",
         "b": "VDD"
       },
@@ -4957,9 +4957,9 @@
       "name": "$8",
       "class": "nfet",
       "nets": {
-        "s": "\\$21",
-        "g": "\\$20",
-        "d": "\\$20",
+        "s": "\\$22",
+        "g": "\\$21",
+        "d": "\\$21",
         "b": "VSS"
       },
       "params": {
@@ -4982,8 +4982,8 @@
       "class": "pfet",
       "nets": {
         "s": "\\$11",
-        "g": "\\$24",
-        "d": "\\$13",
+        "g": "\\$13",
+        "d": "\\$14",
         "b": "VDD"
       },
       "params": {
@@ -5031,7 +5031,7 @@
       "nets": {
         "s": "VDD",
         "g": "\\$9",
-        "d": "\\$14",
+        "d": "\\$15",
         "b": "VDD"
       },
       "params": {
@@ -5055,7 +5055,7 @@
       "nets": {
         "s": "VDD",
         "g": "\\$9",
-        "d": "\\$15",
+        "d": "\\$16",
         "b": "VDD"
       },
       "params": {
@@ -5077,9 +5077,9 @@
       "name": "$84",
       "class": "pfet",
       "nets": {
-        "s": "\\$15",
-        "g": "\\$50",
-        "d": "\\$16",
+        "s": "\\$16",
+        "g": "\\$49",
+        "d": "\\$17",
         "b": "VDD"
       },
       "params": {
@@ -5101,9 +5101,9 @@
       "name": "$85",
       "class": "pfet",
       "nets": {
-        "s": "\\$15",
+        "s": "\\$16",
         "g": "\\$6",
-        "d": "\\$17",
+        "d": "\\$18",
         "b": "VDD"
       },
       "params": {
@@ -5127,7 +5127,7 @@
       "nets": {
         "s": "VDD",
         "g": "\\$9",
-        "d": "\\$18",
+        "d": "\\$19",
         "b": "VDD"
       },
       "params": {
@@ -5150,7 +5150,7 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$18",
+        "g": "\\$19",
         "d": "BIAS_OK",
         "b": "VDD"
       },
@@ -5174,8 +5174,8 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$25",
-        "d": "\\$25",
+        "g": "\\$26",
+        "d": "\\$26",
         "b": "VDD"
       },
       "params": {
@@ -5198,8 +5198,8 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$25",
-        "d": "\\$26",
+        "g": "\\$26",
+        "d": "\\$27",
         "b": "VDD"
       },
       "params": {
@@ -5221,9 +5221,9 @@
       "name": "$9",
       "class": "nfet",
       "nets": {
-        "s": "\\$22",
-        "g": "\\$21",
-        "d": "\\$21",
+        "s": "\\$23",
+        "g": "\\$22",
+        "d": "\\$22",
         "b": "VSS"
       },
       "params": {
@@ -5246,8 +5246,8 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$25",
-        "d": "\\$35",
+        "g": "\\$26",
+        "d": "\\$36",
         "b": "VDD"
       },
       "params": {
@@ -5270,8 +5270,8 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$25",
-        "d": "\\$36",
+        "g": "\\$26",
+        "d": "\\$37",
         "b": "VDD"
       },
       "params": {
@@ -5294,8 +5294,8 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$25",
-        "d": "\\$33",
+        "g": "\\$26",
+        "d": "\\$34",
         "b": "VDD"
       },
       "params": {
@@ -5317,9 +5317,9 @@
       "name": "$93",
       "class": "pfet",
       "nets": {
-        "s": "\\$35",
+        "s": "\\$36",
         "g": "POR_RAW",
-        "d": "\\$28",
+        "d": "\\$29",
         "b": "VDD"
       },
       "params": {
@@ -5342,8 +5342,8 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$28",
-        "d": "\\$29",
+        "g": "\\$29",
+        "d": "\\$30",
         "b": "VDD"
       },
       "params": {
@@ -5366,8 +5366,8 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$29",
-        "d": "\\$30",
+        "g": "\\$30",
+        "d": "\\$31",
         "b": "VDD"
       },
       "params": {
@@ -5389,9 +5389,9 @@
       "name": "$96",
       "class": "pfet",
       "nets": {
-        "s": "\\$36",
-        "g": "\\$30",
-        "d": "\\$31",
+        "s": "\\$37",
+        "g": "\\$31",
+        "d": "\\$32",
         "b": "VDD"
       },
       "params": {
@@ -5414,8 +5414,8 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$31",
-        "d": "\\$32",
+        "g": "\\$32",
+        "d": "\\$33",
         "b": "VDD"
       },
       "params": {
@@ -5438,8 +5438,8 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$33",
-        "d": "\\$37",
+        "g": "\\$34",
+        "d": "\\$38",
         "b": "VDD"
       },
       "params": {
@@ -5462,8 +5462,8 @@
       "class": "pfet",
       "nets": {
         "s": "VDD",
-        "g": "\\$29",
-        "d": "\\$37",
+        "g": "\\$30",
+        "d": "\\$38",
         "b": "VDD"
       },
       "params": {
@@ -5553,7 +5553,7 @@
       "name": "EN|RESETn",
       "pin": true,
       "device_count": 8,
-      "net_id": 38,
+      "net_id": 39,
       "pin_index": 1,
       "label_positions_um": [
         {
@@ -5690,7 +5690,7 @@
       "name": "NB",
       "pin": false,
       "device_count": 5,
-      "net_id": 86,
+      "net_id": 84,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5802,7 +5802,7 @@
       "name": "PCAS",
       "pin": false,
       "device_count": 9,
-      "net_id": 84,
+      "net_id": 86,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -6176,7 +6176,7 @@
     {
       "name": "\\$13",
       "pin": false,
-      "device_count": 4,
+      "device_count": 3,
       "net_id": 13,
       "pin_index": null,
       "label_positions_um": []
@@ -6336,7 +6336,7 @@
     {
       "name": "\\$15",
       "pin": false,
-      "device_count": 3,
+      "device_count": 4,
       "net_id": 15,
       "pin_index": null,
       "label_positions_um": []
@@ -6368,7 +6368,7 @@
     {
       "name": "\\$16",
       "pin": false,
-      "device_count": 4,
+      "device_count": 3,
       "net_id": 16,
       "pin_index": null,
       "label_positions_um": []
@@ -6384,7 +6384,7 @@
     {
       "name": "\\$18",
       "pin": false,
-      "device_count": 5,
+      "device_count": 4,
       "net_id": 18,
       "pin_index": null,
       "label_positions_um": []
@@ -6392,7 +6392,7 @@
     {
       "name": "\\$19",
       "pin": false,
-      "device_count": 3,
+      "device_count": 5,
       "net_id": 19,
       "pin_index": null,
       "label_positions_um": []
@@ -6424,7 +6424,7 @@
     {
       "name": "\\$23",
       "pin": false,
-      "device_count": 4,
+      "device_count": 3,
       "net_id": 23,
       "pin_index": null,
       "label_positions_um": []
@@ -6432,7 +6432,7 @@
     {
       "name": "\\$24",
       "pin": false,
-      "device_count": 3,
+      "device_count": 4,
       "net_id": 24,
       "pin_index": null,
       "label_positions_um": []
@@ -6440,7 +6440,7 @@
     {
       "name": "\\$25",
       "pin": false,
-      "device_count": 7,
+      "device_count": 9,
       "net_id": 25,
       "pin_index": null,
       "label_positions_um": []
@@ -6448,7 +6448,7 @@
     {
       "name": "\\$26",
       "pin": false,
-      "device_count": 5,
+      "device_count": 7,
       "net_id": 26,
       "pin_index": null,
       "label_positions_um": []
@@ -6456,7 +6456,7 @@
     {
       "name": "\\$27",
       "pin": false,
-      "device_count": 2,
+      "device_count": 5,
       "net_id": 27,
       "pin_index": null,
       "label_positions_um": []
@@ -6464,7 +6464,7 @@
     {
       "name": "\\$28",
       "pin": false,
-      "device_count": 5,
+      "device_count": 2,
       "net_id": 28,
       "pin_index": null,
       "label_positions_um": []
@@ -6472,7 +6472,7 @@
     {
       "name": "\\$29",
       "pin": false,
-      "device_count": 6,
+      "device_count": 5,
       "net_id": 29,
       "pin_index": null,
       "label_positions_um": []
@@ -6480,7 +6480,7 @@
     {
       "name": "\\$30",
       "pin": false,
-      "device_count": 4,
+      "device_count": 6,
       "net_id": 30,
       "pin_index": null,
       "label_positions_um": []
@@ -6488,7 +6488,7 @@
     {
       "name": "\\$31",
       "pin": false,
-      "device_count": 7,
+      "device_count": 4,
       "net_id": 31,
       "pin_index": null,
       "label_positions_um": []
@@ -6496,7 +6496,7 @@
     {
       "name": "\\$32",
       "pin": false,
-      "device_count": 4,
+      "device_count": 7,
       "net_id": 32,
       "pin_index": null,
       "label_positions_um": []
@@ -6512,7 +6512,7 @@
     {
       "name": "\\$34",
       "pin": false,
-      "device_count": 2,
+      "device_count": 4,
       "net_id": 34,
       "pin_index": null,
       "label_positions_um": []
@@ -6536,23 +6536,23 @@
     {
       "name": "\\$37",
       "pin": false,
-      "device_count": 6,
+      "device_count": 2,
       "net_id": 37,
       "pin_index": null,
       "label_positions_um": []
     },
     {
-      "name": "\\$39",
+      "name": "\\$38",
       "pin": false,
-      "device_count": 2,
-      "net_id": 39,
+      "device_count": 6,
+      "net_id": 38,
       "pin_index": null,
       "label_positions_um": []
     },
     {
       "name": "\\$40",
       "pin": false,
-      "device_count": 9,
+      "device_count": 2,
       "net_id": 40,
       "pin_index": null,
       "label_positions_um": []
@@ -6624,7 +6624,7 @@
     {
       "name": "\\$49",
       "pin": false,
-      "device_count": 2,
+      "device_count": 4,
       "net_id": 49,
       "pin_index": null,
       "label_positions_um": []
@@ -6640,7 +6640,7 @@
     {
       "name": "\\$50",
       "pin": false,
-      "device_count": 4,
+      "device_count": 2,
       "net_id": 50,
       "pin_index": null,
       "label_positions_um": []
@@ -6871,7 +6871,7 @@
     }
   ],
   "warnings": [
-    "167 poly-layer shapes not part of any recognised nfet/pfet gate touch contact at 2+ separate points (the resistor-body signature) and carry no resistor-marker layer at all; this deck may not model the device class drawn here, and its terminals have been absorbed into ordinary interconnect as an unintended short -- see docs/cli/extract.md's 'Known limitation: unmodelled device geometry'.",
+    "166 poly-layer shapes not part of any recognised nfet/pfet gate touch contact at 2+ separate points (the resistor-body signature) and carry no resistor-marker layer at all; this deck may not model the device class drawn here, and its terminals have been absorbed into ordinary interconnect as an unintended short -- see docs/cli/extract.md's 'Known limitation: unmodelled device geometry'.",
     "16 candidate 'diode_pd2nw_06v0' regions match every other drawn-layer predicate of that device class but are missing its device-recognition marker diode_mk (115/5), anode_requires layer Dualgate (55/0) -- so this geometry extracted as no device at all rather than as a diode, and the zero device count for this class is not evidence that the layout contains none. Draw the missing layer(s), or run `klt deck devices --deck gf180mcu --class diode_pd2nw_06v0` for the class's complete marker/requires/excludes set. See docs/cli/extract.md's 'Marker-gated and predicate-gated device classes' section.",
     "kept 28 label-named net(s) internal: their naming label(s) are drawn below the top cell (inside instanced sub-cells), not in the top cell itself (BIAS_OK, BIAS_OKB, ENB, IBIAS, M1D, M2D, M3D, N1, N2, NA, NB, NBG, NC, ND, NR, NT, NZ, PB, PCAS, PG, POR_RAW, T0, T1, T2, T3, T4, T5, VREF)",
     "16 routing-stack clusters (16 shapes on 34/0) join no extracted net -- no via lands on this geometry and no same-layer wiring touches it, so it is invisible to the extracted netlist and to every downstream `klt lvs`/`klt sim` view; deliberate dead metal (artwork, fill) is expected here, unexplained dead metal usually means the connection you intended is missing -- see dead_metal[] for the per-cluster layer/bbox/shape count.",
@@ -6929,15 +6929,6 @@
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": -293.2,
-        "right": 262.2,
-        "top": -292.8
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": -1.0,
         "bottom": -292.4,
         "right": 255.6,
         "top": -292.0
@@ -6957,7 +6948,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -290.8,
-        "right": 264.2,
+        "right": 262.2,
         "top": -290.4
       },
       "reason": "unmarked"
@@ -6966,7 +6957,7 @@
       "bbox_um": {
         "left": -1.0,
         "bottom": -290.0,
-        "right": 266.2,
+        "right": 264.2,
         "top": -289.6
       },
       "reason": "unmarked"
@@ -7094,6 +7085,15 @@
         "bottom": 10.82,
         "right": 6.55,
         "top": 33.65
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 10.85,
+        "bottom": -293.2,
+        "right": 91.3,
+        "top": -292.8
       },
       "reason": "unmarked"
     },
@@ -7945,15 +7945,6 @@
     },
     {
       "bbox_um": {
-        "left": 265.0,
-        "bottom": -340.0,
-        "right": 426.6,
-        "top": -339.6
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
         "left": 265.75,
         "bottom": 0.35,
         "right": 266.15,
@@ -7973,6 +7964,15 @@
     {
       "bbox_um": {
         "left": 267.0,
+        "bottom": -340.0,
+        "right": 426.6,
+        "top": -339.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 267.0,
         "bottom": -339.2,
         "right": 426.6,
         "top": -338.8
@@ -7985,15 +7985,6 @@
         "bottom": -338.4,
         "right": 426.6,
         "top": -338.0
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": 267.0,
-        "bottom": -337.6,
-        "right": 426.6,
-        "top": -337.2
       },
       "reason": "unmarked"
     },
@@ -8297,15 +8288,6 @@
     {
       "bbox_um": {
         "left": 668.7,
-        "bottom": -322.4,
-        "right": 884.0,
-        "top": -322.0
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": 668.7,
         "bottom": -321.6,
         "right": 884.0,
         "top": -321.2
@@ -8381,6 +8363,15 @@
         "bottom": -315.2,
         "right": 884.0,
         "top": -314.8
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 729.85,
+        "bottom": -322.4,
+        "right": 842.4,
+        "top": -322.0
       },
       "reason": "unmarked"
     }
@@ -8621,7 +8612,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.12",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -8640,10 +8631,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:c31e59d0435cf16967076521e62f286dffab8deb88010fd75f8cc690407ed6bd",
+      "content_hash": "sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9",
       "role": "layout"
     },
-    "gds_sha256": "c31e59d0435cf16967076521e62f286dffab8deb88010fd75f8cc690407ed6bd"
+    "gds_sha256": "fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9"
   },
   "parasitics": null,
   "spef_path": null,
@@ -8656,13 +8647,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.003,
-      "device_extraction": 0.619,
+      "device_extraction": 0.696,
       "diagnostics": 0.0,
-      "netlist_write": 0.003,
+      "netlist_write": 0.004,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.002
     },
-    "total_seconds": 0.745,
-    "unattributed_seconds": 0.118
+    "total_seconds": 0.839,
+    "unattributed_seconds": 0.133
   }
 }
