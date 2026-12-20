@@ -719,7 +719,7 @@ Three deterministic PVT records on the batch fleet, full 216- or 81-point grids,
 | Trim LSB and range | ≈0.12 %, ≈±3.9 % | **0.111–0.122 %**, **7.77–7.85 %** total | 0.229–0.242 %, 15.6–15.7 % | as decided |
 | Untrimmed error, systematic | — | −0.39…+0.30 °C | −0.37…+0.32 °C | unchanged |
 | Supply sensitivity | — | **−0.236…+0.144 °C** worst point, 71 % of the ±0.33 °C bound | −0.055…+0.015 °C | passes, 4× worse |
-| Loop phase margin | — | **19.5–33.9°** (worst `ff_-40c`), gain margin 3.2–5.7 dB, crossover 0.49–0.98 MHz | 26.0–37.6°, 4.7–7.3 dB, 0.65–1.42 MHz | 5–7° less; the commutation kicks ring longer |
+| Loop phase margin | — | **19.5–33.9°** (worst `ff_-40c`), gain margin 3.2–5.7 dB, crossover 0.49–0.98 MHz | 26.0–37.6°, 4.7–7.3 dB, 0.65–1.42 MHz | 4–7° less; the commutation kicks ring longer |
 | Start time, `EN` to `PTAT` > 0.5 V | order 10 µs (estimate) | **12–30 µs** (bound 500 µs) | 3.0–4.7 µs | slower by the `R2`·`XCF` charge |
 | Cold start vs brownout restart | — | within **±3.1 ppm** (bound ±100 ppm) | ±0.8 ppm | holds |
 | 10 MΩ pad load on `PTAT` | — | −4.5…−7.3 % normally, **−66…−68 % at `ss_-40c`** (all three supplies) | −4.6…−8.4 % | **regression at one corner** |
