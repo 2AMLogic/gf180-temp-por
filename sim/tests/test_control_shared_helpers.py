@@ -705,20 +705,58 @@ class ReportRegenerationTests(unittest.TestCase):
         )
         self.assertEqual(rsa.runner.sha256_file(dut), before)
 
-    def test_rung_shift_replay_refuses_an_extraction_the_receipt_cannot_find(self):
+    def test_rung_shift_replay_after_reverting_the_extraction(self):
+        clone = self.out / "clone"
+        subprocess.run(["git", "clone", "-q", "--shared", "--sparse", str(REPO_ROOT), str(clone)],
+                       check=True)
+        control_rel = self.CONTROL.relative_to(REPO_ROOT)
+        subprocess.run(["git", "sparse-checkout", "set", str(control_rel),
+                        str(control_rel.parent / "testbench"), "sim/harness", "layout/postlayout"],
+                       cwd=clone, check=True)
+        script = self.CONTROL / "run_rung_shift_attribution.py"
+        rsa = _load(script, "rung_shift_attribution")
+        control = clone / control_rel
+        # Exercise the working copy of the script, including uncommitted fixes.
+        shutil.copyfile(script, control / script.name)
+        report = control / rsa.RESULTS_NAME
+        dut = clone / rsa.DUT_REL
+        original = report.read_bytes()
+        receipt = json.loads((control / rsa.RUN_NAME).read_text())
+        digest = receipt["inputs"][rsa.DUT_REL]
+        # Any commit holding the measured bytes can supply the fixture's revert.
+        version = next(v for v in rsa.netlist_versions() if v.digest == digest)
+        measured = subprocess.check_output(["git", "show", f"{version.sha}:{rsa.DUT_REL}"], cwd=clone)
+        for message, netlist in (("Change extraction", measured + b"* intervening change\n"),
+                                 ("Restore measured extraction", measured)):
+            dut.write_bytes(netlist)
+            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                            "-c", "commit.gpgsign=false", "commit", "-qm", message, "--", rsa.DUT_REL],
+                           cwd=clone, check=True)
+        report.unlink()
+        subprocess.run([sys.executable, control / script.name, "--report-only"], cwd=clone, check=True)
+        self.assertEqual(report.read_bytes(), original)
+
+    def test_rung_shift_replay_rejects_receipt_history_or_dut_mismatch(self):
         rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
         self._copy_rung_shift_run(rsa)
         report = self.out / rsa.RESULTS_NAME
         original = report.read_bytes()
-        dut = self._moved_on_extraction(rsa)
-        # No committed version carries the receipt's digest: the run measured
-        # an extraction that was never committed, so nothing can stand in for it.
-        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
-                unittest.mock.patch.object(rsa, "EXTRACTED", dut), \
-                unittest.mock.patch.object(rsa, "netlist_versions", return_value=[]):
+        receipt = self.out / rsa.RUN_NAME
+        saved = json.loads(receipt.read_text())
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out):
+            wrong_input = {**saved["inputs"], rsa.DUT_REL: "0" * 64}
+            receipt.write_text(json.dumps({**saved, "inputs": wrong_input}))
             with self.assertRaisesRegex(SystemExit, "temp_por_top.spice: differs from the completed"):
                 rsa.main(["--report-only"])
-        self.assertEqual(report.read_bytes(), original)
+            self.assertEqual(report.read_bytes(), original)
+
+            files = saved["files"]
+            measured = next(path for path in files if path.startswith("netlists/rsa-hist-"))
+            files["netlists/rsa-hist-unknown.spice"] = files.pop(measured)
+            receipt.write_text(json.dumps(saved))
+            with self.assertRaisesRegex(SystemExit, "Git history differs from the completed"):
+                rsa.main(["--report-only"])
+            self.assertEqual(report.read_bytes(), original)
 
     def test_rung_shift_report_rejects_missing_or_mixed_deck_provenance(self):
         rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")

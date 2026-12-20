@@ -74,11 +74,9 @@ report requires all expected logs and their verdict measurements, plus the
 saved deck headers identifying the PDK and harness used to run them.
 Full runs stage their inputs, decks and logs privately. The published
 rung_shift_attribution_run.json pins the complete set by SHA-256.
-Report-only verifies these pins before replacing the results file. The
-extraction a replay reads is the one its receipt names: the committed
-extraction until a later commit moves that on (#777's restoration is the
-first to), then the committed historical version with the receipt's digest,
-so the attribution stays reproducible on a netlist it has already fixed.
+Report-only rebuilds the history entries named in the receipt, in their
+original first-parent order. Its DUT comes from the last measured commit.
+It verifies the input and file hashes before replacing the results file.
 
 The `rsa-` prefix keeps this control's files out of the `a-`/`b-`, `pl-` and
 `na-` namespaces of the three sibling controls.
@@ -352,10 +350,10 @@ def build_variants(netlist_dir: Path, extracted: Path) -> list[Variant]:
     return arms
 
 
-def netlist_versions() -> list[Version]:
+def netlist_versions(recorded_files: dict[str, str] | None = None) -> list[Version]:
     """Every first-parent commit of ``HEAD``'s history that changed the
     extracted netlist, oldest first, each with the `klt` build and GDS sha its
-    own header names."""
+    own header names. A replay uses the history prefix recorded by its run."""
     # A shallow boundary looks like an addition of every file in its tree,
     # even when that commit did not change the extracted netlist.
     shallow = subprocess.check_output(
@@ -368,8 +366,17 @@ def netlist_versions() -> list[Version]:
          "--format=%H%x09%cs%x09%s", "HEAD", "--", DUT_REL],
         cwd=REPO_ROOT, text=True,
     )
+    history = log.splitlines()
+    if recorded_files is not None:
+        # A full run writes one history netlist for every change through its
+        # tip. Verify that exact prefix before opening any netlists from Git.
+        recorded = {path for path in recorded_files if path.startswith(f"netlists/{PREFIX}-hist-")}
+        history = history[:len(recorded)]
+        paths = {f"netlists/{PREFIX}-hist-{line[:8]}.spice" for line in history}
+        if not recorded or paths != recorded:
+            raise SystemExit(f"{DUT_REL}: Git history differs from the completed attribution run")
     versions = []
-    for line in log.splitlines():
+    for line in history:
         sha, date, subject = line.split("\t", 2)
         text = subprocess.check_output(
             ["git", "show", f"{sha}:{DUT_REL}"], cwd=REPO_ROOT, text=True
@@ -879,24 +886,6 @@ def verify_hashes(expected: dict, actual: dict) -> None:
             raise SystemExit(f"{name}: differs from the completed attribution run")
 
 
-def _measured_dut(versions: list[Version], run_sha: str, stage: Path) -> tuple[list[Version], Path]:
-    """``(versions, path)`` for a replay whose DUT is no longer the committed
-    extraction: the committed version carrying the receipt's digest, written
-    where the run stages its DUT, and PART A's history cut to end at it -- the
-    versions the completed run measured, whatever was committed after it."""
-    measured = [v for v in versions if v.digest == run_sha]
-    if not measured:
-        raise SystemExit(f"{DUT_REL}: differs from the completed attribution run")
-    text = subprocess.check_output(
-        ["git", "show", f"{measured[0].sha}:{DUT_REL}"], cwd=REPO_ROOT, text=True,
-    )
-    path = stage / DUT_REL
-    path.write_text(text)
-    if hashlib.sha256(text.encode()).hexdigest() != run_sha:
-        raise SystemExit(f"{DUT_REL}: {measured[0].sha[:8]} no longer holds the measured extraction")
-    return versions[: versions.index(measured[0]) + 1], path
-
-
 # --------------------------------------------------------------------------
 # main
 # --------------------------------------------------------------------------
@@ -917,25 +906,28 @@ def main(argv: list[str] | None = None) -> int:
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args(argv)
 
-    versions = netlist_versions()
-    toolchain = None
-    if not args.report_only:
-        toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, need_ngspice=False)
-        if toolchain is None:
-            return cliutil.EXIT_ENVIRONMENT
-    scratch = CONTROL_DIR / "batch"
-    scratch.mkdir(exist_ok=True)
-    # Mirror the relative include paths so decks replay from control/decks
-    # after publication. Keep filtered runs for inspection.
-    if args.only:
-        stage = Path(tempfile.mkdtemp(prefix="debug-", dir=scratch))
-        return campaign(args, stage, toolchain, versions)
+    try:
+        recorded_files = None
+        if args.report_only:
+            recorded_files = json.loads((CONTROL_DIR / RUN_NAME).read_text())["files"]
+        versions = netlist_versions(recorded_files)
+        toolchain = None
+        if not args.report_only:
+            toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, need_ngspice=False)
+            if toolchain is None:
+                return cliutil.EXIT_ENVIRONMENT
+        scratch = CONTROL_DIR / "batch"
+        scratch.mkdir(exist_ok=True)
+        # Mirror the relative include paths so decks replay from control/decks
+        # after publication. Keep filtered runs for inspection.
+        if args.only:
+            stage = Path(tempfile.mkdtemp(prefix="debug-", dir=scratch))
+            return campaign(args, stage, toolchain, versions)
 
-    with tempfile.TemporaryDirectory(prefix="run-", dir=scratch) as tmp:
-        try:
+        with tempfile.TemporaryDirectory(prefix="run-", dir=scratch) as tmp:
             return campaign(args, Path(tmp), toolchain, versions)
-        except (OSError, json.JSONDecodeError, KeyError) as exc:
-            raise SystemExit(f"Cannot verify the attribution run: {exc}") from exc
+    except (OSError, json.JSONDecodeError, KeyError) as exc:
+        raise SystemExit(f"Cannot verify the attribution run: {exc}") from exc
 
 
 def campaign(args, stage: Path, toolchain, versions: list[Version]) -> int:
@@ -945,28 +937,21 @@ def campaign(args, stage: Path, toolchain, versions: list[Version]) -> int:
     for rel, src in sources.items():
         dest = stage / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, dest)
+        if args.report_only and rel == DUT_REL:
+            dest.write_bytes(subprocess.check_output(
+                ["git", "show", f"{versions[-1].sha}:{DUT_REL}"], cwd=REPO_ROOT,
+            ))
+        else:
+            shutil.copyfile(src, dest)
     inputs = {rel: runner.sha256_file(stage / rel) for rel in sources}
-    # What the run's inputs must still be when it ends.
-    used = sources
     extracted = stage / DUT_REL
+    if args.report_only:
+        sources[DUT_REL] = extracted
     staged = stage if args.only else stage / CONTROL_REL
     manifest = cliutil.load_manifest(stage / manifest_rel)
     source_sha = inputs[DUT_REL]
     if not args.report_only and not args.only and versions[-1].digest != source_sha:
         raise SystemExit(f"{DUT_REL}: DUT differs from the last committed extraction in the history table")
-    if args.report_only:
-        # A replay describes the run it replays, so its DUT is the one the
-        # receipt names: the committed extraction for as long as that is
-        # still it, and once a later commit has moved the committed
-        # extraction on (#777's restoration is the first to), the committed
-        # historical version with the receipt's digest. The receipt is read
-        # again under the lock, where this DUT is verified against it.
-        run_sha = json.loads((CONTROL_DIR / RUN_NAME).read_text())["inputs"][DUT_REL]
-        if run_sha != source_sha:
-            versions, extracted = _measured_dut(versions, run_sha, stage)
-            source_sha = inputs[DUT_REL] = runner.sha256_file(extracted)
-            used = {**sources, DUT_REL: extracted}
     hist_arms = build_history(versions, staged / "netlists", source_sha)
     arms = build_variants(staged / "netlists", extracted)
     variants = hist_arms + arms
@@ -1001,7 +986,7 @@ def campaign(args, stage: Path, toolchain, versions: list[Version]) -> int:
         res = runner.read_bare_logs(staged, f"{PREFIX}-*.log")
         report = render_results(manifest, arms, versions, hist_arms, res, jobs, staged)
         (staged / RESULTS_NAME).write_text(report)
-        verify_hashes(inputs, {rel: runner.sha256_file(src) for rel, src in used.items()})
+        verify_hashes(inputs, {rel: runner.sha256_file(src) for rel, src in sources.items()})
         if not args.report_only:
             (staged / RUN_NAME).write_text(json.dumps(
                 {"inputs": inputs, "files": hashes, "jobs": jobs}, indent=2, sort_keys=True,

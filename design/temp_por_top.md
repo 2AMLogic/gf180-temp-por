@@ -186,11 +186,11 @@ with 262.686 → 262.688 mV to spare at the limiting pad. Across the two
 extractions, each measured spec margin stays on the same side of its bound. The 10.90 µs fast-edge improvement is the only margin in
 the table that changes by more than 1 % of its prior magnitude.
 
-### The ratified rung on the committed netlist (#777): the klt 0.6.0 re-extraction moved it, on two nets' loads
+### The ratified rung before layout restoration (#777): the klt 0.6.0 re-extraction moved it, on two nets' loads
 
 `dVDD/dt|fall,max = 2.30 mV/µs` was ratified on extracted record
 [`20260811-211601-431ce50`](../sim/por-brownout-slew/records/20260811-211601-431ce50.md)
-(81/81, August 2026). On the committed extraction the same rung reads 77/81
+(81/81, August 2026). The pre-restoration extraction passed 77/81 at the same rung
 ([`20261214-183042-2fb9a79`](../sim/por-brownout-slew/records/20261214-183042-2fb9a79.md)):
 at `ss_-40c_2.97v` `RESETn` reaches valid-low only on the recovery edge, and
 at the three `ff_125c_*` points `BIAS_OK` stays at the rail through the dip.
@@ -204,7 +204,8 @@ does that; every number below is from its
 **Which change.** The extracted netlist is regenerated, never edited, so its
 own first-parent history is the list of candidate changes. Run at the two
 binding points, every version through `c78408fb` (#271, 2026-08-19) passes
-both and every version from `6573e07c` (#317, 2026-10-02) on fails both.
+both. From `6573e07c` (#317, 2026-10-02) through the pre-restoration
+extraction, every measured version fails both.
 `6573e07c` is the **klt 0.2.0 → 0.6.0 re-extraction of the same GDS**: the
 layout did not move between those two versions. The MiM-cap routes, the
 DRC fixes, the November taps, the 0.8.0 re-extraction, the `Nwell` ties and
@@ -227,7 +228,7 @@ and a lumped capacitance on the hub.
   `xpor__PDN` (+394.3 µs) and `xpor__PGDG` (+175.8 µs) each also suffice
   alone, `xpor__TIM` passes by 0.9 µs, and the other nine do not. The
   deglitch node is the carrier: with
-  `C(xpor__NDG)` rescaled, 48 fF passes (+72.4 µs), the committed 53.2 fF
+  `C(xpor__NDG)` rescaled, 48 fF passes (+72.4 µs), the pre-restoration 53.2 fF
   fails, and 38.7 fF — the value the 0.2.0 deck put on the same net —
   gives +181.8 µs, close to the 208.8 µs `c78408fb` carries.
 - `ff_125c_*` (`BIAS_OK` never falls) rides on **resistance**. Collapsing
@@ -253,7 +254,7 @@ with only the `NBTOP`, `NA` and `NB` arms scaled to ×0.60 at all three
 Restoration still requires a DRC-clean layout and an 81/81 run at
 2.30 mV/µs on the resulting extraction.
 
-The measured baseline on the committed netlist covers 2.30 / 2.40 / 2.45 /
+The pre-restoration baseline covers 2.30 / 2.40 / 2.45 /
 2.50 mV/µs
 ([`20261220-001748-3ab4cff`](../sim/por-brownout-slew/records/20261220-001748-3ab4cff.md),
 [`20261220-002305-8a24156`](../sim/por-brownout-slew/records/20261220-002305-8a24156.md),

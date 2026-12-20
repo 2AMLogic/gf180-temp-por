@@ -187,15 +187,15 @@ corners, `resetn_ratio_min_in_dip` = 0.9987 at `ss_-40c_2.97v` and
 [`-postlayout-delta`](../records/20261214-183042-2fb9a79-postlayout-delta.md)
 companion names the same two schematic-to-extracted regressions.
 
-**The ladder on the committed netlist (#777).** The operator's ruling on #777
+**The pre-restoration ladder (#777).** The operator's ruling on #777
 was to fix the design before the spec, so the first question was which
 change to the extracted netlist moved the ratified rung. The control
 [`control/run_rung_shift_attribution.py`](../control/run_rung_shift_attribution.py)
 answers it in
 [`control/rung_shift_attribution_results.md`](../control/rung_shift_attribution_results.md):
 the rung moves at `6573e07c` (#317), the **klt 0.2.0 → 0.6.0 re-extraction
-of one and the same GDS**. Every version before it passes the two binding
-points and every version after it fails them, so the MiM-cap routes, the
+of one and the same GDS**. Every earlier measured version passes the two binding
+points and every subsequent version in that run fails them, so the MiM-cap routes, the
 DRC fixes, the taps, the 0.8.0 re-extraction and the compaction are not the
 cause. The older deck had put each net's interconnect on a dangling R-C leg
 on the sub-cells' nets only — no series resistance between a net's
@@ -206,11 +206,10 @@ deglitch node `xpor__NDG` (53.2 fF, against 38.7 fF in the older extraction;
 48 fF already passes), the `ff_125c` false-valid on the **series
 resistance** of `bias_core`'s error-amplifier nets, `xbias__NBTOP` above all.
 
-The four rungs on the committed extraction are the measured baseline for
-the layout restoration under #777. A DR-019 re-cost decision is conditional
-on DRC-clean restoration proving infeasible.
+The four rungs below were measured before the layout restoration under #777.
+A DR-019 re-cost decision was conditional on DRC-clean restoration proving infeasible.
 
-| Rung | August extraction (#188) | Committed extraction (klt 0.8.0) |
+| Rung | August extraction (#188) | Pre-restoration extraction (klt 0.8.0) |
 | ---: | ---: | ---: |
 | 2.30 mV/µs | 81/81 | 77/81 ([`20261214-183042-2fb9a79`](../records/20261214-183042-2fb9a79.md)) |
 | 2.40 mV/µs | 81/81 | 77/81 ([`20261220-001748-3ab4cff`](../records/20261220-001748-3ab4cff.md)) |
@@ -219,7 +218,7 @@ on DRC-clean restoration proving infeasible.
 
 It is the same four corners at every rung — `ss_-40c_2.97v` with
 `resetn_ratio_min_in_dip` ≈ 0.9986 and the three `ff_125c_*` points with
-`bias_ok_ratio_min_in_dip` ≈ 0.9989 — so on the committed netlist the
+`bias_ok_ratio_min_in_dip` ≈ 0.9989 — so on the pre-restoration netlist the
 failure band reaches down to the slowest rung tested and the derived
 boundary record
 [`20261220-002606-69ac3e9-boundary.md`](../records/20261220-002606-69ac3e9-boundary.md)
