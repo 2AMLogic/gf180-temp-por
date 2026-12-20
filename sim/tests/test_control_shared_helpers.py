@@ -909,6 +909,21 @@ class DerivedRecordRegenerationTests(unittest.TestCase):
     def test_schematic_boundary_record_reproduces_from_its_rungs(self):
         self._assert_boundary_reproduces("20260802-134958-dd0cd60-boundary.md", [])
 
+    def test_extracted_boundary_on_the_committed_netlist_reproduces_from_its_rungs(self):
+        """#777: the extracted ladder's boundary record carries a named record
+        at each of its four contested slews (the 2.30 mV/us re-run on the
+        compacted extraction, and the three rungs re-taken beside it), so the
+        re-run needs all four ``--use-record`` values to reproduce it."""
+        argv = ["--provenance", "extracted"]
+        for record in (
+            "20261214-183042-2fb9a79",
+            "20261220-001748-3ab4cff",
+            "20261220-002305-8a24156",
+            "20261220-002606-69ac3e9",
+        ):
+            argv += ["--use-record", record]
+        self._assert_boundary_reproduces("20261220-002606-69ac3e9-boundary.md", argv)
+
     def test_transition_band_preserves_the_archive_and_cites_it_in_new_reports(self):
         original = "20260802-134958-dd0cd60"
         later = "20260803-134958-dd0cd60"

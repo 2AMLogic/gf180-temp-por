@@ -115,6 +115,10 @@ EXPECTED_SLEW = {
     "20261207-231253-806dad2": 2.3,
     # the same rung re-run on the compacted extraction (#794)
     "20261214-183042-2fb9a79": 2.3,
+    # the 2.40 / 2.45 / 2.50 mV/us rungs re-taken on the compacted extraction (#777)
+    "20261220-001748-3ab4cff": 2.4,
+    "20261220-002305-8a24156": 2.45,
+    "20261220-002606-69ac3e9": 2.5,
 }
 
 #: The records each #251 re-run contests at 2.30 mV/us at its provenance: the
@@ -130,6 +134,44 @@ CONTESTED_BY_RERUN = {
         "20261214-183042-2fb9a79",
     ),
 }
+
+#: The #777 re-takes of the 2.40 / 2.45 / 2.50 mV/us rungs on the committed
+#: post-layout netlist. Each contests its #188 rung at that slew, so the
+#: extracted ladder refuses without a choice at four slews; a per-run choice
+#: that carries the re-takes drops the three #188 records.
+LADDER_RETAKE_RECORDS = (
+    "20261220-001748-3ab4cff",
+    "20261220-002305-8a24156",
+    "20261220-002606-69ac3e9",
+)
+CONTESTED_BY_RETAKE = (
+    "20260811-111307-0c68175",
+    "20260811-111125-794bf81",
+    "20260811-110956-0aae891",
+)
+
+
+def _ladder_choice(provenance: str) -> list[str]:
+    """The per-run ``--use-record`` values that resolve every contest on a
+    live ladder: the #251 re-run at 2.30 mV/us, plus -- extracted only --
+    the #777 re-takes."""
+    chosen = [RUNG_BEFORE_NUMBER_RECORDS[provenance]]
+    if provenance == "extracted":
+        chosen += list(LADDER_RETAKE_RECORDS)
+    return chosen
+
+
+def _dropped_by_choice(provenance: str) -> set[str]:
+    """The records ``_ladder_choice(provenance)`` leaves out of the ladder."""
+    dropped = set(CONTESTED_BY_RERUN[provenance])
+    if provenance == "extracted":
+        dropped |= set(CONTESTED_BY_RETAKE)
+    return dropped
+
+
+def _use_record_flags(values: list[str]) -> list[str]:
+    """``values`` as the repeatable flag spells them on a command line."""
+    return [part for value in values for part in (USE_RECORD_FLAG, value)]
 
 
 #: Spelled here rather than imported, so the tests pin the CLI surface a
@@ -580,25 +622,30 @@ class CommittedLadderChoiceTests(unittest.TestCase):
     """
 
     def test_each_ladder_carries_the_chosen_record_at_the_contested_slew(self):
-        for provenance, chosen in RUNG_BEFORE_NUMBER_RECORDS.items():
+        for provenance in rr.PROVENANCES:
+            chosen = _ladder_choice(provenance)
             with self.subTest(provenance=provenance):
-                ladder = rr.rungs_of(RECORDS_DIR, provenance, chosen=[chosen])
+                ladder = rr.rungs_of(RECORDS_DIR, provenance, chosen=chosen)
                 carried = [r.record_id for r in ladder]
-                self.assertEqual([r.record_id for r in ladder if r.slew_mvus == 2.3], [chosen])
-                for dropped in CONTESTED_BY_RERUN[provenance]:
+                self.assertEqual([r.record_id for r in ladder if r.slew_mvus == 2.3],
+                                 chosen[:1])
+                for record in chosen[1:]:
+                    self.assertIn(record, carried)
+                for dropped in _dropped_by_choice(provenance):
                     self.assertNotIn(dropped, carried)
 
     def test_every_other_rung_of_the_provenance_is_still_carried(self):
-        for provenance, chosen in RUNG_BEFORE_NUMBER_RECORDS.items():
+        for provenance in rr.PROVENANCES:
             with self.subTest(provenance=provenance):
                 committed = {
                     r.record_id for r in _committed_sources()
                     if r.provenance == provenance
                 }
-                ladder = rr.rungs_of(RECORDS_DIR, provenance, chosen=[chosen])
+                ladder = rr.rungs_of(RECORDS_DIR, provenance,
+                                     chosen=_ladder_choice(provenance))
                 self.assertEqual(
                     {r.record_id for r in ladder},
-                    committed - set(CONTESTED_BY_RERUN[provenance]),
+                    committed - _dropped_by_choice(provenance),
                 )
                 self.assertEqual(
                     [r.slew_mvus for r in ladder],
@@ -613,7 +660,7 @@ class CommittedLadderChoiceTests(unittest.TestCase):
                 message = cm.exception.code
                 self.assertIn("more than one rung at the same slew", message)
                 self.assertIn(RUNG_BEFORE_NUMBER_RECORDS[provenance], message)
-                for contested in CONTESTED_BY_RERUN[provenance]:
+                for contested in _dropped_by_choice(provenance):
                     self.assertIn(contested, message)
                 self.assertIn(USE_RECORD_FLAG, message)
 
@@ -700,14 +747,19 @@ class DerivedRecordChoiceTests(unittest.TestCase):
             self.assertNotIn(dropped, derived_from)
 
     def test_boundary_writes_a_new_record_citing_the_chosen_extracted_rung(self):
+        """The record is named after the chronologically last source it
+        carried -- with the #777 re-takes on the ladder, the newest of them,
+        not the #251 record the choice at 2.30 mV/us names."""
         chosen = RUNG_BEFORE_NUMBER_RECORDS["extracted"]
-        argv = ["--provenance", "extracted", "--use-record", chosen]
+        argv = ["--provenance", "extracted", *_use_record_flags(_ladder_choice("extracted"))]
         self.assertEqual(self._run(self.BOUNDARY, argv), 0)
-        derived = f"{chosen}-boundary.md"
+        derived = f"{LADDER_RETAKE_RECORDS[-1]}-boundary.md"
         self._assert_only_new_file(derived)
         derived_from = self._field(derived, "Derived from")
         self.assertIn(f"`{chosen}`", derived_from)
-        for dropped in CONTESTED_BY_RERUN["extracted"]:
+        for record in LADDER_RETAKE_RECORDS:
+            self.assertIn(f"`{record}`", derived_from)
+        for dropped in _dropped_by_choice("extracted"):
             self.assertNotIn(dropped, derived_from)
 
     def test_transition_band_writes_a_new_record_citing_the_chosen_schematic_rung(self):
@@ -725,19 +777,19 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         carry the ``--use-record`` value the re-run needs, since without it
         the script refuses on the same records."""
         schematic = RUNG_BEFORE_NUMBER_RECORDS["schematic"]
-        extracted = RUNG_BEFORE_NUMBER_RECORDS["extracted"]
-        for script, argv, suffix in (
-            (self.BOUNDARY, ["--use-record", schematic], "boundary"),
-            (self.BOUNDARY, ["--provenance", "extracted", "--use-record", extracted],
-             "boundary"),
-            (self.TRANSITION_BAND, ["--use-record", schematic], "transition-band"),
+        for script, provenance, suffix, newest in (
+            (self.BOUNDARY, "schematic", "boundary", schematic),
+            (self.BOUNDARY, "extracted", "boundary", LADDER_RETAKE_RECORDS[-1]),
+            (self.TRANSITION_BAND, "schematic", "transition-band", schematic),
         ):
+            argv = ([] if provenance == "schematic" else ["--provenance", provenance])
+            argv += _use_record_flags(_ladder_choice(provenance))
             with self.subTest(script=script, argv=argv):
                 self.assertEqual(self._run(script, argv), 0)
-                chosen = argv[-1]
-                selection = self._field(f"{chosen}-{suffix}.md", "Rung selection")
+                selection = self._field(f"{newest}-{suffix}.md", "Rung selection")
                 self.assertIn(USE_RECORD_FLAG, selection)
-                self.assertIn(f"`{chosen}`", selection)
+                for chosen in _ladder_choice(provenance):
+                    self.assertIn(f"`{chosen}`", selection)
 
     def test_the_other_ladders_choice_leaves_no_trace_in_this_record(self):
         """The same two values passed to the schematic record: only the

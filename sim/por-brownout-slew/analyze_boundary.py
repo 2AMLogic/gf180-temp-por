@@ -128,8 +128,11 @@ def main(argv: list[str] | None = None) -> int:
         f"which ANY corner failed ({binding[2]:.6g} mV/us), confirming "
         f"`design/bias_core.md`'s SS/-40C architectural prediction "
         f"(`spec/target-spec.md#por-brownout`'s own \"Binds at SS / -40 C\" "
-        f"note). Its own bracket: PASS up to {binding[1]:.6g} mV/us, FAIL "
-        f"from {binding[2]:.6g} mV/us."
+        f"note). Its own bracket: "
+        + (f"PASS up to {binding[1]:.6g} mV/us, FAIL "
+           if binding[1] is not None else
+           "no tested rung PASSes, FAIL ")
+        + f"from {binding[2]:.6g} mV/us."
     )
     if ratified is None:
         # A ladder with no clean 81/81 rung at all (#777: the extracted
