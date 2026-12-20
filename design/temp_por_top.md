@@ -264,6 +264,50 @@ gives no measured bound for this extraction. Under #777, the ladder goes
 to the operator for a DR-019 re-cost decision only if DRC-clean restoration
 proves infeasible.
 
+### The ratified rung restored on a DRC-clean layout (#777)
+
+The two loads the attribution isolated were each removed at its source, in
+the generator ([`layout/build_cells.py`](../layout/build_cells.py)):
+`bias_core`'s settle-detector tap `XRT` now sits directly above `XMOKB`, the
+device whose gate reads it, instead of closing the resistor bank ~300 µm
+away, and `por_output_chain` draws the deglitch node `NDG` only between its
+own risers, with the `XCDG` escape landing between two of them
+([`design/bias_core.md`](bias_core.md), "Post-layout: the tap's own wire was
+part of it";
+[`design/por_output_chain.md`](por_output_chain.md)). On the re-extracted
+netlist `xbias__NBTOP` reads 1605 Ω with `RT`'s terminal 577 Ω from the hub
+(7972 Ω and 3986 Ω before) and `xpor__NDG` 27.9 fF (53.2 fF before), below
+the lightest rung of the attribution's ladder.
+
+**DRC and LVS.** Regenerated with the pinned `klt 0.8.0`
+(`bash layout/run_checks.sh bias_core por_output_chain temp_por_top`): DRC
+clean, LVS match and every applicable negative control detected on all three
+cells; the top cell's `klt erc` supply read still at `erc_finding_count: 0`
+and its `DF.13_LV` tap-distance measurement passing on all eight Nwell
+islands, each re-pinned to the new top-level GDS (`sha256:fec5706f…`) by
+`signoff/check.py`.
+
+**The rung.** Record
+[`20261220-043415-d865fa6`](../sim/por-brownout-slew/records/20261220-043415-d865fa6.md)
+re-runs 2.30 mV/µs on the restored extraction (full 81-point grid, batch
+fleet, 3 jobs) and reads **81/81 PASS**: at `ss_-40c_2.97v`
+`resetn_ratio_min_in_dip` = −1.93e-05 against ≤ 0.1 (0.9987 before), and at
+the three `ff_125c_*` supplies `bias_ok_ratio_min_in_dip` ≤ −1.6e-06 against
+≤ 0.5 (0.9989 before). `analyze_boundary.py --provenance extracted
+--use-record 20261220-043415-d865fa6` derives
+[`20261220-043415-d865fa6-boundary`](../sim/por-brownout-slew/records/20261220-043415-d865fa6-boundary.md):
+every corner passes the rung, the ratified worst-case bound is 2.3 mV/µs,
+and DR-019's bound stands as ratified — no re-cost is needed. The record's
+[`-postlayout-delta`](../sim/por-brownout-slew/records/20261220-043415-d865fa6-postlayout-delta.md)
+companion against the schematic record `20260811-211339-551a860` re-evaluates
+every check on both records' points and finds no regression: each of the five
+checked measurements reads ok → ok at every corner.
+
+**Not re-run.** The other post-layout experiments of the table above still
+describe the extraction before this change; each record stays frozen against
+its own netlist snapshot. Re-running them on the restored extraction is
+outside #777's scope.
+
 ### What "extracted" means for this assembly
 
 > **Update, 2026-08-19 (#259, #270).** The one ideal device described below

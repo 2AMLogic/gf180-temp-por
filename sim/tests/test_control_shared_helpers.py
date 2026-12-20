@@ -1137,6 +1137,16 @@ class DerivedRecordRegenerationTests(unittest.TestCase):
         self.assertIn("0 corner(s) show a FAIL", report)
         self.assertIn("| `ff_125c_3.30v` | (none tested) | 2.3 | no |", report)
 
+    def test_the_restored_extractions_boundary_reproduces_from_its_rung(self):
+        """#777: the restored extraction's ladder is one rung, named by
+        ``--use-record``; it is the only rung on that DUT, so no other slew
+        needs a choice."""
+        argv = ["--provenance", "extracted", "--use-record", "20261220-043415-d865fa6"]
+        self._assert_boundary_reproduces("20261220-043415-d865fa6-boundary.md", argv)
+        report = (self.records / "20261220-043415-d865fa6-boundary.md").read_text()
+        self.assertIn("rung `e-slew-2.30mvus`, 2.3 mV/us -- 81/81 PASS", report)
+        self.assertIn("every corner passed every tested rung", report)
+
     def test_transition_band_preserves_the_archive_and_cites_it_in_new_reports(self):
         original = "20260802-134958-dd0cd60"
         later = "20260803-134958-dd0cd60"

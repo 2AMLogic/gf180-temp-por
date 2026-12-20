@@ -226,6 +226,24 @@ boundary record
 reports that no tested rung passes 81/81 on this extraction. The August
 3.40 and 3.46 mV/µs results remain in the August ladder.
 
+**The ratified rung restored (#777).** The restoration that baseline was
+measured for removed the two loads the attribution isolated:
+`bias_core`'s tap `XRT` is drawn beside the gate that reads it and
+`por_output_chain` draws `NDG` only between its own risers
+([`design/temp_por_top.md`](../../../design/temp_por_top.md), "The ratified
+rung restored on a DRC-clean layout"). Record
+[`20261220-043415-d865fa6`](../records/20261220-043415-d865fa6.md) re-runs
+the 2.30 mV/µs rung on the re-extracted netlist (DUT sha256 `28915254…`) and
+reads **81/81**: `resetn_ratio_min_in_dip` = −1.9e-05 at `ss_-40c_2.97v` and
+`bias_ok_ratio_min_in_dip` ≤ −1.6e-06 at the three `ff_125c_*` points. It is
+the only rung measured on that extraction, so
+`analyze_boundary.py --provenance extracted --use-record 20261220-043415-d865fa6`
+derives
+[`20261220-043415-d865fa6-boundary.md`](../records/20261220-043415-d865fa6-boundary.md)
+with every corner passing the one rung and the ratified bound unchanged at
+2.30 mV/µs. The table above stays the baseline it was taken on; no other
+rung has been run on the restored extraction.
+
 ## Where the result lands
 
 - Per-corner bracket table + binding-corner identification:
@@ -268,6 +286,8 @@ python3 sim/por-brownout-slew/analyze_boundary.py --provenance extracted \
     --use-record 20261220-001748-3ab4cff \
     --use-record 20261220-002305-8a24156 \
     --use-record 20261220-002606-69ac3e9
+python3 sim/por-brownout-slew/analyze_boundary.py --provenance extracted \
+    --use-record 20261220-043415-d865fa6
 python3 sim/por-brownout-slew/analyze_transition_band.py \
     --use-record 20260811-211339-551a860
 ```

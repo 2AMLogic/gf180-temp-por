@@ -1336,12 +1336,50 @@ extraction and 5 % on the klt 0.8.0 one. What is left over is what the three
 lumped shunts leave out — the extraction's larger drawn junction areas, the
 other nets' parasitics and the star model's series arms.
 
-The arithmetic is first-order but it closes: `NDGP` carries 34.1 fF and swings
-~2.46 V when `XMDGPI` turns on (3.63 V down to the 1.17 V it tracks mid-ramp),
-so it dumps ~84 fC; the falling ramp itself only has to move ~181 fC (`CDG`
-242 fF plus the extraction's 53.2 fF on `NDG`, across the schematic's 0.613 V
-journey). **A tail node carrying one seventh of `CDG` moves half the dwell**,
-because it swings four times as far as the ramp does.
+**`NDG`'s own shunt moved again, and this time it decided a ratified rung
+(#777).** The table above is the klt 0.8.0 extraction as #761 re-ran it.
+Between the August extraction the falling-slew bound was ratified on
+(`20260811-211601-431ce50`, 81/81 at 2.30 mV/µs) and every re-run since
+(77/81: `20261205-124849-4f1c558`, `20261207-231253-806dad2`,
+`20261214-183042-2fb9a79` and #802's four-rung ladder), `NDG`'s lumped
+ground capacitance went from 38.7 fF to 53.2 fF, and the deglitch dwell
+being `charge / starved tail current`, that is the dwell's own time
+constant. The attribution is a one-variable control
+([`sim/por-brownout-slew/control/rung_shift_attribution_results.md`](../sim/por-brownout-slew/control/rung_shift_attribution_results.md),
+#802). Its part A dates the step to #317, the same GDS re-extracted on the
+klt 0.6.0 whose per-net star is the first model to put a net's wire
+resistance in its current path: at `ss` / −40 °C / 2.97 V, the binding
+corner, `RESETn` reaches valid-low with +209.7 µs of dip window to spare on
+the August netlist, 39.7 µs after the window has closed on that one, and
+10.5 µs after on the committed netlist the bound fails on today. Its part B
+splits the two loads that model added, and for this corner it is the
+**capacitance** that carries it: with every arm in the netlist collapsed and
+every capacitor kept the margin is 7.7 µs, with every capacitor removed and
+every arm kept, 391.6 µs. Removing this node's interconnect alone flips the
+corner back (`n-ndg`, +350.4 µs), one of four nets in the block whose does,
+and part B4a walks that one capacitance with everything else as extracted —
+30, 38.7, 45, 48, 53.2 and 60 fF read +234.6, +181.8, +118.3, +72.4, −10.5
+and −85.6 µs — about 6 µs of window per femtofarad at the light end and
+14–16 at the heavy end.
+
+What made the node heavier was not the devices; it was the track. This cell
+draws one Poly2 track per net the full row width, and used to route `XCDG`'s
+bottom plate to an anchor past the row's right edge, so `NDG` carried ~224 µm
+of 0.4 µm Poly2 edge to edge to join four risers that span 106 µm. Since #777
+`NDG` is drawn only between its own risers and `XCDG`'s escape lands between
+the two leftmost of them — `XMDGPI`'s drain and `XMG1P`'s gate, both this
+net's own — under a build-time check that no other net's riser crosses there
+([`layout/README.md`](../layout/README.md) § "`por_output_chain`"). The node
+reads 27.9 fF and 2155 Ω where the superseded layout read 53.2 fF and 4056 Ω,
+below the lightest rung of the ladder above, and on the restored extraction
+the 2.30 mV/µs rung passes 81/81 again
+([`20261220-043415-d865fa6`](../sim/por-brownout-slew/records/20261220-043415-d865fa6.md)),
+`ss_-40c_2.97v` included. DR-019's bound stands as ratified.
+
+**The corner's margin is the node's capacitance, and the trade is steep.**
+Two things follow for anyone who touches this node. Each femtofarad laid on
+`NDG` is bought straight out of the falling-slew envelope at the ladder's own
+rate, and the drawn track, not `CDG`, is where the femtofarads went.
 
 ### Whether `CDG` has to grow: measured, and no
 
