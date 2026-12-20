@@ -684,6 +684,61 @@ reproduces from the schematic byte-for-byte, and `build_tb.py --check` proves
 the simulated fragment is that netlist plus a committed stimulus file, not a
 hand-inlined copy that has since drifted.
 
+## DR-031 revision: chopped amplifier, gain mirror, trim re-balance
+
+Schematic-level record of the revision [DR-031](../spec/decision-records/DR-031-temp-core-chopped-amplifier-and-gain-fix.md) chose after DR-029 measured the amplifier offset and gain terms over budget (2026-12-20). Layout is **not** redrawn for it: everything below is schematic-level evidence, `layout/tests` is red against this schematic until the cell is redrawn, and the post-layout section further down describes the previous netlist.
+
+### What changed
+
+| Block | Before | After |
+| --- | --- | --- |
+| Error amplifier inputs | `NA`/`NB` straight to the `XMI1`/`XMI2` gates | input commutator `XCI1`–`XCI4` (nfet 2 µm/0.5 µm) between `NA`/`NB` and `GA`/`GB` |
+| Amplifier output | pair drains straight to the `XML1`/`XML2` mirror inputs | output commutator `XCO1`–`XCO4` (nfet 2 µm/0.5 µm) between `D1`/`D2` and `N1`/`N2` |
+| Clock | none | current-starved three-stage ring (`XRSP0`–`2`, `XRSPM0`–`2`, `XRSNM0`–`2`, `XRSNS0`–`2`, `XRCK0`–`2` 5 µm × 5 µm MIM), tapered starved buffers `XB1`–`XB3`, cross-coupled NOR drivers `XG1`/`XG2` giving the non-overlapping phases `P1`/`P2` |
+| Clock bias | — | `PB`-mirrored legs local to the cell (1:8 against `XMT`'s tail leg), no new tap on `IBIAS`; cut off by the `EN`-gated devices (`XMENPB`, `XMDNOB`, `XMDP1`/`XMDP2`, `XMDR1`/`XMDR2`) |
+| Commutation hold | — | tail capacitor `XNTC` 16 µm × 16 µm MIM on `NT` |
+| PTAT post-filter | stray only | `XCF` 150 µm × 150 µm MIM (≈45 pF) across `R2`: `R2`·`XCF` ≈ 23 µs |
+| Gain mirror | `XMP1`/`XMP2`/`XMP3` pfet 8 µm/4 µm | pfet 16 µm/8 µm (4× the area, W/L unchanged); `XMPC1`–`3` cascodes unchanged |
+| `R1` | 21.6 kΩ, 2 µm wide | 21.6 kΩ, 4 µm wide |
+| `R2` ladder | 2 µm wide, LSB 0.25 %, range 15.7 % | 4 µm wide, shorted segments halved against `XR2F`: LSB 0.12 %, range 7.86 %, nominal `R2` and `K0` unchanged |
+
+No pin or port was added. The loop is now clocked, so the two `op`-based benches became transient time averages with an `EN` step (`sim/temp-core-designer-check/`, `sim/temp-core-startup/`), and the loop-gain fork holds the chopper in a static phase for its `.ac` sweep.
+
+### Measured against DR-031
+
+Three deterministic PVT records on the batch fleet, full 216- or 81-point grids, 216/216 and 81/81 points each: `sim/temp-core-designer-check/records/20261220-051908-5631386.md`, `sim/temp-core-startup/records/20261220-041718-0f5260a.md`, `sim/temp-core-loop-stability/records/20261220-041718-0f5260a.md`. The "before" column is the superseded record of the same bench. `sim/temp-por-top-release/` was **not** re-recorded (see "Open" below).
+
+| Quantity | DR-031 | Measured, schematic level | Before | Verdict |
+| --- | --- | --- | --- | --- |
+| Iq added by the clock and switches | +0.4–0.6 µA nominal, ≤1.2 µA at FF/+125 °C | **+0.77 µA** at `tt_27c_3.30v` (11.68 vs 10.91 µA), **+1.12 µA** at `ff_125c_3.63v` (17.20 vs 16.09 µA) | — | inside the guard band |
+| `iq_ua` over the grid | <20 µA | **8.65–17.20 µA**, max at `ff_125c_3.63v` | 8.09–16.09 µA | **met, 14 % margin** (was 19 %) |
+| Disabled state (DR-010) | unchanged | own draw ≤0.82 nA, out of `IBIAS` ≤0.15 nA, both through the cold start | ≤0.70 nA, ≤0.15 nA | **holds** |
+| Chop frequency | ≈100 kHz (estimate) | **104–153 kHz** | — | as estimated |
+| Ripple at `PTAT` | **≤1 mV pk-pk** | **0.42–2.07 mV**, above 1 mV at **106 of 216** points, worst `ff_-40c_3.63v`; 10 of 81 in the startup bench, all at −40 °C | n/a | **not met** |
+| Residual offset after chopping | ≤50 µV at 3σ (#453's Monte Carlo) | systematic residue \|`V(NA)` − `V(NB)`\| **−11.7…+39.8 µV**, max at `ff_60c_3.63v` | ≤5.1 µV | systematic part alone is 8× the unchopped figure; the 3σ figure is open |
+| Trim LSB and range | ≈0.12 %, ≈±3.9 % | **0.111–0.122 %**, **7.77–7.85 %** total | 0.229–0.242 %, 15.6–15.7 % | as decided |
+| Untrimmed error, systematic | — | −0.39…+0.30 °C | −0.37…+0.32 °C | unchanged |
+| Supply sensitivity | — | **−0.236…+0.144 °C** worst point, 71 % of the ±0.33 °C bound | −0.055…+0.015 °C | passes, 4× worse |
+| Loop phase margin | — | **19.5–33.9°** (worst `ff_-40c`), gain margin 3.2–5.7 dB, crossover 0.49–0.98 MHz | 26.0–37.6°, 4.7–7.3 dB, 0.65–1.42 MHz | 5–7° less; the commutation kicks ring longer |
+| Start time, `EN` to `PTAT` > 0.5 V | order 10 µs (estimate) | **12–30 µs** (bound 500 µs) | 3.0–4.7 µs | slower by the `R2`·`XCF` charge |
+| Cold start vs brownout restart | — | within **±3.1 ppm** (bound ±100 ppm) | ±0.8 ppm | holds |
+| 10 MΩ pad load on `PTAT` | — | −4.5…−7.3 % normally, **−66…−68 % at `ss_-40c`** (all three supplies) | −4.6…−8.4 % | **regression at one corner** |
+
+### What the ripple is, and what bounds it
+
+The residue is a charge kick per commutation, not the offset square wave: each `P1`/`P2` edge feeds charge through the output-switch overlap capacitance into `N1`/`N2`, the second stage rings at about 1 MHz for 1–2 µs (the phase margin above is why it rings that long), and the mirror copies that current into `XCF`. Local single-point probes (debug runs, not records) at `ff_-40c_3.63v` scale it exactly as 1/`C`: `XCF` 45 → 90 → 125 pF gives 1.94 → 1.11 → 0.76 mV.
+
+The filter cannot simply be enlarged. Cold-start settling scales with the same capacitance, at ≈0.5 µs/pF (`tt`) to ≈0.7 µs/pF (`ss`), and the designer-check window averages 300–400 µs after an `EN` step at 20 µs: it is settled only up to about 50 pF at `ss`. At 90 pF the `tt_27c` point is still 0.2 % low at 325 µs; at 125 pF the `ss` points are 0.5–0.6 mV adrift across a 600–700 µs window. Meeting ≤1 mV at the fast corners needs `XCF` ≥125 pF **and** a settling window of about 1 ms (three times the bench time), or a change that shortens the start or shrinks the kick. Kick-side levers were tried in the same probes and none helped: halving either commutator's width (≤3 %), a 0.29 pF capacitor on `N2` (52 % worse), and 1.8–2.8× the Miller capacitance (≤10 %).
+
+The `ss_-40c` pad-load regression is a latch, not gain error: with only the 10 MΩ load on the `CTAT` pad (≈78 nA out of `XQ1`'s emitter) the loaded copy settles into a large-signal limit cycle at about 1 MHz (`PG` swinging 2.05–2.63 V) with `PTAT` at 0.37 V. The load on `PTAT` alone gives the expected −5.8 %. Why that corner has no margin against it is not yet understood.
+
+### Open
+
+- Ripple ≤1 mV pk-pk and the `ss_-40c` pad-load latch above. No limit was edited; both are reported for a decision.
+- `sim/temp-por-top-release/` has no record on this netlist: with the clocked core one 27-corner fleet job runs longer than the fleet's 3600 s job lifetime, and the launches this step did get were refused for capacity (`batch_no_capacity`).
+- The Monte Carlo benches (`sim/temp-accuracy-mc`, `-vt`, `-mc-defect`) embed the new netlist but still take an `op`, which a clocked core does not have; #453 converts them.
+- `aoffs_uv` and `ptat_ripple_mv` are new measurements; their checks carry DR-031's figures so a miss is visible rather than silent.
+
 ## Out of scope here, on purpose
 
 - **Mismatch / Monte Carlo** — issue #15. Everything above is deterministic
@@ -695,7 +750,8 @@ hand-inlined copy that has since drifted.
   the ratified-spec testbench suite, which runs on the real assembled path.
 - **Chopping** — DR-005 rejected it for wave 1 (Iq, clock, ripple). Not an
   oversight; see the error budget for the specific evidence that would
-  reopen it.
+  reopen it. DR-029 produced that evidence and DR-031 reopened it: the cell
+  is chopped since the "DR-031 revision" section above.
 - **Output buffer** — DR-005's separate `temp_buffer` cell, not in the
   wave-1 hierarchy. The pad load spec above is the consequence.
 - **Layout matching** — issue #17. The 8:1 PNP array and the `R2/R1` ratio
