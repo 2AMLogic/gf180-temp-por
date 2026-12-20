@@ -58,6 +58,7 @@ DUT_SHA = re.compile(
 sys.path.insert(0, str(REPO_ROOT / "sim"))
 sys.path.insert(0, str(EXPERIMENT_DIR))
 
+from harness import evidence_store  # noqa: E402
 from harness.report import RecordExists, write_exclusive  # noqa: E402
 
 from _rung_record import (  # noqa: E402
@@ -66,27 +67,46 @@ from _rung_record import (  # noqa: E402
 )
 
 
+def recorded_fragment(record_id: str, record: str, expected_sha: str) -> bytes:
+    """Recover the measured fragment from legacy evidence, clean Git, or DR-030."""
+    snapshot = EXPERIMENT_DIR / "netlist-snapshots" / f"{record_id}.spice"
+    manifest = REPO_ROOT / evidence_store.manifest_relpath(EXPERIMENT_DIR.name, record_id)
+    if snapshot.is_file() and not manifest.exists():
+        data = snapshot.read_bytes()
+    else:
+        commit = re.search(r"^- git: `([0-9a-f]{40})` on `[^\n]+` \(clean\)$", record, re.M)
+        if commit:
+            try:
+                fragment = subprocess.check_output(
+                    ["git", "show", f"{commit[1]}:{EXTRACTED_FRAGMENT}"],
+                    cwd=REPO_ROOT, stderr=subprocess.DEVNULL,
+                )
+            except (FileNotFoundError, subprocess.CalledProcessError):
+                pass  # The manifest still identifies the measured snapshot.
+            else:
+                if hashlib.sha256(fragment).hexdigest() == expected_sha:
+                    return fragment
+        try:
+            data = evidence_store.fetch_snapshot(
+                REPO_ROOT, REPO_ROOT / "sim" / ".work", EXPERIMENT_DIR.name, record_id,
+            )
+        except (evidence_store.EvidenceStoreError, OSError) as exc:
+            raise SystemExit(f"{record_id}: cannot recover frozen snapshot: {exc}") from None
+
+    # The frozen snapshot adds four metadata lines to the measured fragment.
+    fragment = data.split(b"\n", 4)[-1]
+    if hashlib.sha256(fragment).hexdigest() != expected_sha:
+        raise SystemExit(f"{record_id}: testbench differs from the recorded sha256")
+    return fragment
+
+
 def extracted_dut_sha(rung: Rung) -> str:
     """Read the DUT source hash from the exact testbench used for this rung."""
     record = (RECORDS_DIR / f"{rung.record_id}.md").read_text()
     expected = re.search(r"^- Testbench netlist sha256: `([0-9a-f]{64})`$", record, re.M)
-    snapshot = EXPERIMENT_DIR / "netlist-snapshots" / f"{rung.record_id}.spice"
-    if snapshot.is_file():
-        # The frozen snapshot adds four metadata lines to the testbench.
-        fragment = snapshot.read_bytes().split(b"\n", 4)[-1]
-    else:
-        commit = re.search(r"^- git: `([0-9a-f]{40})` on `[^\n]+` \(clean\)$", record, re.M)
-        if not commit:
-            raise SystemExit(f"{rung.record_id}: no frozen snapshot or clean run commit")
-        result = subprocess.run(
-            ["git", "show", f"{commit[1]}:{EXTRACTED_FRAGMENT}"],
-            cwd=REPO_ROOT, capture_output=True,
-        )
-        if result.returncode:
-            raise SystemExit(f"{rung.record_id}: testbench unavailable at run commit {commit[1]}")
-        fragment = result.stdout
-    if not expected or hashlib.sha256(fragment).hexdigest() != expected[1]:
-        raise SystemExit(f"{rung.record_id}: testbench differs from the recorded sha256")
+    if not expected:
+        raise SystemExit(f"{rung.record_id}: missing testbench sha256")
+    fragment = recorded_fragment(rung.record_id, record, expected[1])
     dut = DUT_SHA.search(fragment)
     if not dut:
         raise SystemExit(f"{rung.record_id}: testbench lacks the extracted DUT sha256")

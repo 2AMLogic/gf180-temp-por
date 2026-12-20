@@ -352,6 +352,13 @@ def netlist_versions() -> list[Version]:
     """Every first-parent commit of ``HEAD``'s history that changed the
     extracted netlist, oldest first, each with the `klt` build and GDS sha its
     own header names."""
+    # A shallow boundary looks like an addition of every file in its tree,
+    # even when that commit did not change the extracted netlist.
+    shallow = subprocess.check_output(
+        ["git", "rev-parse", "--is-shallow-repository"], cwd=REPO_ROOT, text=True,
+    ).strip()
+    if shallow != "false":
+        raise SystemExit("Attribution needs full Git history. Run git fetch --unshallow and retry.")
     log = subprocess.check_output(
         ["git", "log", "--first-parent", "--reverse",
          "--format=%H%x09%cs%x09%s", "HEAD", "--", DUT_REL],
@@ -887,6 +894,7 @@ def main(argv: list[str] | None = None) -> int:
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args(argv)
 
+    versions = netlist_versions()
     toolchain = None
     if not args.report_only:
         toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, need_ngspice=False)
@@ -898,16 +906,16 @@ def main(argv: list[str] | None = None) -> int:
     # after publication. Keep filtered runs for inspection.
     if args.only:
         stage = Path(tempfile.mkdtemp(prefix="debug-", dir=scratch))
-        return campaign(args, stage, toolchain)
+        return campaign(args, stage, toolchain, versions)
 
     with tempfile.TemporaryDirectory(prefix="run-", dir=scratch) as tmp:
         try:
-            return campaign(args, Path(tmp), toolchain)
+            return campaign(args, Path(tmp), toolchain, versions)
         except (OSError, json.JSONDecodeError, KeyError) as exc:
             raise SystemExit(f"Cannot verify the attribution run: {exc}") from exc
 
 
-def campaign(args, stage: Path, toolchain) -> int:
+def campaign(args, stage: Path, toolchain, versions: list[Version]) -> int:
     fragment_rel = band.FRAGMENT.relative_to(REPO_ROOT).as_posix()
     manifest_rel = band.MANIFEST.relative_to(REPO_ROOT).as_posix()
     sources = {DUT_REL: EXTRACTED, fragment_rel: band.FRAGMENT, manifest_rel: band.MANIFEST}
@@ -920,7 +928,6 @@ def campaign(args, stage: Path, toolchain) -> int:
     staged = stage if args.only else stage / CONTROL_REL
     manifest = cliutil.load_manifest(stage / manifest_rel)
     source_sha = inputs[DUT_REL]
-    versions = netlist_versions()
     if not args.report_only and not args.only and versions[-1].digest != source_sha:
         raise SystemExit(f"{DUT_REL}: DUT differs from the last committed extraction in the history table")
     hist_arms = build_history(versions, staged / "netlists", source_sha)

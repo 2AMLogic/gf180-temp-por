@@ -41,9 +41,11 @@ written to.
 from __future__ import annotations
 
 import contextlib
+import functools
 import importlib.util
 import io
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -812,6 +814,71 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         before = self._snapshot()
         self.assertIn("record ID collision", self._refusal(self.BOUNDARY, august))
         self.assertEqual(self._snapshot(), before)
+
+    def test_august_archive_replays_beside_a_dirty_or_unavailable_stored_rung(self):
+        from harness import evidence_store, report
+        from harness.testbench import Testbench
+        from testutil import FAKE_BROKER_ENV, fake_klt_get
+
+        mod = _load(EXPERIMENT_DIR / self.BOUNDARY, "analyze_boundary")
+        august = "20260811-111437-88888f3"
+        december = "20261205-124849-4f1c558"
+        for path in self.records.glob("202612*.md"):
+            if path.stem != december:
+                path.unlink()
+        shutil.copy(RECORDS_DIR / f"{august}-boundary.md", self.records)
+
+        # Supply the bytes named by the actual December manifest through the
+        # artifact-get stand-in. The replay checkout lacks its run commit.
+        root = self.records / "checkout"
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        fragment = root / mod.EXTRACTED_FRAGMENT
+        fragment.parent.mkdir(parents=True)
+        fragment.write_bytes(subprocess.check_output(
+            ["git", "show", f"4f1c5587:{mod.EXTRACTED_FRAGMENT}"], cwd=REPO_ROOT,
+        ))
+        experiment = fragment.parent.parent
+        tb = Testbench(fragment.parent, fragment.stem, fragment)
+        snapshot = report.write_netlist_snapshot(tb, experiment, december, root / "fixture")
+        manifest = evidence_store.manifest_relpath(experiment.name, december)
+        (root / manifest).parent.mkdir(parents=True)
+        shutil.copy(REPO_ROOT / manifest, root / manifest)
+        name = f"{experiment.name}/{december}/netlist-snapshots/{december}.spice"
+        measured = snapshot.read_bytes()
+        objects = {name: measured.replace(b"* Frozen", b"* Broken", 1)}
+        get = fake_klt_get(objects)
+        fetch = functools.partial(evidence_store.fetch_snapshot, klt=sys.executable,
+                                  env=FAKE_BROKER_ENV, run=get)
+        args = ["--provenance", "extracted", "--use-record", august]
+        record = self.records / f"{december}.md"
+        clean = record.read_text()
+        with unittest.mock.patch.object(mod, "REPO_ROOT", root), \
+                unittest.mock.patch.object(mod, "RECORDS_DIR", self.records), \
+                unittest.mock.patch.object(evidence_store, "fetch_snapshot", fetch), \
+                contextlib.redirect_stdout(io.StringIO()):
+            before = self._snapshot()
+            # A changed header leaves the fragment intact but invalidates the object.
+            with self.assertRaisesRegex(SystemExit, "differs from its artifact manifest"):
+                mod.main(args)
+            self.assertEqual(self._snapshot(), before)
+            objects[name] = measured
+            for state in ("(clean)", "(dirty)"):
+                with self.subTest(state=state):
+                    record.write_text(clean.replace("(clean)", state))
+                    before = self._snapshot()
+                    self.assertEqual(mod.main(args), 0)
+                    with self.assertRaisesRegex(SystemExit, "one extracted DUT"):
+                        mod.main([*args, "--use-record", december])
+                    self.assertEqual(self._snapshot(), before)
+            # The second replay can use the verified cache. No corner logs
+            # or unrelated run were requested.
+            self.assertEqual([cmd[3] for cmd in get.calls if cmd[-1] != "--help"],
+                             [f"{root / manifest}#{name}"] * 2)
+            record.write_text(record.read_text().replace(tb.netlist_sha256, "0" * 64))
+            before = self._snapshot()
+            with self.assertRaisesRegex(SystemExit, "differs from the recorded sha256"):
+                mod.main(args)
+            self.assertEqual(self._snapshot(), before)
 
     def test_boundary_reuses_august_schematic_archive_with_a_named_rung(self):
         archive = "20260802-134958-dd0cd60-boundary.md"

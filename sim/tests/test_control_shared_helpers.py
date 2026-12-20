@@ -558,6 +558,33 @@ class ReportRegenerationTests(unittest.TestCase):
         for name in (rsa.RUN_NAME, rsa.RESULTS_NAME):
             shutil.copy(self.CONTROL / name, self.out)
 
+    def test_shallow_history_preserves_attribution_report_and_receipt(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        shallow = self.out / "shallow"
+        # Borrow the object store to avoid copying the project's evidence into
+        # the fixture. Git still cuts the first-parent log at the depth-one tip.
+        common = subprocess.check_output(
+            ["git", "rev-parse", "--git-common-dir"], cwd=REPO_ROOT, text=True,
+        ).strip()
+        subprocess.run(
+            ["git", "clone", "-q", "--depth=1", "--no-checkout", "--reference",
+             str(REPO_ROOT / common), REPO_ROOT.as_uri(), str(shallow)], check=True,
+        )
+        control = shallow / rsa.CONTROL_REL
+        control.mkdir(parents=True)
+        archive = {name: (self.CONTROL / name).read_bytes()
+                   for name in (rsa.RESULTS_NAME, rsa.RUN_NAME)}
+        for name, data in archive.items():
+            (control / name).write_bytes(data)
+        with unittest.mock.patch.object(rsa, "REPO_ROOT", shallow), \
+                unittest.mock.patch.object(rsa, "CONTROL_DIR", control), \
+                unittest.mock.patch.object(rsa.cliutil, "locate_backend_toolchain") as toolchain:
+            for args in (["--backend", "batch"], ["--report-only"]):
+                with self.subTest(args=args), self.assertRaisesRegex(SystemExit, "full Git history"):
+                    rsa.main(args)
+                self.assertEqual({p.name: p.read_bytes() for p in control.iterdir()}, archive)
+            toolchain.assert_not_called()
+
     def test_rung_shift_report_reproduces_from_saved_deck_provenance(self):
         import harness
 

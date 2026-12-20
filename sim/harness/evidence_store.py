@@ -234,14 +234,78 @@ def publish(
     return dest
 
 
+def _matches_entry(data: bytes, entry: Mapping) -> bool:
+    return len(data) == entry["size"] and hashlib.sha256(data).hexdigest() == entry["sha256"]
+
+
 def _is_fetched(path: Path, entry: Mapping) -> bool:
     """True when ``path`` already holds exactly the bytes ``entry`` names."""
     try:
         if path.stat().st_size != entry["size"]:
             return False
-        return hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"]
+        return _matches_entry(path.read_bytes(), entry)
     except OSError:
         return False
+
+
+def _manifest_entries(repo_root: Path, rel: Path) -> list[dict]:
+    try:
+        text = (repo_root / rel).read_text()
+    except (OSError, UnicodeError) as exc:
+        raise EvidenceStoreError(f"{rel.as_posix()}: cannot be read ({exc})") from None
+    entries, errors = validate_manifest(text, rel.as_posix())
+    if errors:
+        raise EvidenceStoreError("\n".join(errors))
+    return entries
+
+
+def _get_entry(repo_root: Path, manifest: Path, entry: dict, path: Path,
+               klt: str, run: Callable) -> None:
+    cmd = [
+        klt, "artifact", "get", f"{manifest}#{entry['name']}", "-o", str(path), "--force",
+    ]
+    try:
+        proc = run(cmd, capture_output=True, text=True, cwd=repo_root)
+    except OSError as exc:
+        raise EvidenceStoreError(f"cannot run {klt!r}: {exc}") from None
+    if proc.returncode != 0:
+        raise EvidenceStoreError(
+            f"`klt artifact get` failed for {entry['name']} (exit {proc.returncode}); "
+            f"not fetched: {(proc.stderr or proc.stdout).strip()}"
+        )
+
+
+def fetch_snapshot(
+    repo_root: Path, work_dir: Path, experiment: str, record_id: str, *,
+    klt: str = "klt", env: Mapping[str, str] | None = None,
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> bytes:
+    """Read only this run's frozen snapshot, verifying the complete stored object."""
+    manifest_rel = manifest_relpath(experiment, record_id)
+    rel = Path(STAGE_SNAPSHOTS) / f"{record_id}.spice"
+    name = f"{experiment}/{record_id}/{rel.as_posix()}"
+    matches = [e for e in _manifest_entries(repo_root, manifest_rel) if e["name"] == name]
+    if len(matches) != 1:
+        raise EvidenceStoreError(f"{manifest_rel}: expected exactly one snapshot named {name}")
+    entry = matches[0]
+    cached = fetch_dir_for(work_dir, experiment, record_id) / rel
+    staged = stage_dir_for(work_dir, experiment, record_id) / rel
+    local = repo_root / "sim" / experiment / rel
+    for path in (cached, staged, local):
+        try:
+            data = path.read_bytes()
+        except FileNotFoundError:
+            continue
+        if _matches_entry(data, entry):
+            return data
+
+    preflight(verb="get", klt=klt, env=env, run=run)
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    _get_entry(repo_root, repo_root / manifest_rel, entry, cached, klt, run)
+    data = cached.read_bytes()
+    if not _matches_entry(data, entry):
+        raise EvidenceStoreError(f"{name}: snapshot differs from its artifact manifest")
+    return data
 
 
 def fetch_logs(
@@ -273,13 +337,7 @@ def fetch_logs(
     """
     rel = manifest_relpath(experiment, record_id)
     manifest = repo_root / rel
-    try:
-        text = manifest.read_text()
-    except (OSError, UnicodeError) as exc:
-        raise EvidenceStoreError(f"{rel.as_posix()}: cannot be read ({exc})") from None
-    entries, errors = validate_manifest(text, rel.as_posix())
-    if errors:
-        raise EvidenceStoreError("\n".join(errors))
+    entries = _manifest_entries(repo_root, rel)
     prefix = f"{experiment}/{record_id}/{STAGE_CORNERS}/"
     logs = [
         entry
@@ -301,16 +359,5 @@ def fetch_logs(
         path = log_dir / entry["name"][len(prefix):]
         if _is_fetched(path, entry):
             continue
-        cmd = [
-            klt, "artifact", "get", f"{manifest}#{entry['name']}", "-o", str(path), "--force",
-        ]
-        try:
-            proc = run(cmd, capture_output=True, text=True, cwd=repo_root)
-        except OSError as exc:
-            raise EvidenceStoreError(f"cannot run {klt!r}: {exc}") from None
-        if proc.returncode != 0:
-            raise EvidenceStoreError(
-                f"`klt artifact get` failed for {entry['name']} (exit {proc.returncode}); "
-                f"not fetched: {(proc.stderr or proc.stdout).strip()}"
-            )
+        _get_entry(repo_root, manifest, entry, path, klt, run)
     return log_dir
