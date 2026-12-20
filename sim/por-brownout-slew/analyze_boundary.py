@@ -21,7 +21,8 @@ source record's own table.
 
 Writes ``records/<latest-record-id>-boundary.md``, citing every source
 record it read. Does not supersede any of them (a derived record is not a
-correction).
+correction). An existing archive is reused only if its sources and report
+reproduce byte for byte in its recorded format.
 
 Where a rung and its re-run both sit at one slew, the ladder is refused
 until ``--use-record`` names the one to carry (repeat it once per contested
@@ -54,7 +55,10 @@ DUT_SHA = re.compile(
 # EXPERIMENT_DIR too, so the sibling _rung_record import below resolves
 # however this script was loaded -- sys.path[0] is only this directory when
 # it is run directly, and sim/tests/ loads this script by path (#720).
+sys.path.insert(0, str(REPO_ROOT / "sim"))
 sys.path.insert(0, str(EXPERIMENT_DIR))
+
+from harness.report import RecordExists, write_exclusive  # noqa: E402
 
 from _rung_record import (  # noqa: E402
     PROVENANCES, Rung, add_use_record_argument, band_extent, corner_brackets,
@@ -163,13 +167,20 @@ def main(argv: list[str] | None = None) -> int:
             f"was run against the {args.provenance} netlist; this ladder does "
             "not mix provenances (#188)."
         )
-    if dut_sha and args.use_record:
+    sources_start = len(lines)
+    sources = derived_from_lines(rungs, "analyze_boundary.py")
+    selection = args.use_record
+    if dut_sha and any(r.record_id in selection for r in rungs):
+        # Each of these IDs selects the same extraction. Record the full set
+        # of carried rungs so equivalent choices reproduce the same archive.
+        selection = [r.record_id for r in rungs]
         lines.append(f"- **Extracted DUT sha256**: `{dut_sha}`")
-    lines.extend(derived_from_lines(rungs, "analyze_boundary.py"))
+    lines.extend(sources)
     # Only when --use-record carried a rung of this ladder, for the same
     # reason as the provenance line above: a default run renders exactly
     # the committed record.
-    lines.extend(use_record_lines(rungs, args.use_record))
+    lines.extend(use_record_lines(rungs, selection))
+    sources_end = len(lines)
     lines.append("")
     if binding is None:
         lines.append("- **Binding corner**: every corner passed every tested rung.")
@@ -309,8 +320,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     lines.append("")
 
-    out_path.write_text("\n".join(lines))
-    print(f"wrote {out_path}")
+    report = "\n".join(lines)
+    try:
+        write_exclusive(out_path, report)
+        print(f"wrote {out_path}")
+    except RecordExists:
+        archived = out_path.read_bytes()
+        # The original extracted archives predate the DUT and selection
+        # bullets. Compare their complete source list, table and prose too.
+        legacy = "\n".join(lines[:sources_start] + sources + lines[sources_end:])
+        if archived != report.encode("utf-8") and not (dut_sha and archived == legacy.encode("utf-8")):
+            raise SystemExit(f"{out_path}: record ID collision with a different archived boundary") from None
+        print(f"reused {out_path}")
     if binding is not None:
         print(f"first corner failure: {binding.min_fail:.6g} mV/us")
     print(f"ratified bound: {ratified:.6g} mV/us" if ratified is not None

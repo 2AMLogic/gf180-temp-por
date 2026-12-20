@@ -791,6 +791,28 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         for record_id in DECEMBER_LADDER_CHOICE:
             self.assertIn(f"`{record_id}`", sources)
 
+    def test_boundary_preserves_existing_archives_for_extraction_choices(self):
+        for archive in RECORDS_DIR.glob("*-boundary.md"):
+            shutil.copy(archive, self.records)
+        before = self._snapshot()
+        for record_id in DECEMBER_LADDER_CHOICE:
+            with self.subTest(record_id=record_id):
+                self.assertEqual(self._run(self.BOUNDARY, [
+                    "--provenance", "extracted", "--use-record", record_id,
+                ]), 0)
+                self.assertEqual(self._snapshot(), before)
+
+        august = ["--provenance", "extracted", "--use-record", "20260811-111437-88888f3"]
+        self.assertEqual(self._run(self.BOUNDARY, august), 0)
+        self.assertEqual(self._snapshot(), before)
+
+        # Dropping an earlier source changes the ladder but keeps its latest
+        # record ID. Neither the legacy archive nor any other record may change.
+        (self.records / "20260811-063855-6d69544.md").unlink()
+        before = self._snapshot()
+        self.assertIn("record ID collision", self._refusal(self.BOUNDARY, august))
+        self.assertEqual(self._snapshot(), before)
+
     def test_boundary_requires_choices_only_for_repeated_slews_on_the_selected_dut(self):
         argv = ["--provenance", "extracted", "--use-record", "20260811-110825-73ef5e3"]
         message = self._refusal(self.BOUNDARY, argv)

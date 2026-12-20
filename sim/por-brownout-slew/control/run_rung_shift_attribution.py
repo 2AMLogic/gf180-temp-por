@@ -72,6 +72,9 @@ OUTPUTS, regenerated on every run:
 ``--only`` saves debug decks and logs under ``batch/debug-*/``. A full
 report requires all expected logs and their verdict measurements, plus the
 saved deck headers identifying the PDK and harness used to run them.
+Full runs stage their inputs, decks and logs privately. The published
+rung_shift_attribution_run.json pins the complete set by SHA-256.
+Report-only verifies these pins before replacing the results file.
 
 The `rsa-` prefix keeps this control's files out of the `a-`/`b-`, `pl-` and
 `na-` namespaces of the three sibling controls.
@@ -86,10 +89,13 @@ Stdlib only, no virtualenv required.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import importlib.util
+import json
 import math
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -124,8 +130,11 @@ rna = _load(CONTROL_DIR / "run_net_attribution.py", "run_net_attribution")
 band = rna.band
 
 EXTRACTED = rna.EXTRACTED
+DUT_REL = EXTRACTED.relative_to(REPO_ROOT).as_posix()
+CONTROL_REL = CONTROL_DIR.relative_to(REPO_ROOT)
 PREFIX = "rsa"
 RESULTS_NAME = "rung_shift_attribution_results.md"
+RUN_NAME = "rung_shift_attribution_run.json"
 
 #: The rung in question -- DR-019's ratified bound, quoted, not re-derived.
 SLEW_MVUS = 2.30
@@ -189,8 +198,7 @@ class Variant:
     key: str
     section: str                  # fleet group == one deck-list request
     title: str
-    #: The DUT netlist. `None` => the committed extraction itself.
-    netlist: Path | None
+    netlist: Path
     points: tuple[Point, ...]
     note: str = ""
 
@@ -207,7 +215,7 @@ class Version:
     digest: str
 
 
-def _write(netlist_dir: Path, key: str, text: str, note: str = "") -> Path:
+def _write(netlist_dir: Path, key: str, text: str, source_sha: str, note: str = "") -> Path:
     """Write one variant DUT netlist under ``netlists/``, behind a header
     that says what was done to the committed extraction to make it."""
     netlist_dir.mkdir(exist_ok=True)
@@ -215,8 +223,8 @@ def _write(netlist_dir: Path, key: str, text: str, note: str = "") -> Path:
     header = [
         f"* {path.name} -- variant for run_rung_shift_attribution.py (#777); not the DUT of any record",
         f"* {note}" if note else "* see the script's PART A table",
-        f"* source: {EXTRACTED.relative_to(REPO_ROOT).as_posix()} "
-        f"(sha256 {hashlib.sha256(EXTRACTED.read_bytes()).hexdigest()})",
+        f"* source: {DUT_REL} "
+        f"(sha256 {source_sha})",
         "* GENERATED -- do not edit; re-run the script.",
         "*",
     ]
@@ -230,9 +238,9 @@ def _net_summary(shorted: dict) -> str:
     return f"{cards} card(s), {terms} terminal(s)"
 
 
-def cell_groups() -> dict[str, tuple[str, ...]]:
+def cell_groups(extracted: Path) -> dict[str, tuple[str, ...]]:
     """The cell groups, resolved against the netlist on disk (#214's rule)."""
-    parasitics = parasitics_by_net(EXTRACTED)
+    parasitics = parasitics_by_net(extracted)
     return {
         "por": rna.cell_nets(parasitics, "xpor__"),
         "bias": rna.cell_nets(parasitics, "xbias__")
@@ -277,23 +285,24 @@ def rescale(netlist: Path, kind: str, targets: dict[str, float | None],
     return "\n".join(out) + "\n"
 
 
-def build_variants(netlist_dir: Path) -> list[Variant]:
+def build_variants(netlist_dir: Path, extracted: Path) -> list[Variant]:
     """PART B's arm list, each variant's netlist written under ``netlists/``."""
-    groups = cell_groups()
-    parasitics = parasitics_by_net(EXTRACTED)
+    groups = cell_groups(extracted)
+    parasitics = parasitics_by_net(extracted)
+    source_sha = runner.sha256_file(extracted)
     everything = groups["all"]
     ss = family_points(SS_40)
     ff = family_points(FF_125)
     both = ss + ff
     arms: list[Variant] = [Variant("ext", "b1", "the committed extraction, untouched",
-                                   EXTRACTED, both)]
+                                   extracted, both)]
 
     def short(key: str, section: str, title: str, nets, points, parts="rc", note=""):
-        text, shorted = rna.short_nets(EXTRACTED, tuple(nets), parts=parts)
+        text, shorted = rna.short_nets(extracted, tuple(nets), parts=parts)
         what = {"rc": "interconnect removed (arms collapsed, capacitors commented out)",
                 "r": "ARMS collapsed onto their hubs, every capacitor kept",
                 "c": "CAPACITANCE commented out, every arm kept"}[parts]
-        path = _write(netlist_dir, key, text, f"{title}: {what} -- {_net_summary(shorted)}")
+        path = _write(netlist_dir, key, text, source_sha, f"{title}: {what} -- {_net_summary(shorted)}")
         return Variant(key, section, title, path, tuple(points), note or _net_summary(shorted))
 
     # B1: which cell.
@@ -327,15 +336,15 @@ def build_variants(netlist_dir: Path) -> list[Variant]:
     # B4: how much -- a ladder on the carrier each family's failure rides on.
     ndg = parasitics["xpor__NDG"]["c_f"] * 1e15
     for target in NDG_C_F_TARGETS_FF:
-        text = rescale(EXTRACTED, "capacitance", {"xpor__NDG": target * 1e-15})
+        text = rescale(extracted, "capacitance", {"xpor__NDG": target * 1e-15})
         key = f"c-ndg-{target:g}ff"
         title = f"C(`xpor__NDG`) set to {target:g} fF (committed: {ndg:.1f} fF)"
-        arms.append(Variant(key, "b4", title, _write(netlist_dir, key, text, title), ss))
+        arms.append(Variant(key, "b4", title, _write(netlist_dir, key, text, source_sha, title), ss))
     for factor in AMP_R_FACTORS:
-        text = rescale(EXTRACTED, "resistance", {n: None for n in AMP_NETS}, factor=factor)
+        text = rescale(extracted, "resistance", {n: None for n in AMP_NETS}, factor=factor)
         key = f"r-amp-{factor:g}"
         title = f"the seven amplifier nets' arms scaled x{factor:g}"
-        arms.append(Variant(key, "b4", title, _write(netlist_dir, key, text, title), ff))
+        arms.append(Variant(key, "b4", title, _write(netlist_dir, key, text, source_sha, title), ff))
     return arms
 
 
@@ -343,17 +352,16 @@ def netlist_versions() -> list[Version]:
     """Every first-parent commit of ``HEAD``'s history that changed the
     extracted netlist, oldest first, each with the `klt` build and GDS sha its
     own header names."""
-    rel = EXTRACTED.relative_to(REPO_ROOT).as_posix()
     log = subprocess.check_output(
         ["git", "log", "--first-parent", "--reverse",
-         "--format=%H%x09%cs%x09%s", "HEAD", "--", rel],
+         "--format=%H%x09%cs%x09%s", "HEAD", "--", DUT_REL],
         cwd=REPO_ROOT, text=True,
     )
     versions = []
     for line in log.splitlines():
         sha, date, subject = line.split("\t", 2)
         text = subprocess.check_output(
-            ["git", "show", f"{sha}:{rel}"], cwd=REPO_ROOT, text=True
+            ["git", "show", f"{sha}:{DUT_REL}"], cwd=REPO_ROOT, text=True
         )
         klt = _HEADER_KLT.search(text)
         gds = _HEADER_GDS.search(text)
@@ -366,13 +374,12 @@ def netlist_versions() -> list[Version]:
     return versions
 
 
-def build_history(versions: list[Version], netlist_dir: Path) -> list[Variant]:
+def build_history(versions: list[Version], netlist_dir: Path, source_sha: str) -> list[Variant]:
     """PART A's arms: materialize each version's netlist from git."""
-    rel = EXTRACTED.relative_to(REPO_ROOT).as_posix()
     arms = []
     for v in versions:
-        text = subprocess.check_output(["git", "show", f"{v.sha}:{rel}"], cwd=REPO_ROOT, text=True)
-        path = _write(netlist_dir, f"hist-{v.sha[:8]}", text)
+        text = subprocess.check_output(["git", "show", f"{v.sha}:{DUT_REL}"], cwd=REPO_ROOT, text=True)
+        path = _write(netlist_dir, f"hist-{v.sha[:8]}", text, source_sha)
         arms.append(Variant(f"hist-{v.sha[:8]}", "a", v.subject, path, BINDING_POINTS))
     return arms
 
@@ -387,10 +394,10 @@ def deck_name(variant: Variant, point: Point) -> str:
 
 
 def compose(pdk, options: list[str], variant: Variant, point: Point, *,
-            deck_dir: Path | None = None) -> str:
+            deck_dir: Path | None = None, fragment: Path | None = None) -> str:
     corner, temp, vdd = point
     return band.deck(pdk, options, vdd, SLEW_MVUS, None, variant.netlist,
-                     corner_name=corner, temp_c=temp, deck_dir=deck_dir)
+                     corner_name=corner, temp_c=temp, deck_dir=deck_dir, fragment=fragment)
 
 
 def for_fleet(text: str, pdk, decks_dir: Path) -> tuple[str, tuple[Path, ...]]:
@@ -430,9 +437,8 @@ def for_fleet(text: str, pdk, decks_dir: Path) -> tuple[str, tuple[Path, ...]]:
     return "\n".join(out), tuple(dict.fromkeys(includes))
 
 
-def run(arms: list[Variant], pdk, options, args, batch, out_dir: Path) -> tuple[dict[str, dict[str, float]], dict[str, str]]:
-    """Compose and run every (variant, point) deck; ``{deck name: measurements}``
-    plus the fleet job id each deck came back on (empty locally)."""
+def run(arms: list[Variant], pdk, options, args, batch, out_dir: Path, fragment: Path) -> list[str]:
+    """Save the measured decks and logs and return any fleet job IDs."""
     pairs = [(v, p) for v in arms for p in v.points]
     if args.only:
         pairs = [(v, p) for v, p in pairs if args.only in deck_name(v, p)]
@@ -440,14 +446,15 @@ def run(arms: list[Variant], pdk, options, args, batch, out_dir: Path) -> tuple[
             raise SystemExit(f"--only {args.only!r} matches no deck")
     print(f"running {len(pairs)} decks at {SLEW_MVUS:g} mV/us on the {args.backend or 'default'} backend")
     decks_dir = out_dir / "decks"
-    jobs = [(deck_name(v, p), compose(pdk, options, v, p, deck_dir=decks_dir)) for v, p in pairs]
+    jobs = [(deck_name(v, p), compose(pdk, options, v, p, deck_dir=decks_dir, fragment=fragment))
+            for v, p in pairs]
     decks_dir.mkdir(exist_ok=True)
     (out_dir / "logs").mkdir(exist_ok=True)
     for name, text in jobs:
         (decks_dir / f"{name}.spice").write_text(text)
     if batch is None:
-        results = runner.run_decks(jobs, out_dir, args.jobs)
-        return results, {}
+        runner.run_decks(jobs, out_dir, args.jobs)
+        return []
 
     units = []
     for (variant, point), (name, text) in zip(pairs, jobs):
@@ -459,18 +466,10 @@ def run(arms: list[Variant], pdk, options, args, batch, out_dir: Path) -> tuple[
         ))
     batch.evidence_dir = batch.stage_root / "evidence"
     outcomes = klt_batch.run_decks(units, batch, jobs=args.jobs)
-    results: dict[str, dict[str, float]] = {}
-    job_of: dict[str, str] = {}
-    failed = []
-    for out in outcomes:
-        if not out.ok:
-            failed.append(f"{out.unit.key}: {out.message}")
-            continue
-        results[out.unit.key] = runner.parse_bare_measurements(out.text())
-        job_of[out.unit.key] = out.job_id
+    failed = [f"{out.unit.key}: {out.message}" for out in outcomes if not out.ok]
     if failed:
         raise SystemExit(f"{len(failed)} deck(s) did not come back clean:\n  " + "\n  ".join(failed))
-    return results, job_of
+    return sorted({out.job_id for out in outcomes})
 
 
 # --------------------------------------------------------------------------
@@ -511,11 +510,11 @@ def _family_cells(variant: Variant, res, family: Family, rst_bound: float, bok_b
     return cells
 
 
-def deck_provenance(names: list[str]) -> tuple[str, str]:
+def deck_provenance(names: list[str], evidence_dir: Path) -> tuple[str, str]:
     """Require a common PDK and harness in all of the measured decks."""
     by_provenance: dict[tuple[str, str], str] = {}
     for name in names:
-        path = CONTROL_DIR / "decks" / f"{name}.spice"
+        path = evidence_dir / "decks" / f"{name}.spice"
         try:
             with path.open() as deck:
                 next(deck, "")  # title
@@ -535,7 +534,7 @@ def deck_provenance(names: list[str]) -> tuple[str, str]:
     return next(iter(by_provenance))
 
 
-def write_results(manifest, arms, versions, hist_arms, res, job_of) -> None:
+def render_results(manifest, arms, versions, hist_arms, res, jobs, evidence_dir) -> str:
     names = [deck_name(variant, point) for variant in hist_arms + arms for point in variant.points]
     incomplete = []
     for name in names:
@@ -553,13 +552,14 @@ def write_results(manifest, arms, versions, hist_arms, res, job_of) -> None:
             + ("\n  …" if len(incomplete) > 10 else "")
         )
 
-    pdk, harness = deck_provenance(names)
+    pdk, harness = deck_provenance(names, evidence_dir)
     rst_bound = band.bound_for(manifest, band.RESETN_RATIO_KEY)
     bok_bound = band.bound_for(manifest, BIAS_OK_KEY)
-    parasitics = parasitics_by_net(EXTRACTED)
+    by_key = {v.key: v for v in arms}
+    extracted = by_key["ext"].netlist
+    parasitics = parasitics_by_net(extracted)
     total_c = sum(v["c_f"] for v in parasitics.values()) * 1e15
     total_r = sum(v["r_ohm"] for v in parasitics.values())
-    by_key = {v.key: v for v in arms}
     lines: list[str] = []
     add = lines.append
 
@@ -571,7 +571,7 @@ def write_results(manifest, arms, versions, hist_arms, res, job_of) -> None:
     add("")
     add(f"Rung: {SLEW_MVUS:g} mV/µs (DR-019's ratified `dVDD/dt|fall,max`), the 1.0 V / 50 µs dip of "
         "`../testbench/`. Committed extraction: `layout/postlayout/temp_por_top.spice`, sha256 "
-        f"`{runner.sha256_file(EXTRACTED)[:16]}…`, {len(parasitics)} parasitic-carrying nets, "
+        f"`{runner.sha256_file(extracted)[:16]}…`, {len(parasitics)} parasitic-carrying nets, "
         f"ΣC {total_c:.1f} fF, ΣR {total_r:.0f} Ω. pdk={pdk}, "
         f"harness={harness}.")
     add("")
@@ -655,7 +655,7 @@ def write_results(manifest, arms, versions, hist_arms, res, job_of) -> None:
     add("Each cell's whole interconnect removed, one cell at a time (the top-level nets a cell "
         "drives or receives named with it, as `run_net_attribution.py` groups them).")
     add("")
-    groups = cell_groups()
+    groups = cell_groups(extracted)
     add("| variant (run at both families) | nets | ΣC removed | ΣR removed | `ss_-40c` 2.97 / 3.30 / 3.63 V | `ff_125c` 2.97 / 3.30 / 3.63 V |")
     add("|---|---|---:|---:|---|---|")
     for key in ("ext", "por", "bias", "cmp", "temp", "all"):
@@ -810,26 +810,46 @@ def write_results(manifest, arms, versions, hist_arms, res, job_of) -> None:
              else "x" + v.key.split("-")[-1])
         cells.append(f"{f}: {verdict_at(v, ff_point)}")
     add(f"- The seven amplifier nets' arms at `{point_id(ff_point)}`: " + "; ".join(cells) + ".")
-    if job_of:
-        jobs = sorted(set(job_of.values()))
+    if jobs:
         add(f"- Fleet job(s): {', '.join('`' + j + '`' for j in jobs)} "
-            f"({len(res)} decks, backend batch).")
+            f"({len(names)} decks, backend batch).")
     add("")
     add("---")
     add("")
     add("A control, not a record (sim/README.md): two corner families, no claim about the "
         "81-point grid, no spec row touched. The grid evidence is in `../records/`.")
     add("")
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=CONTROL_DIR,
-                                     delete=False) as draft:
-        draft_path = Path(draft.name)
-        try:
-            draft.write("\n".join(lines))
-            draft.close()
-            draft_path.replace(CONTROL_DIR / RESULTS_NAME)
-        finally:
-            draft_path.unlink(missing_ok=True)
-    print(f"wrote {CONTROL_DIR / RESULTS_NAME}")
+    return "\n".join(lines)
+
+
+def campaign_files(variants: list[Variant], staged: Path, *, replay: bool) -> dict[str, str]:
+    """Hash the exact files used by the report. During replay, read private
+    copies of the saved deck/log pairs and check the reconstructed variants."""
+    hashes = {}
+    for folder in ("decks", "logs"):
+        (staged / folder).mkdir(exist_ok=True)
+    for variant in variants:
+        if variant.key != "ext":
+            rel = f"netlists/{variant.netlist.name}"
+            hashes[rel] = runner.sha256_file(variant.netlist)
+            # Historical variants are reconstructed from git on a fresh checkout.
+            archived = CONTROL_DIR / rel
+            if replay and (variant.section != "a" or archived.exists()):
+                if runner.sha256_file(archived) != hashes[rel]:
+                    raise SystemExit(f"{rel}: saved netlist differs from the measured variant")
+        for point in variant.points:
+            name = deck_name(variant, point)
+            for rel in (f"decks/{name}.spice", f"logs/{name}.log"):
+                if replay:
+                    shutil.copyfile(CONTROL_DIR / rel, staged / rel)
+                hashes[rel] = runner.sha256_file(staged / rel)
+    return hashes
+
+
+def verify_hashes(expected: dict, actual: dict) -> None:
+    for name in sorted(expected.keys() | actual.keys()):
+        if expected.get(name) != actual.get(name):
+            raise SystemExit(f"{name}: differs from the completed attribution run")
 
 
 # --------------------------------------------------------------------------
@@ -852,36 +872,89 @@ def main(argv: list[str] | None = None) -> int:
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args(argv)
 
+    toolchain = None
     if not args.report_only:
         toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, need_ngspice=False)
         if toolchain is None:
             return cliutil.EXIT_ENVIRONMENT
-        backend, pdk, _ = toolchain
-    manifest = cliutil.load_manifest(band.MANIFEST)
-    options = manifest["options"]
-
-    out_dir = CONTROL_DIR
+    scratch = CONTROL_DIR / "batch"
+    scratch.mkdir(exist_ok=True)
+    # Mirror the relative include paths so decks replay from control/decks
+    # after publication. Keep filtered runs for inspection.
     if args.only:
-        scratch = CONTROL_DIR / "batch"
-        scratch.mkdir(exist_ok=True)
-        out_dir = Path(tempfile.mkdtemp(prefix="debug-", dir=scratch))
-        print(f"debug decks and logs: {out_dir}")
+        stage = Path(tempfile.mkdtemp(prefix="debug-", dir=scratch))
+        return campaign(args, stage, toolchain)
 
+    with tempfile.TemporaryDirectory(prefix="run-", dir=scratch) as tmp:
+        try:
+            return campaign(args, Path(tmp), toolchain)
+        except (OSError, json.JSONDecodeError, KeyError) as exc:
+            raise SystemExit(f"Cannot verify the attribution run: {exc}") from exc
+
+
+def campaign(args, stage: Path, toolchain) -> int:
+    fragment_rel = band.FRAGMENT.relative_to(REPO_ROOT).as_posix()
+    manifest_rel = band.MANIFEST.relative_to(REPO_ROOT).as_posix()
+    sources = {DUT_REL: EXTRACTED, fragment_rel: band.FRAGMENT, manifest_rel: band.MANIFEST}
+    for rel, src in sources.items():
+        dest = stage / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+    inputs = {rel: runner.sha256_file(stage / rel) for rel in sources}
+    extracted = stage / DUT_REL
+    staged = stage if args.only else stage / CONTROL_REL
+    manifest = cliutil.load_manifest(stage / manifest_rel)
+    source_sha = inputs[DUT_REL]
     versions = netlist_versions()
-    hist_arms = build_history(versions, out_dir / "netlists")
-    arms = build_variants(out_dir / "netlists")
+    if not args.report_only and not args.only and versions[-1].digest != source_sha:
+        raise SystemExit(f"{DUT_REL}: DUT differs from the last committed extraction in the history table")
+    hist_arms = build_history(versions, staged / "netlists", source_sha)
+    arms = build_variants(staged / "netlists", extracted)
+    variants = hist_arms + arms
 
-    if args.report_only:
-        res = runner.read_bare_logs(CONTROL_DIR, f"{PREFIX}-*.log")
-        job_of: dict[str, str] = {}
-    else:
-        batch = (klt_batch.BatchConfig(pdk=pdk, stage_root=out_dir / "batch", klt=args.klt)
-                 if backend == klt_batch.BACKEND_BATCH else None)
-        all_arms = hist_arms + arms
-        res, job_of = run(all_arms, pdk, options, args, batch, out_dir)
+    if not args.report_only:
+        backend, pdk, _ = toolchain
+        batch = None
+        if backend == klt_batch.BACKEND_BATCH:
+            # Retain klt requests and receipts, including failed submissions.
+            batch_root = Path(tempfile.mkdtemp(prefix="fleet-", dir=CONTROL_DIR / "batch"))
+            batch = klt_batch.BatchConfig(pdk=pdk, stage_root=batch_root, klt=args.klt)
+        if args.only:
+            print(f"debug decks and logs: {staged}")
+        jobs = run(variants, pdk, manifest["options"], args, batch, staged,
+                   stage / fragment_rel)
         if args.only:
             return 0
-    write_results(manifest, arms, versions, hist_arms, res, job_of)
+
+    # A reader and a publisher must see the same generation. A terminated
+    # publisher leaves either a verifiable set or a hash mismatch.
+    with (CONTROL_DIR / "batch" / "rung-shift.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        receipt = CONTROL_DIR / RUN_NAME
+        if args.report_only:
+            saved = json.loads(receipt.read_text())
+            verify_hashes(saved["inputs"], inputs)
+            jobs = saved["jobs"]
+        hashes = campaign_files(variants, staged, replay=args.report_only)
+        if args.report_only:
+            verify_hashes(saved["files"], hashes)
+
+        res = runner.read_bare_logs(staged, f"{PREFIX}-*.log")
+        report = render_results(manifest, arms, versions, hist_arms, res, jobs, staged)
+        (staged / RESULTS_NAME).write_text(report)
+        verify_hashes(inputs, {rel: runner.sha256_file(src) for rel, src in sources.items()})
+        if not args.report_only:
+            (staged / RUN_NAME).write_text(json.dumps(
+                {"inputs": inputs, "files": hashes, "jobs": jobs}, indent=2, sort_keys=True,
+            ) + "\n")
+            for rel in hashes:
+                dest = CONTROL_DIR / rel
+                dest.parent.mkdir(exist_ok=True)
+                (staged / rel).replace(dest)
+        (staged / RESULTS_NAME).replace(CONTROL_DIR / RESULTS_NAME)
+        if not args.report_only:
+            (staged / RUN_NAME).replace(receipt)
+        print(f"wrote {CONTROL_DIR / RESULTS_NAME}")
     return 0
 
 

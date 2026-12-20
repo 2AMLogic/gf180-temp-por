@@ -247,7 +247,7 @@ def internal(node: str, flat: bool) -> str:
 def deck(pdk, options: list[str], vdd: float, slew_mvus: float,
          tmax_s: float | None, netlist: Path | None = None, *,
          corner_name: str | None = None, temp_c: float | None = None,
-         deck_dir: Path | None = None) -> str:
+         deck_dir: Path | None = None, fragment: Path | None = None) -> str:
     """One control deck. ``netlist`` defaults to the schematic export this
     control was written against; ``run_postlayout_margin.py`` (#188) passes
     the extracted post-layout netlist instead so both arms are measured by
@@ -256,12 +256,13 @@ def deck(pdk, options: list[str], vdd: float, slew_mvus: float,
     ``corner_name`` / ``temp_c`` override :data:`CORNER` / :data:`TEMP_C` for
     a caller that has to probe a second corner family (#777: the ``ff`` /
     125 C points the committed netlist fails at). Both default to this
-    module's own binding family, so every deck the existing callers compose
-    is unchanged. ``deck_dir`` is the base for relative includes."""
+    module's own binding family. ``deck_dir`` is the base for relative
+    includes, and ``fragment`` can name a frozen copy of the stimulus."""
     netlist = ASSEMBLY_NETLIST if netlist is None else netlist
     # The extracted netlist is a flat extraction of the assembled layout;
     # the schematic export instantiates the four cells. See internal().
     flat = netlist != ASSEMBLY_NETLIST
+    fragment = FRAGMENT if fragment is None else fragment
     corner_id = CORNER if corner_name is None else corner_name
     temperature = TEMP_C if temp_c is None else temp_c
     corner = corners_mod.CORNERS[corner_id]
@@ -294,7 +295,7 @@ def deck(pdk, options: list[str], vdd: float, slew_mvus: float,
         f".param t_margin={n(RECOVERY_MARGIN_S)}",
         f".param dip_v={DIP_V!r}",
         "",
-        *runner.deck_includes(deck_dir, FRAGMENT, netlist),
+        *runner.deck_includes(deck_dir, fragment, netlist),
         "",
     ]
     body = [
