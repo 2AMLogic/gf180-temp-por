@@ -360,7 +360,7 @@ m=1
 model=pfet_03v3
 spiceprefix=X}
 N 220 550 220 590 {}
-C {devices/lab_pin.sym} 220 590 0 0 {name=l94 lab=PTAT}
+C {devices/lab_pin.sym} 220 590 0 0 {name=l94 lab=PSENSE}
 N 180 520 120 520 {}
 C {devices/lab_pin.sym} 120 520 0 0 {name=l95 lab=PCAS}
 N 220 490 220 450 {}
@@ -374,7 +374,7 @@ nf=1
 m=1
 model=pfet_03v3
 spiceprefix=X}
-T {STARTUP KICK + ENABLE GATING  --  CURRENT-referenced dead-loop detector, not a level detector.\nXMSU4 is a 1:8 replica of the mirror leg (same gate PG), so it carries ~0.31 uA when the loop is\nalive and ~0 when it is dead; XMSU5 turns that into a gate voltage NR and XMSU2 mirrors it against\nXMSU1's ~25 nA IBIAS-referenced pull-up on ND. Alive: XMSU2 wins by >10x, ND ~ 0, kick idle.\nDead: XMSU4 delivers nothing, ND rises to VDD, XMSU3 pulls PG down and the loop starts.\nThe comparison is loop current vs. IBIAS current -- both scale together over PVT -- which is why\nthis survives the corners where an absolute-level detector cannot: V(NA) is a VBE, and a DEAD\ncore's VBE at -40 C (~0.48 V) is HIGHER than a LIVE core's VBE at 125 C (~0.46 V), so no fixed\nvoltage threshold on NA separates the two states across the rated range. The level-sensing\nversion of this block left a second stable DC solution that ngspice found at fs/-40 C and at\nboth resistor corners; see design/temp_core.md, "Startup".} -1100 620 0 0 0.4 0.4 {}
+T {STARTUP KICK + ENABLE GATING  --  CURRENT-referenced dead-loop detector, not a level detector.\nXMSU4 is a 1:8 replica of the mirror leg (same gate PG), so it carries ~0.31 uA when the loop is\nalive and ~0 when it is dead; XMSU5 turns that into a gate voltage NR. XMSU2 mirrors 0.3x the detector current\nagainst XMSU1's ~25 nA IBIAS-referenced pull-up on ND. The reduced ratio keeps the kick active at partial current.\nDead: XMSU4 delivers nothing, ND rises to VDD, XMSU3 pulls PG down and the loop starts.\nThe comparison is loop current vs. IBIAS current -- both scale together over PVT -- which is why\nthis survives the corners where an absolute-level detector cannot: V(NA) is a VBE, and a DEAD\ncore's VBE at -40 C (~0.48 V) is HIGHER than a LIVE core's VBE at 125 C (~0.46 V), so no fixed\nvoltage threshold on NA separates the two states across the rated range. The level-sensing\nversion of this block left a second stable DC solution that ngspice found at fs/-40 C and at\nboth resistor corners; see design/temp_core.md, "Startup".} -1100 620 0 0 0.4 0.4 {}
 N -980 810 -980 850 {}
 C {devices/lab_pin.sym} -980 850 0 0 {name=l98 lab=ND}
 N -1020 780 -1080 780 {}
@@ -400,7 +400,7 @@ N -740 780 -690 780 {}
 C {devices/lab_pin.sym} -690 780 0 0 {name=l105 lab=VSS}
 C {symbols/nfet_03v3.sym} -760 780 0 0 {name=MSU2
 L=2u
-W=2u
+W=0.6u
 nf=1
 m=1
 model=nfet_03v3
@@ -646,7 +646,7 @@ spiceprefix=X
 m=1}
 T {PTAT GAIN RESISTOR + 6-BIT TRIM LADDER  --  same ppolyf_u flavour as R1 (lowest |TC| of the\neight flavours measured in sim/devchar/SUMMARY.md), so absolute value and tempco cancel in\nthe R2/R1 ratio. R2(nominal) = 24 * R1. TRIM<5:0> are the switch gates: strapping one to VDD\nshorts its segment (lower gain), to VSS leaves it in circuit. 1 LSB = 0.237 % of R2, full\nrange -7.8 %/+7.8 % -- enough to null a +/-4.1 mV amplifier offset at the 25 C trim point.\nWave-1 code is 100000b: XSW5 gate to VDD, XSW4..XSW0 gates to VSS. The straps are a metal-1\nmask option in wave 1 and are the drop-in hook-up point for a fuse/OTP bit-cell array later;\nno trim pad exists or is needed (DR-002/DR-003 pinout).} -1100 1100 0 0 0.4 0.4 {}
 N -1000 1330 -1000 1370 {}
-C {devices/lab_pin.sym} -1000 1370 0 0 {name=l156 lab=PTAT}
+C {devices/lab_pin.sym} -1000 1370 0 0 {name=l156 lab=PSENSE}
 N -1000 1270 -1000 1230 {}
 C {devices/lab_pin.sym} -1000 1230 0 0 {name=l157 lab=T5}
 N -1020 1300 -1080 1300 {}
@@ -839,15 +839,10 @@ pair drains D1/D2 onto the mirror inputs N1/N2. P1 high: GA=NA, GB=NB, N1=D1, N2
 P2 high: crossed. Both low (the break-before-make gap): all eight switches open. NMOS
 switches pass the VBE-level (0.46..0.78 V) nodes with their gates at VDD. The input
 pair gates carry no DC current, so the input switches' Ron only sets an RC lag
-Ron*Cgg at the amplifier input -- which is why they are the wider set. XCF is the
-output post-filter: R2 (~516 kohm) into XCF is the ~22 us time constant that
-attenuates the chop-frequency ripple at the PTAT pad. No hold capacitor and no
-sampling phase: the loop stays closed and both pads stay valid (DR-031 section 1). XNTC holds the tail node NT steady through the gap:
-with both input switches open the pair cannot sink its tail current, and a bare
-NT node rises ~1 V in 30 ns and slams the pair into cutoff. XN1C does the same for
-the mirror input N1: in the gap the pair drains float, and the charge they collect
-(0.5 uA * gap) is dumped into N1/N2 at re-closing, where it becomes a
-gm-scaled current surge in XML2.}  -1100 1840 0 0 0.4 0.4 {}
+Ron*Cgg at the amplifier input. XNTC supports the tail node NT during the gap.
+At the mirror output, XCF1 shunts PSENSE (top of R2); XRPF feeds the pad and XCF
+shunts the pad to VSS. The two poles attenuate switching ripple with continuous
+DC drive to PTAT. XMENPT still discharges the external pad when disabled.}  -1100 1840 0 0 0.4 0.4 {}
 N -980 1870 -980 1830 {}
 C {devices/lab_pin.sym} -980 1830 0 0 {name=l220 lab=NA}
 N -1020 1900 -1060 1900 {}
@@ -968,13 +963,35 @@ nf=1
 m=1
 model=nfet_03v3
 spiceprefix=X}
+N -1480 2130 -1480 2090 {}
+C {devices/lab_pin.sym} -1480 2090 0 0 {name=l438 lab=PSENSE}
+N -1480 2190 -1480 2230 {}
+C {devices/lab_pin.sym} -1480 2230 0 0 {name=l439 lab=VSS}
+C {symbols/cap_mim_analog.sym} -1480 2160 0 0 {name=CF1
+W=95u
+L=95u
+model=cap_mim_2f0_m3m4_noshield
+spiceprefix=X
+m=1}
+N -1240 2190 -1240 2230 {}
+C {devices/lab_pin.sym} -1240 2230 0 0 {name=l440 lab=PSENSE}
+N -1240 2130 -1240 2090 {}
+C {devices/lab_pin.sym} -1240 2090 0 0 {name=l441 lab=PTAT}
+N -1260 2160 -1320 2160 {}
+C {devices/lab_pin.sym} -1320 2160 0 0 {name=l442 lab=VSS}
+C {symbols/ppolyf_u.sym} -1240 2160 0 0 {name=RPF
+W=2u
+L=900u
+model=ppolyf_u
+spiceprefix=X
+m=1}
 N -1000 2130 -1000 2090 {}
 C {devices/lab_pin.sym} -1000 2090 0 0 {name=l252 lab=PTAT}
 N -1000 2190 -1000 2230 {}
 C {devices/lab_pin.sym} -1000 2230 0 0 {name=l253 lab=VSS}
 C {symbols/cap_mim_analog.sym} -1000 2160 0 0 {name=CF
-W=150u
-L=150u
+W=116u
+L=116u
 model=cap_mim_2f0_m3m4_noshield
 spiceprefix=X
 m=1}

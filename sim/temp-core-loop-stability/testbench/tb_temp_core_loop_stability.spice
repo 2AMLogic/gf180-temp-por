@@ -58,7 +58,7 @@
 * ---- Provenance / resync -------------------------------------------------
 *
 * Forked from design/netlist/temp_core.spice (sha256
-* c50594b90b82f933d731bd0635b40ade995736dbebcbc5d844d2b96814b7b891, the same
+* 7ecb6e8b62e92708ee4b9f38f1578447e6571173fd5669120def2b2d6db6143d, the same
 * export sim/temp-core-designer-check/testbench/tb_temp_core.spice's header
 * cites as of this writing) by hand, changing exactly:
 *   1. `.subckt temp_core VDD VSS IBIAS EN PTAT CTAT` ->
@@ -81,13 +81,11 @@
 * sweep: `vph1`/`vph2` pin xdut.P1/P2 so phase 1 is closed (P1 = VDD,
 * P2 = VSS: GA=NA, GB=NB, N1=D1, N2=D2), i.e. the pre-chopper loop with the
 * two input switch pairs in series with the pair gates and the two output
-* switch pairs in series with the mirror inputs. That is the loop the
-* chopper closes inside each half-period, and the chop frequency (~100 kHz)
-* is two decades below this loop's unity-gain frequency, so the baseband loop
-* gain is the phase-frozen one. The ring and its buffers stay in the deck;
-* the two sources override their outputs. Phase 2 is the same circuit with
-* the pair's drains crossed; with mismatch off (deterministic corners) its
-* loop gain is phase 1's, so only phase 1 is swept.
+* switch pairs in series with the mirror inputs. The sources override the
+* driver outputs for the entire sweep. The gain, crossover and margins
+* describe the linearization at this phase-1 operating point. The running
+* chopper also has switching intervals and time-varying operating points;
+* this sweep measures neither the periodic loop gain nor its margins.
 *
 * Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
 * harness owns those (sim/harness/README.md). Parameters it supplies:
@@ -95,8 +93,8 @@
 
 * ---- stimulus: one enabled DUT, PG broken out for AC injection ----------
 * Effectively-unloaded pads (1 Tohm), same convention
-* sim/temp-core-designer-check/testbench/stimulus.spice branch 1 uses, so
-* this record's DC operating point is directly comparable to that one's.
+* sim/temp-core-designer-check/testbench/stimulus.spice branch 1 uses, for
+* comparable pad loading at the phase-1 operating point.
 vsup  vdd 0 dc {vdd_val}
 ven   en  0 dc {vdd_val}
 xdut  vdd 0 ibias en ptat ctat pg_fb temp_core_loopbreak
@@ -118,7 +116,7 @@ vph2  xdut.p2 0 dc 0
 ** sch_path: design/temp_core.sch (temp_core_loopbreak is a fork, not a
 ** re-export; do not regenerate this block from netlist.py)
 .subckt temp_core_loopbreak VDD VSS IBIAS EN PTAT CTAT PG_FB
-*.PININFO VDD:B VSS:B IBIAS:I EN:I PTAT:O CTAT:O PG_FB:I
+*.PININFO VDD:B VSS:B IBIAS:I EN:I PTAT:O CTAT:O
 XMBD IBIAS NBG VSS VSS nfet_03v3 L=2u W=4u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
 + ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
 XMPASS IBIAS EN NBG VSS nfet_03v3 L=0.5u W=2u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
@@ -163,11 +161,11 @@ XMPC2 NB PCAS M2D VDD pfet_03v3 L=1u W=8u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u'
 + ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
 XMP3 M3D PG VDD VDD pfet_03v3 L=8u W=16u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
 + ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
-XMPC3 PTAT PCAS M3D VDD pfet_03v3 L=1u W=8u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
+XMPC3 PSENSE PCAS M3D VDD pfet_03v3 L=1u W=8u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
 + ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
 XMSU1 ND PB VDD VDD pfet_03v3 L=8u W=1u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
 + ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
-XMSU2 ND NR VSS VSS nfet_03v3 L=2u W=2u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
+XMSU2 ND NR VSS VSS nfet_03v3 L=2u W=0.6u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
 + ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
 XMSU3 PG ND VSS VSS nfet_03v3 L=1u W=4u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
 + ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
@@ -197,7 +195,7 @@ XQ8F VSS VSS NC pnp_10p00x10p00 m=1
 XQ8G VSS VSS NC pnp_10p00x10p00 m=1
 XQ8H VSS VSS NC pnp_10p00x10p00 m=1
 XR1 NB NC VSS ppolyf_u r_width=4u r_length=242.42u m=1
-XR2F PTAT T5 VSS ppolyf_u r_width=4u r_length=5599.03u m=1
+XR2F PSENSE T5 VSS ppolyf_u r_width=4u r_length=5599.03u m=1
 XR2T5 T5 T4 VSS ppolyf_u r_width=4u r_length=233.07u m=1
 XR2T4 T4 T3 VSS ppolyf_u r_width=4u r_length=116.54u m=1
 XR2T3 T3 T2 VSS ppolyf_u r_width=4u r_length=58.28u m=1
@@ -233,8 +231,12 @@ XCO3 D1 P2 N2 VSS nfet_03v3 L=0.5u W=2u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' a
 + ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
 XCO4 D2 P2 N1 VSS nfet_03v3 L=0.5u W=2u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
 + ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
-XCF PTAT VSS cap_mim_2f0_m3m4_noshield c_width=150u c_length=150u m=1
+XCF1 PSENSE VSS cap_mim_2f0_m3m4_noshield c_width=95u c_length=95u m=1
+XRPF PSENSE PTAT VSS ppolyf_u r_width=2u r_length=900u m=1
+XCF PTAT VSS cap_mim_2f0_m3m4_noshield c_width=116u c_length=116u m=1
 XNTC NT VSS cap_mim_2f0_m3m4_noshield c_width=16u c_length=16u m=1
+XMENPB PB EN VDD VDD pfet_03v3 L=0.5u W=2u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
++ ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
 XOSC NOB PB VDD VDD pfet_03v3 L=4u W=2.5u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
 + ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
 XOSCD NOB NOB VSS VSS nfet_03v3 L=8u W=1u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'

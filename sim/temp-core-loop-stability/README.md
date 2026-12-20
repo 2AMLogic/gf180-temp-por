@@ -7,6 +7,11 @@ gain margin at the frequency the loop phase crosses zero. See
 for the topology this loop implements, and → "Loop stability" for the full
 account of what each record here establishes.
 
+The DR-031 schematic bench fixes P1 at VDD and P2 at VSS during the AC
+sweep. Its margins apply to phase 1. Stability with the chopper running
+requires a separate measurement. The extracted bench still targets the
+unchopped physical revision.
+
 ## Break construction
 
 The amplifier's own output node `PG` drives a cascoded PMOS mirror. Two of

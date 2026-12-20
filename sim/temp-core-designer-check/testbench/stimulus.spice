@@ -6,8 +6,8 @@
 * commutators in whatever static state the cross-coupled NORs resolve to.
 * Every enabled branch is therefore released with an EN step at 20 us
 * (RESETn releasing, the way the top level drives it) and measured as a
-* time average over 300..400 us in tb.json, after the loop, the chopper and
-* the PTAT filter (R2 * XCF, ~20 us) have settled. The disabled branch is
+* time average over 500..600 us in tb.json, after the loop, the chopper and
+* the two-pole PTAT filter have settled. The disabled branch is
 * unchanged (EN stays low). The measures are the same quantities as before,
 * as averages, plus the PTAT ripple and the chop frequency.
 * The other half is a verbatim copy of design/netlist/temp_core.spice,
@@ -28,7 +28,7 @@
 *            -> supply sensitivity, as a direct difference against branch 1.
 *   4. xld   a fourth DUT with a 10 Mohm pad load
 *            -> how much the missing output buffer costs, measured rather
-*               than argued (the PTAT node's source impedance is R2).
+*               than argued (the pad sees R2 plus XRPF).
 *   5. xL*   four standalone copies of the trim ladder at codes 0 / 32 / 33 /
 *            63, driven by an ideal 2.5 uA
 *            -> trim range, LSB size and monotonicity across the whole PVT
