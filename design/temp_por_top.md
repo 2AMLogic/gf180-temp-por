@@ -245,19 +245,24 @@ and a lumped capacitance on the hub.
   the kind of load that can move it. Scaled, the seven arms pass at ×0.5
   and fail at ×0.75.
 
-**Not restored here.** Both targets are layout work in two cells — take at
-least 5 fF of drawn capacitance off the `NDG` net (about 15 fF to recover
-the pre-#317 margin), and cut the series resistance of the `NBTOP`, `NA`
-and `NB` routes by more than half — followed by the full post-layout
-evidence chain. Neither is drawn, so the ladder was re-taken on the
-committed netlist at 2.30 / 2.40 / 2.45 / 2.50 mV/µs
+**Restoration baseline.** Tested examples for the two layout changes are
+48 fF on `NDG` and scaling all seven amplifier nets' arms to ×0.5. Local
+review controls also passed at 51.2 fF on `NDG` at `ss_-40c_2.97v` and
+with only the `NBTOP`, `NA` and `NB` arms scaled to ×0.60 at all three
+`ff_125c` supplies. These are sufficient values for the measured points.
+Restoration still requires a DRC-clean layout and an 81/81 run at
+2.30 mV/µs on the resulting extraction.
+
+The measured baseline on the committed netlist covers 2.30 / 2.40 / 2.45 /
+2.50 mV/µs
 ([`20261220-001748-3ab4cff`](../sim/por-brownout-slew/records/20261220-001748-3ab4cff.md),
 [`20261220-002305-8a24156`](../sim/por-brownout-slew/records/20261220-002305-8a24156.md),
 [`20261220-002606-69ac3e9`](../sim/por-brownout-slew/records/20261220-002606-69ac3e9.md))
-for the operator's DR-019 decision: the same four corners fail at every
-rung, and the derived boundary record
+with the same four failures at every rung. The derived boundary record
 [`20261220-002606-69ac3e9-boundary.md`](../sim/por-brownout-slew/records/20261220-002606-69ac3e9-boundary.md)
-reads no bound. `spec/` is unchanged and 2.30 mV/µs stands as ratified.
+gives no measured bound for this extraction. Under #777, the ladder goes
+to the operator for a DR-019 re-cost decision only if DRC-clean restoration
+proves infeasible.
 
 ### What "extracted" means for this assembly
 

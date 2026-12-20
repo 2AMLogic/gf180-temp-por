@@ -144,6 +144,7 @@ LADDER_RETAKE_RECORDS = (
     "20261220-002305-8a24156",
     "20261220-002606-69ac3e9",
 )
+DECEMBER_LADDER_CHOICE = ("20261214-183042-2fb9a79", *LADDER_RETAKE_RECORDS)
 CONTESTED_BY_RETAKE = (
     "20260811-111307-0c68175",
     "20260811-111125-794bf81",
@@ -748,19 +749,27 @@ class DerivedRecordChoiceTests(unittest.TestCase):
 
     def test_boundary_writes_a_new_record_citing_the_chosen_extracted_rung(self):
         """The record is named after the chronologically last source it
-        carried -- with the #777 re-takes on the ladder, the newest of them,
-        not the #251 record the choice at 2.30 mV/us names."""
-        chosen = RUNG_BEFORE_NUMBER_RECORDS["extracted"]
-        argv = ["--provenance", "extracted", *_use_record_flags(_ladder_choice("extracted"))]
+        carried, the newest of the #777 re-takes."""
+        argv = ["--provenance", "extracted", *_use_record_flags(DECEMBER_LADDER_CHOICE)]
         self.assertEqual(self._run(self.BOUNDARY, argv), 0)
         derived = f"{LADDER_RETAKE_RECORDS[-1]}-boundary.md"
         self._assert_only_new_file(derived)
         derived_from = self._field(derived, "Derived from")
-        self.assertIn(f"`{chosen}`", derived_from)
-        for record in LADDER_RETAKE_RECORDS:
+        for record in DECEMBER_LADDER_CHOICE:
             self.assertIn(f"`{record}`", derived_from)
         for dropped in _dropped_by_choice("extracted"):
-            self.assertNotIn(dropped, derived_from)
+            if dropped not in DECEMBER_LADDER_CHOICE:
+                self.assertNotIn(dropped, derived_from)
+        self.assertNotIn(RUNG_BEFORE_NUMBER_RECORDS["extracted"], derived_from)
+        for august in ("20260811-110825-73ef5e3", "20260811-063855-6d69544"):
+            self.assertNotIn(august, derived_from)
+
+    def test_boundary_refuses_choices_from_different_extractions(self):
+        argv = ["--provenance", "extracted", *_use_record_flags([
+            "20260811-211601-431ce50", *LADDER_RETAKE_RECORDS,
+        ])]
+        self.assertIn("one extracted DUT", self._refusal(self.BOUNDARY, argv))
+        self.assertEqual(self._snapshot(), self.before)
 
     def test_transition_band_writes_a_new_record_citing_the_chosen_schematic_rung(self):
         chosen = RUNG_BEFORE_NUMBER_RECORDS["schematic"]
@@ -783,13 +792,15 @@ class DerivedRecordChoiceTests(unittest.TestCase):
             (self.TRANSITION_BAND, "schematic", "transition-band", schematic),
         ):
             argv = ([] if provenance == "schematic" else ["--provenance", provenance])
-            argv += _use_record_flags(_ladder_choice(provenance))
+            chosen = (DECEMBER_LADDER_CHOICE if provenance == "extracted"
+                      else _ladder_choice(provenance))
+            argv += _use_record_flags(chosen)
             with self.subTest(script=script, argv=argv):
                 self.assertEqual(self._run(script, argv), 0)
                 selection = self._field(f"{newest}-{suffix}.md", "Rung selection")
                 self.assertIn(USE_RECORD_FLAG, selection)
-                for chosen in _ladder_choice(provenance):
-                    self.assertIn(f"`{chosen}`", selection)
+                for record_id in chosen:
+                    self.assertIn(f"`{record_id}`", selection)
 
     def test_the_other_ladders_choice_leaves_no_trace_in_this_record(self):
         """The same two values passed to the schematic record: only the

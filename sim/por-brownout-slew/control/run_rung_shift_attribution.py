@@ -35,8 +35,7 @@ gives every net two loads, its arms' resistance and its lumped/coupling
 capacitance, and `short_nets(..., parts=...)` takes either half or both away.
 Groups first (which cell), then the R/C split of the group (which kind of
 load), then one net at a time (which net), then a rescaling ladder around the
-carrier (how much of it the rung needs back -- the number a layout fix has to
-hit).
+carrier (tested values that restore each corner's measured response).
 
 WHAT IT CANNOT DECIDE
 
@@ -70,6 +69,9 @@ OUTPUTS, regenerated on every run:
     logs/rsa-<variant>-<point>.log    raw ngspice output, verbatim
     rung_shift_attribution_results.md the tables, read from those logs
 
+``--only`` saves debug decks and logs under ``batch/debug-*/``. A full
+report requires all expected logs and their verdict measurements.
+
 The `rsa-` prefix keeps this control's files out of the `a-`/`b-`, `pl-` and
 `na-` namespaces of the three sibling controls.
 
@@ -85,9 +87,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import math
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -119,7 +123,6 @@ rna = _load(CONTROL_DIR / "run_net_attribution.py", "run_net_attribution")
 band = rna.band
 
 EXTRACTED = rna.EXTRACTED
-NETLIST_DIR = CONTROL_DIR / "netlists"
 PREFIX = "rsa"
 RESULTS_NAME = "rung_shift_attribution_results.md"
 
@@ -203,11 +206,11 @@ class Version:
     digest: str
 
 
-def _write(key: str, text: str, note: str = "") -> Path:
+def _write(netlist_dir: Path, key: str, text: str, note: str = "") -> Path:
     """Write one variant DUT netlist under ``netlists/``, behind a header
     that says what was done to the committed extraction to make it."""
-    NETLIST_DIR.mkdir(exist_ok=True)
-    path = NETLIST_DIR / f"{PREFIX}-{key}.spice"
+    netlist_dir.mkdir(exist_ok=True)
+    path = netlist_dir / f"{PREFIX}-{key}.spice"
     header = [
         f"* {path.name} -- variant for run_rung_shift_attribution.py (#777); not the DUT of any record",
         f"* {note}" if note else "* see the script's PART A table",
@@ -273,7 +276,7 @@ def rescale(netlist: Path, kind: str, targets: dict[str, float | None],
     return "\n".join(out) + "\n"
 
 
-def build_variants() -> list[Variant]:
+def build_variants(netlist_dir: Path) -> list[Variant]:
     """PART B's arm list, each variant's netlist written under ``netlists/``."""
     groups = cell_groups()
     parasitics = parasitics_by_net(EXTRACTED)
@@ -289,7 +292,7 @@ def build_variants() -> list[Variant]:
         what = {"rc": "interconnect removed (arms collapsed, capacitors commented out)",
                 "r": "ARMS collapsed onto their hubs, every capacitor kept",
                 "c": "CAPACITANCE commented out, every arm kept"}[parts]
-        path = _write(key, text, f"{title}: {what} -- {_net_summary(shorted)}")
+        path = _write(netlist_dir, key, text, f"{title}: {what} -- {_net_summary(shorted)}")
         return Variant(key, section, title, path, tuple(points), note or _net_summary(shorted))
 
     # B1: which cell.
@@ -326,12 +329,12 @@ def build_variants() -> list[Variant]:
         text = rescale(EXTRACTED, "capacitance", {"xpor__NDG": target * 1e-15})
         key = f"c-ndg-{target:g}ff"
         title = f"C(`xpor__NDG`) set to {target:g} fF (committed: {ndg:.1f} fF)"
-        arms.append(Variant(key, "b4", title, _write(key, text, title), ss))
+        arms.append(Variant(key, "b4", title, _write(netlist_dir, key, text, title), ss))
     for factor in AMP_R_FACTORS:
         text = rescale(EXTRACTED, "resistance", {n: None for n in AMP_NETS}, factor=factor)
         key = f"r-amp-{factor:g}"
         title = f"the seven amplifier nets' arms scaled x{factor:g}"
-        arms.append(Variant(key, "b4", title, _write(key, text, title), ff))
+        arms.append(Variant(key, "b4", title, _write(netlist_dir, key, text, title), ff))
     return arms
 
 
@@ -362,13 +365,13 @@ def netlist_versions() -> list[Version]:
     return versions
 
 
-def build_history(versions: list[Version]) -> list[Variant]:
+def build_history(versions: list[Version], netlist_dir: Path) -> list[Variant]:
     """PART A's arms: materialize each version's netlist from git."""
     rel = EXTRACTED.relative_to(REPO_ROOT).as_posix()
     arms = []
     for v in versions:
         text = subprocess.check_output(["git", "show", f"{v.sha}:{rel}"], cwd=REPO_ROOT, text=True)
-        path = _write(f"hist-{v.sha[:8]}", text)
+        path = _write(netlist_dir, f"hist-{v.sha[:8]}", text)
         arms.append(Variant(f"hist-{v.sha[:8]}", "a", v.subject, path, BINDING_POINTS))
     return arms
 
@@ -382,13 +385,14 @@ def deck_name(variant: Variant, point: Point) -> str:
     return f"{PREFIX}-{variant.key}-{point_id(point)}"
 
 
-def compose(pdk, options: list[str], variant: Variant, point: Point) -> str:
+def compose(pdk, options: list[str], variant: Variant, point: Point, *,
+            deck_dir: Path | None = None) -> str:
     corner, temp, vdd = point
     return band.deck(pdk, options, vdd, SLEW_MVUS, None, variant.netlist,
-                     corner_name=corner, temp_c=temp)
+                     corner_name=corner, temp_c=temp, deck_dir=deck_dir)
 
 
-def for_fleet(text: str, pdk) -> tuple[str, tuple[Path, ...]]:
+def for_fleet(text: str, pdk, decks_dir: Path) -> tuple[str, tuple[Path, ...]]:
     """``text`` with exactly its file references respelled for transport.
 
     The same deck `runner.run_batch_decks` ships (#767): the PDK's two files
@@ -401,7 +405,6 @@ def for_fleet(text: str, pdk) -> tuple[str, tuple[Path, ...]]:
     root = f"$PDK_ROOT/{pdk.variant}"
     design = pdk.design_include.relative_to(pdk.path).as_posix()
     lib = pdk.model_lib.relative_to(pdk.path).as_posix()
-    decks_dir = CONTROL_DIR / "decks"
     includes: list[Path] = []
     out: list[str] = []
     for line in text.split("\n"):
@@ -426,7 +429,7 @@ def for_fleet(text: str, pdk) -> tuple[str, tuple[Path, ...]]:
     return "\n".join(out), tuple(dict.fromkeys(includes))
 
 
-def run(arms: list[Variant], pdk, options, args, batch) -> tuple[dict[str, dict[str, float]], dict[str, str]]:
+def run(arms: list[Variant], pdk, options, args, batch, out_dir: Path) -> tuple[dict[str, dict[str, float]], dict[str, str]]:
     """Compose and run every (variant, point) deck; ``{deck name: measurements}``
     plus the fleet job id each deck came back on (empty locally)."""
     pairs = [(v, p) for v in arms for p in v.points]
@@ -434,27 +437,27 @@ def run(arms: list[Variant], pdk, options, args, batch) -> tuple[dict[str, dict[
         pairs = [(v, p) for v, p in pairs if args.only in deck_name(v, p)]
         if not pairs:
             raise SystemExit(f"--only {args.only!r} matches no deck")
-    jobs = [(deck_name(v, p), compose(pdk, options, v, p)) for v, p in pairs]
-    decks_dir = CONTROL_DIR / "decks"
+    print(f"running {len(pairs)} decks at {SLEW_MVUS:g} mV/us on the {args.backend or 'default'} backend")
+    decks_dir = out_dir / "decks"
+    jobs = [(deck_name(v, p), compose(pdk, options, v, p, deck_dir=decks_dir)) for v, p in pairs]
     decks_dir.mkdir(exist_ok=True)
-    (CONTROL_DIR / "logs").mkdir(exist_ok=True)
+    (out_dir / "logs").mkdir(exist_ok=True)
     for name, text in jobs:
         (decks_dir / f"{name}.spice").write_text(text)
     if batch is None:
-        results = runner.run_decks(jobs, CONTROL_DIR, args.jobs)
+        results = runner.run_decks(jobs, out_dir, args.jobs)
         return results, {}
 
     units = []
     for (variant, point), (name, text) in zip(pairs, jobs):
-        shipped, includes = for_fleet(text, pdk)
+        shipped, includes = for_fleet(text, pdk, decks_dir)
         units.append(klt_batch.DeckUnit(
             key=name, group=f"{PREFIX}-{variant.section}",
-            text=shipped, log_path=CONTROL_DIR / "logs" / f"{name}.log",
+            text=shipped, log_path=out_dir / "logs" / f"{name}.log",
             includes=includes, timeout_s=args.timeout,
         ))
-    cfg = klt_batch.BatchConfig(pdk=pdk, stage_root=CONTROL_DIR / "batch", klt=args.klt)
-    cfg.evidence_dir = CONTROL_DIR / "batch" / "evidence"
-    outcomes = klt_batch.run_decks(units, cfg, jobs=args.jobs)
+    batch.evidence_dir = batch.stage_root / "evidence"
+    outcomes = klt_batch.run_decks(units, batch, jobs=args.jobs)
     results: dict[str, dict[str, float]] = {}
     job_of: dict[str, str] = {}
     failed = []
@@ -508,6 +511,24 @@ def _family_cells(variant: Variant, res, family: Family, rst_bound: float, bok_b
 
 
 def write_results(pdk, manifest, arms, versions, hist_arms, res, job_of) -> None:
+    incomplete = []
+    for variant in hist_arms + arms:
+        for point in variant.points:
+            name = deck_name(variant, point)
+            if name not in res:
+                incomplete.append(f"{name}: missing log")
+                continue
+            invalid = [key for key in ("vdd_pre", "rst_r_min", "bok_r_min")
+                       if not math.isfinite(res[name].get(key, math.nan))]
+            if invalid:
+                incomplete.append(f"{name}: missing or invalid {', '.join(invalid)}")
+    if incomplete:
+        raise SystemExit(
+            f"Full report requires complete measurements ({len(incomplete)} incomplete decks):\n  "
+            + "\n  ".join(incomplete[:10])
+            + ("\n  …" if len(incomplete) > 10 else "")
+        )
+
     rst_bound = band.bound_for(manifest, band.RESETN_RATIO_KEY)
     bok_bound = band.bound_for(manifest, BIAS_OK_KEY)
     parasitics = parasitics_by_net(EXTRACTED)
@@ -635,10 +656,10 @@ def write_results(pdk, manifest, arms, versions, hist_arms, res, job_of) -> None
         ff = " / ".join(_family_cells(v, res, FF_125, rst_bound, bok_bound))
         add(f"| `{key}` | {v.title} | {ss} | {ff} |")
     add("")
-    add("### B3 — which net: one net of the carrying group at a time")
+    add("### B3 — individual nets and amplifier groups")
     add("")
     table("#### B3a — the `xpor__*` nets, `ss_-40c` family",
-          "Each `por_output_chain` net's whole interconnect removed, alone.", 
+          "Each `por_output_chain` net's whole interconnect removed, alone.",
           ["ext"] + [v.key for v in arms if v.section == "b3a"], SS_40)
     table("#### B3b — the `bias_core` amplifier nets' arms, `ff_125c` family",
           "The error amplifier's nodes (its inputs `NA`/`NB`, the `RT` tap `NBTOP`, its mirror "
@@ -652,8 +673,9 @@ def write_results(pdk, manifest, arms, versions, hist_arms, res, job_of) -> None
     table("#### B4a — C(`xpor__NDG`) in fF, `ss_-40c` family",
           f"The deglitch node's lumped capacitance set to each value (the committed extraction "
           f"draws {ndg:.1f} fF); 38.7 fF is the value the superseded extraction put on the same "
-          "net. This is the number a layout change has to get under. Zero is B3a's `n-ndg`: "
-          f"{_verdict_resetn(ndg0, rst_bound)} ({band.fmt_us(band.margin_to_close_us(2.97, SLEW_MVUS, ndg0.get('t_rst')))} µs).",
+          "net. B3a's `n-ndg` removes NDG's lumped and coupling capacitors and collapses "
+          f"its resistor arms: {_verdict_resetn(ndg0, rst_bound)} "
+          f"({band.fmt_us(band.margin_to_close_us(2.97, SLEW_MVUS, ndg0.get('t_rst')))} µs).",
           ["ext"] + [v.key for v in arms if v.section == "b4" and v.key.startswith("c-")],
           SS_40)
     table("#### B4b — the seven amplifier nets' arms scaled, `ff_125c` family",
@@ -720,16 +742,25 @@ def write_results(pdk, manifest, arms, versions, hist_arms, res, job_of) -> None
         base = verdict_at(by_key["ext"], pt)
         groups_flip = [v.key for v in arms if v.section == "b1" and flips_to_pass(v, pt)]
         split = {v.key: verdict_at(v, pt) for v in arms if v.section == "b2"}
-        nets = [v.key for v in arms if v.section in ("b3a", "b3b")
-                and pt in v.points and flips_to_pass(v, pt)]
+        b3_passes = [v.key for v in arms if v.section in ("b3a", "b3b")
+                     and pt in v.points and flips_to_pass(v, pt)]
+        nets = [key for key in b3_passes if not key.startswith("a-amp")]
+        amp_groups = ""
+        if pt == ff_point:
+            leave_one_out = [key for key in b3_passes if key.startswith("a-amp-")]
+            amp_groups = (
+                f" All seven amplifier nets (`a-amp`): {verdict_at(by_key['a-amp'], pt)}."
+                " Leave-one-out groups that pass: "
+                + (", ".join(f"`{k}`" for k in leave_one_out) or "none") + "."
+            )
         add(f"- `{point_id(pt)}` (untouched: {base}): cell groups that flip it: "
             + (", ".join(f"`{k}`" for k in groups_flip) or "none")
             + ". R/C split: "
             + ", ".join(f"`{k}` {v}" for k, v in split.items())
             + ". Single nets that flip it: "
-            + (", ".join(f"`{k}`" for k in nets) or "none") + ".")
+            + (", ".join(f"`{k}`" for k in nets) or "none") + "." + amp_groups)
     add("")
-    add("### B4 -- the thresholds")
+    add("### B4 -- results at the tested values")
     add("")
     ladder = [by_key["ext"]] + [v for v in arms if v.section == "b4" and v.key.startswith("c-")]
     rows = []
@@ -739,7 +770,7 @@ def write_results(pdk, manifest, arms, versions, hist_arms, res, job_of) -> None
         rows.append((c, verdict_at(v, ss_point), r))
     rows.sort()
     passing = [c for c, verdict, _ in rows if verdict == "PASS"]
-    failing = [c for c, verdict, _ in rows if verdict != "PASS"]
+    failing = [c for c, verdict, _ in rows if verdict == "**FAIL**"]
     def ff_one(value: float) -> str:
         return f"{value:.1f} fF"
 
@@ -764,7 +795,15 @@ def write_results(pdk, manifest, arms, versions, hist_arms, res, job_of) -> None
     add("A control, not a record (sim/README.md): two corner families, no claim about the "
         "81-point grid, no spec row touched. The grid evidence is in `../records/`.")
     add("")
-    (CONTROL_DIR / RESULTS_NAME).write_text("\n".join(lines))
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=CONTROL_DIR,
+                                     delete=False) as draft:
+        draft_path = Path(draft.name)
+        try:
+            draft.write("\n".join(lines))
+            draft.close()
+            draft_path.replace(CONTROL_DIR / RESULTS_NAME)
+        finally:
+            draft_path.unlink(missing_ok=True)
     print(f"wrote {CONTROL_DIR / RESULTS_NAME}")
 
 
@@ -776,10 +815,11 @@ def write_results(pdk, manifest, arms, versions, hist_arms, res, job_of) -> None
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--report-only", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--report-only", action="store_true",
                         help="re-derive the results file from the logs already on disk")
-    parser.add_argument("--only", metavar="SUBSTRING",
-                        help="run only the decks whose name contains this (a local debug probe)")
+    mode.add_argument("--only", metavar="SUBSTRING",
+                      help="save only matching debug decks and logs under batch/debug-*/")
     parser.add_argument("--jobs", type=int, default=2,
                         help="concurrent local ngspice runs / fleet requests (default 2)")
     parser.add_argument("--timeout", type=int, default=600,
@@ -794,25 +834,27 @@ def main(argv: list[str] | None = None) -> int:
     manifest = cliutil.load_manifest(band.MANIFEST)
     options = manifest["options"]
 
+    out_dir = CONTROL_DIR
+    if args.only:
+        scratch = CONTROL_DIR / "batch"
+        scratch.mkdir(exist_ok=True)
+        out_dir = Path(tempfile.mkdtemp(prefix="debug-", dir=scratch))
+        print(f"debug decks and logs: {out_dir}")
+
     versions = netlist_versions()
-    hist_arms = build_history(versions)
-    arms = build_variants()
+    hist_arms = build_history(versions, out_dir / "netlists")
+    arms = build_variants(out_dir / "netlists")
 
     if args.report_only:
         res = runner.read_bare_logs(CONTROL_DIR, f"{PREFIX}-*.log")
         job_of: dict[str, str] = {}
-        if not res:
-            print("no rsa-* logs to report from -- run without --report-only first", file=sys.stderr)
-            return 1
     else:
-        batch = (klt_batch.BatchConfig(pdk=pdk, stage_root=CONTROL_DIR / "batch", klt=args.klt)
+        batch = (klt_batch.BatchConfig(pdk=pdk, stage_root=out_dir / "batch", klt=args.klt)
                  if backend == klt_batch.BACKEND_BATCH else None)
         all_arms = hist_arms + arms
-        print(f"running {sum(len(v.points) for v in all_arms)} decks "
-              f"({len(hist_arms)} history versions x {len(BINDING_POINTS)} points + "
-              f"{sum(len(v.points) for v in arms)} variant points) at {SLEW_MVUS:g} mV/us "
-              f"on the {backend} backend ...")
-        res, job_of = run(all_arms, pdk, options, args, batch)
+        res, job_of = run(all_arms, pdk, options, args, batch, out_dir)
+        if args.only:
+            return 0
     write_results(pdk, manifest, arms, versions, hist_arms, res, job_of)
     return 0
 

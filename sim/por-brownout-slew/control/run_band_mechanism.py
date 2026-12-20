@@ -246,7 +246,8 @@ def internal(node: str, flat: bool) -> str:
 
 def deck(pdk, options: list[str], vdd: float, slew_mvus: float,
          tmax_s: float | None, netlist: Path | None = None, *,
-         corner_name: str | None = None, temp_c: float | None = None) -> str:
+         corner_name: str | None = None, temp_c: float | None = None,
+         deck_dir: Path | None = None) -> str:
     """One control deck. ``netlist`` defaults to the schematic export this
     control was written against; ``run_postlayout_margin.py`` (#188) passes
     the extracted post-layout netlist instead so both arms are measured by
@@ -256,7 +257,7 @@ def deck(pdk, options: list[str], vdd: float, slew_mvus: float,
     a caller that has to probe a second corner family (#777: the ``ff`` /
     125 C points the committed netlist fails at). Both default to this
     module's own binding family, so every deck the existing callers compose
-    is unchanged."""
+    is unchanged. ``deck_dir`` is the base for relative includes."""
     netlist = ASSEMBLY_NETLIST if netlist is None else netlist
     # The extracted netlist is a flat extraction of the assembled layout;
     # the schematic export instantiates the four cells. See internal().
@@ -268,7 +269,7 @@ def deck(pdk, options: list[str], vdd: float, slew_mvus: float,
     t_dip_end = _window_close_s(T_DIP_S, edge)
     t_end = T_DIP_S + 2 * edge + T_DWELL_S + RECOVERY_MARGIN_S
     t_pre = T_DIP_S - 100e-6
-    deck_dir = CONTROL_DIR / "decks"
+    deck_dir = CONTROL_DIR / "decks" if deck_dir is None else deck_dir
 
     def n(value: float) -> str:
         return f"{value:.10g}"

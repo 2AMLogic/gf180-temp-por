@@ -55,7 +55,7 @@ Each cell's whole interconnect removed, one cell at a time (the top-level nets a
 | `porc` | `xpor__*` capacitance removed, arms kept | PASS (358.0 µs) / PASS (405.1 µs) / PASS (467.3 µs) | **FAIL** (**never** µs) / **FAIL** (**never** µs) / **FAIL** (**never** µs) |
 | `biasr` | `xbias__*`+`IBIAS`/`VREF` arms collapsed, capacitors kept | PASS (5.8 µs) / PASS (242.2 µs) / PASS (324.0 µs) | PASS (344.2 µs) / PASS (373.5 µs) / PASS (403.3 µs) |
 
-### B3 — which net: one net of the carrying group at a time
+### B3 — individual nets and amplifier groups
 
 #### B3a — the `xpor__*` nets, `ss_-40c` family
 
@@ -105,7 +105,7 @@ The error amplifier's nodes (its inputs `NA`/`NB`, the `RT` tap `NBTOP`, its mir
 
 #### B4a — C(`xpor__NDG`) in fF, `ss_-40c` family
 
-The deglitch node's lumped capacitance set to each value (the committed extraction draws 53.2 fF); 38.7 fF is the value the superseded extraction put on the same net. This is the number a layout change has to get under. Zero is B3a's `n-ndg`: PASS (350.4 µs).
+The deglitch node's lumped capacitance set to each value (the committed extraction draws 53.2 fF); 38.7 fF is the value the superseded extraction put on the same net. B3a's `n-ndg` removes NDG's lumped and coupling capacitors and collapses its resistor arms: PASS (350.4 µs).
 
 | variant | what was changed | 2.97 V | 3.30 V | 3.63 V |
 |---|---|---|---|---|
@@ -136,9 +136,9 @@ Every `R<net>_t<k>` arm of `NA`, `NB`, `N1`, `N2`, `PG`, `NZ`, `NBTOP` multiplie
 ### B1/B2/B3 -- what flips each binding point
 
 - `ss_-40c_2.97v` (untouched: **FAIL**): cell groups that flip it: `por`, `bias`, `all`. R/C split: `allr` PASS, `allc` PASS, `porr` **FAIL**, `porc` PASS, `biasr` PASS. Single nets that flip it: `n-ndg`, `n-pdn`, `n-pgdg`, `n-tim`.
-- `ff_125c_3.30v` (untouched: **FAIL**): cell groups that flip it: `bias`, `all`. R/C split: `allr` PASS, `allc` **FAIL**, `porr` **FAIL**, `porc` **FAIL**, `biasr` PASS. Single nets that flip it: `a-nbtop`, `a-amp`, `a-amp-na`, `a-amp-nb`, `a-amp-n1`, `a-amp-n2`, `a-amp-pg`, `a-amp-nz`.
+- `ff_125c_3.30v` (untouched: **FAIL**): cell groups that flip it: `bias`, `all`. R/C split: `allr` PASS, `allc` **FAIL**, `porr` **FAIL**, `porc` **FAIL**, `biasr` PASS. Single nets that flip it: `a-nbtop`. All seven amplifier nets (`a-amp`): PASS. Leave-one-out groups that pass: `a-amp-na`, `a-amp-nb`, `a-amp-n1`, `a-amp-n2`, `a-amp-pg`, `a-amp-nz`.
 
-### B4 -- the thresholds
+### B4 -- results at the tested values
 
 - C(`xpor__NDG`) at `ss_-40c_2.97v`: PASS at 30.0 fF, 38.7 fF, 45.0 fF, 48.0 fF; FAIL at 53.2 fF, 60.0 fF (committed: 53.2 fF).
 - The seven amplifier nets' arms at `ff_125c_3.30v`: x1 (committed): **FAIL**; x0 (collapsed): PASS; x0.25: PASS; x0.5: PASS; x0.75: **FAIL**.

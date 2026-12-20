@@ -156,12 +156,11 @@ dip (`resetn_ratio_min_in_dip` = 0.9987 against ≤ 0.1), and the three
 `ff_125c_*` points keep `BIAS_OK`/VDD at the rail through it (0.9989 against
 ≤ 0.5). It is the netlist that moved, not the deck or the engine: the
 superseded record's deck, run today on that record's own netlist, passes at
-all four corners. `dVDD/dt|fall,max = 2.30 mV/µs` stands as ratified until
-DR-019 is re-costed from the committed netlist
-([#777](https://github.com/2AMLogic/gf180-temp-por/issues/777)); the re-run
-changes neither the bound nor the table above, and five extracted records
-now sit at 2.30 mV/µs, so `--use-record` (below) says which one the derived
-records carry.
+all four corners. `dVDD/dt|fall,max = 2.30 mV/µs` remains the ratified
+target for the restoration tracked in
+[#777](https://github.com/2AMLogic/gf180-temp-por/issues/777). Five extracted
+records now sit at 2.30 mV/µs. The `--use-record` flag selects a record
+when deriving a boundary.
 
 **The same rung on the post-#733 extraction (#791).** PR #764 tied
 `bias_core`'s two Nwells and moved the extraction again. Record
@@ -207,9 +206,9 @@ deglitch node `xpor__NDG` (53.2 fF, against 38.7 fF in the older extraction;
 48 fF already passes), the `ff_125c` false-valid on the **series
 resistance** of `bias_core`'s error-amplifier nets, `xbias__NBTOP` above all.
 
-No layout change is drawn for either yet, so the rung was re-taken at every
-ladder point from the ratified bound up, on the committed netlist, for the
-DR-019 re-cost decision:
+The four rungs on the committed extraction are the measured baseline for
+the layout restoration under #777. A DR-019 re-cost decision is conditional
+on DRC-clean restoration proving infeasible.
 
 | Rung | August extraction (#188) | Committed extraction (klt 0.8.0) |
 | ---: | ---: | ---: |
@@ -224,11 +223,8 @@ It is the same four corners at every rung — `ss_-40c_2.97v` with
 failure band reaches down to the slowest rung tested and the derived
 boundary record
 [`20261220-002606-69ac3e9-boundary.md`](../records/20261220-002606-69ac3e9-boundary.md)
-reads **no bound**: no tested rung passes 81/81. Its 3.40 and 3.46 mV/µs rows
-are still the August extraction, which is why it flags the three `ff_125c`
-corners non-monotonic — they passed at 3.46 mV/µs on the August netlist and
-fail at 2.30 mV/µs on this one. `dVDD/dt|fall,max = 2.30 mV/µs` stands as
-ratified until DR-019 is re-costed.
+reports that no tested rung passes 81/81 on this extraction. The August
+3.40 and 3.46 mV/µs results remain in the August ladder.
 
 ## Where the result lands
 
@@ -268,13 +264,16 @@ under:
 python3 sim/por-brownout-slew/analyze_boundary.py \
     --use-record 20260811-211339-551a860
 python3 sim/por-brownout-slew/analyze_boundary.py --provenance extracted \
-    --use-record 20260811-211601-431ce50
+    --use-record 20261214-183042-2fb9a79 \
+    --use-record 20261220-001748-3ab4cff \
+    --use-record 20261220-002305-8a24156 \
+    --use-record 20261220-002606-69ac3e9
 python3 sim/por-brownout-slew/analyze_transition_band.py \
     --use-record 20260811-211339-551a860
 ```
 
 A record of the other provenance is ignored, so the same values can be
 passed for both ladders. An id that is no rung record, two ids at one slew,
-or an id at a slew with no contest is refused. The flag only lets an
-operator say which record is current *per run*: whether to commit the
-derived records these produce stays a separate decision.
+or an id at a slew with no contest is refused. For an extracted boundary,
+the selected records must share the same extracted DUT hash. The boundary
+includes only rungs measured on that DUT.

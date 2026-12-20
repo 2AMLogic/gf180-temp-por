@@ -27,25 +27,82 @@ Where a rung and its re-run both sit at one slew, the ladder is refused
 until ``--use-record`` names the one to carry (repeat it once per contested
 slew) -- an operator's per-run choice, recorded in the output; see
 ``_rung_record.py`` (#723).
+
+For extracted ladders, the chosen records must name one DUT extraction.
+Only rungs on that extraction enter the reduction. Without a choice, all
+available extracted rungs must share the same DUT.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import re
+import subprocess
 import sys
 from pathlib import Path
 
 EXPERIMENT_DIR = Path(__file__).resolve().parent
 RECORDS_DIR = EXPERIMENT_DIR / "records"
+REPO_ROOT = EXPERIMENT_DIR.parents[1]
+EXTRACTED_FRAGMENT = "sim/por-brownout-slew/testbench-postlayout/tb_por_brownout_slew_postlayout.spice"
+DUT_SHA = re.compile(
+    rb"^\* +layout/postlayout/temp_por_top\.spice +\(sha256 ([0-9a-f]{64})\)$",
+    re.MULTILINE,
+)
 # EXPERIMENT_DIR too, so the sibling _rung_record import below resolves
 # however this script was loaded -- sys.path[0] is only this directory when
 # it is run directly, and sim/tests/ loads this script by path (#720).
 sys.path.insert(0, str(EXPERIMENT_DIR))
 
 from _rung_record import (  # noqa: E402
-    PROVENANCES, add_use_record_argument, band_extent, corner_brackets,
+    PROVENANCES, Rung, add_use_record_argument, band_extent, corner_brackets,
     derived_from_lines, rungs_of, use_record_lines,
 )
+
+
+def extracted_dut_sha(rung: Rung) -> str:
+    """Read the DUT source hash from the exact testbench used for this rung."""
+    record = (RECORDS_DIR / f"{rung.record_id}.md").read_text()
+    expected = re.search(r"^- Testbench netlist sha256: `([0-9a-f]{64})`$", record, re.M)
+    snapshot = EXPERIMENT_DIR / "netlist-snapshots" / f"{rung.record_id}.spice"
+    if snapshot.is_file():
+        # The frozen snapshot adds four metadata lines to the testbench.
+        fragment = snapshot.read_bytes().split(b"\n", 4)[-1]
+    else:
+        commit = re.search(r"^- git: `([0-9a-f]{40})` on `[^\n]+` \(clean\)$", record, re.M)
+        if not commit:
+            raise SystemExit(f"{rung.record_id}: no frozen snapshot or clean run commit")
+        result = subprocess.run(
+            ["git", "show", f"{commit[1]}:{EXTRACTED_FRAGMENT}"],
+            cwd=REPO_ROOT, capture_output=True,
+        )
+        if result.returncode:
+            raise SystemExit(f"{rung.record_id}: testbench unavailable at run commit {commit[1]}")
+        fragment = result.stdout
+    if not expected or hashlib.sha256(fragment).hexdigest() != expected[1]:
+        raise SystemExit(f"{rung.record_id}: testbench differs from the recorded sha256")
+    dut = DUT_SHA.search(fragment)
+    if not dut:
+        raise SystemExit(f"{rung.record_id}: testbench lacks the extracted DUT sha256")
+    return dut[1].decode("ascii")
+
+
+def select_extraction(rungs: list[Rung], chosen: list[str]) -> tuple[list[Rung], str]:
+    """Keep the rungs that share the DUT of the selected extracted records."""
+    by_dut: dict[str, list[Rung]] = {}
+    for rung in rungs:
+        by_dut.setdefault(extracted_dut_sha(rung), []).append(rung)
+    selected = {
+        sha for sha, group in by_dut.items() if any(r.record_id in chosen for r in group)
+    } or set(by_dut)
+    if len(selected) != 1:
+        details = "; ".join(
+            f"{sha}: {', '.join(r.record_id for r in by_dut[sha])}" for sha in sorted(selected)
+        )
+        raise SystemExit(f"choose --use-record values from one extracted DUT ({details})")
+    sha = selected.pop()
+    return by_dut[sha], sha
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -63,6 +120,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     rungs = rungs_of(RECORDS_DIR, args.provenance, chosen=args.use_record)
+    dut_sha = None
+    if args.provenance == "extracted":
+        rungs, dut_sha = select_extraction(rungs, args.use_record)
     # Chronologically last source record (record-ids sort lexically the same
     # as chronologically, YYYYMMDD-HHMMSS-<sha>) supplies this derived
     # record's own id suffix -- not the highest-slew rung, which is an
@@ -82,7 +142,9 @@ def main(argv: list[str] | None = None) -> int:
     # Binding corner: smallest min_fail (earliest/lowest slew at which ANY
     # tested rung failed) -- ties broken by smallest max_pass.
     with_fail = [r for r in rows if r[2] is not None]
-    binding = min(with_fail, key=lambda r: (r[2], r[1] if r[1] is not None else 0.0))
+    binding = min(
+        with_fail, key=lambda r: (r[2], r[1] if r[1] is not None else 0.0), default=None
+    )
 
     # Ratified bound: the fastest rung at which EVERY one of the 81 corners
     # PASSED (a clean full-grid PASS), among all tested rungs.
@@ -117,32 +179,43 @@ def main(argv: list[str] | None = None) -> int:
             f"was run against the {args.provenance} netlist; this ladder does "
             "not mix provenances (#188)."
         )
+    if dut_sha and args.use_record:
+        lines.append(f"- **Extracted DUT sha256**: `{dut_sha}`")
     lines.extend(derived_from_lines(rungs, "analyze_boundary.py"))
     # Only when --use-record carried a rung of this ladder, for the same
     # reason as the provenance line above: a default run renders exactly
     # the committed record.
     lines.extend(use_record_lines(rungs, args.use_record))
     lines.append("")
-    lines.append(
-        f"- **Binding corner**: `{binding[0]}` -- the lowest tested slew at "
-        f"which ANY corner failed ({binding[2]:.6g} mV/us), confirming "
-        f"`design/bias_core.md`'s SS/-40C architectural prediction "
-        f"(`spec/target-spec.md#por-brownout`'s own \"Binds at SS / -40 C\" "
-        f"note). Its own bracket: "
-        + (f"PASS up to {binding[1]:.6g} mV/us, FAIL "
-           if binding[1] is not None else
-           "no tested rung PASSes, FAIL ")
-        + f"from {binding[2]:.6g} mV/us."
-    )
+    if binding is None:
+        lines.append("- **Binding corner**: every corner passed every tested rung.")
+    elif binding[1] is None:
+        tied = [r for r in with_fail if r.min_fail == binding.min_fail and r.max_pass is None]
+        names = ", ".join(f"`{r.corner_id}`" for r in tied)
+        lines.append(
+            f"- **Binding corners**: {names} -- each fails from {binding.min_fail:.6g} "
+            "mV/us and has no passing rung in this ladder."
+        )
+    else:
+        prediction = (
+            ", confirming `design/bias_core.md`'s SS/-40C architectural prediction "
+            "(`spec/target-spec.md#por-brownout`'s own \"Binds at SS / -40 C\" note)"
+            if binding.corner_id.startswith("ss_-40c_") else ""
+        )
+        lines.append(
+            f"- **Binding corner**: `{binding.corner_id}` -- the lowest tested slew at "
+            f"which ANY corner failed ({binding.min_fail:.6g} mV/us){prediction}. Its own "
+            f"bracket: PASS up to {binding.max_pass:.6g} mV/us, FAIL from "
+            f"{binding.min_fail:.6g} mV/us."
+        )
     if ratified is None:
         # A ladder with no clean 81/81 rung at all (#777: the extracted
         # ladder on the committed netlist fails at its slowest tested rung).
         # Said plainly rather than formatted: there is no number to print.
         lines.append(
             "- **Ratified worst-case bound**: **no tested rung passes 81/81** "
-            "-- the slowest tested rung already fails, so this ladder brackets "
-            "nothing on the safe side and a bound cannot be read from it. "
-            "Slower rungs would have to be run first."
+            "-- the slowest tested rung already fails, so this ladder gives no "
+            "passing side for a measured bound."
         )
     else:
         lines.append(
@@ -254,7 +327,8 @@ def main(argv: list[str] | None = None) -> int:
 
     out_path.write_text("\n".join(lines))
     print(f"wrote {out_path}")
-    print(f"binding corner: {binding[0]} (fails from {binding[2]:.6g} mV/us)")
+    if binding is not None:
+        print(f"first corner failure: {binding.min_fail:.6g} mV/us")
     print(f"ratified bound: {ratified:.6g} mV/us" if ratified is not None
           else "ratified bound: (no tested rung passes 81/81)")
     return 0

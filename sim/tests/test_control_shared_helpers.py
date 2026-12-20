@@ -534,6 +534,23 @@ class ReportRegenerationTests(unittest.TestCase):
             (root / "SOURCES").write_text(f"open_pdks {m.group(2)}\n")
         return Pdk(path=root, variant=m.group(1), source="unit test")
 
+    def test_rung_shift_report_rejects_incomplete_logs_without_replacing_it(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        ss, ff = rsa.BINDING_POINTS
+        variant = rsa.Variant("ext", "b1", "committed extraction", rsa.EXTRACTED, (ss, ff))
+        ss_name, ff_name = (rsa.deck_name(variant, point) for point in (ss, ff))
+        report = self.out / rsa.RESULTS_NAME
+        report.write_text("previous full report\n")
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out):
+            with self.assertRaises(SystemExit) as exc:
+                rsa.write_results(
+                    None, {}, [variant], [], [],
+                    {ss_name: {"vdd_pre": 2.97, "rst_r_min": math.inf}}, {},
+                )
+        self.assertIn(f"{ff_name}: missing log", str(exc.exception))
+        self.assertIn(f"{ss_name}: missing or invalid rst_r_min, bok_r_min", str(exc.exception))
+        self.assertEqual(report.read_text(), "previous full report\n")
+
     def test_band_mechanism_report_reproduces_from_the_committed_logs(self):
         band = _load(self.CONTROL / "run_band_mechanism.py", "run_band_mechanism")
         from harness import cliutil, runner
@@ -923,6 +940,10 @@ class DerivedRecordRegenerationTests(unittest.TestCase):
         ):
             argv += ["--use-record", record]
         self._assert_boundary_reproduces("20261220-002606-69ac3e9-boundary.md", argv)
+        report = (self.records / "20261220-002606-69ac3e9-boundary.md").read_text()
+        self.assertIn("no tested rung passes 81/81", report)
+        self.assertIn("0 corner(s) show a FAIL", report)
+        self.assertIn("| `ff_125c_3.30v` | (none tested) | 2.3 | no |", report)
 
     def test_transition_band_preserves_the_archive_and_cites_it_in_new_reports(self):
         original = "20260802-134958-dd0cd60"
