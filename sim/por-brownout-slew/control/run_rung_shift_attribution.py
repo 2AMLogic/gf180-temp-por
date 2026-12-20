@@ -70,7 +70,8 @@ OUTPUTS, regenerated on every run:
     rung_shift_attribution_results.md the tables, read from those logs
 
 ``--only`` saves debug decks and logs under ``batch/debug-*/``. A full
-report requires all expected logs and their verdict measurements.
+report requires all expected logs and their verdict measurements, plus the
+saved deck headers identifying the PDK and harness used to run them.
 
 The `rsa-` prefix keeps this control's files out of the `a-`/`b-`, `pl-` and
 `na-` namespaces of the three sibling controls.
@@ -101,7 +102,7 @@ REPO_ROOT = CONTROL_DIR.parents[2]
 
 sys.path.insert(0, str(REPO_ROOT / "sim"))
 
-from harness import HARNESS_VERSION, cliutil, klt_batch, runner  # noqa: E402
+from harness import cliutil, klt_batch, runner  # noqa: E402
 
 from postlayout_delta import parasitic_cards, parasitics_by_net  # noqa: E402
 
@@ -510,18 +511,41 @@ def _family_cells(variant: Variant, res, family: Family, rst_bound: float, bok_b
     return cells
 
 
-def write_results(pdk, manifest, arms, versions, hist_arms, res, job_of) -> None:
+def deck_provenance(names: list[str]) -> tuple[str, str]:
+    """Require a common PDK and harness in all of the measured decks."""
+    by_provenance: dict[tuple[str, str], str] = {}
+    for name in names:
+        path = CONTROL_DIR / "decks" / f"{name}.spice"
+        try:
+            with path.open() as deck:
+                next(deck, "")  # title
+                header = next(deck, "").rstrip("\n")
+        except OSError as exc:
+            raise SystemExit(f"{name}: cannot read saved deck: {exc}") from exc
+        match = re.fullmatch(r"\* pdk=(\S+@\S+) +harness=(\S+)", header)
+        if not match:
+            raise SystemExit(f"{name}: saved deck lacks PDK/harness provenance")
+        by_provenance.setdefault(match.groups(), name)
+    if len(by_provenance) != 1:
+        details = "; ".join(
+            f"{name}: pdk={pdk}, harness={harness}"
+            for (pdk, harness), name in by_provenance.items()
+        )
+        raise SystemExit(f"Full report requires common PDK/harness provenance ({details})")
+    return next(iter(by_provenance))
+
+
+def write_results(manifest, arms, versions, hist_arms, res, job_of) -> None:
+    names = [deck_name(variant, point) for variant in hist_arms + arms for point in variant.points]
     incomplete = []
-    for variant in hist_arms + arms:
-        for point in variant.points:
-            name = deck_name(variant, point)
-            if name not in res:
-                incomplete.append(f"{name}: missing log")
-                continue
-            invalid = [key for key in ("vdd_pre", "rst_r_min", "bok_r_min")
-                       if not math.isfinite(res[name].get(key, math.nan))]
-            if invalid:
-                incomplete.append(f"{name}: missing or invalid {', '.join(invalid)}")
+    for name in names:
+        if name not in res:
+            incomplete.append(f"{name}: missing log")
+            continue
+        invalid = [key for key in ("vdd_pre", "rst_r_min", "bok_r_min")
+                   if not math.isfinite(res[name].get(key, math.nan))]
+        if invalid:
+            incomplete.append(f"{name}: missing or invalid {', '.join(invalid)}")
     if incomplete:
         raise SystemExit(
             f"Full report requires complete measurements ({len(incomplete)} incomplete decks):\n  "
@@ -529,6 +553,7 @@ def write_results(pdk, manifest, arms, versions, hist_arms, res, job_of) -> None
             + ("\n  …" if len(incomplete) > 10 else "")
         )
 
+    pdk, harness = deck_provenance(names)
     rst_bound = band.bound_for(manifest, band.RESETN_RATIO_KEY)
     bok_bound = band.bound_for(manifest, BIAS_OK_KEY)
     parasitics = parasitics_by_net(EXTRACTED)
@@ -547,8 +572,8 @@ def write_results(pdk, manifest, arms, versions, hist_arms, res, job_of) -> None
     add(f"Rung: {SLEW_MVUS:g} mV/µs (DR-019's ratified `dVDD/dt|fall,max`), the 1.0 V / 50 µs dip of "
         "`../testbench/`. Committed extraction: `layout/postlayout/temp_por_top.spice`, sha256 "
         f"`{runner.sha256_file(EXTRACTED)[:16]}…`, {len(parasitics)} parasitic-carrying nets, "
-        f"ΣC {total_c:.1f} fF, ΣR {total_r:.0f} Ω. pdk={pdk.variant}@{pdk.version}, "
-        f"harness={HARNESS_VERSION}.")
+        f"ΣC {total_c:.1f} fF, ΣR {total_r:.0f} Ω. pdk={pdk}, "
+        f"harness={harness}.")
     add("")
     add("Reading the cells: `ss_-40c` columns are `RESETn`'s verdict and its **margin to the dip "
         "window's close in µs** (negative = valid-low reached after the window closed); "
@@ -827,10 +852,11 @@ def main(argv: list[str] | None = None) -> int:
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args(argv)
 
-    toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, need_ngspice=False)
-    if toolchain is None:
-        return cliutil.EXIT_ENVIRONMENT
-    backend, pdk, _ = toolchain
+    if not args.report_only:
+        toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, need_ngspice=False)
+        if toolchain is None:
+            return cliutil.EXIT_ENVIRONMENT
+        backend, pdk, _ = toolchain
     manifest = cliutil.load_manifest(band.MANIFEST)
     options = manifest["options"]
 
@@ -855,7 +881,7 @@ def main(argv: list[str] | None = None) -> int:
         res, job_of = run(all_arms, pdk, options, args, batch, out_dir)
         if args.only:
             return 0
-    write_results(pdk, manifest, arms, versions, hist_arms, res, job_of)
+    write_results(manifest, arms, versions, hist_arms, res, job_of)
     return 0
 
 

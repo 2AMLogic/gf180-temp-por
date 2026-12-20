@@ -384,7 +384,7 @@
         },
         {
           "path": "sim/por-brownout-slew/testbench/README.md",
-          "sha256": "sha256:90b75f05018bf9ca7b2393b849c3f070ce552dc843a5fd11a03ca1056f2ee2ca"
+          "sha256": "sha256:dc5e3c9c141ba4828111ba387a0818b07f2f99d63d803bd8ecbf949908f2d9ac"
         },
         {
           "path": "sim/por-brownout-slew/testbench/gen_rung.py",

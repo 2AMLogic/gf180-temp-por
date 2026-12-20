@@ -733,7 +733,9 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         ):
             with self.subTest(script=script, argv=argv):
                 message = self._refusal(script, argv)
-                self.assertIn("more than one rung at the same slew", message)
+                expected = ("one extracted DUT" if "extracted" in argv
+                            else "more than one rung at the same slew")
+                self.assertIn(expected, message)
                 self.assertIn(USE_RECORD_FLAG, message)
                 self.assertEqual(self._snapshot(), self.before)
 
@@ -763,6 +765,41 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         self.assertNotIn(RUNG_BEFORE_NUMBER_RECORDS["extracted"], derived_from)
         for august in ("20260811-110825-73ef5e3", "20260811-063855-6d69544"):
             self.assertNotIn(august, derived_from)
+
+    def test_boundary_accepts_single_rung_extractions(self):
+        for record_id in ("20261205-124849-4f1c558", "20261207-231253-806dad2"):
+            with self.subTest(record_id=record_id):
+                argv = ["--provenance", "extracted", "--use-record", record_id]
+                self.assertEqual(self._run(self.BOUNDARY, argv), 0)
+                derived = f"{record_id}-boundary.md"
+                self._assert_only_new_file(derived)
+                report = (self.records / derived).read_text()
+                self.assertIn("**Extracted DUT sha256**", report)
+                self.assertIn("no tested rung passes 81/81", report)
+                sources = self._field(derived, "Derived from").split("- **Rung selection**")[0]
+                self.assertIn(f"`{record_id}`", sources)
+                self.assertEqual(sources.count("/81 PASS"), 1)
+                self.before = self._snapshot()
+
+    def test_boundary_selects_all_rungs_of_the_named_extraction(self):
+        argv = ["--provenance", "extracted", "--use-record", DECEMBER_LADDER_CHOICE[0]]
+        self.assertEqual(self._run(self.BOUNDARY, argv), 0)
+        derived = f"{LADDER_RETAKE_RECORDS[-1]}-boundary.md"
+        self._assert_only_new_file(derived)
+        sources = self._field(derived, "Derived from").split("- **Rung selection**")[0]
+        self.assertEqual(sources.count("/81 PASS"), 4)
+        for record_id in DECEMBER_LADDER_CHOICE:
+            self.assertIn(f"`{record_id}`", sources)
+
+    def test_boundary_requires_choices_only_for_repeated_slews_on_the_selected_dut(self):
+        argv = ["--provenance", "extracted", "--use-record", "20260811-110825-73ef5e3"]
+        message = self._refusal(self.BOUNDARY, argv)
+        self.assertIn("more than one rung at the same slew", message)
+        self.assertIn("20260811-111437-88888f3", message)
+        self.assertIn("20260811-211601-431ce50", message)
+        for record_id in DECEMBER_LADDER_CHOICE:
+            self.assertNotIn(record_id, message)
+        self.assertEqual(self._snapshot(), self.before)
 
     def test_boundary_refuses_choices_from_different_extractions(self):
         argv = ["--provenance", "extracted", *_use_record_flags([

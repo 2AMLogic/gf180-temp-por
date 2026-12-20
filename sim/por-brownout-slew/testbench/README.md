@@ -252,13 +252,13 @@ reports that no tested rung passes 81/81 on this extraction. The August
 
 **A rung and its re-run at one slew: `--use-record`.** `_rung_record.py`
 refuses a ladder with two rungs at one slew (#217) rather than silently
-choosing between a rung and its re-run, and since #251 re-ran the 2.30 mV/µs
-rung at both provenances, both scripts stop at that refusal on the live
-`records/`. Each takes a repeatable `--use-record <record-id>` naming the
-record the ladder carries at a contested slew — once per contested slew, an
-operator's per-run choice (#723); nothing is read from any record's
-`Supersedes` field, and the derived record says which value it was derived
-under:
+choosing between a rung and its re-run. Each script takes a repeatable
+`--use-record <record-id>` naming the record the ladder carries at a
+contested slew, an operator's per-run choice (#723). For an extracted
+boundary, the named record also selects the extraction. Only slews with
+multiple records on that DUT require further choices. The derived record
+cites the selections, which are independent of the records' `Supersedes`
+fields:
 
 ```bash
 python3 sim/por-brownout-slew/analyze_boundary.py \
@@ -273,7 +273,9 @@ python3 sim/por-brownout-slew/analyze_transition_band.py \
 ```
 
 A record of the other provenance is ignored, so the same values can be
-passed for both ladders. An id that is no rung record, two ids at one slew,
-or an id at a slew with no contest is refused. For an extracted boundary,
-the selected records must share the same extracted DUT hash. The boundary
-includes only rungs measured on that DUT.
+passed for both ladders. An unknown record ID or two IDs at one slew are
+refused. For a schematic ladder, choosing a record at an uncontested slew
+is also refused. For an extracted boundary, all named extracted records
+must share a DUT hash. A single `--use-record 20261205-124849-4f1c558`, for
+example, derives the boundary from the 2.30 mV/µs rung measured on that
+extraction.

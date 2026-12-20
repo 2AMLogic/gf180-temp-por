@@ -29,7 +29,8 @@ slew) -- an operator's per-run choice, recorded in the output; see
 ``_rung_record.py`` (#723).
 
 For extracted ladders, the chosen records must name one DUT extraction.
-Only rungs on that extraction enter the reduction. Without a choice, all
+Only rungs on that extraction enter the reduction, and only contests
+within that extraction need additional choices. Without a choice, all
 available extracted rungs must share the same DUT.
 """
 
@@ -88,23 +89,6 @@ def extracted_dut_sha(rung: Rung) -> str:
     return dut[1].decode("ascii")
 
 
-def select_extraction(rungs: list[Rung], chosen: list[str]) -> tuple[list[Rung], str]:
-    """Keep the rungs that share the DUT of the selected extracted records."""
-    by_dut: dict[str, list[Rung]] = {}
-    for rung in rungs:
-        by_dut.setdefault(extracted_dut_sha(rung), []).append(rung)
-    selected = {
-        sha for sha, group in by_dut.items() if any(r.record_id in chosen for r in group)
-    } or set(by_dut)
-    if len(selected) != 1:
-        details = "; ".join(
-            f"{sha}: {', '.join(r.record_id for r in by_dut[sha])}" for sha in sorted(selected)
-        )
-        raise SystemExit(f"choose --use-record values from one extracted DUT ({details})")
-    sha = selected.pop()
-    return by_dut[sha], sha
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -119,10 +103,10 @@ def main(argv: list[str] | None = None) -> int:
     add_use_record_argument(parser)
     args = parser.parse_args(argv)
 
-    rungs = rungs_of(RECORDS_DIR, args.provenance, chosen=args.use_record)
-    dut_sha = None
-    if args.provenance == "extracted":
-        rungs, dut_sha = select_extraction(rungs, args.use_record)
+    dut_sha_of = extracted_dut_sha if args.provenance == "extracted" else None
+    rungs = rungs_of(RECORDS_DIR, args.provenance, chosen=args.use_record,
+                     dut_sha_of=dut_sha_of)
+    dut_sha = dut_sha_of(rungs[0]) if dut_sha_of else None
     # Chronologically last source record (record-ids sort lexically the same
     # as chronologically, YYYYMMDD-HHMMSS-<sha>) supplies this derived
     # record's own id suffix -- not the highest-slew rung, which is an
