@@ -648,10 +648,12 @@ PASSIVE_TRACK_Y0_UM = -3.0
 #: The baseline every drawn passive sits on -- clear of the track band below it.
 PASSIVE_BASE_Y_UM = 13.0
 #: One Poly2 track per net a drawn passive touches, bottom to top. The first
-#: five also exist on the MOS row (:data:`BIAS_CORE_TRACKS`) and are jogged
+#: four also exist on the MOS row (:data:`BIAS_CORE_TRACKS`) and are jogged
 #: across, in the row's own track order; ``EC``/``ER``/``NZ`` exist only here.
-BIAS_CORE_PASSIVE_TRACKS = ("NA", "NB", "NBTOP", "N2", "VREF", "EC", "ER", "NZ")
-BIAS_CORE_PASSIVE_CROSSING = ("NA", "NB", "NBTOP", "N2", "VREF")
+#: ``NBTOP`` is not among them: the only passive it reaches, ``XRT``, is drawn
+#: up beside the MOS row (:data:`BIAS_CORE_RELOCATED_RESISTOR`).
+BIAS_CORE_PASSIVE_TRACKS = ("NA", "NB", "N2", "VREF", "EC", "ER", "NZ")
+BIAS_CORE_PASSIVE_CROSSING = ("NA", "NB", "N2", "VREF")
 #: The 3x3 common-centroid array the emitter-ratio pair is drawn as: the 1x
 #: device (``XQ1``) at the centre, the eight 8x devices on the perimeter, so
 #: the 8x leg's centroid *is* the 1x leg's. ``XQR`` -- the VREF branch's own
@@ -692,9 +694,58 @@ PNP_TAP_MARK_CLEAR_UM = 0.3
 PNP_TAP_CLEAR_UM = 0.4
 #: Metal1 escape-riser width in um.
 PNP_ESCAPE_W_UM = 0.4
-#: Resistor banks, widest first, and the gap between two of them, in um.
-BIAS_CORE_RESISTOR_ORDER = ("XR2", "XRZ", "XR1", "XRT")
+#: The resistor banks drawn in the passive block's bank row, widest first,
+#: and the gap between two of them, in um.
+BIAS_CORE_RESISTOR_ORDER = ("XR2", "XRZ", "XR1")
 RES_BANK_GAP_UM = 5.0
+#: The one resistor not in that row: ``XRT``, the settle detector's tap. It
+#: used to close the bank row, ~300 um of 0.4 um Poly2 track from the two MOS
+#: terminals it feeds, and the extracted netlist priced that track where the
+#: current path puts it -- in series with a 27 kohm resistor whose whole job
+#: is to be 5 % of ``R1`` (#777). It is now drawn directly above ``XMOKB``
+#: (:func:`bias_core`), a micron or two of track from the gate that reads it.
+BIAS_CORE_RELOCATED_RESISTOR = "XRT"
+#: The net `XRT`'s first terminal lands on -- the settle detector's tap, which
+#: is `NBTOP`: `XMP2`'s drain, `XMOKB`'s gate and the resistor's top. The
+#: resistor's other terminal is `NB`, a row track too, so both of its heads
+#: come straight down to the row's own channel.
+BIAS_CORE_SETTLE_TAP_NET = "NBTOP"
+#: The MOS device `XRT` is placed above: the one whose gate reads the tap.
+SETTLE_TAP_BESIDE = "XMOKB"
+#: How far ``XRT``'s head pads clear the top of the VDD rail it sits above.
+SETTLE_TAP_RAIL_CLEAR_UM = 1.0
+
+
+def _resistor_bank_extent(card: dict) -> tuple[float, float, list[float]]:
+    """``(width, height, legs)`` the bank :func:`_draw_resistor_bank` draws for
+    ``card`` -- the same fold :func:`lvs_reference.resistor_segments` declares
+    the device from, so the drawn string and the declared one cannot disagree."""
+    width = lvsref.to_um(card["params"]["r_width"])
+    segments = lvsref.resistor_segments(
+        lvsref.to_um(card["params"]["r_length"]), lvsref.resistor_fold("bias_core")
+    )
+    bank_w = (len(segments) - 1) * (width + RES_SPACE_UM) + width
+    return bank_w, segments[0] + width, segments
+
+
+def _draw_resistor_bank(
+    b: CellBuilder, x0: float, y0: float, card: dict
+) -> tuple[float, float]:
+    """One folded poly resistor from ``card``, its lower-left leg corner at
+    ``x0, y0``: the body and its two head pads. Returns the heads' centre x in
+    the golden card's own ``(a, b)`` node order."""
+    _w, _h, segments = _resistor_bank_extent(card)
+    width = lvsref.to_um(card["params"]["r_width"])
+    heads = _poly_resistor(b, x0, y0, width, segments[0], len(segments))
+    for x in heads:
+        b.box(
+            METAL1,
+            x - PNP_ESCAPE_W_UM,
+            y0 - RES_HEAD_UM + 0.4,
+            x + PNP_ESCAPE_W_UM,
+            y0 - RES_HEAD_UM / 2.0 + 0.4,
+        )
+    return heads
 
 
 def _golden_devices(source: str, subckt: str) -> dict[str, dict]:
@@ -856,6 +907,9 @@ CAP_ESCAPE_CLEAR_UM = 1.0
 #: point sits -- a short stub, exactly like a device's own riser, just not
 #: owned by any device (see :func:`_cap_track_anchor`).
 CAP_ANCHOR_STUB_UM = 0.6
+#: ``metal1.space.1``, um: what an anchor has to keep from every other net's
+#: riser on the track it lands on (:func:`_assert_track_anchor_clear`).
+METAL1_SPACE_UM = 0.23
 
 
 def _cap_wire(
@@ -1380,6 +1434,49 @@ def _terminal_x(tile: dict, terminal: str) -> float:
     raise ValueError(f"unknown terminal {terminal!r}")
 
 
+def _track_terminals(tiles: list[dict], net: str) -> list[float]:
+    """x of every riser column in ``tiles`` that lands on ``net``'s track, low to high."""
+    xs = [
+        _terminal_x(tile, terminal)
+        for tile in tiles
+        for terminal, node in (("s", tile["s"]), ("g", tile["g"]), ("d", tile["d"]))
+        if node == net
+    ]
+    if not xs:
+        raise ValueError(f"{net}: no terminal on any tile, so it has no track to reach")
+    return sorted(xs)
+
+
+def _assert_track_anchor_clear(
+    tiles: list[dict], track_y: dict[str, float], net: str, x: float,
+    half: float, spacing: float,
+) -> None:
+    """Raise unless a landing of half-width ``half`` at ``x`` on ``net``'s
+    track touches no riser of any other net.
+
+    A riser rises from its device to its own track's contact and stops there,
+    so the ones that cross ``net``'s track are those of every net with a
+    higher track plus ``VDD`` (its risers run on up to the rail); ``VSS``
+    risers only go down. Checked at build time because the consequence of
+    getting it wrong is invisible to DRC: an anchor overlapping another
+    net's Metal1 merges into one legal shape and shows up only as an LVS
+    mismatch with no indication of where.
+    """
+    for tile in tiles:
+        for terminal, node in (("s", tile["s"]), ("g", tile["g"]), ("d", tile["d"])):
+            if node in (net, "VSS"):
+                continue
+            if node != "VDD" and track_y[node] <= track_y[net]:
+                continue
+            dx = abs(_terminal_x(tile, terminal) - x)
+            if dx < half + RISER_W_UM / 2.0 + spacing:
+                raise ValueError(
+                    f"{net} anchor at x={x:.3f} is {dx:.3f} um from {tile['name']}.{terminal} "
+                    f"({node}), a riser that crosses that track; need "
+                    f"{half + RISER_W_UM / 2.0 + spacing:.3f}"
+                )
+
+
 def _make_riser(b: CellBuilder, vdd_y1: float, vss_y0: float, track_y: dict):
     """Build a ``riser(x_centre, net, y_low, y_high)`` closure for one cell frame.
 
@@ -1797,8 +1894,10 @@ def _pnp_tap_stripe(b: CellBuilder, x0: float, y0: float, y_strap: float) -> Non
 def _bias_core_passives(
     b: CellBuilder, px0: float, track_y: dict[str, float], vss_y1: float
 ) -> tuple[list[tuple[str, float, float, float, float]], float, float]:
-    """Draw ``bias_core``'s 16 non-MOS devices; return the drawn MiM plates
-    and the block's ``(x1, y1)``.
+    """Draw ``bias_core``'s 15 non-MOS devices that live in the passive block;
+    return the drawn MiM plates and the block's ``(x1, y1)``.
+
+    The sixteenth, ``XRT``, is the caller's (:data:`BIAS_CORE_RELOCATED_RESISTOR`).
 
     Three regions, left to right / bottom to top from ``px0``:
 
@@ -1942,38 +2041,28 @@ def _bias_core_passives(
     block_y1 = max(nwell_y1, mim_y1)
     for name in BIAS_CORE_RESISTOR_ORDER:
         card = resistors[name]
-        width = lvsref.to_um(card["params"]["r_width"])
-        # The one fold decision, taken in lvs_reference so the drawn string and
-        # the declared one can never disagree (bias_core's own manifest entry
-        # sets this cell's leg ceiling/target).
-        segments = lvsref.resistor_segments(
-            lvsref.to_um(card["params"]["r_length"]),
-            lvsref.resistor_fold("bias_core"),
-        )
-        heads = _poly_resistor(
-            b, bank_x, PASSIVE_BASE_Y_UM, width, segments[0], len(segments)
-        )
-        for head_x, net in zip(heads, card["nodes"][:2]):
+        heads = _draw_resistor_bank(b, bank_x, PASSIVE_BASE_Y_UM, card)
+        for x, net in zip(heads, card["nodes"][:2]):
             b.box(
                 METAL1,
-                head_x - PNP_ESCAPE_W_UM,
-                PASSIVE_BASE_Y_UM - RES_HEAD_UM + 0.4,
-                head_x + PNP_ESCAPE_W_UM,
-                PASSIVE_BASE_Y_UM - RES_HEAD_UM / 2.0 + 0.4,
-            )
-            b.box(
-                METAL1,
-                head_x - PNP_ESCAPE_W_UM / 2.0,
+                x - PNP_ESCAPE_W_UM / 2.0,
                 track_y[net] - 0.2,
-                head_x + PNP_ESCAPE_W_UM / 2.0,
+                x + PNP_ESCAPE_W_UM / 2.0,
                 PASSIVE_BASE_Y_UM - RES_HEAD_UM / 2.0 + 0.4,
             )
-            b.contact(head_x, track_y[net])
-        bank_w = (len(segments) - 1) * (width + RES_SPACE_UM) + width
+            b.contact(x, track_y[net])
+        bank_w, bank_h, _segments = _resistor_bank_extent(card)
         bank_x += bank_w + RES_BANK_GAP_UM
-        block_y1 = max(block_y1, PASSIVE_BASE_Y_UM + segments[0] + width)
+        block_y1 = max(block_y1, PASSIVE_BASE_Y_UM + bank_h)
 
-    return mim_plates, bank_x - RES_BANK_GAP_UM, block_y1
+    # `XRT`'s slot at the end of the row stays empty. Nothing needs the space,
+    # and closing it up would narrow the cell, which moves the block-level
+    # floorplan's leases and the recorded footprint for a change that is
+    # about where one resistor sits, not about how much room the cell takes.
+    vacant_w, _h, _s = _resistor_bank_extent(resistors[BIAS_CORE_RELOCATED_RESISTOR])
+    block_x1 = bank_x - RES_BANK_GAP_UM + vacant_w + RES_BANK_GAP_UM
+
+    return mim_plates, block_x1, block_y1
 
 
 def bias_core(b: CellBuilder) -> None:
@@ -2006,9 +2095,9 @@ def bias_core(b: CellBuilder) -> None:
     **Structure** (all dimensions from ``design/netlist/bias_core.spice``)::
 
         +--- guard ring: COMP + Metal1, VSS-tied, continuous, contacts 1um ---+
-        |  VDD rail (Metal1)                          [ resistor folds ]      |
+        |                          [ XRT ]     [ resistor folds ]            |
+        |  VDD rail (Metal1)                                                    |
         |  ..... routing channel: one Poly2 track per signal net ..... |      |
-        |                                             [ MiM caps ]    | jogs |
         |  [ PMOS row, one Nwell ]   [ NMOS row ]     [ PNP array  ]   |      |
         |  Nwell tie strap (COMP in Nwell -> VDD)     ... passive tracks ...  |
         |  VSS rail (Metal1) over a p-substrate tap strap (COMP), full width  |
@@ -2018,9 +2107,27 @@ def bias_core(b: CellBuilder) -> None:
     the scheme that makes this cell routable on one metal is **horizontal Poly2
     tracks, vertical Metal1 risers**. A riser crosses every track it does not
     belong to with no contact, so the only connections are the ones drawn. The
-    passive block has its own eight-track band below it (one per net a drawn
-    passive touches); the five nets that exist in both regions are carried
-    across by one Metal1 jog each, in the gap between the two.
+    passive block has its own seven-track band below it (one per net a drawn
+    passive there touches); the four nets that exist in both regions are
+    carried across by one Metal1 jog each, in the gap between the two. The MiM
+    plate routes above the rail are the one exception, as everywhere in this
+    block.
+
+    **`XRT` is drawn above the MOS row, not in the bank.** It is the settle
+    detector's tap -- ``RT``, 5 % of ``R1``, whose drop ``I * RT`` is the
+    detector's whole input offset, about 3.6 mV at 125 C -- and it used to
+    close the bank row, ~300 um of 0.4 um Poly2 from the two MOS terminals it
+    feeds. The extracted netlist puts that track where the current path has
+    it, in series with the tap: ~4 kohm on a 27 kohm tap, a sixth of it, so
+    the detector trips at a sixth more current droop than it was drawn to --
+    enough for ``BIAS_OK`` to read valid straight through a brownout at ff /
+    125 C (#777; the attribution is
+    ``sim/por-brownout-slew/control/rung_shift_attribution_results.md``). It now
+    sits directly above ``XMOKB``, the device whose gate reads it, a micron or
+    two of track from that gate, with both heads dropping on Metal2 to their
+    own row tracks. Its slot at the end of the bank row stays empty so the
+    cell's extent -- and the block-level leases and recorded footprint that
+    hang off it -- do not move.
 
     Matched pairs get ordinary matched-pair practice (adjacent placement, same
     orientation, identical drawn geometry, common well): ``XMI1``/``XMI2``,
@@ -2042,9 +2149,11 @@ def bias_core(b: CellBuilder) -> None:
     the closest exact division per device instead (:func:`resistor_segments`).
     """
     devices = _golden_devices("bias_core.spice", "bias_core")
+    resistors = _golden_resistors("bias_core.spice", "bias_core")
 
     # --- placement pass: fix every device's x, then derive the frame -------
     tiles = _place_tiles(devices, (BIAS_CORE_PMOS, BIAS_CORE_NMOS))
+    by_name = {tile["name"]: tile for tile in tiles}
 
     pmos = [tile for tile in tiles if tile["group"] == 0]
     p_x0 = pmos[0]["x0"]
@@ -2087,8 +2196,58 @@ def bias_core(b: CellBuilder) -> None:
     for net in BIAS_CORE_TRACKS:
         y = track_y[net]
         half_w = TRACK_W_UM / 2.0
-        x1 = jog_x[net] + 0.6 if net in jog_x else row_x1 + 1.0
-        b.box(POLY2, p_x0 - 1.0, y - half_w, x1, y + half_w)
+        x0, x1 = p_x0 - 1.0, row_x1 + 1.0
+        if net in jog_x:
+            x1 = jog_x[net] + 0.6
+        elif net == BIAS_CORE_SETTLE_TAP_NET:
+            # `NBTOP` reaches neither row edge: its own risers and `XRT`'s
+            # anchor below are all it has to connect (#777).
+            xs = _track_terminals(tiles, net)
+            x0, x1 = xs[0] - 1.0, xs[-1] + 1.0
+        b.box(POLY2, x0, y - half_w, x1, y + half_w)
+
+    # --- XRT: the settle detector's tap, above the gate that reads it (#777)
+    # The tap only works as RT if the wire between its top terminal and
+    # XMOKB's gate carries no branch current, and the branch current is the
+    # whole loop current: 100 nA through the ~4 kohm of Poly2 that used to
+    # sit there is 0.4 mV on a tap whose entire offset is I * RT, about
+    # 3.6 mV at 125 C -- enough to keep BIAS_OK read valid through a brownout
+    # at ff / 125 C (sim/por-brownout-slew/control/rung_shift_attribution_results.md).
+    # So the resistor sits directly above XMOKB, both heads drop on Metal2
+    # to their own row tracks, and each lands where no other net's riser
+    # crosses that track -- asserted here, since an anchor on another net's
+    # Metal1 is a short DRC cannot see.
+    tap = resistors[BIAS_CORE_RELOCATED_RESISTOR]
+    tap_w, _tap_h, _tap_s = _resistor_bank_extent(tap)
+    tap_body_w = lvsref.to_um(tap["params"]["r_width"])
+    beside = by_name[SETTLE_TAP_BESIDE]
+    # First head: as near the gate's own riser as it can be with its landing
+    # clear of the source riser next to it, plus a quarter-micron to spare.
+    tap_x0 = _snap(
+        _terminal_x(beside, "s")
+        + METAL1_SPACE_UM + CAP_ROUTE_W_UM / 2.0 + RISER_W_UM / 2.0
+        + 0.25
+        - tap_body_w / 2.0
+    )
+    tap_y0 = vdd_y1 + SETTLE_TAP_RAIL_CLEAR_UM + RES_HEAD_UM
+    tap_heads = _draw_resistor_bank(b, tap_x0, tap_y0, tap)
+    if tap["nodes"][0] != BIAS_CORE_SETTLE_TAP_NET:
+        raise ValueError(
+            f"{BIAS_CORE_RELOCATED_RESISTOR}'s first terminal is {tap['nodes'][0]}, "
+            f"not {BIAS_CORE_SETTLE_TAP_NET}: the placement above assumes it"
+        )
+    for x, net in zip(tap_heads, tap["nodes"][:2]):
+        _assert_track_anchor_clear(
+            tiles, track_y, net, x, CAP_ROUTE_W_UM / 2.0, METAL1_SPACE_UM
+        )
+        anchor_y = track_y[net] + CAP_ANCHOR_STUB_UM
+        _cap_track_anchor(b, track_y, net, x, anchor_y)
+        # The Via1 on the head sits off the head's own Poly2 contact, never
+        # stacked on it.
+        via_y = tap_y0 - RES_HEAD_UM + 0.4 + CAP_ROUTE_W_UM / 2.0 + 0.35
+        _cap_wire(b, METAL2, x, via_y, x, anchor_y)
+        _cap_via(b, VIA1, METAL1, METAL2, x, via_y)
+        _cap_via(b, VIA1, METAL1, METAL2, x, anchor_y)
 
     # --- Nwell, and its tie strap -----------------------------------------
     # Carried up to the VDD rail clear of the first device's own risers, and
@@ -2181,7 +2340,6 @@ def bias_core(b: CellBuilder) -> None:
     # --- pins --------------------------------------------------------------
     b.label("VDD", row_x1, (vdd_y0 + vdd_y1) / 2.0)
     b.label("VSS", row_x1, (vss_y0 + vss_y1) / 2.0)
-    by_name = {tile["name"]: tile for tile in tiles}
     for net, owner in BIAS_CORE_PIN_ON_DRAIN.items():
         b.label(net, _terminal_x(by_name[owner], "d"), track_y[net])
 
@@ -2439,10 +2597,21 @@ def por_output_chain(b: CellBuilder) -> None:
     _draw_tiles(b, tiles, riser)
 
     # --- Poly2 routing channel --------------------------------------------
+    # One full-row track per net, except `NDG` (#777): the deglitch node is
+    # drawn only as far as its own risers reach. Its capacitance is the
+    # deglitch dwell's own time constant (dwell = charge / starved tail
+    # current), and the stretch past the last riser bought nothing: drawn
+    # edge to edge the node read 53.2 fF, between its own four risers 27.9 fF.
+    # The MiM escape that used to land there now lands beside the deglitch
+    # devices instead (see "MiM plate routing").
+    ndg_xs = _track_terminals(tiles, "NDG")
     for net in POR_OUTPUT_CHAIN_TRACKS:
         y = track_y[net]
         half_w = TRACK_W_UM / 2.0
-        b.box(POLY2, row_x0 - 1.0, y - half_w, row_x1 + 1.0, y + half_w)
+        x0, x1 = row_x0 - 1.0, row_x1 + 1.0
+        if net == "NDG":
+            x0, x1 = ndg_xs[0] - 1.0, ndg_xs[-1] + 1.0
+        b.box(POLY2, x0, y - half_w, x1, y + half_w)
 
     # --- Nwell over the PMOS row, and its VDD tie strap --------------------
     # XMON's active starts REGION_GAP_UM + TILE_GAP_UM right of XMOP's, so the
@@ -2469,26 +2638,25 @@ def por_output_chain(b: CellBuilder) -> None:
     # --- MiM plate routing (#264) -------------------------------------------
     # Both cards' plates, connected to the schematic nodes their golden cards
     # name (design/netlist/por_output_chain.spice): ``klt`` registers a
-    # capacitor's ``P1``/bottom plate as its ``nodes[0]`` and its
-    # ``P2``/top plate as ``nodes[1]``, so ``XCDG`` is bottom=NDG top=VSS and
+    # capacitor's ``P1``/bottom plate as its ``nodes[0]`` and its ``P2``/top
+    # plate as its ``nodes[1]``, so ``XCDG`` is bottom=NDG top=VSS and
     # ``XCTIM`` is bottom=TIM top=VSS -- the two cards share their top-plate
     # node, so all five drawn units' top plates strap onto one route
     # (:func:`_cap_strap_top_route`). ``XCTIM``'s own four bottom plates
     # strap the same way onto ``TIM`` (:func:`_cap_strap_bottom_route`);
     # ``XCDG``'s one bottom plate is a single-unit route
-    # (:func:`_cap_bottom_route`) straight onto ``NDG``. The ``TIM`` and
-    # ``NDG`` Poly2 tracks, and the ``VSS`` rail, already reach under the
-    # whole MiM block (drawn the full row width above), but a new anchor
-    # dropped at an arbitrary x under the block risks landing on top of one
-    # of the 28 devices' own risers on that same track packed in below --
-    # exactly what happened here in review (a plate-centred NDG anchor
-    # shorted onto XMG2N's own PGDGB drain riser). Landing past the row's own
-    # right edge instead (:data:`CAP_ANCHOR_STUB_UM`'s x, one past the last
-    # riser column, mirroring ``bias_core``'s ``PG``/``NOKX`` anchors) keeps
-    # every new anchor clear of every device's own Metal1 by construction,
-    # for the price of a longer Metal2 jog. ``VSS`` needs none of this: a
-    # point on the rail's own already-continuous Metal1 is never a short,
-    # wherever it lands.
+    # (:func:`_cap_bottom_route`) straight onto ``NDG``. A new anchor dropped
+    # at an arbitrary x on a row track risks landing on top of one of the 28
+    # devices' own risers on that same track packed in below -- exactly what
+    # happened here in review (a plate-centred NDG anchor shorted onto
+    # XMG2N's own PGDGB drain riser). ``TIM``'s anchor therefore lands past
+    # the row's own right edge (:data:`CAP_ANCHOR_STUB_UM`'s x, one past the
+    # last riser column), which is clear of every device's Metal1 by
+    # construction; ``NDG``'s lands between two of its own risers instead,
+    # under the build-time check below, because its track no longer reaches
+    # the row's edge (#777). ``VSS`` needs none of this: a point on the
+    # rail's own already-continuous Metal1 is never a short, wherever it
+    # lands.
     xctim = [
         (x + w / 2.0, y + h / 2.0) for name, x, y, w, h in mim_plates if name == "XCTIM"
     ]
@@ -2503,10 +2671,35 @@ def por_output_chain(b: CellBuilder) -> None:
     )
     _cap_strap_bottom_route(b, [(cx - off, cy) for cx, cy in xctim], tim_anchor)
 
-    ndg_anchor = _cap_track_anchor(
-        b, track_y, "NDG", row_x1 + 0.6, track_y["NDG"] + CAP_ANCHOR_STUB_UM
+    # `XCDG`'s plate sits right above the deglitch devices, so its bottom
+    # route lands between the two leftmost `NDG` risers -- XMDGPI's drain and
+    # XMG1P's gate, both this net's own -- instead of past the row's right
+    # edge. That keeps the route off every other net's Metal1 by construction
+    # too (both neighbours are `NDG`), and `_assert_track_anchor_clear` holds
+    # it to the next riser across at build time. In between the two, the
+    # anchor's own Metal1 stub rises from the track clear of the `NDGN`
+    # riser's top below it, which stops one track lower.
+    ndg_anchor_x = (ndg_xs[0] + ndg_xs[1]) / 2.0
+    if ndg_xs[1] - ndg_xs[0] < CAP_ROUTE_W_UM + RISER_W_UM:
+        raise ValueError(
+            f"NDG risers at {ndg_xs[0]:.3f} and {ndg_xs[1]:.3f} leave no room for an anchor"
+        )
+    _assert_track_anchor_clear(
+        tiles, track_y, "NDG", ndg_anchor_x, CAP_ROUTE_W_UM / 2.0, METAL1_SPACE_UM
     )
-    _cap_bottom_route(b, (xcdg_c[0] - off, xcdg_c[1]), ndg_anchor)
+    ndg_anchor = _cap_track_anchor(
+        b, track_y, "NDG", ndg_anchor_x, track_y["NDG"] + CAP_ANCHOR_STUB_UM
+    )
+    # Landing a route width inside the plate's left edge, so the Metal3 drop
+    # comes down within a micron of the anchor and the Metal2 jog is short.
+    xcdg_landing_x = xcdg_x + CAP_ROUTE_PAD_UM
+    landing_half = CAP_ROUTE_W_UM / 2.0
+    if not (
+        xcdg_x < xcdg_landing_x - landing_half
+        and xcdg_landing_x + landing_half < xcdg_x + xcdg_w
+    ):
+        raise ValueError("XCDG landing is not inside its own plate")
+    _cap_bottom_route(b, (xcdg_landing_x, xcdg_c[1]), ndg_anchor)
 
     # The escape island's x sits under XCTIM's second column -- clear (in x)
     # of XCDG's own bottom plate, though only the island's y (below every

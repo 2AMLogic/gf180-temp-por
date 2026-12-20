@@ -723,11 +723,29 @@ does not belong to with no contact. `VDD` and `VSS` are Metal1 rails above and
 below the row (`VSS` now runs the full cell width, because the PNP array's well
 tap ties to it). One drawn Nwell holds the whole PMOS row; a second, separate
 one is the PNP array's shared base. The passive block sits to the right of the
-device row with **its own eight-track band** below it — one track per net a
-drawn passive touches — and the five nets that exist in both regions are
+device row with **its own seven-track band** below it — one track per net a
+drawn passive there touches — and the four nets that exist in both regions are
 carried across by **one Metal1 jog column each**, in the 13 µm gap between
 them. The jog columns rise in x with their row track's y, which is what keeps a
 jog from ever descending across a track that reaches past it.
+
+**`XRT` sits above the MOS row, beside the gate that reads it (#777).** It is
+the settle detector's tap — `RT`, 5 % of `R1`; the detector's whole input
+offset is `I · RT`, about 3.6 mV at 125 °C — and until #777 it closed the
+resistor bank, ~300 µm of 0.4 µm Poly2 track from `XMP2`'s drain and `XMOKB`'s
+gate. The per-net star the extraction emits puts that track in the tap's
+current path, and the extracted netlist priced ~4 kΩ of it in series with a
+27 kΩ resistor: enough to keep `BIAS_OK` reading valid straight through a
+brownout at ff / 125 °C
+([attribution](../sim/por-brownout-slew/control/rung_shift_attribution_results.md)).
+The resistor is now drawn directly above `XMOKB`, its `NBTOP` head between that
+device's source and gate risers, and each head drops on Metal2 to an anchor on
+its own row track — `NBTOP` no longer crosses to the passive block at all, and
+its row track runs only between its own risers. The old slot at the end of the
+bank row is left vacant so the cell's extent, and the block-level leases and
+recorded footprint that hang off it, do not move. `NBTOP`'s extracted
+resistance fell from 7972 Ω to 1605 Ω, the arm its `RT` terminal sits on from
+3986 Ω to 577 Ω.
 
 **Matching, where the cell actually has a ratio to hold.** `floorplan.md`'s
 ranked common-centroid plan prescribes nothing for this cell, and nothing was
@@ -1063,8 +1081,19 @@ signal net) with vertical Metal1 risers**. `VDD`/`VSS` are Metal1 rails above
 and below the row; one drawn Nwell holds the whole PMOS row. Signal routing
 stays Metal1-only — the scheme the cell was drawn with when the deck declared
 one metal level, kept because redrawing a proven cell to use a capability it
-does not need is a regression risk for no gain. The MiM block's `Metal4` is the
-cell's only geometry above Metal1, and it is device geometry, not routing.
+does not need is a regression risk for no gain. The MiM block's `Metal4` is
+device geometry, not routing; the Metal2–Metal5 that routes its plates to the
+tracks (#264) is the cell's only routing above Metal1.
+
+One track is not drawn the full row width: `NDG`, the deglitch node, runs only
+between its own risers (#777). Its capacitance is the deglitch dwell's own
+time constant, and the stretch past the last riser — to an anchor past the
+row's right edge — was track buying nothing. `XCDG`'s plate sits right
+above the deglitch devices, so its bottom route now lands between the two
+leftmost `NDG` risers (both this net's own),
+under a build-time check that no other net's riser crosses there. The node's
+extracted capacitance fell from 53.2 fF to 27.9 fF and its resistance from
+4056 Ω to 2155 Ω.
 
 **Placement follows `floorplan.md` inside the cell, not just at block level.**
 `floorplan.md` puts this cell nearest the `RESETn` pad, "shortest path from the
@@ -2128,7 +2157,7 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:c31e59d0435cf16967076521e62f286dffab8deb88010fd75f8cc690407ed6bd`,
+  sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
   sha256:7d95fad80fa55ffb6c8902fe6b719b8ba163baeaca9ca3e12229a1d21eb7123c`,

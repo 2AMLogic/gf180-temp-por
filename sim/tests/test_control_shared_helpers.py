@@ -633,11 +633,23 @@ class ReportRegenerationTests(unittest.TestCase):
                     and "batch" not in p.relative_to(self.out).parts}
 
         before = snapshot()
+        # Every deck of the campaign, PART A's included: one more committed
+        # version of the extracted netlist is two more decks at the binding points.
+        scratch = self.out / "decks-expected"
+        expected = sum(
+            len(v.points)
+            for v in rsa.build_history(rsa.netlist_versions(), scratch, "0" * 64)
+            + rsa.build_variants(scratch, rsa.EXTRACTED)
+        )
+        shutil.rmtree(scratch)
+        before = snapshot()
         with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
                 unittest.mock.patch.object(rsa.cliutil, "locate_backend_toolchain",
                                            return_value=("batch", pdk, None)), \
                 contextlib.redirect_stdout(io.StringIO()):
-            with self.assertRaisesRegex(SystemExit, r"146 deck\(s\) did not come back clean"):
+            with self.assertRaisesRegex(
+                SystemExit, rf"{expected} deck\(s\) did not come back clean"
+            ):
                 rsa.main(["--backend", "batch", "--klt", "/bin/false"])
             self.assertEqual(snapshot(), before)
             self.assertEqual(rsa.main(["--report-only"]), 0)
@@ -646,15 +658,11 @@ class ReportRegenerationTests(unittest.TestCase):
     def test_rung_shift_report_rejects_changed_run_inputs_and_logs(self):
         rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
         self._copy_rung_shift_run(rsa)
-        dut = self.out / "dut.spice"
-        shutil.copy(rsa.EXTRACTED, dut)
         report = self.out / rsa.RESULTS_NAME
         report.write_text("previous full report\n")
         name = "rsa-ext-ss_-40c_2.97v"
-        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
-                unittest.mock.patch.object(rsa, "EXTRACTED", dut):
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out):
             for path, altered, reason in (
-                (dut, rsa.rescale(dut, "capacitance", {"xpor__NDG": 51.2e-15}), "temp_por_top"),
                 (self.out / "decks" / f"{name}.spice", "* different deck\n", name),
                 (self.out / "logs" / f"{name}.log", "rst_r_min = 0\n", name),
                 (self.out / "netlists/rsa-por.spice", "* changed variant\n", "rsa-por"),
@@ -667,6 +675,50 @@ class ReportRegenerationTests(unittest.TestCase):
                     self.assertEqual(report.read_text(), "previous full report\n")
                     self.assertEqual(path.read_text(), altered)
                     path.write_bytes(old)
+
+    def _moved_on_extraction(self, rsa) -> Path:
+        """The committed extraction as a later layout change would leave it."""
+        dut = self.out / "dut.spice"
+        shutil.copy(rsa.EXTRACTED, dut)
+        dut.write_text(rsa.rescale(dut, "capacitance", {"xpor__NDG": 51.2e-15}))
+        return dut
+
+    def test_rung_shift_replay_reads_the_extraction_the_receipt_names(self):
+        import harness
+
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        (self.out / rsa.RESULTS_NAME).unlink()
+        dut = self._moved_on_extraction(rsa)
+        before = rsa.runner.sha256_file(dut)
+        with unittest.mock.patch.object(harness, "HARNESS_VERSION", "9.9.9"), \
+                unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
+                unittest.mock.patch.object(rsa, "EXTRACTED", dut), \
+                unittest.mock.patch.dict(os.environ, {"PDK": "gf180mcuC"}), \
+                unittest.mock.patch.object(rsa.cliutil, "locate_backend_toolchain") as toolchain, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(rsa.main(["--report-only"]), 0)
+        toolchain.assert_not_called()
+        self.assertEqual(
+            (self.out / rsa.RESULTS_NAME).read_bytes(),
+            (self.CONTROL / rsa.RESULTS_NAME).read_bytes(),
+        )
+        self.assertEqual(rsa.runner.sha256_file(dut), before)
+
+    def test_rung_shift_replay_refuses_an_extraction_the_receipt_cannot_find(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        report = self.out / rsa.RESULTS_NAME
+        original = report.read_bytes()
+        dut = self._moved_on_extraction(rsa)
+        # No committed version carries the receipt's digest: the run measured
+        # an extraction that was never committed, so nothing can stand in for it.
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
+                unittest.mock.patch.object(rsa, "EXTRACTED", dut), \
+                unittest.mock.patch.object(rsa, "netlist_versions", return_value=[]):
+            with self.assertRaisesRegex(SystemExit, "temp_por_top.spice: differs from the completed"):
+                rsa.main(["--report-only"])
+        self.assertEqual(report.read_bytes(), original)
 
     def test_rung_shift_report_rejects_missing_or_mixed_deck_provenance(self):
         rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")

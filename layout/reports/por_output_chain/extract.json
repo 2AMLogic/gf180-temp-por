@@ -903,15 +903,6 @@
     {
       "bbox_um": {
         "left": -1.0,
-        "bottom": 17.6,
-        "right": 214.3,
-        "top": 18.0
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": -1.0,
         "bottom": 18.4,
         "right": 214.3,
         "top": 18.8
@@ -989,6 +980,15 @@
         "top": 25.2
       },
       "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 60.15,
+        "bottom": 17.6,
+        "right": 172.7,
+        "top": 18.0
+      },
+      "reason": "unmarked"
     }
   ],
   "merged_net_labels": [],
@@ -1010,7 +1010,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.12",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -1029,10 +1029,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:79a1439bdf87109c1b599bcd1a7cccd46b15037fa5eccbbce233f0b3c0c39a52",
+      "content_hash": "sha256:942e85d7e9acbb954cf449611d3b32b7c4d42008d7e27a0c34ffdb0acf4a69d7",
       "role": "layout"
     },
-    "gds_sha256": "79a1439bdf87109c1b599bcd1a7cccd46b15037fa5eccbbce233f0b3c0c39a52"
+    "gds_sha256": "942e85d7e9acbb954cf449611d3b32b7c4d42008d7e27a0c34ffdb0acf4a69d7"
   },
   "parasitics": null,
   "spef_path": null,
@@ -1045,13 +1045,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.028,
+      "device_extraction": 0.025,
       "diagnostics": 0.0,
       "netlist_write": 0.001,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.0
     },
-    "total_seconds": 0.101,
-    "unattributed_seconds": 0.071
+    "total_seconds": 0.099,
+    "unattributed_seconds": 0.073
   }
 }

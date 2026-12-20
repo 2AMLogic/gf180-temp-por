@@ -15,7 +15,7 @@ Against the ≤ 0.05 mm² planning budget
 **fail**, margin -525,086.2 µm²
 (`layout/reports/temp_por_top/economy.json`).
 
-GDS sha256: `c31e59d0435cf16967076521e62f286dffab8deb88010fd75f8cc690407ed6bd`
+GDS sha256: `fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9`
 
 ## Footprint by contributor
 
@@ -57,13 +57,13 @@ drawn shapes inside it.
 | Rectangle (µm) | µm² | fill |
 | --- | ---: | ---: |
 | (-39.75, -389.75) - (905.75, 203.75) | 197,519.3 | 0.352 |
-| (-3.75, -343.95) - (299.78, -65.75) | 63,710.2 | 0.754 |
-| (300.22, -347.95) - (429.35, -65.75) | 16,272.7 | 0.447 |
+| (-3.75, -343.95) - (299.78, -65.75) | 63,628.7 | 0.754 |
+| (300.22, -347.95) - (429.35, -65.75) | 16,403.8 | 0.450 |
 | (300.22, -364.78) - (619.78, -49.25) | 13,306.9 | 0.132 |
 | (620.22, -227.45) - (887.75, -65.75) | 12,640.2 | 0.292 |
 | (522.82, -359.78) - (619.78, -229.45) | 12,636.8 | 1.000 |
 | (446.25, -223.45) - (619.78, -65.75) | 12,041.7 | 0.440 |
-| (665.95, -347.95) - (887.75, -245.55) | 10,904.4 | 0.480 |
+| (665.95, -347.95) - (887.75, -245.55) | 10,928.9 | 0.481 |
 
 The same tool's whitespace grid, top row first: one character per tile
 for the share of it covered by drawn geometry, in steps of a tenth --
@@ -91,10 +91,10 @@ wire -- barely moves its tile.
 :.              *%*:....#%%%%%*%%%%%*%#:
 :.              *%*:-=--#%%%%%*%%%%%*##:
 :.              *%*: . .     .::.......:
-:.           #. *%*:         .@@*      :
+:.   .       #. *%*:         .@@*      :
 ::==========-#%%*%*-         .@@%      :
-:-@@@@- .....@@@*%*-         .*##:::::::
-:-@@@@=--::::###===-         .--=-*##%*:
+:-@@@@- .....@@@*%*:         .*##:::::::
+:-@@@@=--::::*##-=--         .:-=-*##%+:
 : ..  ..............          ...     .:
 -::::::::::::::::::::::::::::::::::::::-
 ```
@@ -113,9 +113,9 @@ sums to 100 %.
 | `pnp` | 1,690.0 (1.4 %) | 0.0 (0.0 %) | 0.0 (0.0 %) | 1,296.0 (1.1 %) | 2,986.0 |
 | `mos` | 1,027.2 (0.8 %) | 113.6 (0.2 %) | 443.7 (1.8 %) | 1,849.3 (1.5 %) | 3,433.8 |
 | `tap` | 2,992.7 (2.4 %) | 1,921.4 (2.6 %) | 1,306.2 (5.4 %) | 3,431.8 (2.8 %) | 9,652.1 |
-| `route` | 5,685.7 (4.5 %) | 1,159.3 (1.6 %) | 2,876.7 (12.0 %) | 5,675.2 (4.7 %) | 15,396.9 |
+| `route` | 5,542.2 (4.4 %) | 1,159.3 (1.6 %) | 2,808.3 (11.7 %) | 5,675.2 (4.7 %) | 15,185.0 |
 | `well/implant` | 5,945.6 (4.8 %) | 743.8 (1.0 %) | 1,359.5 (5.7 %) | 7,238.6 (6.0 %) | 15,287.5 |
-| `spacing` | 93,523.7 (74.8 %) | 31,277.0 (42.4 %) | 14,427.0 (60.0 %) | 90,263.5 (74.4 %) | 229,491.3 |
+| `spacing` | 93,667.2 (74.9 %) | 31,277.0 (42.4 %) | 14,495.4 (60.3 %) | 90,263.5 (74.4 %) | 229,703.1 |
 | box µm² (w x h µm) | 125,098.0 (437.10 x 286.200) | 73,819.3 (445.50 x 165.700) | 24,025.1 (225.80 x 106.400) | 121,253.1 (569.25 x 213.005) | 344,195.6 |
 
 ## Reading the numbers
@@ -124,11 +124,11 @@ sums to 100 %.
   row records (DR-022). It is not a sum of drawn shapes: moving one
   instance changes it without changing a single polygon.
 - `klt economy` measures what is drawn. The union of every drawn layer is
-  140,078.2 µm² (24.4 % of the footprint, its
-  `utilization`), and the other 75.6 % is
+  139,866.7 µm² (24.3 % of the footprint, its
+  `utilization`), and the other 75.7 % is
   empty. That emptiness counts the spacing *inside* sub-cells too, where
   the `whitespace` row above counts only the assembly's own.
-- `klt stats`' `total.area_um2` (402,062.1 µm²) is a
+- `klt stats`' `total.area_um2` (401,805.0 µm²) is a
   third quantity: every layer's own area added up, stacked layers counted
   once each. The `density` it reports is that sum over the footprint, not
   the fraction of the block that is covered.
