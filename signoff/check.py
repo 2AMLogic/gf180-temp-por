@@ -346,6 +346,7 @@ def check_erc_supply_freshness(
 # claims, so neither belongs here; `docs/ROADMAP.md` carries a live item-4
 # row and is policed.
 LVS_PROSE_DOCS = [
+    "README.md",
     "layout/README.md",
     "signoff/README.md",
     "docs/ROADMAP.md",
