@@ -1120,7 +1120,8 @@ class RunDecksBatchTests(unittest.TestCase):
         self.assertEqual(call.args[0], [self.units[n] for n in self.NAMES])
         self.assertIs(call.args[1], self.cfg)
         self.assertEqual(call.kwargs, {"tolerate_absent": True, "jobs": 2,
-                                       "max_job_seconds": klt_batch.DEFAULT_MAX_JOB_SECONDS})
+                                       "max_job_seconds": klt_batch.DEFAULT_MAX_JOB_SECONDS,
+                                       "limit_batch_set_to_jobs": True, "copy_group_evidence": True})
         # each deck's own text is written, then translated from the deck directory
         self.assertEqual((self.control / "decks" / "d_a.spice").read_text(), "* a\n.end\n")
         self.assertEqual([text for text, _ in translated.values()], [text for _, text in self.JOBS])
@@ -1173,9 +1174,7 @@ class RunDecksBatchTests(unittest.TestCase):
             self.assertFalse((self.control / "logs" / f"klt-{n}.report.json").exists())
             self.assertEqual(
                 (self.control / "logs" / f"klt-{n}.refused.txt").read_text(),
-                (f"{n}: no report came back for this deck in this run, so this run wrote no {n}.log "
-                 f"for it (any {n}.log or klt-{n}.report.json beside this note is from an "
-                 "earlier run).\n"
+                (f"{n}: no report came back for this deck in this run.\n"
                  "\n"
                  "request: d_a+1 -- decks it carried: d_a, d_c\n"
                  f"why: {refused}\n"),

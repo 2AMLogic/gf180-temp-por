@@ -652,25 +652,28 @@ def _keep_deck_evidence(
     When klt refused or failed before any report came back, there is no
     report to copy: in its place a ``klt-<name>.refused.txt`` names the
     request, every deck it carried (``carried``) and what klt said. A
-    refusal note an earlier attempt left behind is removed once a report
-    does come back, so the directory never says both.
+    rerun replaces the per-deck evidence, removing any log, request or
+    report for which this attempt has no current copy.
     """
     def target(suffix: str) -> Path:
         # Joined as text, not with_suffix: a deck name may itself hold a dot.
         return log_dir / f"klt-{name}{suffix}"
 
-    if out.request_path is not None:
+    if out.log_path is None:
+        (log_dir / f"{name}.log").unlink(missing_ok=True)
+    if out.request_path is None:
+        target(".request.json").unlink(missing_ok=True)
+    else:
         shutil.copyfile(out.request_path, target(".request.json"))
     if out.report_path is not None:
         shutil.copyfile(out.report_path, target(".report.json"))
         target(".refused.txt").unlink(missing_ok=True)
         return
+    target(".report.json").unlink(missing_ok=True)
     request = (f"{out.request_path.parent.name} -- decks it carried: {', '.join(carried)}"
                if out.request_path is not None else "none (the deck was never staged)")
     target(".refused.txt").write_text(
-        f"{name}: no report came back for this deck in this run, so this run wrote no {name}.log "
-        f"for it (any {name}.log or klt-{name}.report.json beside this note is from an "
-        "earlier run).\n"
+        f"{name}: no report came back for this deck in this run.\n"
         "\n"
         f"request: {request}\n"
         f"why: {out.message}\n"
@@ -694,9 +697,8 @@ def run_decks(
     may pass its own cap unconditionally and an empty ``jobs`` list is a
     no-op returning ``{}`` rather than a ``ThreadPoolExecutor`` error.
     ``backend="batch"`` (with a ``klt_batch.BatchConfig``) sends the decks
-    through ``klt sim --backend batch`` -- decks, measurements and parsing
-    unchanged, no local fallback -- as ONE submission (#810): every deck is
-    written under ``decks/`` and translated first, and the units go to
+    through ``klt sim --backend batch`` (#810). Every deck is written under
+    ``decks/`` and translated first, and the units go to
     :func:`klt_batch.run_units` together, so decks that share a body and a
     temperature share one request, and with it one fleet job. (They used to
     go out one request apiece, so a control with several hundred decks cost
@@ -722,12 +724,16 @@ def run_decks(
     (decks that shared a request hold identical copies). When klt refused or
     failed before any report, each deck of that request instead gets
     ``logs/klt-<name>.refused.txt`` naming every deck it carried and why.
+    Reruns remove obsolete per-deck copies, including the previous raw log
+    when the current attempt produced none.
 
     Any deck left without a result raises :class:`DecksFailed` -- never a
     partial measurement map -- carrying what did come back (``results``) and
     what did not (``failed``, ``failed_jobs``), so the caller can resubmit
     the failed decks alone. The fleet gate is ``klt_batch.run_units``'s own:
-    a runner or PDK mismatch halts every later request on ``batch``.
+    a runner or PDK mismatch halts every later request on ``batch``. In
+    batch-set mode each call carries at most ``min(workers, batch.max_in_flight)``
+    requests. Their reports are checked before the next call.
 
     Shared home for the per-experiment "run a list of named decks in a thread
     pool and key the measurements by deck name" loop that used to be
@@ -794,7 +800,10 @@ def _run_decks_batch(
     ]
     outcomes = klt_batch.run_units(
         units, batch, tolerate_absent=True, jobs=workers,
-        max_job_seconds=klt_batch.DEFAULT_MAX_JOB_SECONDS,
+        max_job_seconds=klt_batch.DEFAULT_MAX_JOB_SECONDS, limit_batch_set_to_jobs=True,
+        # A group copy such as klt-a+1.report.json could overwrite the
+        # per-deck report of a previously accepted deck during a subset retry.
+        copy_group_evidence=batch.evidence_dir is None or batch.evidence_dir.resolve() != log_dir.resolve(),
     )
     # Which decks rode which request, so a refusal note can name all of them.
     carried: dict[Path | None, list[str]] = {}

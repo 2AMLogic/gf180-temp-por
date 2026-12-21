@@ -2865,6 +2865,31 @@ class PackedControlDeckTests(BatchTestCase):
         self.assertTrue((self.logs() / "klt-cold_ss.report.json").is_file())
         self.assertFalse(list(self.logs().glob("klt-*.refused.txt")))
 
+    def test_colliding_group_names_keep_their_own_request_and_report(self):
+        # The first request is called a+1. Two more names collapse under
+        # underscore sanitization, and a named report.json would overwrite itself.
+        groups = [
+            (["a", "b"], ["tt", "ss"], 27.0),
+            (["a+1"], ["ff"], -40.0),
+            (["x y"], ["ss"], 85.0),
+            (["x_y"], ["tt"], 125.0),
+            (["report"], ["ff"], 0.0),
+        ]
+        jobs = [(name, self.dwell(proc=proc, temp=temp))
+                for names, procs, temp in groups for name, proc in zip(names, procs)]
+        for batch_set in (False, True):
+            with self.subTest(batch_set=batch_set):
+                runner.run_decks(jobs, self.control, 1, "batch", self.cfg(batch_set=batch_set),
+                                 timeout_s=300)
+                for names, procs, temp in groups:
+                    for name in names:
+                        req = json.loads((self.logs() / f"klt-{name}.request.json").read_text())
+                        report = json.loads((self.logs() / f"klt-{name}.report.json").read_text())
+                        self.assertEqual([p["name"] for p in req["corners"]["process"]], procs, name)
+                        self.assertEqual(req["corners"]["temperature_c"], [temp], name)
+                        self.assertEqual([(c["process"], c["temperature_c"]) for c in report["corners"]],
+                                         [(proc, temp) for proc in procs], name)
+
     def test_packed_measurements_and_logs_equal_the_single_deck_route(self):
         jobs = self.nine() + [("cold_ss", self.dwell(proc="ss", temp=-40.0)), ("lo_ff", self.dwell(vdd=2.97))]
         packed = runner.run_decks(jobs, self.control, 4, "batch", self.cfg(), timeout_s=300)
@@ -2986,21 +3011,40 @@ class PackedControlDeckTests(BatchTestCase):
             self.assertFalse((self.logs() / f"klt-bad_{p}.refused.txt").exists())   # superseded
         self.assertEqual((self.logs() / "p_tt.log").read_bytes(), before)             # accepted decks untouched
 
+    def test_retry_keeps_accepted_evidence_when_the_group_name_is_also_a_deck(self):
+        jobs = [("a", self.dwell()), ("b", self.dwell(proc="ss")),
+                ("a+1", self.dwell(proc="ff", temp=-40))]
+        cfg = self.cfg(evidence_dir=self.logs())
+        self.mode("refuse_some")
+        with mock.patch.dict(os.environ, FAKE_KLT_REFUSE="a+1"), self.assertRaises(runner.DecksFailed) as caught:
+            runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        self.assertEqual(list(caught.exception.results), ["a+1"])
+        accepted = [self.logs() / f"klt-a+1.{kind}.json" for kind in ("request", "report")]
+        before = [path.read_bytes() for path in accepted]
+        runner.run_decks(caught.exception.failed_jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        self.assertEqual([path.read_bytes() for path in accepted], before)
+
     def test_a_report_from_an_earlier_run_is_not_passed_off_as_this_one(self):
-        stale = self.root / "stage" / "d_a" / "report.json"
-        stale.parent.mkdir(parents=True)
-        stale.write_text('{"corners": []}')
+        jobs = [("d_a", self.dwell())]
+        cfg = self.cfg()
+        runner.run_decks(jobs, self.control, 1, "batch", cfg)
+        self.assertTrue((self.root / "stage" / "d_a" / "report.json").is_file())
         self.mode("refuse")
         with self.assertRaises(runner.DecksFailed):
-            runner.run_decks([("d_a", self.dwell())], self.control, 1, "batch", self.cfg())
+            runner.run_decks(jobs, self.control, 1, "batch", cfg)
+        self.assertEqual(runner.read_bare_logs(self.control), {})
         self.assertFalse((self.logs() / "klt-d_a.report.json").exists())
         self.assertTrue((self.logs() / "klt-d_a.refused.txt").is_file())
+        self.assertTrue((self.logs() / "klt-d_a.request.json").is_file())
 
     def test_a_failed_corner_keeps_the_report_that_shows_it_and_no_log(self):
-        self.mode("failed_corner")
         jobs = [("d_a", self.dwell()), ("d_b", self.dwell(proc="ss"))]
+        cfg = self.cfg()
+        runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        self.assertTrue(all((self.logs() / f"{name}.log").is_file() for name, _ in jobs))
+        self.mode("failed_corner")
         with self.assertRaises(runner.DecksFailed) as caught:
-            runner.run_decks(jobs, self.control, 1, "batch", self.cfg(), timeout_s=300)
+            runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
         exc = caught.exception
         self.assertEqual(exc.results, {})
         self.assertEqual(list(exc.failed), ["d_a", "d_b"])
@@ -3035,6 +3079,41 @@ class PackedControlDeckTests(BatchTestCase):
         with self.assertRaises(runner.DecksFailed):
             runner.run_decks(exc.failed_jobs, self.control, 3, "batch", cfg)
         self.assertEqual(len(self.calls()), 1)
+
+    def test_batch_set_stops_before_submitting_the_next_request_on_mismatch(self):
+        jobs = [(f"d_{i}", self.dwell(temp=temp)) for i, temp in enumerate((-40, 27, 125))]
+        cfg = self.cfg(batch_set=True, max_in_flight=4)
+        self.mode("mismatch")
+        with self.assertRaises(runner.DecksFailed) as caught:
+            runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        self.assertEqual(len(self.requests()), 1)
+        (cmd,) = self.calls()
+        self.assertEqual(cmd[cmd.index("--max-in-flight") + 1], "1")
+        self.assertIn("mismatch", caught.exception.halted)
+        self.assertEqual(caught.exception.results, {})
+        for name in ("d_1", "d_2"):
+            self.assertIn("not submitted", caught.exception.failed[name])
+            self.assertFalse((self.logs() / f"klt-{name}.request.json").exists())
+        with self.assertRaises(runner.DecksFailed):
+            runner.run_decks(jobs, self.control, 3, "batch", cfg)
+        self.assertEqual(len(self.calls()), 1)
+        self.assertEqual(cfg.max_in_flight, 4)
+
+    def test_successive_batch_sets_obey_both_concurrency_limits(self):
+        jobs = [(f"d_{i}", self.dwell(temp=i)) for i in range(5)]
+        for workers, fleet_limit in ((2, 4), (4, 2)):
+            with self.subTest(workers=workers, fleet_limit=fleet_limit):
+                before = len(self.calls())
+                cfg = self.cfg(batch_set=True, max_in_flight=fleet_limit)
+                results = runner.run_decks(jobs, self.control, workers, "batch", cfg, timeout_s=300)
+                self.assertEqual(list(results), [name for name, _ in jobs])
+                sizes = []
+                for cmd in self.calls()[before:]:
+                    limit = cmd.index("--max-in-flight")
+                    self.assertLessEqual(int(cmd[limit + 1]), 2)
+                    sizes.append(len(cmd[cmd.index("--batch-set") + 1:limit]))
+                self.assertEqual(sizes, [2, 2, 1])
+                self.assertEqual(len(cfg.provenance), 5)
 
     def test_a_deck_klt_cannot_express_aborts_before_anything_is_submitted(self):
         jobs = self.nine() + [("d_bad", "* x\n.control\nwrite x\n.endc\n.end\n")]
