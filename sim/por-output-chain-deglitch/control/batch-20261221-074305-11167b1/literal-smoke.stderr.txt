@@ -1,0 +1,46 @@
+Traceback (most recent call last):
+  File "/home/ubuntu/loom-scratch/dwell-336-run/sim/por-output-chain-deglitch/control/run_dwell_sweep.py", line 539, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/ubuntu/loom-scratch/dwell-336-run/sim/por-output-chain-deglitch/control/run_dwell_sweep.py", line 319, in main
+    ladder = run_all(jobs, args.jobs, backend, batch)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/loom-scratch/dwell-336-run/sim/por-output-chain-deglitch/control/run_dwell_sweep.py", line 219, in run_all
+    return runner.run_decks(jobs, CONTROL_DIR, workers, backend=backend, batch=batch)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/loom-scratch/dwell-336-run/sim/harness/runner.py", line 616, in run_decks
+    return dict(
+           ^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 619, in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 317, in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 449, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/loom-scratch/dwell-336-run/sim/harness/runner.py", line 620, in <lambda>
+    lambda job: run_deck(*job, control_dir, backend=backend, batch=batch),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/loom-scratch/dwell-336-run/sim/harness/runner.py", line 580, in run_deck
+    run_deck_raw(name, text, control_dir, backend=backend, batch=batch)
+  File "/home/ubuntu/loom-scratch/dwell-336-run/sim/harness/runner.py", line 548, in run_deck_raw
+    return klt_batch.run_single(unit, batch, tolerate_absent=True).text()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/loom-scratch/dwell-336-run/sim/harness/klt_batch.py", line 2496, in run_single
+    raise BatchResultError(f"{unit.key}: {out.message}")
+harness.klt_batch.BatchResultError: d_schematic__stress__ff_125c_3.63v__10us: klt sim refused or failed for d_schematic__stress__ff_125c_3.63v__10us (exit 1): klt: batch job klt-sim-12f4235cd243 submitting to s3://<bucket>/jobs/klt-sim-12f4235cd243
+klt sim: batch job klt-sim-12f4235cd243: submitted
+{
+  "schema_version": 1,
+  "error": {
+    "command": "sim",
+    "message": "batch backend failed: batch-fleet-provision.sh launch failed (exit 1): error: cannot read s3://<bucket>/jobs/klt-sim-12f4235cd243/job.json to learn which image profile job klt-sim-12f4235cd243 runs as \u2014 refusing the launch and leaving status.json untouched; a later attempt asks again (2am#9087)"
+  }
+}
