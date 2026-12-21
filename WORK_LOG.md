@@ -9,6 +9,21 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-21
+
+- **PR #824**: feat(sim): pack the dwell sweep into bounded jobs, replay per deck
+- **PR #823**: docs: document --no-write characterization for broker-less reviewers
+- **PR #821**: fix: correct the README LVS net count and police the root README
+- **PR #819**: fix(ci): fetch full git history in pdk-checks for selftest reference clones
+- **PR #814**: docs: refresh the roadmap to 2026-12-21
+- **PR #813**: sim(por-output-chain-deglitch): record the shipped dwell smoke and the full command's capacity refusal
+- **PR #811**: feat(sim): pack batch control decks into shared klt sim requests
+- **PR #809**: sim(por-output-chain-deglitch): record the dwell sweep's batch-fleet run against the local record
+- **Issue #815** (closed): Pack the shipped dwell sweep into bounded fleet jobs and retain evidence for each deck
+- **Issue #817** (closed): Give Chipalooza reviewers a working characterization command without broker access
+- **Issue #820** (closed): Correct the stale temp_por_top LVS net count in the root README
+- **Issue #810** (closed): sim(harness): the batch path of runner.run_decks submits one fleet job per deck; pack decks through klt_batch.run_units
+
 ### 2026-12-20
 
 - **PR #803**: fix(layout): restore the brownout slew rung on the extracted netlist
