@@ -122,10 +122,11 @@ class PexInputFreshnessTest(unittest.TestCase):
             dst = self.tmp / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO_ROOT / rel, dst)
-        # The committed pex.json is stale against the committed GDS (that is
-        # the drift this guard exists for), so a byte-identical fixture would
-        # fail for the tree's own reason. Re-pin the fixture to the copied
-        # GDS's actual digest so "unchanged" really means unchanged.
+        # Re-pin the fixture to the copied GDS's actual digest so the cases
+        # below exercise the guard's logic and not whatever state the committed
+        # pair is in: a regenerated GDS awaiting its PEX re-run makes the
+        # committed pair stale, and only `test_committed_tree_passes` should
+        # speak to the tree.
         digest = check.sha256_file(self.tmp / GDS)
         self.edit_json(
             PEX_REPORT,

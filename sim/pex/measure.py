@@ -249,9 +249,9 @@ def client_version(klt: str) -> str:
 
 def report_key(work: Path, backend: str | None, version: str) -> str:
     """What a kept fleet report is tied to: every file the staged request
-    ships (request, body with its literal supply, DUT, models), the backend
-    and the klt client version. Nothing else differs between two attempts on
-    one host."""
+    ships (request with its model library and corners, body with its literal
+    supply, DUT), the backend and the klt client version. Nothing else
+    differs between two attempts on one host."""
     h = hashlib.sha256()
     staged = sorted(p for p in work.rglob("*") if p.is_file()
                     and p.name != "report.json" and "klt" not in p.relative_to(work).parts)
