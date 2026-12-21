@@ -147,7 +147,15 @@ running + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=224, and only 0 
 code: batch_no_capacity
 ```
 
-The harness raises that as a `BatchResultError` for the deck (full text in `literal-full.stderr.txt`, and the request itself in `full/refused/`). `runner.run_decks` hands deck results back in job order, so when its iterator reached deck #99 the run ended: exit 1 at {{FULL_END}}, 131 decks accepted, 1 refused, {{NEVER_STAGED}} never staged, Part B never reached. Every other request the command staged was accepted; there was no other refusal, no launch failure and no version or model-library mismatch.
+The harness raises that as a `BatchResultError` for the deck. `runner.run_decks` hands deck results back in job order, so when its iterator reached deck #99 the run ended: exit 1 at {{FULL_END}}, 131 decks accepted, 1 refused, {{NEVER_STAGED}} never staged, Part B never reached. Every other request the command staged was accepted; there was no other refusal, no launch failure and no version or model-library mismatch.
+
+To read the full stderr, run the following from the repository root on a fleet worker configured for the artifact broker.
+
+```sh
+manifest=manifests/artifacts/por-output-chain-deglitch-dwell-{{RECORD_ID}}.manifest.json
+entry=por-output-chain-deglitch-dwell/{{RECORD_ID}}/full/refused/literal-full.stderr.txt
+klt artifact get "$manifest#$entry" -o -
+```
 
 **This is a capacity condition, not a client/runner one.** The enforced match held on all {{ACCEPTED_TOTAL}} accepted reports of both runs. It clears on its own when the fleet is below its vCPU budget; the AC's instruction for this case is to record the job ID and the precise failure and re-park on that prerequisite, which is what the PR carrying this record does.
 
@@ -174,7 +182,7 @@ Raw bytes are in the artifact store under [DR-030](../../../../spec/decision-rec
 - `<run>/jobs/<deck>/`: `request.json`, `report.json` and klt's `batch-receipt.json` of the deck's fleet job. On the shipped per-deck path each job carries exactly one deck, so a deck's request directory is its own name (`request_dir` in `jobs.csv`);
 - `full/refused/`: the refused request (`request.json`, `body.spice`) and the command's captured stderr.
 
-Git holds what git should: the comparison (`*/measurements.csv`, `*/jobs.csv`, `*/decks.csv`, `*/summary.json`, `*/tables.md`, `*/printed_table_diffs.json`), the smoke's verified `dwell_results.md`, the commands' captured output and timestamps, the fleet log and this page. `*/events.jsonl` is not a driver log, because no driver ran: `tools/ledger_from_reports.py` wrote it after each run from what the run retained on disk (one `accepted` row per deck that has a report, naming that report's job), and the landed packager's three-way check (accepted index = replayed collector = ledger) passed on both runs.
+Git holds what git should: the comparison (`*/measurements.csv`, `*/jobs.csv`, `*/decks.csv`, `*/summary.json`, `*/tables.md`, `*/printed_table_diffs.json`), the smoke's verified `dwell_results.md`, stdout and timestamps for both commands, smoke stderr, the fleet log and this page. `*/events.jsonl` is not a driver log, because no driver ran: `tools/ledger_from_reports.py` wrote it after each run from what the run retained on disk (one `accepted` row per deck that has a report, naming that report's job), and the landed packager's three-way check (accepted index = replayed collector = ledger) passed on both runs.
 
 ## 8. Tools (`tools/`)
 

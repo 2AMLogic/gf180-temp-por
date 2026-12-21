@@ -28,7 +28,7 @@ print("staged-files:", len(files))
 EOF
 
 # 2. captured output, logs and checks into the committed evidence directory
-for f in literal-smoke.stdout.txt literal-smoke.stderr.txt literal-full.stdout.txt literal-full.stderr.txt \
+for f in literal-smoke.stdout.txt literal-smoke.stderr.txt literal-full.stdout.txt \
          smoke.started smoke.ended smoke.rc full.started full.ended full.rc smoke.gate.txt \
          tolerances.sha256-at-write tolerances.mtime-at-write; do
   [ -f "$O/$f" ] && cp "$O/$f" "$E/$f"
