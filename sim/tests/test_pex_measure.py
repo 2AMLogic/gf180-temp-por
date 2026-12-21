@@ -27,6 +27,8 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -365,10 +367,208 @@ class PatchExtracted(unittest.TestCase):
         self.assertIn("xcmp.NW1: no net of its own in the layout (merged into VDD)",
                       report)
 
-    def test_refuses_a_merged_well_whose_target_is_not_a_rail(self):
+    def test_reports_a_merged_well_whose_target_is_a_net(self):
+        """`xtemp.NW2` sits on `xtemp.NT`, not a rail: since #532 drew the
+        taps the compare merges the well into it, and the merge (not the
+        target being a rail) is what says the drawn layout ties the well."""
         lvs = top_lvs(dotted=True, without=("xtemp.NW2",))
-        self.refused("xtemp.NW2 has no layout net and target xtemp.NT is not a rail",
+        out, report = self.patched(netlist(TOP, self.TOP_HEADER, bjt("Q$136")), TOP, lvs)
+        self.assertIn("xtemp.NW2: no net of its own in the layout (merged into xtemp.NT)",
+                      report)
+        self.assertNotIn("\\$96 NT 0", self.tie_lines(out))
+
+    def test_refuses_a_merged_well_whose_target_is_not_a_layout_net(self):
+        """Without its target in the correspondence the merge proves nothing."""
+        lvs = top_lvs(dotted=True, without=("xtemp.NW2", "xtemp.NT"))
+        self.refused("xtemp.NW2 has no layout net and target xtemp.NT is not a layout net",
                      netlist(TOP, self.TOP_HEADER, bjt("Q$136")), TOP, lvs)
+
+
+class HarnessErrors(unittest.TestCase):
+    """Which corner diagnostics end the run, and which are the deck's result.
+
+    A stepped request reports a derived row whose `.meas` input never crossed
+    as `derived_input_unavailable` (the input itself as `measurement`); on
+    the fleet with klt 0.10.0 that is the shape of the known por-brownout
+    non-re-assert corners, and it must reach klt pex as a null value on a
+    completed leg, not abort it.
+    """
+
+    @staticmethod
+    def corner(status: str, *diags: tuple[str, str]) -> dict:
+        return {"corner_id": "tt/27C", "status": status,
+                "diagnostics": [{"severity": "error", "code": c, "message": m} for c, m in diags]}
+
+    def test_no_value_codes_are_results(self):
+        for code in ("measurement", "derived_input_unavailable"):
+            self.assertEqual(measure.harness_errors(self.corner("error", (code, "no value"))), [])
+
+    def test_any_other_error_is_the_harness(self):
+        errs = measure.harness_errors(
+            self.corner("error", ("measurement", "no value"), ("ngspice_fatal", "exit 1")))
+        self.assertEqual([d["code"] for d in errs], ["ngspice_fatal"])
+
+    def test_non_error_severity_is_ignored(self):
+        c = self.corner("pass")
+        c["diagnostics"] = [{"severity": "info", "code": "dc_homotopy_recovery"}]
+        self.assertEqual(measure.harness_errors(c), [])
+
+
+class RunLegDiagnostics(unittest.TestCase):
+    """`run_leg` passes a no-value corner through and dies on a harness one."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(self.tmp, True))
+        req = self.tmp / "slug" / "req" / "T27C_V2.97"
+        req.mkdir(parents=True)
+        (req / "request.json").write_text(json.dumps(
+            {"corners": {"process": [{"name": "tt"}], "temperature_c": [27.0]}}))
+
+    def leg(self, corner: dict):
+        doc = {"corner_count": 1, "corners": [corner]}
+        proc = mock.Mock(returncode=0, stdout=json.dumps(doc), stderr="")
+        with mock.patch.object(measure.subprocess, "run", return_value=proc):
+            return measure.run_leg(self.tmp / "slug", self.tmp / "work", "x", None, "klt")
+
+    def test_a_derived_row_without_an_input_value_is_passed_through(self):
+        corner = {"corner_id": "tt/27C", "status": "error",
+                  "measurements": [{"name": "s1.treassert", "value": None, "status": "error"},
+                                   {"name": "t_reassert_us", "value": None, "status": "error"}],
+                  "diagnostics": [{"severity": "error", "code": "measurement", "message": "no"},
+                                  {"severity": "error", "code": "derived_input_unavailable",
+                                   "message": "not graded"}]}
+        corners = self.leg(corner)
+        self.assertEqual(len(corners), 1)
+        self.assertEqual(corners[0]["measurements"][1], {"name": "t_reassert_us", "value": None,
+                                                          "status": "error"})
+
+    def test_a_batch_submit_waits_for_fleet_capacity(self):
+        corner = {"corner_id": "tt/27C", "status": "pass", "measurements": []}
+        proc = mock.Mock(returncode=0, stderr="", stdout=json.dumps(
+            {"corner_count": 1, "corners": [corner],
+             "environment": {"remote": {"job_id": "klt-sim-0"}}}))
+        with mock.patch.object(measure.subprocess, "run", return_value=proc) as run:
+            measure.run_leg(self.tmp / "slug", self.tmp / "work", "x", "batch", "klt")
+        cmd = run.call_args.args[0]
+        self.assertEqual(cmd[cmd.index("--backend") + 1], "batch")
+        self.assertEqual(cmd[cmd.index("--wait-for-capacity") + 1], "600")
+
+
+def fleet_doc(job: str = "klt-sim-1", compat: str = "match", client: str = "0.10.0") -> dict:
+    return {"corner_count": 1,
+            "corners": [{"corner_id": "tt/27C", "status": "pass",
+                         "measurements": [{"name": "v", "value": 1.0, "status": "pass"}]}],
+            "environment": {"remote": {"job_id": job, "runner_compatibility": compat,
+                                       "client_klt_version": client}}}
+
+
+class ReportCache(unittest.TestCase):
+    """A kept fleet report is reused only for the request it answers.
+
+    The fleet can refuse a submit hours into a grid (`batch_no_capacity`); the
+    requests that ran must not be paid for again on the next attempt.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.cache = self.tmp / "cache"
+        self.cache.mkdir()
+        req = self.tmp / "slug" / "req" / "T27C_V2.97"
+        req.mkdir(parents=True)
+        (req / "request.json").write_text(json.dumps(
+            {"corners": {"process": [{"name": "tt"}], "temperature_c": [27.0]}}))
+        # the supply is a body literal, not a request field
+        (req / "body.spice").write_text(".param vdd_val=2.97\n")
+        patcher = mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": str(self.cache)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def klt(*docs: dict) -> mock.Mock:
+        """A `subprocess.run` stand-in: `klt --version`, then one `klt sim`
+        answer per doc (a further submit raises StopIteration)."""
+        answers = iter(docs)
+
+        def run(cmd, **_):
+            if "--version" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, stdout="klt 0.10.0\n", stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(next(answers)), stderr="")
+
+        return mock.Mock(side_effect=run)
+
+    def leg(self, klt: mock.Mock, work: str = "work", dut: str = "dut") -> list[dict]:
+        with mock.patch.object(measure.subprocess, "run", klt):
+            return measure.run_leg(self.tmp / "slug", self.tmp / work, dut, "batch", "klt")
+
+    @staticmethod
+    def submits(klt: mock.Mock) -> int:
+        return sum("--backend" in c.args[0] for c in klt.call_args_list)
+
+    def test_a_kept_report_is_reused_without_submitting(self):
+        self.leg(self.klt(fleet_doc()))
+        staged = self.tmp / "work" / "T27C_V2.97"
+        self.assertEqual([p.name for p in self.cache.glob("*.json")],
+                         [measure.report_key(staged, "batch", "0.10.0") + ".json"])
+        klt = self.klt()  # nothing left to submit
+        corners = self.leg(klt, work="again")
+        self.assertEqual(corners[0]["measurements"][0]["value"], 1.0)
+        self.assertEqual(self.submits(klt), 0)
+        self.assertTrue((self.tmp / "again" / "T27C_V2.97" / "report.json").exists())
+
+    def test_another_dut_is_another_request(self):
+        self.leg(self.klt(fleet_doc()))
+        klt = self.klt(fleet_doc(job="klt-sim-2"))
+        self.leg(klt, work="again", dut="the extracted netlist")
+        self.assertEqual(self.submits(klt), 1)
+
+    def test_another_supply_is_another_request(self):
+        """Two requests at one temperature differ only in `body.spice`."""
+        self.leg(self.klt(fleet_doc()))
+        other = self.tmp / "slug" / "req" / "T27C_V3.30"
+        shutil.copytree(self.tmp / "slug" / "req" / "T27C_V2.97", other)
+        (other / "body.spice").write_text(".param vdd_val=3.30\n")
+        klt = self.klt(fleet_doc(job="klt-sim-2"))
+        with mock.patch.object(measure.subprocess, "run", klt):
+            # T27C_V2.97 is reused; only T27C_V3.30 is submitted
+            measure.run_leg(self.tmp / "slug", self.tmp / "again", "dut", "batch", "klt")
+        self.assertEqual(self.submits(klt), 1)
+        self.assertEqual(len(list(self.cache.glob("*.json"))), 2)
+
+    def test_a_refused_or_other_version_report_is_not_reused(self):
+        self.leg(self.klt(fleet_doc(job="klt-sim-0")))
+        kept = self.cache / (measure.report_key(self.tmp / "work" / "T27C_V2.97", "batch", "0.10.0") + ".json")
+        for bad in (fleet_doc(compat="mismatch"), fleet_doc(client="0.9.0"), {"no": "remote"}):
+            kept.write_text(json.dumps(bad))
+            klt = self.klt(fleet_doc(job="klt-sim-1"))
+            self.leg(klt, work="again")
+            self.assertEqual(self.submits(klt), 1)
+        self.assertEqual(json.loads(kept.read_text())["environment"]["remote"]["job_id"], "klt-sim-1")
+
+    def test_an_unreadable_entry_is_not_reused(self):
+        (self.cache / "not-json").write_text("{")
+        self.assertIsNone(measure.cached_report(self.cache, "not-json", "0.10.0"))
+        self.assertIsNone(measure.cached_report(self.cache, "absent", "0.10.0"))
+
+    def test_without_a_cache_directory_everything_is_submitted(self):
+        with mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": ""}):
+            self.assertIsNone(measure.report_cache())
+            klt = self.klt(fleet_doc(), fleet_doc(job="klt-sim-2"))
+            self.leg(klt)
+            self.leg(klt, work="again")
+        self.assertEqual(self.submits(klt), 2)
+        self.assertFalse(any("--version" in c.args[0] for c in klt.call_args_list))
+
+    def test_a_harness_error_ends_the_run(self):
+        corner = {"corner_id": "tt/27C", "status": "error", "measurements": [],
+                  "diagnostics": [{"severity": "error", "code": "ngspice_fatal", "message": "boom"}]}
+        proc = mock.Mock(returncode=0, stdout=json.dumps({"corner_count": 1, "corners": [corner]}),
+                         stderr="")
+        with mock.patch.object(measure.subprocess, "run", return_value=proc):
+            err = dies(self, measure.run_leg, self.tmp / "slug", self.tmp / "work", "x", None, "klt")
+        self.assertIn("ngspice_fatal", err)
+        self.assertIn("boom", err)
 
 
 if __name__ == "__main__":

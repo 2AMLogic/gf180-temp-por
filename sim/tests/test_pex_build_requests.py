@@ -90,5 +90,72 @@ class RefuseSweptAxis(unittest.TestCase):
             self.assertIn(key, str(cm.exception))
 
 
+class RewriteDerivedRows(unittest.TestCase):
+    """The derived `let`/`print` rows, in each shape `_build_request` stages."""
+
+    ANALYSIS = "tran"
+
+    def test_stepped_rows_are_left_as_staged(self):
+        """A deck whose `.control` block reads a `.meas` result: the step's
+        `raw_<name>` `expr` already reads it, so the top-level row keeps its
+        `s1.raw_...` reference and no `.meas param` card is made (it could not
+        reach the step's plot).
+        """
+        req = request(
+            analysis_steps=[{"name": "s1", "analysis": {"kind": "tran", "args": "10u 55m"},
+                             "measurements": []}],
+            measurements=[{"name": "m_v_hys_mv", "expr": "s1.raw_m_v_hys_mv"}],
+        )
+        build_requests.rewrite_derived_rows(req)
+        self.assertEqual(req["measurements"],
+                         [{"name": "v_hys_mv", "expr": "s1.raw_m_v_hys_mv"}])
+
+    def test_one_analysis_scalar_becomes_a_meas_param_card(self):
+        req = request(
+            analysis={"kind": self.ANALYSIS, "args": "10u 55m"},
+            measurements=[{"name": "m_v_hys_mv", "expr": "(vpor_fall - vpor_rise) * 1000"}],
+        )
+        build_requests.rewrite_derived_rows(req)
+        self.assertEqual(req["measurements"], [{
+            "name": "v_hys_mv",
+            "spice": ".meas tran v_hys_mv param='(vpor_fall - vpor_rise) * 1000'",
+        }])
+
+    def test_one_analysis_op_keeps_expr(self):
+        """`op` has no sweep for a `.meas` card to search; klt refuses it."""
+        req = request(
+            analysis={"kind": "op", "args": ""},
+            measurements=[{"name": "m_iq_ua", "expr": "-i(vsup) * 1e6"}],
+        )
+        build_requests.rewrite_derived_rows(req)
+        self.assertEqual(req["measurements"], [{"name": "iq_ua", "expr": "-i(vsup) * 1e6"}])
+
+    def test_one_analysis_vector_reduction_keeps_expr(self):
+        req = request(
+            analysis={"kind": self.ANALYSIS, "args": "10u 55m"},
+            measurements=[{"name": "m_vdd_max", "expr": "maximum(v(vdd))"}],
+        )
+        build_requests.rewrite_derived_rows(req)
+        self.assertEqual(req["measurements"], [{"name": "vdd_max", "expr": "maximum(v(vdd))"}])
+
+    def test_card_rows_are_untouched(self):
+        """A `.meas` card the deck wrote is the harness's, name included."""
+        card = {"name": "vpor_rise", "spice": ".meas tran vpor_rise find v(vdd) at=1m",
+                "limits": {"min": 2.2, "max": 3.0}}
+        req = request(analysis={"kind": self.ANALYSIS, "args": "10u 55m"},
+                      measurements=[card])
+        build_requests.rewrite_derived_rows(req)
+        self.assertEqual(req["measurements"], [card])
+
+    def test_a_row_without_the_prefix_keeps_its_name(self):
+        req = request(
+            analysis_steps=[],
+            measurements=[{"name": "vptat_post", "expr": "s1.raw_vptat_post"}],
+        )
+        build_requests.rewrite_derived_rows(req)
+        self.assertEqual(req["measurements"],
+                         [{"name": "vptat_post", "expr": "s1.raw_vptat_post"}])
+
+
 if __name__ == "__main__":
     unittest.main()
