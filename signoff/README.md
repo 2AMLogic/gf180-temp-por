@@ -313,8 +313,8 @@ claim states it:
 - **`body_bias.status: "biased"`**, `unbiased_device_count: 0`: on
   the committed GDS the deck finds a tie for every well. Each of the 64 PMOS
   bodies sits on a deck-synthesized tie net off `VDD` (58) or `xtemp.NT`
-  (6), and so does every NMOS body and bipolar base. The report this one
-  replaces was taken on GDS `sha256:a119a12b…` before #532 drew the taps and
+  (6). All 71 NMOS bodies and all 19 bipolar bases tie to `VSS`. The previous
+  report was taken on GDS `sha256:a119a12b…` before #532 drew the taps and
   graded `unbiased` with `unbiased_device_count: 64` on six deck-synthesized
   well nets: that figure tracked the drawn layout, not the deck, and moved
   with the layout. The two reports are not the same measurement of the same
@@ -378,17 +378,19 @@ large relative deltas are on near-zero rows (`vref_settle_drift_mv`,
 `por_raw_hi_droop_mv`, `v_hys_rate_guard_delta_mv`), where the absolute values
 are millivolts or less.
 
-Toolchain split: the batch fleet runs `klt 0.10.0` (its image was re-baked at
-that release on 2026-12-15) and refuses any other `klt sim` client
-(`batch_runner_version_mismatch`), so the legs' `klt sim` runs at 0.10.0
-(`SIM_KLT_VERSION` in `run_pex.sh`) while `klt pex` and `klt lvs` run at 0.8.0
-(`KLT_VERSION`, the layout pin; `klayout_version` 0.30.14, where the report
-this replaces records 0.30.12). The supply is one literal `.param vdd_val` per
-request rather than an axis -- `build_requests.py` refuses a swept axis -- and
-`measure.py` fails if a report's corner count differs from the request's. The
-PDK moved with DR-032: this report is taken against `open_pdks f6eeac7d…`, the
-packaged build, where the one it replaces names `c6d73a35…` with a `mismatch`
-against it. The earlier report gave 0.24 % and 4.3 % for the two figures
+The committed `pex.json` records 351 corners on each leg, extraction with
+`klt 0.8.0` and KLayout 0.30.14, and the extraction PDK build. The staged
+grid contains 39 requests per leg. The simulation client pin is
+`SIM_KLT_VERSION=0.10.0` in `run_pex.sh`. Verifying the runner version,
+job ID and available model digest for each request requires the original
+per-request `report.json` files under
+`$PEX_SCRATCH/out/measure/{schematic,extracted}/`.
+
+Each request supplies one literal `.param vdd_val`. `build_requests.py` refuses
+a swept supply axis, and `measure.py` checks the returned corner count. With
+DR-032 the extraction moved to the packaged `open_pdks f6eeac7d…` build. The
+previous report recorded KLayout 0.30.12 and `open_pdks c6d73a35…` with a
+`mismatch` against the packaged build. The earlier report gave 0.24 % and 4.3 % for the two figures
 above; the two builds are not otherwise compared number-for-number here.
 
 ## Item 11 — graded `met` on released-tool evidence (`klt 0.7.0`)

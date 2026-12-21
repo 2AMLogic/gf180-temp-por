@@ -25,6 +25,7 @@ They run on the committed schematic netlists and golden references, with a
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -455,12 +456,13 @@ class RunLegDiagnostics(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--wait-for-capacity") + 1], "600")
 
 
-def fleet_doc(job: str = "klt-sim-1", compat: str = "match", client: str = "0.10.0") -> dict:
+def fleet_doc(job: str = "klt-sim-1", compat: str = "match", client: str = "0.10.0",
+              **runner_fields) -> dict:
     return {"corner_count": 1,
             "corners": [{"corner_id": "tt/27C", "status": "pass",
                          "measurements": [{"name": "v", "value": 1.0, "status": "pass"}]}],
             "environment": {"remote": {"job_id": job, "runner_compatibility": compat,
-                                       "client_klt_version": client}}}
+                                       "client_klt_version": client, **runner_fields}}}
 
 
 class ReportCache(unittest.TestCase):
@@ -477,11 +479,18 @@ class ReportCache(unittest.TestCase):
         self.cache.mkdir()
         req = self.tmp / "slug" / "req" / "T27C_V2.97"
         req.mkdir(parents=True)
+        variant = self.tmp / "gf180mcuD"
+        lib = Path("libs.tech/ngspice/sm141064.ngspice")
+        self.model = variant / lib
+        self.model.parent.mkdir(parents=True)
+        self.model.write_text(".param vt=0.7\n")
         (req / "request.json").write_text(json.dumps(
-            {"corners": {"process": [{"name": "tt"}], "temperature_c": [27.0]}}))
+            {"models": {"pdk": variant.name, "lib": str(lib)},
+             "corners": {"process": [{"name": "tt"}], "temperature_c": [27.0]}}))
         # the supply is a body literal, not a request field
         (req / "body.spice").write_text(".param vdd_val=2.97\n")
-        patcher = mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": str(self.cache)})
+        patcher = mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": str(self.cache),
+                                               "GF180_PDK_PATH": str(variant)})
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -508,9 +517,8 @@ class ReportCache(unittest.TestCase):
 
     def test_a_kept_report_is_reused_without_submitting(self):
         self.leg(self.klt(fleet_doc()))
-        staged = self.tmp / "work" / "T27C_V2.97"
-        self.assertEqual([p.name for p in self.cache.glob("*.json")],
-                         [measure.report_key(staged, "batch", "0.10.0") + ".json"])
+        kept, = self.cache.glob("*.json")
+        self.assertEqual(json.loads(kept.read_text()), fleet_doc())
         klt = self.klt()  # nothing left to submit
         corners = self.leg(klt, work="again")
         self.assertEqual(corners[0]["measurements"][0]["value"], 1.0)
@@ -538,18 +546,75 @@ class ReportCache(unittest.TestCase):
 
     def test_a_refused_or_other_version_report_is_not_reused(self):
         self.leg(self.klt(fleet_doc(job="klt-sim-0")))
-        kept = self.cache / (measure.report_key(self.tmp / "work" / "T27C_V2.97", "batch", "0.10.0") + ".json")
-        for bad in (fleet_doc(compat="mismatch"), fleet_doc(client="0.9.0"), {"no": "remote"}):
+        kept, = self.cache.glob("*.json")
+        for bad in (fleet_doc(compat="mismatch"), fleet_doc(client="0.9.0"),
+                    fleet_doc(runner_klt_version="0.9.0"), {"no": "remote"}):
             kept.write_text(json.dumps(bad))
             klt = self.klt(fleet_doc(job="klt-sim-1"))
             self.leg(klt, work="again")
             self.assertEqual(self.submits(klt), 1)
         self.assertEqual(json.loads(kept.read_text())["environment"]["remote"]["job_id"], "klt-sim-1")
 
+    def test_changing_only_the_models_invalidates_the_cache(self):
+        self.leg(self.klt(fleet_doc()))
+        self.model.write_text(".param vt=0.9\n")
+        retry = self.klt(fleet_doc(job="new-models"))
+        self.leg(retry)
+        self.assertEqual(self.submits(retry), 1)
+        self.assertEqual(len(list(self.cache.glob("*.json"))), 2)
+
+    def test_rejected_reports_are_resubmitted_on_retry(self):
+        fatal = fleet_doc()
+        fatal["corners"][0].update(status="error", diagnostics=[
+            {"severity": "error", "code": "ngspice_fatal", "message": "fatal"}])
+        wrong_digest = "a" * 64
+        failures = {
+            "ngspice_fatal": fatal,
+            "missing corner": dict(fleet_doc(), corners=[]),
+            "runner digest": fleet_doc(runner_models_lib_sha256=wrong_digest),
+            "fleet member digest": fleet_doc(fleet=[{"job_id": "shard",
+                                                     "runner_models_lib_sha256": wrong_digest}]),
+            "klt model mismatch": fleet_doc(models_lib_comparison={"status": "mismatch"}),
+        }
+        good = fleet_doc(job="healthy", runner_models_lib_sha256=hashlib.sha256(
+            self.model.read_bytes()).hexdigest())
+        for failure, bad in failures.items():
+            with self.subTest(failure=failure):
+                # Distinct DUTs give each subtest an initially cold cache.
+                before = set(self.cache.iterdir())
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    self.leg(self.klt(bad), dut=failure)
+                self.assertEqual(set(self.cache.iterdir()), before)
+                retry = self.klt(good)
+                self.leg(retry, dut=failure)
+                self.assertEqual(self.submits(retry), 1)
+                # Even a bad entry already on disk must be a miss.
+                kept, = set(self.cache.iterdir()) - before
+                kept.write_text(json.dumps(bad))
+                retry = self.klt(good)
+                self.leg(retry, dut=failure)
+                self.assertEqual(self.submits(retry), 1)
+                self.assertEqual(json.loads(kept.read_text()), good)
+
+    def test_no_crossing_is_reused(self):
+        doc = fleet_doc()
+        doc["corners"][0].update(status="error", diagnostics=[
+            {"severity": "error", "code": "measurement"},
+            {"severity": "error", "code": "derived_input_unavailable"}],
+            measurements=[{"name": "treassert", "value": None, "status": "error"}])
+        expected = self.leg(self.klt(doc))
+        retry = self.klt()
+        self.assertEqual(self.leg(retry), expected)
+        self.assertEqual(self.submits(retry), 0)
+
     def test_an_unreadable_entry_is_not_reused(self):
-        (self.cache / "not-json").write_text("{")
-        self.assertIsNone(measure.cached_report(self.cache, "not-json", "0.10.0"))
-        self.assertIsNone(measure.cached_report(self.cache, "absent", "0.10.0"))
+        self.leg(self.klt(fleet_doc()))
+        kept, = self.cache.glob("*.json")
+        for invalid in ("{", "[]"):
+            kept.write_text(invalid)
+            retry = self.klt(fleet_doc())
+            self.leg(retry)
+            self.assertEqual(self.submits(retry), 1)
 
     def test_without_a_cache_directory_everything_is_submitted(self):
         with mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": ""}):

@@ -20,10 +20,9 @@ corner ids prefixed with the slug.
 
 An attempt the fleet refuses midway (`batch_no_capacity`) is not re-paid:
 with `PEX_REPORT_CACHE` naming a directory (`run_pex.sh` sets one under its
-scratch), each request's fleet report is kept under a key of every file the
-staged request ships, the backend and the client version, and a later attempt
-on that host reuses it -- each reuse naming its job on stderr -- rather than
-submitting it again.
+scratch), each validated report is keyed on the staged files, the resolved
+PDK model-library digest, the backend and the client version. A cache hit
+rechecks the report and prints the original job ID on stderr.
 
 THE EXTRACTED LEG IS PATCHED -- these are the whole of the edits, and they are
 needed because klt's gf180mcu deck extracts devices that the PDK models do not
@@ -67,16 +66,20 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "layout"))
+sys.path.insert(0, str(REPO / "sim"))
 
 NO_VALUE = frozenset({"measurement", "derived_input_unavailable"})
 
 import lvs_reference  # noqa: E402  (layout/lvs_reference.py)
 import postlayout  # noqa: E402  (layout/postlayout.py)
+from harness import klt_batch  # noqa: E402
+from harness.pdk import PdkNotFound, find_pdk  # noqa: E402
 
 
 def die(msg: str) -> "NoReturn":  # noqa: F821
@@ -247,11 +250,8 @@ def client_version(klt: str) -> str:
     return (proc.stdout.strip() or proc.stderr.strip() or "unknown").removeprefix("klt ").splitlines()[0]
 
 
-def report_key(work: Path, backend: str | None, version: str) -> str:
-    """What a kept fleet report is tied to: every file the staged request
-    ships (request with its model library and corners, body with its literal
-    supply, DUT), the backend and the klt client version. Nothing else
-    differs between two attempts on one host."""
+def report_key(work: Path, backend: str, version: str, model_digest: str) -> str:
+    """Bind the staged files to the runner configuration and the local model bytes."""
     h = hashlib.sha256()
     staged = sorted(p for p in work.rglob("*") if p.is_file()
                     and p.name != "report.json" and "klt" not in p.relative_to(work).parts)
@@ -260,26 +260,76 @@ def report_key(work: Path, backend: str | None, version: str) -> str:
         h.update(b"\0")
         h.update(f.read_bytes())
         h.update(b"\0")
-    h.update(f"{backend}|{version}".encode())
+    h.update(f"{backend}|{version}|{model_digest}".encode())
     return h.hexdigest()
 
 
-def cached_report(cache: Path | None, key: str, version: str) -> dict | None:
-    """An earlier attempt's report for this exact request, if one was kept and
-    its runner answered `match` at this client version -- a refused report, or
-    one taken at another client version, is never reused. A re-baked fleet
-    image that keeps the runner's version is not told apart; that is the
-    runner image's own provenance either way (`environment.remote.ami_id`)."""
-    if cache is None:
+def fleet_config(req: dict, work: Path) -> klt_batch.BatchConfig | None:
+    """Resolve the library named by a staged PDK-backed batch request."""
+    models = req.get("models")
+    if req.get("backend") != "batch" or not models:
         return None
     try:
-        doc = json.loads((cache / f"{key}.json").read_text())
-    except (OSError, ValueError):
-        return None
+        pdk = find_pdk(models["pdk"])
+    except PdkNotFound as exc:
+        die(str(exc))
+    if pdk.variant != models["pdk"] or pdk.path / models["lib"] != pdk.model_lib:
+        die(f"{work.name}: staged models {models} differ from {pdk.model_lib}")
+    return klt_batch.BatchConfig(pdk=pdk, stage_root=work)
+
+
+def version_matches(doc: dict, version: str) -> bool:
     remote = (doc.get("environment") or {}).get("remote") or {}
-    if remote.get("runner_compatibility") != "match" or remote.get("client_klt_version") != version:
-        return None
-    return doc
+    return (remote.get("runner_compatibility") == "match"
+            and remote.get("client_klt_version") == version
+            and remote.get("runner_klt_version", version) == version)
+
+
+def measurement_rows(doc: dict, slug: str, request: str, want: int,
+                     cfg: klt_batch.BatchConfig | None) -> list[dict]:
+    """Validate a whole report before any of its rows or its cache entry are accepted."""
+    if cfg is not None:
+        klt_batch._fleet_gate(doc, cfg)
+    corners = doc.get("corners")
+    if not isinstance(corners, list) or doc.get("corner_count") != want or len(corners) != want:
+        actual = len(corners) if isinstance(corners, list) else None
+        raise ValueError(f"{request}: expected {want} corners, report has "
+                         f"{doc.get('corner_count')}/{actual} -- an axis was dropped")
+    rows = []
+    for c in corners:
+        errs = harness_errors(c)
+        if errs:
+            raise ValueError(f"{slug}/{request} {c['corner_id']}: {errs[0].get('code')}: "
+                             f"{str(errs[0].get('message'))[:400]}")
+        rows.append({
+            "corner_id": f"{slug}/{request.split('_')[1]}/{c['corner_id']}",
+            "measurements": [
+                {"name": m["name"], "value": m.get("value"), "status": m.get("status")}
+                for m in c.get("measurements", [])
+            ],
+        })
+    return rows
+
+
+def cached_result(path: Path, version: str, slug: str, request: str, want: int,
+                  cfg: klt_batch.BatchConfig) -> tuple[dict, list[dict]] | None:
+    try:
+        doc = json.loads(path.read_text())
+        if version_matches(doc, version):
+            return doc, measurement_rows(doc, slug, request, want, cfg)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, klt_batch.BatchResultError) as exc:
+        print(f"{slug}/{request}: ignoring unusable cached report: {exc}", file=sys.stderr)
+    return None
+
+
+def save_report(path: Path, doc: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        staged = Path(tmp) / path.name
+        staged.write_text(json.dumps(doc))
+        staged.replace(path)
 
 
 def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt: str) -> list[dict]:
@@ -297,44 +347,38 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
             req["backend"] = backend
         (w / "request.json").write_text(json.dumps(req, indent=2) + "\n")
         cmd = [klt, "sim", str(w / "request.json"), "-o", str(w / "klt"), "--format", "json"]
-        if backend:
-            cmd += ["--backend", backend]
-        if backend == "batch":
+        request_backend = req.get("backend")
+        if request_backend:
+            cmd += ["--backend", request_backend]
+        if request_backend == "batch":
             # let the client wait out a fleet capacity refusal (#467); the
             # bounded retry below still covers a wait that expires refused
             cmd += ["--wait-for-capacity", "600"]
-        key = report_key(w, backend, version)
-        doc = cached_report(cache, key, version)
-        if doc is not None:
-            job = ((doc.get("environment") or {}).get("remote") or {}).get("job_id")
+        cfg = fleet_config(req, w)
+        digest = cfg.local_model_lib_sha256() if cfg is not None else None
+        cache_path = None
+        hit = None
+        want = len(req["corners"]["process"]) * len(req["corners"]["temperature_c"])
+        if cache is not None and cfg is not None and digest and version != "unknown":
+            key = report_key(w, req["backend"], version, digest)
+            cache_path = cache / f"{key}.json"
+            hit = cached_result(cache_path, version, slug_dir.name, w.name, want, cfg)
+        if hit is not None:
+            doc, rows = hit
+            job = doc["environment"]["remote"]["job_id"]
             print(f"{w.name}: reusing the fleet report of an earlier attempt (job {job})",
                   file=sys.stderr)
         else:
-            doc = submit(cmd, backend, w.name)
-            if cache is not None:
-                cache.mkdir(parents=True, exist_ok=True)
-                (cache / f"{key}.json").write_text(json.dumps(doc))
-        want = len(req["corners"]["process"]) * len(req["corners"]["temperature_c"])
-        if doc.get("corner_count") != want or len(doc["corners"]) != want:
-            die(f"{w.name}: expected {want} corners, report has "
-                f"{doc.get('corner_count')}/{len(doc['corners'])} -- an axis was dropped")
+            doc = submit(cmd, request_backend, w.name)
         (w / "report.json").write_text(json.dumps(doc, indent=1) + "\n")
-        for c in doc["corners"]:
-            # a `.meas` that yields no value (e.g. a threshold never crossed),
-            # and a derived row whose input did, is a result, not a harness
-            # failure: it is passed on as value=null, status=error so klt pex
-            # can compare it across the two legs
-            errs = harness_errors(c)
-            if c.get("status") == "error" and errs:
-                die(f"{slug_dir.name}/{w.name} {c['corner_id']}: {errs[0].get('code')}: "
-                    f"{str(errs[0].get('message'))[:400]}")
-            corners.append({
-                "corner_id": f"{slug_dir.name}/{w.name.split('_')[1]}/{c['corner_id']}",
-                "measurements": [
-                    {"name": m["name"], "value": m.get("value"), "status": m.get("status")}
-                    for m in c.get("measurements", [])
-                ],
-            })
+        if hit is None:
+            try:
+                rows = measurement_rows(doc, slug_dir.name, w.name, want, cfg)
+            except (ValueError, KeyError, TypeError, AttributeError, klt_batch.BatchResultError) as exc:
+                die(str(exc))
+            if cache_path is not None and version_matches(doc, version):
+                save_report(cache_path, doc)
+        corners.extend(rows)
     return corners
 
 
