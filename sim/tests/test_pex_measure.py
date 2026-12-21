@@ -423,8 +423,9 @@ class RunLegDiagnostics(unittest.TestCase):
         self.addCleanup(lambda: shutil.rmtree(self.tmp, True))
         req = self.tmp / "slug" / "req" / "T27C_V2.97"
         req.mkdir(parents=True)
-        (req / "request.json").write_text(json.dumps(
-            {"corners": {"process": [{"name": "tt"}], "temperature_c": [27.0]}}))
+        self.request = req / "request.json"
+        self.req = {"corners": {"process": [{"name": "tt"}], "temperature_c": [27.0]}}
+        self.request.write_text(json.dumps(self.req))
 
     def leg(self, corner: dict):
         doc = {"corner_count": 1, "corners": [corner]}
@@ -433,7 +434,10 @@ class RunLegDiagnostics(unittest.TestCase):
             return measure.run_leg(self.tmp / "slug", self.tmp / "work", "x", None, "klt")
 
     def test_a_derived_row_without_an_input_value_is_passed_through(self):
-        corner = {"corner_id": "tt/27C", "status": "error",
+        self.req.update(analysis_steps=[{"name": "s1", "measurements": [{"name": "treassert"}]}],
+                        measurements=[{"name": "t_reassert_us"}])
+        self.request.write_text(json.dumps(self.req))
+        corner = {"corner_id": "tt/novdd/27C", "status": "error",
                   "measurements": [{"name": "s1.treassert", "value": None, "status": "error"},
                                    {"name": "t_reassert_us", "value": None, "status": "error"}],
                   "diagnostics": [{"severity": "error", "code": "measurement", "message": "no"},
@@ -445,7 +449,7 @@ class RunLegDiagnostics(unittest.TestCase):
                                                           "status": "error"})
 
     def test_a_batch_submit_waits_for_fleet_capacity(self):
-        corner = {"corner_id": "tt/27C", "status": "pass", "measurements": []}
+        corner = {"corner_id": "tt/novdd/27C", "status": "pass", "measurements": []}
         proc = mock.Mock(returncode=0, stderr="", stdout=json.dumps(
             {"corner_count": 1, "corners": [corner],
              "environment": {"remote": {"job_id": "klt-sim-0"}}}))
@@ -459,7 +463,7 @@ class RunLegDiagnostics(unittest.TestCase):
 def fleet_doc(job: str = "klt-sim-1", compat: str = "match", client: str = "0.10.0",
               **runner_fields) -> dict:
     return {"corner_count": 1,
-            "corners": [{"corner_id": "tt/27C", "status": "pass",
+            "corners": [{"corner_id": "tt/novdd/27C", "status": "pass",
                          "measurements": [{"name": "v", "value": 1.0, "status": "pass"}]}],
             "environment": {"remote": {"job_id": job, "runner_compatibility": compat,
                                        "client_klt_version": client, **runner_fields}}}
@@ -484,9 +488,11 @@ class ReportCache(unittest.TestCase):
         self.model = variant / lib
         self.model.parent.mkdir(parents=True)
         self.model.write_text(".param vt=0.7\n")
-        (req / "request.json").write_text(json.dumps(
-            {"models": {"pdk": variant.name, "lib": str(lib)},
-             "corners": {"process": [{"name": "tt"}], "temperature_c": [27.0]}}))
+        self.request = req / "request.json"
+        self.req = {"models": {"pdk": variant.name, "lib": str(lib)},
+                    "corners": {"process": [{"name": "tt"}], "temperature_c": [27.0]},
+                    "measurements": [{"name": "v"}]}
+        self.request.write_text(json.dumps(self.req))
         # the supply is a body literal, not a request field
         (req / "body.spice").write_text(".param vdd_val=2.97\n")
         patcher = mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": str(self.cache),
@@ -563,6 +569,57 @@ class ReportCache(unittest.TestCase):
         self.assertEqual(self.submits(retry), 1)
         self.assertEqual(len(list(self.cache.glob("*.json"))), 2)
 
+    def test_changing_a_transitive_model_invalidates_the_cache(self):
+        self.model.write_text(".lib 'device.spice' typical\n")
+        self.model.with_name("device.spice").write_text(
+            '.lib typical\n.include "device coefficients.spice"\n.endl typical\n')
+        coefficients = self.model.with_name("device coefficients.spice")
+        coefficients.write_text(".param capacitance=2f\n")
+        self.leg(self.klt(fleet_doc()))
+        unchanged = self.klt()
+        self.leg(unchanged)
+        self.assertEqual(self.submits(unchanged), 0)
+        coefficients.write_text(".param capacitance=3f\n")
+        retry = self.klt(fleet_doc(job="new-coefficients"))
+        self.leg(retry)
+        self.assertEqual(self.submits(retry), 1)
+        self.assertEqual(len(list(self.cache.glob("*.json"))), 2)
+
+    def test_an_unresolved_model_include_disables_caching(self):
+        self.model.write_text('.include "unavailable.spice"\n')
+        klt = self.klt(fleet_doc(), fleet_doc())
+        self.leg(klt)
+        self.leg(klt)
+        self.assertEqual(self.submits(klt), 2)
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_same_size_wrong_grid_fails_before_saving_and_on_replay(self):
+        self.req["corners"]["process"].append({"name": "ss"})
+        self.request.write_text(json.dumps(self.req))
+        good = fleet_doc(job="complete")
+        first = good["corners"][0]
+        good.update(corner_count=2, corners=[first, dict(first, corner_id="ss/novdd/27C")])
+        for label, corners in (
+            ("duplicate corner", [first, first]),
+            ("unexpected corner", [first, dict(first, corner_id="ff/novdd/27C")]),
+            ("missing measurements", [dict(first, measurements=[]), good["corners"][1]]),
+            ("duplicate measurement names",
+             [dict(first, measurements=first["measurements"] * 2), good["corners"][1]]),
+        ):
+            with self.subTest(label=label):
+                bad = dict(good, corners=corners)
+                before = set(self.cache.iterdir())
+                msg = dies(self, self.leg, self.klt(bad), dut=label)
+                self.assertIn(label, msg)
+                self.assertEqual(set(self.cache.iterdir()), before)
+                self.leg(self.klt(good), dut=label)
+                kept, = set(self.cache.iterdir()) - before
+                kept.write_text(json.dumps(bad))
+                retry = self.klt(good)
+                self.leg(retry, dut=label)
+                self.assertEqual(self.submits(retry), 1)
+                self.assertEqual(json.loads(kept.read_text()), good)
+
     def test_rejected_reports_are_resubmitted_on_retry(self):
         fatal = fleet_doc()
         fatal["corners"][0].update(status="error", diagnostics=[
@@ -597,6 +654,8 @@ class ReportCache(unittest.TestCase):
                 self.assertEqual(json.loads(kept.read_text()), good)
 
     def test_no_crossing_is_reused(self):
+        self.req["measurements"] = [{"name": "treassert"}]
+        self.request.write_text(json.dumps(self.req))
         doc = fleet_doc()
         doc["corners"][0].update(status="error", diagnostics=[
             {"severity": "error", "code": "measurement"},
@@ -626,7 +685,7 @@ class ReportCache(unittest.TestCase):
         self.assertFalse(any("--version" in c.args[0] for c in klt.call_args_list))
 
     def test_a_harness_error_ends_the_run(self):
-        corner = {"corner_id": "tt/27C", "status": "error", "measurements": [],
+        corner = {"corner_id": "tt/novdd/27C", "status": "error", "measurements": [],
                   "diagnostics": [{"severity": "error", "code": "ngspice_fatal", "message": "boom"}]}
         proc = mock.Mock(returncode=0, stdout=json.dumps({"corner_count": 1, "corners": [corner]}),
                          stderr="")
