@@ -169,6 +169,10 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history so sim/selftest.sh harness unit tests can git clone --reference
+          # against this checkout without failing on a shallow repository.
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
