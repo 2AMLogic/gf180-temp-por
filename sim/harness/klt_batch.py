@@ -21,6 +21,8 @@ reuse it instead of re-implementing request staging):
 * :func:`run_units` -- stage, submit via ``klt sim --backend batch``, validate
   the report and copy each corner's raw log byte-for-byte to the unit's
   destination. Returns one :class:`UnitOutcome` per unit, in input order.
+  ``max_job_seconds`` cuts every group to the units one fleet job may hold
+  under its whole-job ceiling (:func:`max_units_per_job`).
 * :func:`run_decks` -- the deck-list counterpart of :func:`run_units`
   (#767): pre-composed decks (:class:`DeckUnit`) shipped byte-for-byte, one
   request -- one fleet job -- per group.
@@ -59,6 +61,12 @@ Invariants (all covered by ``sim/tests/test_klt_batch.py``):
   the fleet".
 * Raw logs are copied (``shutil.copyfile``), never synthesised, and the caller
   parses the copy with the existing parsers.
+* An outcome names the request that carried its unit and the report kept
+  beside it (:attr:`UnitOutcome.request_path` /
+  :attr:`UnitOutcome.report_path`), so a caller can copy per-unit evidence
+  from one request several units shared. A request refused before any report
+  leaves the second unset, and a ``report.json`` an earlier run left in the
+  stage directory is never offered as this run's.
 
 Deck compatibility. ``klt sim`` owns the single ``.control`` block, the
 ``.lib``/``.temp`` cards and the analysis, so a composed deck is *taken
@@ -208,9 +216,18 @@ DECK_MODE = "decks"
 _DECK_STDOUT = "stdout.bin"
 _DECK_STDERR = "stderr.bin"
 _DECK_SPICEINIT = ".spiceinit"
-#: klt's own allowance on top of a deck-list job's serial bound (the sum of
-#: its unit timeouts): what the fleet gives the job, so what the client waits.
-_DECK_JOB_SLACK_S = 120
+#: klt's own allowance on top of a job's serial bound (the sum of its units'
+#: timeouts): what the fleet gives the job, so what the client waits for a
+#: deck-list job -- and the ``+ 120 s`` of the corner request's whole-job
+#: bound below.
+_JOB_SLACK_S = 120
+#: The fleet's whole-job ceiling, in seconds: the age at which it kills a
+#: batch job and loses every unit of it, finished or not. klt's own fallback
+#: (its ``batch.max_job_seconds``, the fleet's ``BATCH_MAX_JOB_SECONDS`` when
+#: the runner image states one). A corner request is bound by
+#: ``timeout_s x units + 120 s`` before submit; klt only warns when that
+#: exceeds the ceiling, so a caller that packs units keeps within it here.
+DEFAULT_MAX_JOB_SECONDS = 3600
 
 
 class BatchError(RuntimeError):
@@ -1195,6 +1212,14 @@ class UnitOutcome:
     absent: list[str] = field(default_factory=list)
     seconds: float = 0.0
     job_id: str = ""
+    #: The staged request that carried this unit, and the report this
+    #: submission kept beside it -- the same two files for every unit of one
+    #: request, so a caller can copy per-unit evidence (#810). The report is
+    #: ``None`` when klt refused or failed before returning one, or when the
+    #: report was rejected before it was kept; the request is ``None`` when
+    #: nothing was staged for this unit at all (a halted run).
+    request_path: Path | None = None
+    report_path: Path | None = None
 
     @property
     def ok(self) -> bool:
@@ -1399,6 +1424,12 @@ class StagedRequest:
     def temperature_c(self) -> float:
         return self.units[0].temp_c
 
+    @property
+    def report_path(self) -> Path:
+        """Where :func:`_submit` keeps the report of a submitted request:
+        beside the request, once klt returned one that passed validation."""
+        return self.path.parent / "report.json"
+
 
 def _group_name(members: list[BatchUnit]) -> str:
     return _safe(members[0].key) + (f"+{len(members) - 1}" if len(members) > 1 else "")
@@ -1428,6 +1459,54 @@ def group_units(units: list[BatchUnit]) -> list[list[int]]:
     for i, u in enumerate(units):
         groups.setdefault(_unit_group_key(u), []).append(i)
     return list(groups.values())
+
+
+def max_units_per_job(timeout_s: int, max_job_seconds: int = DEFAULT_MAX_JOB_SECONDS) -> int:
+    """How many units at ``timeout_s`` apiece one fleet job may hold.
+
+    klt bounds a corner request's job before submit by its serial worst case,
+    ``timeout_s x units + 120 s``, against the fleet's whole-job ceiling
+    ``max_job_seconds`` (a bound equal to the ceiling passes), and only warns
+    when it is over: the job still goes out, and a job the fleet kills at the
+    ceiling takes every unit of it with it. So this is the packing limit a
+    caller enforces itself. At klt's default ``timeout_s`` of 1800 s it is 1
+    -- one unit per job, no packing; at 300 s it is 11.
+
+    Raises :class:`BatchError` for a timeout that is not a positive whole
+    number of seconds, or that not even one unit fits under.
+    """
+    if isinstance(timeout_s, bool) or not isinstance(timeout_s, int) or timeout_s <= 0:
+        raise BatchError(
+            f"per-unit timeout_s must be a positive whole number of seconds, not {timeout_s!r}"
+        )
+    fit = (max_job_seconds - _JOB_SLACK_S) // timeout_s
+    if fit < 1:
+        raise BatchError(
+            f"per-unit timeout_s={timeout_s} fits no unit under the fleet's whole-job ceiling of "
+            f"{max_job_seconds} s (units x timeout_s + {_JOB_SLACK_S} s must stay within it); "
+            f"lower it to at most {max_job_seconds - _JOB_SLACK_S} s"
+        )
+    return fit
+
+
+def _within_job_ceiling(units: Sequence[BatchUnit], groups: list[list[int]],
+                        max_job_seconds: int | None) -> list[list[int]]:
+    """``groups``, each cut in input order into consecutive pieces of at most
+    :func:`max_units_per_job` units -- so every request's whole-job bound
+    ``units x timeout_s + 120 s`` stays within ``max_job_seconds`` -- or
+    ``groups`` as given when ``max_job_seconds`` is ``None``.
+
+    Units of one group share a timeout (it is part of the group key), so the
+    first unit's bounds the whole group. Everything is cut before any request
+    is staged, so a timeout that fits no unit refuses the run up front.
+    """
+    if max_job_seconds is None:
+        return groups
+    batches: list[list[int]] = []
+    for indices in groups:
+        fit = max_units_per_job(units[indices[0]].timeout_s, max_job_seconds)
+        batches += [indices[i:i + fit] for i in range(0, len(indices), fit)]
+    return batches
 
 
 def _stage_group(units: list[BatchUnit], cfg: BatchConfig, indices: list[int],
@@ -2275,7 +2354,7 @@ def _corner_bound(staged: StagedRequest) -> float:
 def _deck_bound(staged: StagedRequest) -> float:
     """The fleet's own bound on a deck-list job: the fully serial sum of its
     units' timeouts, plus klt's allowance."""
-    return sum(u.timeout_s for u in staged.units) + _DECK_JOB_SLACK_S
+    return sum(u.timeout_s for u in staged.units) + _JOB_SLACK_S
 
 
 def _submit(
@@ -2299,6 +2378,9 @@ def _submit(
     request's units only -- never a dropped or ``ok`` one -- and a run-wide
     fatal rejection (:class:`BatchRunFatal`) halts every later request on
     this config. A missing ``klt`` raises :class:`KltMissing`.
+
+    Every outcome cites the request that was staged for it and, when klt
+    returned a report that was kept, that report (:func:`_cite`).
     """
     if not shutil.which(cfg.klt):
         raise KltMissing(
@@ -2309,13 +2391,20 @@ def _submit(
 
     def keep(staged: StagedRequest, report: dict) -> None:
         """Write the report beside its request, and into the evidence dir."""
-        (staged.path.parent / "report.json").write_text(
-            json.dumps(report, indent=1, sort_keys=True) + "\n")
+        staged.report_path.write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
         if cfg.evidence_dir is not None:
             cfg.evidence_dir.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(staged.path, cfg.evidence_dir / f"klt-{staged.name}.request.json")
-            shutil.copyfile(staged.path.parent / "report.json",
+            shutil.copyfile(staged.report_path,
                             cfg.evidence_dir / f"klt-{staged.name}.report.json")
+
+    def cite(staged: StagedRequest | None, outs: list[UnitOutcome], kept: Path | None) -> None:
+        """Name on each outcome the request staged for its unit, and the report
+        this submission kept for it (``kept``: the file :func:`keep` wrote in
+        THIS call, never whatever an earlier run left in the stage dir)."""
+        for out in outs:
+            out.request_path = staged.path if staged is not None else None
+            out.report_path = kept
 
     def deliver(indices: Sequence[int], outs: list[UnitOutcome]) -> None:
         for i, out in zip(indices, outs):
@@ -2325,6 +2414,8 @@ def _submit(
 
     def do_group(indices: list[int]) -> None:
         members = [units[i] for i in indices]
+        staged: StagedRequest | None = None
+        kept: Path | None = None
         try:
             if cfg.halted:
                 raise BatchRunFatal(f"not submitted: {cfg.halted}")
@@ -2339,6 +2430,7 @@ def _submit(
                                 poll + cfg.wait_for_capacity_s + cfg.client_slack_s)
             kind.validate(staged, report)
             keep(staged, report)
+            kept = staged.report_path
             outs = kind.collect(staged, report)
         except KltMissing:
             raise
@@ -2348,6 +2440,7 @@ def _submit(
             outs = [UnitOutcome(u, "error", str(exc)) for u in members]
         except BatchError as exc:
             outs = [UnitOutcome(u, "error", str(exc)) for u in members]
+        cite(staged, outs, kept)
         deliver(indices, outs)
 
     def do_set(batches: list[list[int]]) -> None:
@@ -2365,7 +2458,9 @@ def _submit(
             raise
         except BatchError as exc:
             for s in staged:
-                deliver(s.indices, [UnitOutcome(u, "error", str(exc)) for u in s.units])
+                outs = [UnitOutcome(u, "error", str(exc)) for u in s.units]
+                cite(s, outs, None)
+                deliver(s.indices, outs)
             return
         by_request = {}
         for entry in env["requests"]:
@@ -2373,6 +2468,7 @@ def _submit(
                 by_request[Path(entry["request"]).resolve()] = entry
         for s in staged:
             entry = by_request.get(s.path.resolve())
+            kept: Path | None = None
             try:
                 if entry is None:
                     raise BatchResultError("klt returned no entry for this request")
@@ -2385,6 +2481,7 @@ def _submit(
                 report = json.loads(Path(rpt).read_text())
                 kind.validate(s, report)
                 keep(s, report)
+                kept = s.report_path
                 outs = kind.collect(s, report)
             except (BatchError, OSError, json.JSONDecodeError) as exc:
                 # The whole set was already submitted in one klt call, so
@@ -2393,6 +2490,7 @@ def _submit(
                 if isinstance(exc, BatchRunFatal) and not cfg.halted:
                     cfg.halted = f"an earlier request in this run was rejected: {exc}"
                 outs = [UnitOutcome(u, "error", str(exc)) for u in s.units]
+            cite(s, outs, kept)
             deliver(s.indices, outs)
 
     if cfg.batch_set:
@@ -2418,6 +2516,7 @@ def run_units(
     tolerate_absent: bool = False,
     jobs: int = 1,
     on_outcome: Callable[[UnitOutcome], None] | None = None,
+    max_job_seconds: int | None = None,
 ) -> list[UnitOutcome]:
     """Submit ``units`` through ``klt sim --backend batch``; one outcome each,
     in input order.
@@ -2433,6 +2532,15 @@ def run_units(
     failures become error outcomes for that request's units; a missing
     ``klt`` raises :class:`KltMissing`. Pre-composed decks go through
     :func:`run_decks`, which shares this function's submission half.
+
+    ``max_job_seconds`` (the fleet's whole-job ceiling,
+    :data:`DEFAULT_MAX_JOB_SECONDS`) cuts each group, in input order, into
+    requests of at most :func:`max_units_per_job` units, so every request's
+    whole-job bound ``units x timeout_s + 120 s`` stays within the ceiling.
+    ``None`` -- the default, and what every grid and Monte Carlo caller gets
+    -- submits each group whole, as before, whatever its bound (klt then
+    only warns). A timeout that fits no unit raises :class:`BatchError`
+    before anything is staged.
     """
 
     def validate(staged: StagedRequest, report: dict) -> None:
@@ -2440,7 +2548,7 @@ def run_units(
             raise BatchResultError(f"request {staged.path.name}: report is not a corner report")
 
     return _submit(
-        units, group_units(units), cfg,
+        units, _within_job_ceiling(units, group_units(units), max_job_seconds), cfg,
         _RequestKind(
             stage=lambda indices, named: _stage_group(units, cfg, indices, named=named),
             validate=validate,

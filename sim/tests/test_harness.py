@@ -1043,18 +1043,192 @@ class RunDecksTests(unittest.TestCase):
         self.assertEqual(run_deck.call_args.kwargs["backend"], klt_batch.BACKEND_LOCAL)
         self.assertIsNone(run_deck.call_args.kwargs["batch"])
 
-    def test_backend_and_batch_are_forwarded_to_run_deck(self):
-        cfg = mock.sentinel.batch_config
-        with mock.patch.object(runner, "run_deck", return_value={}) as run_deck:
-            runner.run_decks(
-                [self.JOB], Path("/nonexistent"), 1,
-                backend=klt_batch.BACKEND_BATCH, batch=cfg,
-            )
+    def test_an_invalid_batch_selection_is_refused_before_any_deck_runs(self):
+        # Batch without a config (or an unknown backend) is an error, never a
+        # quiet local run -- the same `_require_batch` rule as `run_deck_raw`.
+        for kwargs in ({"backend": klt_batch.BACKEND_BATCH, "batch": None},
+                       {"backend": "cloud"}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(klt_batch.BatchError):
+                runner.run_decks([self.JOB], Path("/nonexistent"), 1, **kwargs)
+
+
+class RunDecksBatchTests(unittest.TestCase):
+    """:func:`runner.run_decks` on the batch backend (#810), with the two
+    ``klt_batch`` seams stubbed: every deck is translated up front and the
+    units are handed to ``klt_batch.run_units`` together, so nothing is
+    submitted deck by deck and a deck left without a result is reported."""
+
+    JOBS = (("d_b", "* b\n.end\n"), ("d_a", "* a\n.end\n"), ("d_c", "* c\n.end\n"))
+    NAMES = ("d_b", "d_a", "d_c")
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.control = Path(tmp.name)
+        self.cfg = klt_batch.BatchConfig(pdk=None, stage_root=self.control / "stage")
+        self.units = {name: mock.Mock(spec=klt_batch.BatchUnit) for name, _ in self.JOBS}
+
+    def _unit_outcome(self, name, status="ok", message="", log="t_trip = 1.0e-06\n", **kw):
+        """A ``UnitOutcome`` for deck ``name``; an ``ok`` one has read a log."""
+        log_path = None
+        if status == "ok":
+            log_path = self.control / "logs" / f"{name}.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            log_path.write_text(log)
+        return klt_batch.UnitOutcome(self.units[name], status, message, log_path=log_path, **kw)
+
+    def _stage(self, group, report=True):
+        """A staged request (and, unless ``report`` is False, its kept report)."""
+        stage = self.cfg.stage_root / group
+        stage.mkdir(parents=True, exist_ok=True)
+        (stage / "request.json").write_text(f'{{"group": "{group}"}}')
+        kept = stage / "report.json"
+        if report:
+            kept.write_text('{"corners": []}')
+        return stage / "request.json", kept if report else None
+
+    def _run(self, outcomes, workers=2, **kw):
+        """``run_decks(self.JOBS, ..., 'batch')``. Returns ``(what the caller
+        got -- the result map, or the raised ``DecksFailed`` --, what
+        ``run_units`` received, ``translate_deck``'s arguments per deck)``."""
+        translated = {}
+
+        def translate(text, **kwargs):
+            translated[kwargs["key"]] = (text, kwargs)
+            return self.units[kwargs["key"]]
+
+        got = None
+        with mock.patch.object(runner.klt_batch, "translate_deck", side_effect=translate), \
+                mock.patch.object(runner.klt_batch, "compat_init_lines", return_value=()), \
+                mock.patch.object(runner.klt_batch, "run_units", return_value=outcomes) as run_units:
+            try:
+                got = runner.run_decks(list(self.JOBS), self.control, workers, backend=klt_batch.BACKEND_BATCH,
+                                       batch=self.cfg, **kw)
+            except runner.DecksFailed as exc:
+                got = exc
+        return got, run_units.call_args, translated
+
+    def test_every_deck_is_translated_then_all_units_go_to_run_units_together(self):
+        request, report = self._stage("g")
+        outcomes = [self._unit_outcome(n, request_path=request, report_path=report) for n in self.NAMES]
+        result, call, translated = self._run(outcomes)
+        # keyed by deck name, in jobs order -- not grouped or completion order
+        self.assertEqual(result, {"d_b": {"t_trip": 1e-06}, "d_a": {"t_trip": 1e-06}, "d_c": {"t_trip": 1e-06}})
+        # ONE submission for the whole list, units in jobs order, under the
+        # control contract (an absent measurement is simply absent), the
+        # caller's worker cap and the fleet's whole-job ceiling
+        self.assertEqual(call.args[0], [self.units[n] for n in self.NAMES])
+        self.assertIs(call.args[1], self.cfg)
+        self.assertEqual(call.kwargs, {"tolerate_absent": True, "jobs": 2,
+                                       "max_job_seconds": klt_batch.DEFAULT_MAX_JOB_SECONDS})
+        # each deck's own text is written, then translated from the deck directory
+        self.assertEqual((self.control / "decks" / "d_a.spice").read_text(), "* a\n.end\n")
+        self.assertEqual([text for text, _ in translated.values()], [text for _, text in self.JOBS])
+        self.assertEqual([kw["deck_dir"] for _, kw in translated.values()], [self.control / "decks"] * 3)
+        self.assertEqual([kw["log_path"] for _, kw in translated.values()],
+                         [self.control / "logs" / f"{n}.log" for n in self.NAMES])
+        self.assertEqual({kw["timeout_s"] for _, kw in translated.values()}, {klt_batch.DEFAULT_TIMEOUT_S})
+        self.assertTrue((self.control / "logs" / "d_a.log").is_file())
+
+    def test_the_timeout_is_the_callers_and_the_worker_cap_is_bounded_by_the_deck_count(self):
+        outcomes = [self._unit_outcome(n) for n in self.NAMES]
+        _, call, translated = self._run(outcomes, workers=8, timeout_s=300)
+        self.assertEqual({kw["timeout_s"] for _, kw in translated.values()}, {300})
+        self.assertEqual(call.kwargs["jobs"], 3)
+
+    def test_evidence_is_copied_per_deck_from_the_outcome(self):
+        request, report = self._stage("g")
+        self._run([self._unit_outcome(n, request_path=request, report_path=report) for n in self.NAMES])
+        for n in self.NAMES:
+            self.assertEqual((self.control / "logs" / f"klt-{n}.request.json").read_text(), '{"group": "g"}')
+            self.assertEqual((self.control / "logs" / f"klt-{n}.report.json").read_text(), '{"corners": []}')
+            self.assertFalse((self.control / "logs" / f"klt-{n}.refused.txt").exists())
+
+    def test_a_failed_deck_raises_instead_of_returning_a_partial_map(self):
+        refused = "klt sim refused or failed for d_a+1 (exit 1): submission refused by the fleet"
+        request, _ = self._stage("d_a+1", report=False)
+        ok_request, ok_report = self._stage("d_b")
+        outcomes = [self._unit_outcome("d_b", request_path=ok_request, report_path=ok_report),
+                    self._unit_outcome("d_a", "error", refused, request_path=request),
+                    self._unit_outcome("d_c", "error", refused, request_path=request)]
+        exc, _, _ = self._run(outcomes)
+        self.assertIsInstance(exc, runner.DecksFailed)
+        self.assertIsInstance(exc, klt_batch.BatchError)     # what `except BatchError` callers already catch
+        self.assertEqual(exc.results, {"d_b": {"t_trip": 1e-06}})
+        self.assertEqual(exc.failed, {"d_a": refused, "d_c": refused})
+        self.assertEqual(exc.failed_jobs, [("d_a", "* a\n.end\n"), ("d_c", "* c\n.end\n")])
+        self.assertIsNone(exc.halted)
         self.assertEqual(
-            run_deck.call_args.args, ("d_a", "* x\n.end\n", Path("/nonexistent"))
+            str(exc).splitlines(),
+            [("batch run left 2 of 3 deck(s) without a result (1 came back); resubmit "
+              "`failed_jobs` to run only those:"),
+             f"  d_a: {refused}",
+             f"  d_c: {refused}"],
         )
-        self.assertEqual(run_deck.call_args.kwargs["backend"], klt_batch.BACKEND_BATCH)
-        self.assertIs(run_deck.call_args.kwargs["batch"], cfg)
+        # the failed decks keep the request that was refused and a note naming
+        # every deck it carried and why; the one that came back has its own pair
+        for n in ("d_a", "d_c"):
+            self.assertFalse((self.control / "logs" / f"{n}.log").exists())
+            self.assertEqual((self.control / "logs" / f"klt-{n}.request.json").read_text(), '{"group": "d_a+1"}')
+            self.assertFalse((self.control / "logs" / f"klt-{n}.report.json").exists())
+            self.assertEqual(
+                (self.control / "logs" / f"klt-{n}.refused.txt").read_text(),
+                (f"{n}: no report came back for this deck in this run, so this run wrote no {n}.log "
+                 f"for it (any {n}.log or klt-{n}.report.json beside this note is from an "
+                 "earlier run).\n"
+                 "\n"
+                 "request: d_a+1 -- decks it carried: d_a, d_c\n"
+                 f"why: {refused}\n"),
+            )
+        self.assertTrue((self.control / "logs" / "d_b.log").is_file())
+        self.assertEqual((self.control / "logs" / "klt-d_b.report.json").read_text(), '{"corners": []}')
+
+    def test_a_resubmitted_deck_sheds_its_earlier_refusal_note(self):
+        (self.control / "logs").mkdir()
+        note = self.control / "logs" / "klt-d_a.refused.txt"
+        note.write_text("stale\n")
+        request, report = self._stage("g")
+        self._run([self._unit_outcome(n, request_path=request, report_path=report) for n in self.NAMES])
+        self.assertFalse(note.exists())
+
+    def test_a_deck_never_staged_gets_the_note_and_no_request_copy(self):
+        halted = "not submitted: an earlier request in this run was rejected: fleet job j"
+        exc, _, _ = self._run([self._unit_outcome(n, "error", halted) for n in self.NAMES])
+        self.assertEqual(exc.results, {})
+        self.assertEqual(exc.failed_jobs, list(self.JOBS))
+        for n in self.NAMES:
+            self.assertFalse((self.control / "logs" / f"klt-{n}.request.json").exists())
+            self.assertIn("request: none (the deck was never staged)\n", (self.control / "logs" / f"klt-{n}.refused.txt").read_text())
+
+    def test_a_halted_run_is_named_on_the_exception(self):
+        fatal = "fleet job j: runner_compatibility='mismatch' (runner klt '0.0.1', client klt '0.0.0')"
+        halted = f"an earlier request in this run was rejected: {fatal}"
+        self.cfg.halted = halted               # what `_submit` leaves on a run-wide fatal rejection
+        exc, _, _ = self._run([self._unit_outcome("d_b", "error", f"not submitted: {halted}"),
+                               self._unit_outcome("d_a", "error", fatal),
+                               self._unit_outcome("d_c", "error", f"not submitted: {halted}")])
+        self.assertEqual(exc.halted, halted)
+        self.assertEqual(exc.results, {})
+        self.assertEqual(exc.failed_jobs, list(self.JOBS))
+        self.assertIn(f"halted on this BatchConfig ({halted}); build a fresh one to resubmit", str(exc))
+
+    def test_the_failure_listing_is_capped_but_every_deck_stays_on_the_exception(self):
+        cfg = klt_batch.BatchConfig(pdk=None, stage_root=self.control / "stage")
+        units = {f"d{i}": mock.Mock(spec=klt_batch.BatchUnit) for i in range(30)}
+        jobs = [(name, "* x\n.end\n") for name in units]
+        outcomes = [klt_batch.UnitOutcome(units[f"d{i}"], "error", f"why {i}") for i in range(30)]
+        with mock.patch.object(runner.klt_batch, "translate_deck", side_effect=lambda text, key, **kw: units[key]), \
+                mock.patch.object(runner.klt_batch, "compat_init_lines", return_value=()), \
+                mock.patch.object(runner.klt_batch, "run_units", return_value=outcomes), \
+                self.assertRaises(runner.DecksFailed) as caught:
+            runner.run_decks(jobs, self.control, 1, backend=klt_batch.BACKEND_BATCH, batch=cfg)
+        exc = caught.exception
+        self.assertEqual(len(exc.failed), 30)
+        self.assertEqual(len(exc.failed_jobs), 30)
+        listing = str(exc).splitlines()
+        self.assertIn("30 of 30 deck(s) without a result (none came back)", listing[0])
+        self.assertEqual([ln[:5] for ln in listing[1:11]], [f"  d{i}:" for i in range(10)])
+        self.assertEqual(listing[-1], "  ... and 20 more (every deck is in `failed`)")
 
 
 class ParseBareMeasurementsTests(unittest.TestCase):
