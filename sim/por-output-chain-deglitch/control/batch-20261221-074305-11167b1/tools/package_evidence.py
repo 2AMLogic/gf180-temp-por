@@ -35,12 +35,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from dwell_evidence import collect_evidence, grid_coverage, read_events, sweep_points
+from dwell_evidence import collect_evidence, grid_coverage, read_events, sweep_points, verified_table
 
 CTRL_REL = Path("sim/por-output-chain-deglitch/control")
 SLUG = "por-output-chain-deglitch-dwell"
-COMMITTED = ("dwell_results.md", "events.jsonl", "measurements.csv", "jobs.csv", "decks.csv",
-             "summary.json", "tables.md", "printed_table_diffs.json")
+COMPARISON_FILES = ("measurements.csv", "jobs.csv", "decks.csv", "summary.json",
+                    "tables.md", "printed_table_diffs.json")
 TOOLS = ("grid_driver.py", "resume_driver.py", "dwell_evidence.py", "compare_dwell.py", "package_evidence.py",
          "render_report.py", "cross_check_runs.py", "probe_grouping.py", "dryrun_grouping.py",
          "run_smoke.sh", "run_smoke_resume.sh", "run_full.sh", "run_full_resume.sh",
@@ -50,32 +50,28 @@ BATCH = 150
 
 def run_table(ctrl, label, accepted, cmp_dir, started):
     """Retain the verified table, including comparisons written before table digests."""
-    table = ctrl / "dwell_results.md"
-    if not table.is_file():
+    summary = json.loads((cmp_dir / "summary.json").read_text())
+    printed = summary["printed_tables"]
+    if label not in ("smoke", "full") or printed.get("verified") is False:
         return None
-    modified = table.stat().st_mtime
-    if modified < started or any(modified < deck.raw_log.stat().st_mtime for deck in accepted.values()):
+    if "grid_coverage" in summary and not (summary["grid_coverage"] or {}).get("complete"):
         return None
-    summary_file = cmp_dir / "summary.json"
-    if not summary_file.is_file():
-        return None
-    summary = json.loads(summary_file.read_text())
-    if "grid_coverage" in summary:
-        if not (summary["grid_coverage"] or {}).get("complete"):
-            return None
-        data = table.read_bytes()
-        return data if hashlib.sha256(data).hexdigest() == summary["printed_tables"]["source_sha256"] else None
 
-    # Legacy summaries have no digest. Check the expected grid independently
-    # before using the run's timestamp to admit its original table.
     sys.path.insert(0, str(ctrl))
     import run_dwell_sweep as sweep
     from harness import runner
-    probe = {name: runner.parse_bare_measurements(deck.raw_log.read_text(errors="replace"))
-             for name, deck in accepted.items() if not name.endswith("us")}
-    ladder = {name: deck for name, deck in accepted.items() if name.endswith("us")}
-    coverage = grid_coverage(sweep, label, sweep_points(sweep), probe, ladder)
-    return table.read_bytes() if coverage and coverage["complete"] else None
+    probe, ladder = {}, {}
+    for name, deck in accepted.items():
+        measures = ladder if name.endswith("us") else probe
+        measures[name] = runner.parse_bare_measurements(deck.raw_log.read_text(errors="replace"))
+    points = sweep_points(sweep)
+    if not grid_coverage(sweep, label, points, probe, ladder)["complete"]:
+        return None
+    earliest = max([started] + [deck.raw_log.stat().st_mtime for deck in accepted.values()])
+    data = verified_table(ctrl / "dwell_results.md", earliest, sweep, label, points, probe, ladder)
+    if data and "source_sha256" in printed and hashlib.sha256(data).hexdigest() != printed["source_sha256"]:
+        return None
+    return data
 
 
 def stage(a) -> int:
@@ -97,6 +93,11 @@ def stage(a) -> int:
         started_at = datetime.strptime(Path(started).read_text().strip(), "%Y-%m-%dT%H:%M:%SZ")
         t0 = started_at.replace(tzinfo=timezone.utc).timestamp()
         ctrl = run_dir / CTRL_REL
+        for name in COMPARISON_FILES:
+            src = cmp_dir / name
+            if not src.is_file() or src.stat().st_size == 0:
+                print(f"{label}: missing or empty required comparison file {src}", file=sys.stderr)
+                return 1
         # Check the accepted index first: a missing report or deck can prevent
         # the collector from rediscovering the very job we must account for.
         with (cmp_dir / "jobs.csv").open(newline="") as fh:
@@ -137,6 +138,12 @@ def stage(a) -> int:
             return 1
 
         table = run_table(ctrl, label, accepted, cmp_dir, t0) if len(accepted) == len(collected) else None
+        if table is None:
+            printed = json.loads((cmp_dir / "summary.json").read_text())["printed_tables"]
+            if printed.get("source_sha256") or printed["part_a_cells_compared"] or printed["part_b_cells_compared"]:
+                print(f"{label}: regenerate the comparison before staging. "
+                      "The accepted logs could not verify dwell_results.md.", file=sys.stderr)
+                return 1
         prepared.append((label, cmp_dir, events, table))
         runs[label] = {"decks": len(accepted), "jobs": len(request_dirs),
                        "files": sum(1 for rel in files if rel.startswith(f"{label}/"))}
@@ -154,14 +161,11 @@ def stage(a) -> int:
         for label, cmp_dir, events, table_bytes in prepared:
             dest = evidence / label
             dest.mkdir(parents=True)
-            for name in COMMITTED:
-                if name == "dwell_results.md":
-                    if table_bytes is not None:
-                        (dest / name).write_bytes(table_bytes)
-                    continue
-                src = events if name == "events.jsonl" else cmp_dir / name
-                if src.is_file():
-                    shutil.copyfile(src, dest / name)
+            for name in COMPARISON_FILES:
+                shutil.copyfile(cmp_dir / name, dest / name)
+            shutil.copyfile(events, dest / "events.jsonl")
+            if table_bytes is not None:
+                (dest / "dwell_results.md").write_bytes(table_bytes)
         (evidence / "tools").mkdir()
         for name in TOOLS:
             src = a.out_root / name

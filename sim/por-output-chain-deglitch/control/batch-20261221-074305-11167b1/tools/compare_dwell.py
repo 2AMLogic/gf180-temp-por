@@ -27,7 +27,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-from dwell_evidence import NAME_RE, collect_evidence, grid_coverage, ranked_points, read_events, sweep_points
+from dwell_evidence import (
+    NAME_RE, collect_evidence, grid_coverage, ranked_points, read_events, sweep_points, verified_table,
+)
 
 TOL = {
     "settled_abs_v": 1e-3,       # pgdg_pre, ndg_pre, Part A extremes
@@ -366,7 +368,7 @@ def main() -> int:
     accepted_all = bool(batch) and all(i["accepted"] for i in batch.values())
     results_file = ctrl / "dwell_results.md"
     coverage = grid_coverage(sweep, args.label, points, b_probe, b_ladder)
-    batch_results = b""
+    batch_results = None
     if accepted_all and coverage and coverage["complete"] and results_file.is_file():
         # write_results runs after the last accepted corner. Its inherited
         # baseline predates the run, even when no start event was recorded.
@@ -374,9 +376,8 @@ def main() -> int:
         if args.run_start:
             start = datetime.fromisoformat(args.run_start.replace("Z", "+00:00"))
             earliest = max(earliest, (start if start.tzinfo else start.replace(tzinfo=timezone.utc)).timestamp())
-        if results_file.stat().st_mtime >= earliest:
-            batch_results = results_file.read_bytes()
-    batch_results_text = batch_results.decode()
+        batch_results = verified_table(results_file, earliest, sweep, args.label, points, b_probe, b_ladder)
+    batch_results_text = batch_results.decode() if batch_results else ""
     ha, la = md_rows(local_results_text, "point")
     hb, ba = md_rows(batch_results_text, "point")
     pa_diffs = []
@@ -522,7 +523,8 @@ def main() -> int:
                               "ladder_points": [list(x) for x in batch_d["ladder_points"]],
                               "probe_decks": batch_d["probe_decks"], "ladder_decks": batch_d["ladder_decks"],
                               "points": b_pts}},
-        "printed_tables": {"source_sha256": sha256(batch_results) if batch_results else None,
+        "printed_tables": {"verified": batch_results is not None,
+                           "source_sha256": sha256(batch_results) if batch_results else None,
                            "part_a_cells_compared": pa_compared, "part_b_cells_compared": pb_compared,
                            "part_a_cells_differing_schematic": sum(1 for x in pa_diffs if "`schematic`" in str(x.get("column"))),
                            "part_a_cells_differing_postlayout": sum(1 for x in pa_diffs if "`schematic`" not in str(x.get("column"))),

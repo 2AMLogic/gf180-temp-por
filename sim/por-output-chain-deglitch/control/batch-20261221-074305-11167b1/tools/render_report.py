@@ -53,6 +53,8 @@ def main() -> int:
     O = a.out_root
     S = json.loads((O / "cmp/smoke/summary.json").read_text())
     F = json.loads((O / "cmp/full/summary.json").read_text())
+    if a.full_state == "complete" and F["printed_tables"].get("verified") is False:
+        ap.error("the full-grid results table is unverified; see cmp/full/measurements.csv")
     ev = {}
     for label in ("smoke-resume", "full"):
         rows = [json.loads(l) for l in (O / label / "events.jsonl").read_text().splitlines() if l.strip()]
@@ -273,9 +275,12 @@ def main() -> int:
       " exceedances. The 15 µs FF deck's `pgdg_min` moves from 0.0685404 V to 0.0692903 V"
       " (1.09%), outside the earlier bar and within the later one. The smoke table above uses"
       " the later bars.\n")
-    w(f"Smoke classifications: every trips/no-trip cell of both ladder points is the same on both"
-      f" sides ({S['printed_tables']['part_b_classification_changes'] or 0} changes). Derived over the"
-      f" two smoke points: slowest stress-bias crossing {sb['worst_crossing_us']:.3f} µs, so the rule"
+    if S["printed_tables"].get("verified") is False:
+        smoke_table = "The smoke results table is unverified. The accepted measurements are in `smoke/measurements.csv`."
+    else:
+        smoke_table = ("Smoke classifications: every trips/no-trip cell of both ladder points is the same on both"
+                       f" sides ({S['printed_tables']['part_b_classification_changes'] or 0} changes).")
+    w(f"{smoke_table} Derived over the two smoke points: slowest stress-bias crossing {sb['worst_crossing_us']:.3f} µs, so the rule"
       f" gives {sb['tdip_min_us']:g} µs there, on both sides. The smoke is not a pinned value; the"
       f" record's grid-wide figures are in §5.\n")
 
