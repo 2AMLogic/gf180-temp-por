@@ -40,10 +40,11 @@ project has:
   (issue #18 and its children #82–#87).
 
 **Where that leaves the layout.** It is drawn and assembled. DRC is
-clean on all five cells including `temp_por_top` (239 devices, 143
-nets), and each is LVS-matched device-for-device and net-for-net against
-its schematic-derived reference netlist — **whole**, with no device
-excluded. The last exclusion was `temp_core`'s MiM compensation cap
+clean on all five cells including `temp_por_top`, whose committed
+[`lvs.json`](layout/reports/temp_por_top/lvs.json) counts 239 devices
+and 136 nets, and each is LVS-matched device-for-device and net-for-net
+against its schematic-derived reference netlist — **whole**, with no
+device excluded. The last exclusion was `temp_core`'s MiM compensation cap
 `XCC`, spliced into post-layout netlists at its schematic value rather
 than drawn; it is drawn and routed as of #259, executing
 [DR-028](spec/decision-records/DR-028-temp-core-xcc-draw-it.md) (issue
