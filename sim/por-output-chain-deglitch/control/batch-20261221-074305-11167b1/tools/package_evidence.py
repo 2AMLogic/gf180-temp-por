@@ -24,19 +24,21 @@ committed and nothing committed is ever staged (CI refuses the overlap).
 from __future__ import annotations
 
 import argparse
+import csv
 import json
-import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
+
+from dwell_evidence import collect_evidence, read_events
 
 CTRL_REL = Path("sim/por-output-chain-deglitch/control")
 SLUG = "por-output-chain-deglitch-dwell"
 COMMITTED = ("dwell_results.md", "events.jsonl", "measurements.csv", "jobs.csv", "decks.csv",
              "summary.json", "tables.md", "printed_table_diffs.json")
-TOOLS = ("grid_driver.py", "resume_driver.py", "compare_dwell.py", "package_evidence.py",
+TOOLS = ("grid_driver.py", "resume_driver.py", "dwell_evidence.py", "compare_dwell.py", "package_evidence.py",
          "render_report.py", "cross_check_runs.py", "probe_grouping.py", "dryrun_grouping.py",
          "run_smoke.sh", "run_smoke_resume.sh", "run_full.sh", "run_full_resume.sh",
          "run_full_resume2.sh", "fleet_obs.sh")
@@ -51,10 +53,6 @@ def stage(a) -> int:
         print(f"refusing: {evidence} or {stage_root} already exists", file=sys.stderr)
         return 1
     sys.path.insert(0, str(worktree / "sim"))
-    from harness import cliutil, klt_batch  # noqa: E402
-
-    pdk = cliutil.locate_backend_toolchain("local", "klt")[1]
-    name_re = re.compile(r"^d_[a-z]+__[a-z]+__[a-z]+(?:_[a-z]+)*_[-0-9]+c_[0-9.]+v(?:__\d+(?:\.\d+)?us)?$")
     files: list[str] = []
     runs = {}
 
@@ -64,56 +62,55 @@ def stage(a) -> int:
         shutil.copyfile(src, out)
         files.append(rel)
 
+    prepared = []
     for spec in a.run:
         label, rest = spec.split("=", 1)
         run_dir, events, cmp_dir, started = rest.split(":")
         run_dir, events, cmp_dir = Path(run_dir), Path(events), Path(cmp_dir)
-        t0 = datetime.strptime(Path(started).read_text().strip(), "%Y-%m-%dT%H:%M:%SZ").timestamp()
+        started_at = datetime.strptime(Path(started).read_text().strip(), "%Y-%m-%dT%H:%M:%SZ")
+        t0 = started_at.replace(tzinfo=timezone.utc).timestamp()
+        ctrl = run_dir / CTRL_REL
+        collected = collect_evidence(ctrl, read_events([events]))
+        accepted = {name: deck for name, deck in collected.items() if deck.raw_log}
+        if not accepted:
+            print(f"{label}: no accepted fleet decks to stage", file=sys.stderr)
+            return 1
+        # Refuse to publish a comparison from another job or an earlier run.
+        with (cmp_dir / "jobs.csv").open(newline="") as fh:
+            indexed = {row["deck"]: (row["job_id"], row["request_dir"])
+                       for row in csv.DictReader(fh) if row["accepted"] == "1"}
+        actual = {name: (deck.report["environment"]["remote"]["job_id"], deck.request_dir)
+                  for name, deck in accepted.items()}
+        if indexed != actual:
+            raise ValueError(f"{label}: comparison index and collected jobs disagree")
+        prepared.append((label, ctrl, cmp_dir, events, t0, accepted, len(accepted) == len(collected)))
+
+    for label, ctrl, cmp_dir, events, t0, accepted, complete in prepared:
         dest = evidence / label
         dest.mkdir(parents=True)
         for name in COMMITTED:
-            src = (run_dir / CTRL_REL / name) if name == "dwell_results.md" else (
+            src = (ctrl / name) if name == "dwell_results.md" else (
                 events if name == "events.jsonl" else cmp_dir / name)
             # The clone starts as a copy of the record: the sweep's own tables are
             # this run's only if it rewrote them after the run started.
-            fresh = name != "dwell_results.md" or src.stat().st_mtime >= t0
-            if src.is_file() and fresh:
-                shutil.copyfile(src, dest / name)
-        ctrl = run_dir / CTRL_REL
-        # One directory per fleet job: the ones the harness staged (they carry body.spice).
-        request_dirs = [d for d in sorted((ctrl / "batch").iterdir()) if (d / "body.spice").is_file()] \
-            if (ctrl / "batch").is_dir() else []
-        decks = 0
-        for deck_path in sorted((ctrl / "decks").glob("d_*.spice")):
-            name = deck_path.stem
-            if not name_re.match(name):
+            if name == "dwell_results.md" and (not complete or not src.is_file() or src.stat().st_mtime < t0):
                 continue
-            log = ctrl / "logs" / f"{name}.log"
-            report_path = ctrl / "batch" / name / "report.json"
-            if not (log.is_file() and report_path.is_file()) or log.stat().st_mtime < t0:
-                continue  # not accepted by this run (the clone starts as a copy of the record)
-            keep(deck_path, f"{label}/decks/{name}.spice")
-            keep(log, f"{label}/logs/{name}.log")
-            report = json.loads(report_path.read_text())
-            unit = klt_batch.translate_deck(
-                deck_path.read_text(), key=name, log_path=log, pdk=pdk, deck_dir=ctrl / "decks",
-                extra_init=klt_batch.compat_init_lines())
-            (corner,) = klt_batch._match(report.get("corners") or [], unit)
-            cir = Path(corner["artifacts"]["log"]).parent / "corner.cir"
+            if src.is_file():
+                shutil.copyfile(src, dest / name)
+        for name, deck in accepted.items():
+            keep(ctrl / "decks" / f"{name}.spice", f"{label}/decks/{name}.spice")
+            keep(deck.raw_log, f"{label}/logs/{name}.log")
+            cir = deck.raw_log.parent / "corner.cir"
             if cir.is_file():
                 keep(cir, f"{label}/corner/{name}.cir")
-            decks += 1
-        jobs = 0
+        request_dirs = sorted({ctrl / "batch" / deck.request_dir for deck in accepted.values()})
         for d in request_dirs:
-            if not (d / "report.json").is_file():
-                continue  # a request this run never got a report for
             for src, rel in ((d / "request.json", "request.json"),
                              (d / "report.json", "report.json"),
                              (d / "klt" / "batch-receipt.json", "batch-receipt.json")):
                 if src.is_file():
                     keep(src, f"{label}/jobs/{d.name}/{rel}")
-            jobs += 1
-        runs[label] = {"decks": decks, "jobs": jobs,
+        runs[label] = {"decks": len(accepted), "jobs": len(request_dirs),
                        "files": sum(1 for f in files if f.startswith(f"{label}/"))}
     (evidence / "tools").mkdir()
     for name in TOOLS:

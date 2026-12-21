@@ -65,6 +65,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(REPO / "sim"))
 sys.path.insert(0, str(REPO / "sim/por-output-chain-deglitch/control"))
 
+from dwell_evidence import NAME_RE, check_retained_fleet
 import run_dwell_sweep as sweep  # noqa: E402
 from harness import klt_batch, runner  # noqa: E402
 
@@ -90,9 +91,6 @@ def unit_for(name: str, text: str, batch) -> klt_batch.BatchUnit:
         extra_init=klt_batch.compat_init_lines(), timeout_s=UNIT_TIMEOUT_S)
 
 
-_DECK_RE = re.compile(r"^d_[a-z]+__[a-z]+__[a-z]+(?:_[a-z]+)*_[-0-9]+c_[0-9.]+v(?:__\d+(?:\.\d+)?us)?$")
-
-
 def report_groups() -> dict[str, list[str]]:
     """Job id -> the decks whose retained per-deck copies carry that job's report.
     A packed request's report holds one corner per unit, so it can only be
@@ -100,7 +98,7 @@ def report_groups() -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for rpt in (sweep.CONTROL_DIR / "batch").glob("*/report.json"):
         name = rpt.parent.name
-        if not _DECK_RE.match(name):
+        if not NAME_RE.fullmatch(name):
             continue
         try:
             job = str(json.loads(rpt.read_text())["environment"]["remote"]["job_id"])
@@ -114,8 +112,7 @@ def retained(unit, batch, groups: dict[str, list[str]]) -> tuple[str, object]:
     """``("ok", UnitOutcome)`` if this run's retained report for ``unit`` passes
     the harness's own collector; ``("rejected", why)`` / ``("absent",)`` else."""
     report_path = sweep.CONTROL_DIR / "batch" / unit.key / "report.json"
-    log_path = sweep.CONTROL_DIR / "logs" / f"{unit.key}.log"
-    if not (report_path.is_file() and log_path.is_file()):
+    if not report_path.is_file():
         return "absent", None
     try:
         report = json.loads(report_path.read_text())
@@ -167,6 +164,7 @@ def keep_per_deck(outs, index: dict[str, Path]) -> None:
 def grouped_run_all(jobs, workers, backend=klt_batch.BACKEND_LOCAL, batch=None):
     if backend != klt_batch.BACKEND_BATCH or batch is None:
         raise klt_batch.BatchError("grid_driver: the batch backend is required; no local ngspice")
+    check_retained_fleet(batch)
     results: dict[str, dict[str, float]] = {}
     pending: list[klt_batch.BatchUnit] = []
     groups = report_groups()

@@ -61,7 +61,6 @@ def main() -> int:
     fr, _ = ev["full"]
     full_acc = [r for r in fr if r.get("event") == "accepted"]
     full_att = Counter(str(r.get("attempt")) for r in full_acc)
-    full_jobs = sorted({r["job"] for r in full_acc})
     smoke_acc = [r for r in sr if r.get("event") == "accepted"]
     smoke_retries = [r for r in sr if r.get("event") in ("retry", "submit-failed")]
     full_retries = [r for r in fr if r.get("event") in ("retry", "submit-failed")]
@@ -156,7 +155,7 @@ def main() -> int:
 
     # ---- what ran ------------------------------------------------------------
     w("## 1. What ran\n")
-    w("| run | how it was driven | started (UTC) | ended (UTC) | decks | accepted | retried submissions | exit |")
+    w("| run | how it was driven | started (UTC) | ended (UTC) | decks | accepted | recorded refusals (deck rows) | exit |")
     w("| --- | --- | --- | --- | ---: | ---: | ---: | --- |")
     w(f"| smoke | the literal command `run_dwell_sweep.py --backend batch --klt-pin"
       f" {gs['client_klt_version'][0]} --smoke` | {short(runs['smoke'][0])} | {short(runs['smoke'][1])} | 20 |"
@@ -183,8 +182,11 @@ def main() -> int:
           " `full/events.jsonl` is that second launch.\n")
     w("Both runs used disposable clones of the source commit. Every request went out as"
       " `klt sim --backend batch --wait-for-capacity 600`, as the harness submits it. Per-deck"
-      " timelines, attempts and retry messages: `*/jobs.csv`; the drivers' decision log:"
-      " `*/events.jsonl`; the literal smoke command's captured output: `literal-smoke.*.txt`.\n")
+      " timelines are in `*/jobs.csv`. The `attempts` column counts distinct fleet jobs with a"
+      " submission outcome in the driver event log for that deck. A blank means the log contains"
+      " no such outcome. The `local_revalidations` column counts reuse and retained-report"
+      " rejections. Each packed request contributes one row per deck. See `*/events.jsonl` and"
+      " `literal-smoke.*.txt` for the literal smoke failure before the resume driver started.\n")
 
     # ---- fleet identity ------------------------------------------------------
     w("## 2. What the fleet ran (the enforced match)\n")
@@ -213,8 +215,11 @@ def main() -> int:
         w(f"| smoke instance type(s) | `{', '.join(gs['instance_type'])}` (the full grid's are listed above) |")
     w(f"| distinct fleet jobs | smoke {S['gate']['distinct_jobs']}, full grid {F['gate']['distinct_jobs']} |")
     if full_acc:
-        w(f"| full grid: decks accepted per attempt |"
-          f" `{', '.join(f'attempt {k}: {v}' for k, v in sorted(full_att.items()))}` |")
+        covered = len({r["deck"] for r in full_acc})
+        w(f"| full grid: attempt within the launch that logged acceptance |"
+          f" `{', '.join(f'attempt {k}: {v}' for k, v in sorted(full_att.items()))}`"
+          f" ({covered}/{n_acc} accepted decks). The other {n_acc - covered} have reuse records"
+          " after the driver crash. Earlier submissions may be missing for the restarted ladder. |")
     w("")
     cs = F["gate"]["corner_status"]
     nerr = cs.get("error", 0)
@@ -473,6 +478,8 @@ def main() -> int:
     w("| `run_smoke.sh` | the literal smoke command, in the disposable clone |")
     w("| `resume_driver.py`, `run_smoke_resume.sh` | completes a sweep after transient refusals |")
     w("| `grid_driver.py`, `run_full.sh` | the sweep's `main()` with the harness's grouped submission |")
+    w("| `dwell_evidence.py` | checks retained jobs before restarting and replays the collector"
+      " to identify each accepted corner's original raw log |")
     w("| `cross_check_runs.py` | the same deck measured by two batch runs, compared |")
     w("| `compare_dwell.py` | reads the local record from git and the batch run from the clone;"
       " writes the CSVs, `summary.json`, `tables.md` |")

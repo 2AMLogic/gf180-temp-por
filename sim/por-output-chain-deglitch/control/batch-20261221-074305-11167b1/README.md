@@ -20,7 +20,7 @@ Partial evidence for [#336](https://github.com/2AMLogic/gf180-temp-por/issues/33
 
 ## 1. What ran
 
-| run | how it was driven | started (UTC) | ended (UTC) | decks | accepted | retried submissions | exit |
+| run | how it was driven | started (UTC) | ended (UTC) | decks | accepted | recorded refusals (deck rows) | exit |
 | --- | --- | --- | --- | ---: | ---: | ---: | --- |
 | smoke | the literal command `run_dwell_sweep.py --backend batch --klt-pin 0.10.0 --smoke` | 07:43:05Z | 07:49:12Z | 20 | 19 | 1 refused | 1 |
 | smoke, completed | `tools/resume_driver.py`, same arguments: re-validates the retained reports, resubmits the rest | 07:51:18Z | 08:32:59Z | 20 | 20 | 3 | 0 |
@@ -28,7 +28,7 @@ Partial evidence for [#336](https://github.com/2AMLogic/gf180-temp-por/issues/33
 
 The full-grid driver was launched 3 times (08:04:25Z, 09:13:33Z, 09:15:20Z). The first launch ran all of Part A and the first attempt of Part B, then stopped on the driver's own bug: for a single-unit request the request directory is already the deck's directory, and the driver's copy-next-to-the-deck step copied a file onto itself (`full-driver-launch-1.stderr.txt`). The second launch was stopped within a minute, on purpose: its first fix re-validated each retained nine-corner report against one deck alone, which the harness rightly rejects (`report contains 8 corner(s) that match no requested unit`), so it began resubmitting Part A; it was killed before any result changed. The third launch re-validates a retained report against every deck of its request: it reused all 361 retained decks and submitted only the 11 ladder decks that had been refused. No result was discarded or overwritten; the `retained-rejected` count in `full/events.jsonl` is that second launch.
 
-Both runs used disposable clones of the source commit. Every request went out as `klt sim --backend batch --wait-for-capacity 600`, as the harness submits it. Per-deck timelines, attempts and retry messages: `*/jobs.csv`; the drivers' decision log: `*/events.jsonl`; the literal smoke command's captured output: `literal-smoke.*.txt`.
+Both runs used disposable clones of the source commit. Every request went out as `klt sim --backend batch --wait-for-capacity 600`, as the harness submits it. Per-deck timelines are in `*/jobs.csv`. The `attempts` column counts distinct fleet jobs with a submission outcome in the driver event log for that deck. A blank means the log contains no such outcome. The `local_revalidations` column counts reuse and retained-report rejections. Each packed request contributes one row per deck. See `*/events.jsonl` and `literal-smoke.*.txt` for the literal smoke failure before the resume driver started.
 
 ## 2. What the fleet ran (the enforced match)
 
@@ -58,7 +58,7 @@ Read from `environment` and `provenance` of every accepted report. Listed for th
 | availability zones | `us-east-1b, us-east-1c, us-east-1d` |
 | smoke instance type(s) | `c7i.4xlarge, m6i.4xlarge` (the full grid's are listed above) |
 | distinct fleet jobs | smoke 20, full grid 84 |
-| full grid: decks accepted per attempt | `attempt 1: 191, attempt 2: 144` |
+| full grid: attempt within the launch that logged acceptance | `attempt 1: 191, attempt 2: 144` (335/372 accepted decks). The other 37 have reuse records after the driver crash. Earlier submissions may be missing for the restarted ladder. |
 
 `corner_status`: 357 accepted corners are `pass` and 15 are `error`. Every `error` corner is a ladder deck whose `PGDG` never reaches 1.0 V inside its dip, so `t_trip` reports `out of interval`: its only error diagnostic is klt's `measurement` code (True), klt marks the job `failed` with exit code 4, and the harness accepts the corner with `t_trip` listed as absent, which is the control's own contract for "never tripped". The local log lacks`t_trip` in exactly the same decks (True); they are listed in `full/summary.json` under `gate.non_pass_corners`.
 
@@ -726,6 +726,7 @@ From a fleet worker: `klt artifact verify <manifest>` or `klt artifact get <mani
 | `run_smoke.sh` | the literal smoke command, in the disposable clone |
 | `resume_driver.py`, `run_smoke_resume.sh` | completes a sweep after transient refusals |
 | `grid_driver.py`, `run_full.sh` | the sweep's `main()` with the harness's grouped submission |
+| `dwell_evidence.py` | checks retained jobs before restarting and replays the collector to identify each accepted corner's original raw log |
 | `cross_check_runs.py` | the same deck measured by two batch runs, compared |
 | `compare_dwell.py` | reads the local record from git and the batch run from the clone; writes the CSVs, `summary.json`, `tables.md` |
 | `package_evidence.py`, `render_report.py` | staging, manifest and this page |

@@ -6,8 +6,7 @@
 
 Reads the local record straight from git at ``--ref`` (never from the run
 directory, whose ``logs/`` starts as a copy of it) and the batch run from the
-run directory's ``control/batch/<deck>/`` (request, report) and
-``control/logs/<deck>.log`` (the raw log the harness copied there). Re-derives
+run directory's staged reports and the original corner logs accepted by the collector. Re-derives
 the control's derived quantities for both sides with the sweep module's own
 constants and rule, evaluates the bars fixed in ``tolerances.md``, and writes
 ``measurements.csv``, ``jobs.csv``, ``decks.csv``, ``tables.md`` and
@@ -27,6 +26,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from dwell_evidence import NAME_RE, collect_evidence, read_events
+
 TOL = {
     "settled_abs_v": 1e-3,       # pgdg_pre, ndg_pre, Part A extremes
     "partb_abs_v": 1e-2,         # Part B sampled extremes: the table cell resolution
@@ -34,7 +35,6 @@ TOL = {
 }
 MEASURES = ["pgdg_pre", "ndg_pre", "t_trip", "pgdg_min", "ndg_max", "pgdg_end"]
 SAMPLED_EXTREMES = {"pgdg_min", "ndg_max", "pgdg_end"}
-NAME_RE = re.compile(r"^d_(?P<variant>[a-z]+)__(?P<bias>[a-z]+)__(?P<point>[a-z]+(?:_[a-z]+)*_[-0-9]+c_[0-9.]+v)(?:__(?P<width>\d+(?:\.\d+)?)us)?$")
 CTRL = "sim/por-output-chain-deglitch/control"
 PDK_LINE = re.compile(r'"[^"]*/gf180mcuD/')
 
@@ -123,6 +123,33 @@ def voltage_within_tolerance(part: str, quantity: str, local: float, batch: floa
     return abs(batch - local) <= TOL["settled_abs_v"]
 
 
+def submission_history(events: list[dict], job_id: str | None) -> dict:
+    """Count distinct fleet jobs with a recorded submission outcome for this deck."""
+    submissions = set()
+    failures = []
+    validations = 0
+    how = ""
+    for row in events:
+        kind = row["event"]
+        job = row.get("job")
+        if kind in ("reuse", "retained-rejected"):
+            validations += 1
+        if job and job == job_id and kind in ("reuse", "accepted"):
+            how = "reuse" if kind == "reuse" else "submitted"
+        if kind == "accepted" and job:
+            submissions.add(job)
+        elif kind in ("retry", "submit-failed", "failed", "fatal") and "attempt" in row:
+            message = row.get("message", "")
+            if "not submitted" in message or message.startswith("halted:"):
+                continue
+            match = re.search(r"\bklt-sim-[0-9a-f]{12}\b", message)
+            if job or match:
+                submissions.add(job or match.group())
+                failures.append(message[:200])
+    return {"attempts": len(submissions) or "", "local_revalidations": validations,
+            "how": how, "retry_messages": " || ".join(failures)}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--repo", type=Path, required=True)
@@ -138,7 +165,7 @@ def main() -> int:
     sys.path.insert(0, str(args.run_dir / "sim"))
     sys.path.insert(0, str(args.run_dir / CTRL))
     import run_dwell_sweep as sweep  # noqa: E402
-    from harness import cliutil, klt_batch, runner  # noqa: E402
+    from harness import runner  # noqa: E402
 
     ctrl = args.run_dir / CTRL
     args.out.mkdir(parents=True, exist_ok=True)
@@ -170,53 +197,21 @@ def main() -> int:
                        "same": now_sha == then_sha})
 
     # ---- events ---------------------------------------------------------------
-    events: dict[str, list[dict]] = {}
-    for path in args.events:
-        for line in path.read_text().splitlines():
-            try:
-                row = json.loads(line)
-            except ValueError:
-                continue
-            events.setdefault(str(row.get("deck")), []).append(row)
+    events = read_events(args.events)
 
     # ---- batch decks ----------------------------------------------------------
-    # A request directory is named after its first deck plus "+N" when several
-    # decks share a request; only exact deck names are decks. Each accepted
-    # deck also carries its own copies of the request and report that ran it.
-    pdk = cliutil.locate_backend_toolchain("local", "klt")[1]
-    request_dirs: dict[str, str] = {}
-    for rpt in (ctrl / "batch").glob("*/report.json"):
-        if not (rpt.parent / "body.spice").is_file():
-            continue  # per-deck copies do not have the staged request body
-        try:
-            request_dirs[str(json.loads(rpt.read_text())["environment"]["remote"]["job_id"])] = rpt.parent.name
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
     batch: dict[str, dict] = {}
-    for stage in sorted((ctrl / "batch").glob("d_*")):
-        name = stage.name
-        if not NAME_RE.match(name):
-            continue
+    for name, evidence in collect_evidence(ctrl, events if args.events else None).items():
         info = parse_name(name)
-        info["name"] = name
-        rpt = stage / "report.json"
-        info["accepted"] = rpt.is_file() and (ctrl / "logs" / f"{name}.log").is_file()
-        info["report"] = json.loads(rpt.read_text()) if rpt.is_file() else None
-        info["request"] = stage / "request.json"
-        log = ctrl / "logs" / f"{name}.log"
-        info["meas"] = runner.parse_bare_measurements(log.read_text()) if info["accepted"] else {}
+        log = evidence.raw_log
+        info["accepted"] = log is not None
+        info["report"] = evidence.report
+        info["corner"] = evidence.corner
+        info["request_dir"] = evidence.request_dir
+        info["meas"] = runner.parse_bare_measurements(log.read_text(errors="replace")) if log else {}
+        info["log_bytes"] = log.stat().st_size if log else 0
         deck = ctrl / "decks" / f"{name}.spice"
         info["deck_text"] = deck.read_text() if deck.is_file() else None
-        info["corner"] = None
-        if info["accepted"] and info["deck_text"]:
-            unit = klt_batch.translate_deck(
-                info["deck_text"], key=name, log_path=log, pdk=pdk, deck_dir=ctrl / "decks",
-                extra_init=klt_batch.compat_init_lines())
-            hits = klt_batch._match(info["report"].get("corners") or [], unit)
-            info["corner"] = hits[0] if len(hits) == 1 else None
-            info["request_dir"] = request_dirs.get(str(remote(info["report"])["job_id"]), "")
-        info["log_bytes"] = log.stat().st_size if log.is_file() else 0
-        info["log_mtime"] = log.stat().st_mtime if log.is_file() else 0
         info["events"] = events.get(name, [])
         batch[name] = info
 
@@ -231,8 +226,6 @@ def main() -> int:
     for name, info in sorted(batch.items()):
         rem = remote(info["report"]) if info["report"] else {}
         ev = info["events"]
-        retries = [e for e in ev if e.get("event") in ("retry", "submit-failed", "retained-rejected", "fatal")]
-        acc = [e for e in ev if e.get("event") in ("accepted", "reuse")]
         job_rows.append({
             "label": args.label, "deck": name, "part": info["part"], "variant": info["variant"],
             "bias": info["bias"], "point": info["point"], "width_us": info["width_us"] or "",
@@ -241,9 +234,7 @@ def main() -> int:
             "corner_runtime_s": (info["corner"] or {}).get("runtime_s"),
             "corner_engine_exit_code": (info["corner"] or {}).get("engine_exit_code"),
             **rem,
-            "attempts": (acc[-1].get("attempt") if acc else "") or len(retries) + 1,
-            "how": ("reuse" if acc and acc[-1]["event"] == "reuse" else "submitted") if acc else "",
-            "retry_messages": " || ".join(str(e.get("message", ""))[:200] for e in retries),
+            **submission_history(ev, rem.get("job_id")),
             "log_bytes": info["log_bytes"],
         })
         local_deck = local_ctrl / "decks" / f"{name}.spice"
@@ -375,7 +366,9 @@ def main() -> int:
                     rows[cells[0].strip("`")] = cells[1:]
         return headers, rows
 
-    batch_results_text = (ctrl / "dwell_results.md").read_text() if (ctrl / "dwell_results.md").exists() else ""
+    accepted_all = bool(batch) and all(i["accepted"] for i in batch.values())
+    results_file = ctrl / "dwell_results.md"
+    batch_results_text = results_file.read_text() if accepted_all and results_file.is_file() else ""
     ha, la = md_rows(local_results_text, "point")
     hb, ba = md_rows(batch_results_text, "point")
     pa_diffs = []
@@ -423,7 +416,7 @@ def main() -> int:
             pa_compared += sum(1 for h in hb if h in ha)
 
     # ---- gate consistency over every accepted report -------------------------
-    remotes = [remote(i["report"]) for i in batch.values() if i["report"]]
+    remotes = [remote(i["report"]) for i in batch.values() if i["accepted"]]
     def uniq(field): return sorted({str(r[field]) for r in remotes})
     gate = {
         "accepted_decks": sum(1 for i in batch.values() if i["accepted"]),
@@ -583,7 +576,7 @@ def main() -> int:
     (args.out / "tables.md").write_text("\n".join(L) + "\n")
     print(json.dumps({k: summary[k] for k in ("decks", "rows", "derived", "printed_tables", "events")}, indent=1, default=str)[:6000])
     print("gate:", json.dumps({k: gate[k] for k in ("enforced_match_ok", "runner_klt_version", "client_klt_version", "runner_compatibility", "models_lib_comparison", "pdk_stamp_comparison", "engine_version", "ami_id", "instance_type", "distinct_jobs", "report_status", "job_states")}, default=str))
-    return 0
+    return 0 if accepted_all else 1
 
 
 if __name__ == "__main__":

@@ -53,6 +53,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(REPO / "sim"))
 sys.path.insert(0, str(REPO / "sim/por-output-chain-deglitch/control"))
 
+from dwell_evidence import check_retained_fleet
 import run_dwell_sweep as sweep  # noqa: E402
 from harness import klt_batch, runner  # noqa: E402
 
@@ -77,7 +78,7 @@ def retained(name: str, text: str, batch) -> tuple[str, object]:
     otherwise."""
     report_path = sweep.CONTROL_DIR / "batch" / name / "report.json"
     log_path = sweep.CONTROL_DIR / "logs" / f"{name}.log"
-    if not (report_path.is_file() and log_path.is_file()):
+    if not report_path.is_file():
         return "absent", None
     try:
         unit = klt_batch.translate_deck(
@@ -106,6 +107,7 @@ def job_id_of(name: str) -> str:
 def resumable_run_all(jobs, workers, backend=klt_batch.BACKEND_LOCAL, batch=None):
     if backend != klt_batch.BACKEND_BATCH or batch is None:
         raise klt_batch.BatchError("resume_driver: the batch backend is required; no local ngspice")
+    check_retained_fleet(batch)
     failures: list[tuple[str, str]] = []
 
     def one(job):
