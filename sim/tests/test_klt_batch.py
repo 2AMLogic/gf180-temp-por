@@ -213,6 +213,8 @@ for p in procs:
             cid = f"{p}/{row}/{t}"
             d = outdir / ("c%d" % len(corners)); d.mkdir(parents=True, exist_ok=True)
             lines = ["ngspice banner", "stdout of " + cid]
+            if mode == "identify_execution":
+                lines.append(f"execution {n_prev}/{len(corners)}")
             meas = []
             for m in req["measurements"]:
                 name = m["name"]
@@ -2890,6 +2892,65 @@ class PackedControlDeckTests(BatchTestCase):
                         self.assertEqual([(c["process"], c["temperature_c"]) for c in report["corners"]],
                                          [(proc, temp) for proc in procs], name)
 
+    def test_repeated_corners_have_one_simulator_execution_per_named_deck(self):
+        jobs = [("trial_a", self.dwell()), ("trial_b", self.dwell()),
+                ("control", self.dwell(proc="ss"))]
+        self.mode("identify_execution")
+        for batch_set in (False, True):
+            with self.subTest(batch_set=batch_set):
+                before = len(self.requests())
+                results = runner.run_decks(jobs, self.control, 2, "batch", self.cfg(batch_set=batch_set),
+                                           timeout_s=300)
+                self.assertEqual(list(results), [name for name, _ in jobs])
+                requests = self.requests()[before:]
+                self.assertEqual(len(requests), 2)
+                self.assertCountEqual([p["name"] for r in requests for p in r["corners"]["process"]],
+                                      ["tt", "tt", "ss"])
+                sources = []
+                for name, _ in jobs:
+                    report = json.loads((self.logs() / f"klt-{name}.report.json").read_text())
+                    process = "ss" if name == "control" else "tt"
+                    (corner,) = [c for c in report["corners"] if c["process"] == process]
+                    source = Path(corner["artifacts"]["log"])
+                    self.assertEqual((self.logs() / f"{name}.log").read_bytes(), source.read_bytes())
+                    sources.append(source)
+                self.assertEqual(len(set(sources)), len(jobs))
+                self.assertEqual(len({source.read_bytes() for source in sources}), len(jobs))
+
+    def test_backend_and_api_switches_replace_only_the_rerun_decks_evidence(self):
+        jobs = [("nominal", self.dwell()), ("sibling", self.dwell(proc="ss"))]
+        request = self.logs() / "klt-nominal.request.json"
+        report = self.logs() / "klt-nominal.report.json"
+        refused = self.logs() / "klt-nominal.refused.txt"
+        raw_log = self.logs() / "nominal.log"
+        for prior in ("ok", "refuse"):
+            for backend in ("local", "batch"):
+                with self.subTest(prior=prior, backend=backend):
+                    self.mode(prior)
+                    if prior == "refuse":
+                        with self.assertRaises(runner.DecksFailed):
+                            runner.run_decks(jobs, self.control, 1, "batch", self.cfg(), timeout_s=300)
+                        self.assertTrue(refused.is_file())
+                    else:
+                        runner.run_decks(jobs, self.control, 1, "batch", self.cfg(), timeout_s=300)
+                        self.assertTrue(report.is_file())
+                    siblings = {p: p.read_bytes() for p in self.logs().glob("*sibling.*")}
+                    self.mode("ok")
+                    cold = self.dwell(temp=-40)
+                    if backend == "local":
+                        runner.run_decks([("nominal", cold)], self.control, 1)
+                        self.assertFalse(request.exists())
+                        self.assertFalse(report.exists())
+                        self.assertEqual(raw_log.read_text(), "\n")  # fake local ngspice
+                    else:
+                        runner.run_deck("nominal", cold, self.control, "batch", self.cfg())
+                        self.assertEqual(json.loads(request.read_text())["corners"]["temperature_c"], [-40])
+                        (corner,) = json.loads(report.read_text())["corners"]
+                        self.assertEqual(corner["temperature_c"], -40)
+                        self.assertEqual(raw_log.read_bytes(), Path(corner["artifacts"]["log"]).read_bytes())
+                    self.assertFalse(refused.exists())
+                    self.assertEqual({p: p.read_bytes() for p in self.logs().glob("*sibling.*")}, siblings)
+
     def test_packed_measurements_and_logs_equal_the_single_deck_route(self):
         jobs = self.nine() + [("cold_ss", self.dwell(proc="ss", temp=-40.0)), ("lo_ff", self.dwell(vdd=2.97))]
         packed = runner.run_decks(jobs, self.control, 4, "batch", self.cfg(), timeout_s=300)
@@ -2941,6 +3002,16 @@ class PackedControlDeckTests(BatchTestCase):
         outs = klt_batch.run_units(units, self.cfg(), jobs=3)
         self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
         self.assertEqual(sorted(len(r["corners"]["process"]) for r in self.requests()), [1, 11, 12])
+
+    def test_bounded_requests_keep_distinct_parameter_rows_and_split_indistinguishable_ones(self):
+        values = (3.3, 3.3 + 1e-10, 2.97, 3.3)
+        units = [self.unit(f"d{i}", lift_params=("vdd_val",), timeout_s=300,
+                           template=CONTROL_DECK.replace(".param vdd_val=3.3", f".param vdd_val={v}"))
+                 for i, v in enumerate(values)]
+        outcomes = klt_batch.run_units(units, self.cfg(), max_job_seconds=klt_batch.DEFAULT_MAX_JOB_SECONDS)
+        self.assertTrue(all(out.ok for out in outcomes), [out.message for out in outcomes])
+        self.assertCountEqual([v for r in self.requests() for v in r["corners"]["params"]["vdd_val"]], values)
+        self.assertEqual(len(self.requests()), 3)
 
     def test_the_default_timeout_keeps_one_deck_per_job(self):
         jobs = [("d_a", self.dwell()), ("d_b", self.dwell(proc="ss"))]

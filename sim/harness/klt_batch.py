@@ -1498,23 +1498,43 @@ def max_units_per_job(timeout_s: int, max_job_seconds: int = DEFAULT_MAX_JOB_SEC
     return fit
 
 
+def _distinct_corners(a: BatchUnit, b: BatchUnit) -> bool:
+    """Can one process × parameter matrix represent both executions exactly?
+
+    The group key already matches temperature and parameter names. klt gets
+    one execution per process and parameter row. Request construction folds
+    nearly equal rows together, so keep those apart too.
+    """
+    if a.lifted == b.lifted:
+        return a.process_name != b.process_name
+    return any(not _same(av, bv) for (_, av), (_, bv) in zip(a.lifted, b.lifted))
+
+
 def _within_job_ceiling(units: Sequence[BatchUnit], groups: list[list[int]],
                         max_job_seconds: int | None) -> list[list[int]]:
-    """``groups``, each cut in input order into consecutive pieces of at most
-    :func:`max_units_per_job` units -- so every request's whole-job bound
-    ``units x timeout_s + 120 s`` stays within ``max_job_seconds`` -- or
-    ``groups`` as given when ``max_job_seconds`` is ``None``.
+    """Pack each bounded request with at most one execution per matrix cell.
 
-    Units of one group share a timeout (it is part of the group key), so the
-    first unit's bounds the whole group. Everything is cut before any request
-    is staged, so a timeout that fits no unit refuses the run up front.
+    Units of one group share a timeout. Allocate them in input order to the
+    first compatible request with space. A timeout that fits no unit refuses
+    the run before staging. Unbounded grid callers keep their original groups.
     """
     if max_job_seconds is None:
         return groups
     batches: list[list[int]] = []
     for indices in groups:
         fit = max_units_per_job(units[indices[0]].timeout_s, max_job_seconds)
-        batches += [indices[i:i + fit] for i in range(0, len(indices), fit)]
+        open_batches: list[list[int]] = []
+        for i in indices:
+            for batch in open_batches:
+                if all(_distinct_corners(units[i], units[j]) for j in batch):
+                    break
+            else:
+                batch = []
+                batches.append(batch)
+                open_batches.append(batch)
+            batch.append(i)
+            if len(batch) == fit:
+                open_batches.remove(batch)
     return batches
 
 
@@ -2562,8 +2582,8 @@ def run_units(
 
     ``max_job_seconds`` (the fleet's whole-job ceiling,
     :data:`DEFAULT_MAX_JOB_SECONDS`) cuts each group, in input order, into
-    requests of at most :func:`max_units_per_job` units, so every request's
-    whole-job bound ``units x timeout_s + 120 s`` stays within the ceiling.
+    requests of distinct corners with at most :func:`max_units_per_job` units.
+    Each request's bound ``units x timeout_s + 120 s`` stays within the ceiling.
     ``None`` -- the default, and what every grid and Monte Carlo caller gets
     -- submits each group whole, as before, whatever its bound (klt then
     only warns). A timeout that fits no unit raises :class:`BatchError`
