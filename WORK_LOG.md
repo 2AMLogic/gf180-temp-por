@@ -9,6 +9,12 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-20
+
+- **PR #803**: fix(layout): restore the brownout slew rung on the extracted netlist
+- **PR #802**: sim(por-brownout-slew): attribute the 2.30 mV/us rung shift and re-take the extracted ladder
+- **Issue #777** (closed): por-brownout-slew: restore 81/81 at 2.30 mV/µs on DRC-clean post-layout extraction
+
 ### 2026-12-16
 
 - **PR #800**: Bump Repo Skills 0.27.4 -> 0.29.20
@@ -416,10 +422,4 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 - **PR #382**: feat: store new sim evidence bytes in the artifact store, commit manifests
 - **Issue #381** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
-
-### 2026-10-21
-
-- **PR #380**: ci: pin checks job to ubuntu-24.04 for the Python 3.9 leg
-- **Issue #379** (closed): CI: python 3.9 matrix leg fails — setup-python has no 3.9 build for ubuntu-latest (Ubuntu 26.04)
-- **PR #377**: Bump Repo Skills 0.24.3 -> 0.24.7
 
