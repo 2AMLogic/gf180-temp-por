@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Fail a change that edits, deletes, or moves existing `sim/` evidence (#353).
+"""Fail a change that edits, deletes, or moves existing `sim/` evidence (#353)
+or a published artifact manifest (#816).
 
 `sim/README.md` -> "Append-only rule": evidence is never edited or deleted
 after creation, not even for a typo fix; a correction is a new record that
-names the old one under **Supersedes**. This script turns that rule into a
-mechanical check on the diff between a base ref and HEAD.
+names the old one under **Supersedes**. A record under `sim/*/records/` cites
+its stored bytes by manifest (`manifests/artifacts/*.manifest.json`, DR-030),
+so a manifest gets the same protection as the record that cites it: the
+tip-only `scripts/check_artifact_manifests.py` cannot see a manifest that is
+no longer there. This script turns that rule into a mechanical check on the
+diff between a base ref and HEAD.
 
     python3 sim/check_append_only.py [--base origin/main] [--repo PATH]
 
@@ -25,12 +30,18 @@ import re
 import subprocess
 import sys
 
+from harness.evidence_store import MANIFEST_DIR
+
 # Single source of truth for the protected evidence paths. Mirrored in
 # sim/README.md § "Append-only rule". `control/`, `devchar/results/` and
 # `testbench/` are intentionally absent: the README documents them as
-# overwritable or separately governed.
+# overwritable or separately governed. Among `manifests/artifacts/` only the
+# manifests are protected, not the README beside them.
 PROTECTED_DIRS = ("records", "corners", "netlist-snapshots")
-PROTECTED = re.compile(r"^sim/[^/]+/(?:%s)/" % "|".join(PROTECTED_DIRS))
+PROTECTED = re.compile(
+    r"^(?:sim/[^/]+/(?:%s)/|%s/[^/]+\.manifest\.json$)"
+    % ("|".join(PROTECTED_DIRS), re.escape(MANIFEST_DIR.as_posix()))
+)
 
 README_POINTER = (
     'sim/README.md § "Append-only rule" -- supersede with a new record instead'

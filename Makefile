@@ -59,7 +59,7 @@ test:
 # their absence rather than letting `make smoke` or `make characterize` fail
 # later with a less specific error.
 check:
-	@echo "== sim/check_append_only.py (no edited/deleted sim/ evidence vs origin/main) =="
+	@echo "== sim/check_append_only.py (no edited/deleted sim/ evidence or artifact manifests vs origin/main) =="
 	python3 sim/check_append_only.py --base origin/main
 	@echo
 	@echo "== sim/build_tb.py --check (testbench fragments match design/netlist/ exports) =="
