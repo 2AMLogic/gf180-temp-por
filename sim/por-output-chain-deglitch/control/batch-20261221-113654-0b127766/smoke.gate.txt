@@ -1,0 +1,1 @@
+reports 20 gate-ok 16 distinct jobs 20 distinct gate tuples {('0.10.0', '0.10.0', 'match', 'match', 'match', 'done', 'batch'), ('0.10.0', '0.10.0', 'match', 'match', 'match', 'failed', 'batch')}
