@@ -623,10 +623,24 @@ klt version instead of a local ngspice.
   `control/batch/` (git-ignored) or `<workdir>/batch/`; `run_grid` and
   `run_mc.py` also copy `klt-*.request.json` / `klt-*.report.json` next to
   the record's logs, named after the group (`run_mc.py`: the binding point).
-* Each control deck is its own request (their measurement cards differ), so a
-  60- or 324-deck control is that many fleet submissions, bounded by `--jobs`
-  / the script's worker count; a fleet concurrency-cap refusal is retried with
-  bounded jittered backoff.
+* Control decks that share a body and a temperature go out as one request
+  when their caller bounds them: `runner.run_decks(timeout_s=)` sets the
+  per-unit timeout, klt bounds a job by `units x timeout_s + 120 s` against
+  the fleet's 3600 s ceiling, and each request is cut to
+  `klt_batch.max_units_per_job(timeout_s)` units — one deck per job at the
+  default 1800 s, twenty-nine at 120 s. `run_dwell_sweep.py` runs at 120 s,
+  so its 324 Part A decks are 36 jobs of nine process corners; a fleet
+  concurrency-cap refusal is retried with bounded jittered backoff. Each deck
+  keeps its own evidence under `control/logs/`: the byte-exact `<deck>.log`
+  and a copy of the request and report that carried it
+  (`klt-<deck>.request.json` / `.report.json`, identical for the decks of one
+  request); a request refused before any report leaves a
+  `klt-<deck>.refused.txt` naming every deck it carried and why. A stage
+  directory is named after a packed request's first deck, so read a run back
+  per deck with `runner.replay_decks` — the same `jobs` and `timeout_s` as the
+  call that ran — which replays each retained report through the collector
+  that judged it live and returns, per deck, whether it was accepted, the job
+  id it shared, and the fleet's own raw log, submitting and writing nothing.
 
 ### Building a request without submitting it (`--emit-request DIR`)
 

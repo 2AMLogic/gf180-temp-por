@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -12,7 +13,7 @@ import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as dataclass_replace
 from pathlib import Path
 from typing import NamedTuple
 
@@ -652,7 +653,10 @@ def _write_control_deck(path: Path, text: str, restore: ExitStack) -> None:
 
 
 def _deck_evidence_paths(log_dir: Path, name: str) -> tuple[Path, Path, Path]:
-    name_max = os.pathconf(log_dir, "PC_NAME_MAX")
+    # A control directory nothing has run under yet has no ``logs/`` to ask
+    # for the filesystem's component limit; its parent answers for it.
+    probe = log_dir if log_dir.is_dir() else log_dir.parent
+    name_max = os.pathconf(probe, "PC_NAME_MAX") if probe.is_dir() else -1
     stem = f"klt-{name}"
     if name_max != -1 and len(os.fsencode(f"{stem}.request.json")) > name_max:
         # The dot keeps hashed names distinct from every literal klt-<name>.
@@ -852,6 +856,122 @@ def _run_control_batch(
         for (name, _), out in zip(jobs, outcomes):
             _keep_deck_evidence(log_dir, name, out, carried[out.request_path])
     return outcomes
+
+
+def _refusal_reason(note: Path) -> str:
+    """The ``why:`` line of a retained ``klt-<name>.refused.txt``, or a
+    stand-in when there is no note to read."""
+    try:
+        lines = note.read_text().splitlines()
+    except OSError:
+        return "no report and no refusal note retained"
+    why = next((line[len("why: "):] for line in lines if line.startswith("why: ")), "")
+    return f"no report came back for this deck's request: {why}" if why else (
+        "no report came back for this deck's request"
+    )
+
+
+def replay_decks(
+    jobs: list[tuple[str, str]],
+    control_dir: Path,
+    batch: klt_batch.BatchConfig,
+    *,
+    timeout_s: int | None = None,
+    tolerate_absent: bool = True,
+) -> list[klt_batch.UnitOutcome]:
+    """Rebuild, from the evidence :func:`run_decks` retained under
+    ``control_dir``, what one ``run_decks(jobs, ...)`` call on the batch
+    backend got -- submitting nothing and writing nothing there.
+
+    A packed request leaves one stage directory and one report for several
+    decks, so reading a run back by request cannot say which deck was
+    accepted; the per-deck copies ``logs/klt-<name>.request.json`` and
+    ``.report.json`` can. This is the inverse of that call: ``jobs`` is the
+    list it was given, with the same ``timeout_s``, and the decks are
+    translated, grouped and cut exactly as it did (:func:`klt_batch.plan_requests`),
+    so each group is the request that went out. A group whose members hold
+    one request copy is replayed through the harness's own collector
+    (:func:`klt_batch.replay_group`: the fleet gate, then ``_judge`` per
+    corner) on the report copy beside them. Membership and acceptance are
+    read from the evidence, never from a measurement map.
+
+    One :class:`klt_batch.UnitOutcome` per deck, in ``jobs`` order:
+    ``unit.key`` is the deck name; ``ok``, ``message``, ``values`` and
+    ``absent`` are what the collector made of its corner -- a deck that is
+    not ``ok`` carries no ``values``, as ``run_decks`` leaves it out of its
+    result map; ``job_id`` is the fleet job its request ran as, shared by
+    every deck of that request; ``request_path`` and ``report_path`` are the
+    deck's own retained copies; and ``log_path`` is the raw log the fleet
+    wrote for its corner when one exists. Not ``ok``, by name: a corner the
+    collector refused; a deck of a request that came back with no report (its
+    refusal note's reason); a deck never staged; and a deck whose retained
+    copies are not those of the request its group forms -- some of the group
+    were resubmitted on their own, which this function does not untangle.
+    ``tolerate_absent`` is ``run_decks``' own contract, an absent measurement
+    being "never happened". The raw logs live under the stage root, so a
+    stage directory removed since the run leaves its decks not ``ok``.
+
+    A duplicate deck name or a deck klt cannot express raises
+    :class:`klt_batch.BatchIncompatible`, as it does on submission.
+    """
+    if not jobs:
+        return []
+    log_dir = control_dir / "logs"
+    evidence = {name: _deck_evidence_paths(log_dir, name) for name, _ in jobs}
+    seconds = klt_batch.DEFAULT_TIMEOUT_S if timeout_s is None else timeout_s
+
+    def retained(path: Path) -> bytes | None:
+        try:
+            return path.read_bytes()
+        except OSError:
+            return None
+
+    def unaccepted(units: Sequence[klt_batch.BatchUnit], why: str) -> dict[str, klt_batch.UnitOutcome]:
+        return {u.key: klt_batch.UnitOutcome(
+            u, "error", why, request_path=evidence[u.key][0], report_path=evidence[u.key][1]
+        ) for u in units}
+
+    outcomes: dict[str, klt_batch.UnitOutcome] = {}
+    with tempfile.TemporaryDirectory(prefix="replay-") as scratch:
+        init = klt_batch.compat_init_lines()
+        units = []
+        for index, (name, text) in enumerate(jobs):
+            unit = klt_batch.translate_deck(
+                text, key=name, log_path=Path(scratch) / f"{index}.log", pdk=batch.pdk,
+                deck_dir=control_dir / "decks", extra_init=init, timeout_s=seconds,
+            )
+            if unit.trace is not None:  # the collector would write the deck's own trace file
+                unit = dataclass_replace(
+                    unit, trace=dataclass_replace(unit.trace, path=Path(scratch) / f"{index}.trace"))
+            units.append(unit)
+        for indices in klt_batch.plan_requests(units, max_job_seconds=klt_batch.DEFAULT_MAX_JOB_SECONDS):
+            members = [units[i] for i in indices]
+            requests = {retained(evidence[u.key][0]) for u in members}
+            reports = {retained(evidence[u.key][1]) for u in members}
+            if len(requests) != 1 or None in requests:
+                outcomes.update(unaccepted(
+                    members, "no single retained request covers this deck's group"
+                    " (a deck of it was never staged or resubmitted on its own)"))
+            elif len(reports) > 1:
+                outcomes.update(unaccepted(members, "the decks of this request retain different reports"))
+            elif reports == {None}:  # the request went out and came back with no report
+                for u in members:
+                    outcomes[u.key] = klt_batch.UnitOutcome(
+                        u, "error", _refusal_reason(evidence[u.key][2]),
+                        request_path=evidence[u.key][0], report_path=evidence[u.key][1])
+            else:
+                try:
+                    report = json.loads(next(iter(reports)))
+                except ValueError:
+                    outcomes.update(unaccepted(members, "the retained report copy is not JSON"))
+                    continue
+                for u, out in zip(members, klt_batch.replay_group(members, report, batch,
+                                                                  tolerate_absent=tolerate_absent)):
+                    if not out.ok:
+                        out.values = {}  # as `run_decks` leaves a failed deck out of its result map
+                    out.request_path, out.report_path = evidence[u.key][0], evidence[u.key][1]
+                    outcomes[u.key] = out
+    return [outcomes[name] for name, _ in jobs]
 
 
 def find_crossings(

@@ -66,6 +66,19 @@ Writes:
     logs/d_<variant>__<bias>__<point>[__<width>].log     raw ngspice output, verbatim
     dwell_results.md                                     the sweep tables
 
+On the batch fleet (``--backend batch``) the decks go out packed: every deck
+is given the per-unit timeout ``BATCH_DECK_TIMEOUT_S`` below, under which
+the harness puts the decks of one (netlist, bias, temperature, supply) --
+its nine process corners -- into one ``klt sim`` request, so one fleet job.
+Part A is 36 requests of nine instead of 324 of one; Part B's decks differ in
+their dip width and stay one request apiece. Each deck keeps its own evidence
+under ``logs/``: its raw log and a copy of the request and the report that
+carried it (``klt-<deck>.request.json`` / ``.report.json``, identical for
+the nine). A later reader reconstructs who rode which job, and which of them
+was accepted, from those copies with ``runner.replay_decks`` -- never from
+the request directories under ``batch/``, which a packed run names after the
+first deck of nine.
+
 This is a **control experiment, not a record** -- it overwrites its own
 outputs in place on every run (see ``sim/README.md``, "Control experiments").
 It deliberately covers the full 81-point grid, which most controls do not,
@@ -81,6 +94,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -128,6 +142,22 @@ LADDER_POINTS_PER_VARIANT = 3  # the slowest points Part A found
 # --- the T_dip,min(new) rule, fixed before the sweep ran ---------------------
 MARGIN = 1.10  # at least 10 % above the slowest measured crossing
 TDIP_QUANTUM_US = 5.0  # rounded up to a multiple of this
+
+# --- the batch fleet ----------------------------------------------------------
+# The per-deck timeout the batch backend is given, and the knob that packs
+# decks into shared fleet jobs (``runner.run_decks``): klt bounds a job by
+# ``units x timeout_s + 120 s`` against the fleet's 3600 s whole-job ceiling,
+# so at the harness default of 1800 s one deck fits per job and this sweep
+# costs one Spot instance launch per deck -- 324 for Part A, which met the
+# fleet's vCPU budget at 131 (control/batch-20261221-113654-0b127766). At
+# 120 s twenty-nine fit, and the decks of one (netlist, bias, temperature,
+# supply) are the nine process corners, so Part A is 36 jobs of nine; the
+# custom driver ran the whole sweep that way, 372 decks in 84 fleet jobs
+# (control/batch-20261221-074305-11167b1), with a median engine runtime of
+# well under a second per deck in both runs. A deck that outran it would be
+# a failed deck, so this is not a bound to lower for throughput. The local
+# backend ignores it.
+BATCH_DECK_TIMEOUT_S = 120
 
 
 def pin_tdip_us(worst_us: float) -> float:
@@ -215,8 +245,63 @@ def run_all(
 ) -> dict[str, dict[str, float]]:
     """Run every deck under this experiment's ``CONTROL_DIR``; see
     :func:`harness.runner.run_decks`, which this delegates to, for the
-    worker clamp and the batch-backend contract."""
-    return runner.run_decks(jobs, CONTROL_DIR, workers, backend=backend, batch=batch)
+    worker clamp and the batch-backend contract. On the batch backend every
+    deck is given ``BATCH_DECK_TIMEOUT_S``, which is what packs the nine
+    process corners of a group into one fleet job; the local backend runs
+    each deck as before."""
+    return runner.run_decks(jobs, CONTROL_DIR, workers, backend=backend, batch=batch,
+                            timeout_s=BATCH_DECK_TIMEOUT_S)
+
+
+def part_a_jobs(pdk, variants, points, options, deck_dir: Path) -> list[tuple[str, str]]:
+    """Part A: one open-ended probe deck per (netlist, bias arm, PVT point),
+    the ``PROBE_DIP_S`` dip whose crossing time is the measurement."""
+    return [
+        (f"d_{variant}__{bias_label}__{point_id}",
+         compose_deck(pdk, variant, corner_name, temp_c, vdd, ibias_a,
+                      PROBE_DIP_S, options, deck_dir))
+        for variant, _ in variants
+        for bias_label, ibias_a in BIASES
+        for point_id, corner_name, temp_c, vdd in points
+    ]
+
+
+def crossing_us(probe: dict[str, dict[str, float]], variant: str, bias_label: str,
+                point_id: str) -> float | None:
+    """``t_trip`` of Part A deck ``d_<variant>__<bias>__<point>``, in µs past
+    the dip start; ``None`` when the output never reached the trip point."""
+    t = probe.get(f"d_{variant}__{bias_label}__{point_id}", {}).get("t_trip")
+    return None if t is None else (t - T_DIP_S) * 1e6
+
+
+def ladder_points(probe, variants, points) -> list[tuple[str, str]]:
+    """Part B's adaptive selection, fixed before it runs: per netlist, the
+    ``LADDER_POINTS_PER_VARIANT`` points whose stress-bias crossing is
+    slowest, slowest first, among those that tripped at all."""
+    chosen: list[tuple[str, str]] = []
+    for variant, _ in variants:
+        ranked = sorted(
+            (p[0] for p in points if crossing_us(probe, variant, PIN_BIAS, p[0]) is not None),
+            key=lambda pid: crossing_us(probe, variant, PIN_BIAS, pid),
+            reverse=True,
+        )
+        chosen += [(variant, pid) for pid in ranked[:LADDER_POINTS_PER_VARIANT]]
+    return chosen
+
+
+def part_b_jobs(pdk, chosen: list[tuple[str, str]], points, options,
+                deck_dir: Path) -> list[tuple[str, str]]:
+    """Part B: the ``LADDER_WIDTHS_US`` finite dips at the stress bias, one
+    deck per width, at each point :func:`ladder_points` chose."""
+    by_id = {p[0]: p for p in points}
+    ibias_pin = dict(BIASES)[PIN_BIAS]
+    return [
+        (f"d_{variant}__{PIN_BIAS}__{point_id}__{width_us:g}us",
+         compose_deck(pdk, variant, *by_id[point_id][1:], ibias_pin,
+                      width_us * 1e-6, options, deck_dir))
+        for variant, point_id in chosen
+        for width_us in LADDER_WIDTHS_US
+    ]
 
 
 def main() -> int:
@@ -261,28 +346,15 @@ def main() -> int:
         (deck_dir / f"dut_{variant}.spice").write_text(path.read_text())
 
     # ---- Part A: crossing time, full grid, both netlists, both bias arms ----
-    jobs: list[tuple[str, str]] = []
-    for variant, _ in variants:
-        for bias_label, ibias_a in BIASES:
-            for point_id, corner_name, temp_c, vdd in points:
-                jobs.append((
-                    f"d_{variant}__{bias_label}__{point_id}",
-                    compose_deck(pdk, variant, corner_name, temp_c, vdd, ibias_a,
-                                 PROBE_DIP_S, options, deck_dir),
-                ))
+    jobs = part_a_jobs(pdk, variants, points, options, deck_dir)
     print(f"Part A: {len(jobs)} decks ({PROBE_DIP_S * 1e6:g} us probe dip) ...")
     probe = run_all(jobs, args.jobs, backend, batch)
-
-    def crossing_us(variant: str, bias_label: str, point_id: str) -> float | None:
-        meas = probe.get(f"d_{variant}__{bias_label}__{point_id}", {})
-        t = meas.get("t_trip")
-        return None if t is None else (t - T_DIP_S) * 1e6
 
     worst_us = 0.0
     never: list[tuple[str, str]] = []
     for variant, _ in variants:
         for point_id, *_ in points:
-            us = crossing_us(variant, PIN_BIAS, point_id)
+            us = crossing_us(probe, variant, PIN_BIAS, point_id)
             if us is None:
                 never.append((variant, point_id))
             else:
@@ -295,32 +367,14 @@ def main() -> int:
               f" {PROBE_DIP_S * 1e6:g} us: {never}", file=sys.stderr)
 
     # ---- Part B: finite-width ladder at the slowest points ------------------
-    ladder_points: list[tuple[str, str]] = []
-    for variant, _ in variants:
-        ranked = sorted(
-            (p for p in points if crossing_us(variant, PIN_BIAS, p[0]) is not None),
-            key=lambda p: crossing_us(variant, PIN_BIAS, p[0]),
-            reverse=True,
-        )
-        ladder_points += [(variant, p[0]) for p in ranked[:LADDER_POINTS_PER_VARIANT]]
-
-    by_id = {p[0]: p for p in points}
-    ibias_pin = dict(BIASES)[PIN_BIAS]
-    jobs = []
-    for variant, point_id in ladder_points:
-        _, corner_name, temp_c, vdd = by_id[point_id]
-        for width_us in LADDER_WIDTHS_US:
-            jobs.append((
-                f"d_{variant}__{PIN_BIAS}__{point_id}__{width_us:g}us",
-                compose_deck(pdk, variant, corner_name, temp_c, vdd, ibias_pin,
-                             width_us * 1e-6, options, deck_dir),
-            ))
+    chosen = ladder_points(probe, variants, points)
+    jobs = part_b_jobs(pdk, chosen, points, options, deck_dir)
     print(f"Part B: {len(jobs)} decks (finite-width ladder) ...")
     ladder = run_all(jobs, args.jobs, backend, batch)
 
     write_results(pdk, ngspice_version, variants, points, probe, ladder,
-                  ladder_points, worst_us, tdip_us, never, args.smoke)
-    print(f"wrote {(CONTROL_DIR / 'dwell_results.md').relative_to(REPO_ROOT)}")
+                  chosen, worst_us, tdip_us, never, args.smoke)
+    print(f"wrote {os.path.relpath(CONTROL_DIR / 'dwell_results.md', REPO_ROOT)}")
     return 0
 
 

@@ -1538,6 +1538,15 @@ def _within_job_ceiling(units: Sequence[BatchUnit], groups: list[list[int]],
     return batches
 
 
+def plan_requests(units: list[BatchUnit], max_job_seconds: int | None = None) -> list[list[int]]:
+    """Indices of ``units``, one list per ``klt sim`` request :func:`run_units`
+    submits for them: :func:`group_units`, then :func:`_within_job_ceiling`
+    under ``max_job_seconds``. The one home for that pairing, so a caller
+    reading back what a run submitted (``runner.replay_decks``) plans the
+    same requests the run did. Nothing is staged and ``klt`` is not needed."""
+    return _within_job_ceiling(units, group_units(units), max_job_seconds)
+
+
 def _stage_group(units: list[BatchUnit], cfg: BatchConfig, indices: list[int],
                  *, named: bool = False) -> StagedRequest:
     members = [units[i] for i in indices]
@@ -2033,6 +2042,38 @@ def _collect_group(
     # Accepted: record what the fleet read. `list.append` from the group
     # threads needs no lock; the rows are only read once the run is over.
     cfg.provenance.extend(provenance)
+    return outcomes
+
+
+def replay_group(
+    units: Sequence[BatchUnit], report: dict, cfg: BatchConfig, *, tolerate_absent: bool
+) -> list[UnitOutcome]:
+    """Judge a kept report for ``units`` as :func:`run_units` judged it when
+    it came back -- :func:`_collect_group`: the fleet gate, then one
+    :func:`_judge` per corner -- without submitting anything.
+
+    ``units`` must be every unit of the request the report answers: a corner
+    that matches none of them is a report that does not match its request,
+    and the collector condemns it. Each unit's ``log_path`` is where the
+    collector puts its copy of the corner's raw log; an ``ok`` outcome then
+    names the fleet's own file instead (the report's ``artifacts.log``), so a
+    caller reading a run back takes measurements from the artifact the job
+    wrote and never from a copy a later local run could have replaced.
+
+    A report the fleet gate condemns (:class:`BatchRunFatal`), or that does
+    not account for these units, is an error outcome for every unit with the
+    reason -- never an exception, and never ``ok``. ``cfg.halted`` is left as
+    it was: nothing is submitted, so nothing is refused later.
+    """
+    try:
+        outcomes = _collect_group(units, report, tolerate_absent, cfg)
+    except BatchError as exc:
+        return [UnitOutcome(u, "error", str(exc)) for u in units]
+    corners = report["corners"]
+    for out in outcomes:
+        if out.ok:
+            (corner,) = _match(corners, out.unit)
+            out.log_path = Path(corner["artifacts"]["log"])
     return outcomes
 
 
@@ -2602,7 +2643,7 @@ def run_units(
             raise BatchResultError(f"request {staged.path.name}: report is not a corner report")
 
     return _submit(
-        units, _within_job_ceiling(units, group_units(units), max_job_seconds), cfg,
+        units, plan_requests(units, max_job_seconds), cfg,
         _RequestKind(
             stage=lambda indices, named: _stage_group(units, cfg, indices, named=named),
             validate=validate,

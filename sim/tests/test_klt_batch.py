@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import stat
 import sys
 import tempfile
@@ -3283,6 +3284,192 @@ class PackedControlDeckTests(BatchTestCase):
             runner.run_decks(jobs, self.control, 2, "batch", self.cfg(), timeout_s=300)
         self.assertEqual(pool.call_args.kwargs["max_workers"], 2)
         self.assertEqual(len(self.requests()), 3)
+
+
+class ReplayControlDecksTests(BatchTestCase):
+    """`runner.replay_decks` (#815): one batch `run_decks` call read back from
+    the per-deck evidence it retained. Who rode which request comes from the
+    request copies beside the decks, acceptance from each report replayed
+    through the collector that judged it live, and nothing is submitted or
+    written under the control directory."""
+
+    PROCS = corners.CORNER_SETS["full"]
+
+    def dwell(self, proc="tt", temp=27.0, vdd=3.3):
+        lib = str(self.pdk.model_lib)
+        return (self.deck(FILE_SCOPE_DECK)
+                .replace(f'.lib "{lib}" tt', f'.lib "{lib}" {proc}')
+                .replace(".temp 27.0", f".temp {temp}")
+                .replace(".param vdd_val=3.3", f".param vdd_val={vdd}"))
+
+    def pair(self):
+        """Two distinct corners of one body: one request, one fleet job."""
+        return [("tt", self.dwell()), ("ff", self.dwell(proc="ff"))]
+
+    def nine(self):
+        return [(f"p_{p}", self.dwell(proc=p)) for p in self.PROCS]
+
+    def requests(self):
+        """Every request the fake klt received."""
+        paths = sorted(self.state.glob("req-*.json"), key=lambda p: int(p.stem.split("-")[1]))
+        return [json.loads(p.read_text()) for p in paths]
+
+    def logs(self):
+        return self.control / "logs"
+
+    def tree(self):
+        """Every file under the control directory, with its bytes."""
+        return {p.relative_to(self.control): p.read_bytes()
+                for p in self.control.rglob("*") if p.is_file()}
+
+    def replay(self, jobs, **kw):
+        kw.setdefault("timeout_s", 120)
+        return runner.replay_decks(jobs, self.control, self.cfg(), **kw)
+
+    def test_two_packed_corners_read_back_as_two_decks_on_one_job(self):
+        jobs = self.pair()
+        live = runner.run_decks(jobs, self.control, 2, "batch", self.cfg(), timeout_s=120)
+        (request,) = self.requests()
+        self.assertEqual(len(request["corners"]["process"]), 2)          # one request carried both
+        calls, tree = self.calls(), self.tree()
+        outs = self.replay(jobs)
+        self.assertEqual(self.calls(), calls)                           # nothing submitted
+        self.assertEqual(self.tree(), tree)                             # nothing written
+        self.assertEqual([out.unit.key for out in outs], ["tt", "ff"])   # two accepted deck names
+        self.assertEqual({out.job_id for out in outs}, {"klt-sim-fake"})  # one job id
+        self.assertTrue(all(out.ok for out in outs), [out.message for out in outs])
+        for out, (name, _) in zip(outs, jobs):
+            self.assertEqual(out.values, {"t_trip": 0.125, "pgdg_end": 0.125})
+            self.assertEqual(runner.parse_bare_measurements(out.text()), live[name])
+            self.assertIn(f"stdout of {name}/", out.text())              # its own corner's raw log
+            self.assertEqual(out.request_path, self.logs() / f"klt-{name}.request.json")
+            self.assertEqual(out.report_path, self.logs() / f"klt-{name}.report.json")
+
+    def test_a_nine_deck_job_reads_back_as_what_run_decks_returned(self):
+        jobs = self.nine()
+        live = runner.run_decks(jobs, self.control, 4, "batch", self.cfg(), timeout_s=120)
+        self.assertEqual(len(self.requests()), 1)
+        outs = self.replay(jobs)
+        self.assertEqual([out.unit.key for out in outs], [name for name, _ in jobs])
+        self.assertEqual(len({out.job_id for out in outs}), 1)
+        self.assertEqual({out.unit.key: out.values for out in outs}, live)
+        kept = (self.root / "stage" / "p_tt+8" / "report.json").read_bytes()
+        self.assertEqual({out.report_path.read_bytes() for out in outs}, {kept})
+
+    def test_measurements_come_from_the_fleets_own_log_never_from_the_retained_copy(self):
+        jobs = self.pair()
+        runner.run_decks(jobs, self.control, 2, "batch", self.cfg(), timeout_s=120)
+        # the local record's log sits at the same path until a batch run replaces it
+        for name, _ in jobs:
+            (self.logs() / f"{name}.log").write_text("a baseline that is not fleet evidence")
+        for out in self.replay(jobs):
+            self.assertIn(f"stdout of {out.unit.key}/", out.text())
+            self.assertNotEqual(out.log_path, self.logs() / f"{out.unit.key}.log")
+            self.assertEqual((self.logs() / f"{out.unit.key}.log").read_text(),
+                             "a baseline that is not fleet evidence")
+
+    def test_only_the_accepted_sibling_of_a_failed_corner_contributes_measurements(self):
+        jobs = self.pair()
+        invoke = klt_batch.invoke_klt
+
+        def one_corner_failed(request, outdir, cfg, timeout_s):
+            report = invoke(request, outdir, cfg, timeout_s)
+            report["corners"][1].update(status="error", diagnostics=[
+                {"severity": "error", "code": "timeout", "message": "corner timed out"}])
+            return report
+
+        with mock.patch.object(klt_batch, "invoke_klt", one_corner_failed), \
+                self.assertRaises(runner.DecksFailed) as caught:
+            runner.run_decks(jobs, self.control, 1, "batch", self.cfg(), timeout_s=120)
+        self.assertEqual(list(caught.exception.results), ["tt"])     # live: tt came back, ff did not
+        self.assertEqual(list(caught.exception.failed), ["ff"])
+        outs = self.replay(jobs)
+        self.assertEqual([(out.unit.key, out.ok) for out in outs], [("tt", True), ("ff", False)])
+        tt, ff = outs
+        self.assertEqual(tt.values, {"t_trip": 0.125, "pgdg_end": 0.125})
+        self.assertIn("stdout of tt/", tt.text())
+        self.assertIn("klt corner status 'error'", ff.message)
+        self.assertEqual((ff.values, ff.log_path), ({}, None))
+        self.assertEqual({out.job_id for out in outs}, {"klt-sim-fake"})   # both rode the one job
+        self.assertEqual({out.unit.key: out.values for out in outs if out.ok}, caught.exception.results)
+
+    def test_an_absent_measurement_stays_absent_on_replay(self):
+        self.mode("absent_meas")
+        jobs = self.pair()
+        live = runner.run_decks(jobs, self.control, 2, "batch", self.cfg(), timeout_s=120)
+        outs = self.replay(jobs)
+        self.assertTrue(all(out.ok for out in outs), [out.message for out in outs])
+        for out in outs:                                  # t_trip never happened: absent, as run_decks read it
+            self.assertEqual(out.absent, ["t_trip"])
+            self.assertIsNone(out.values["t_trip"])
+            self.assertEqual(out.values["pgdg_end"], live[out.unit.key]["pgdg_end"])
+            self.assertNotIn("t_trip", runner.parse_bare_measurements(out.text()))
+        strict = self.replay(jobs, tolerate_absent=False)
+        self.assertTrue(all(not out.ok for out in strict))
+        self.assertIn("klt corner status 'error'", strict[0].message)
+        self.assertIn("without a value: t_trip", strict[0].message)
+
+    def test_a_refused_request_is_read_from_its_retained_note(self):
+        jobs = self.pair()
+        os.environ["FAKE_KLT_REFUSE"] = "tt+1"
+        self.addCleanup(os.environ.pop, "FAKE_KLT_REFUSE", None)
+        self.mode("refuse_some")
+        with self.assertRaises(runner.DecksFailed):
+            runner.run_decks(jobs, self.control, 1, "batch", self.cfg(), timeout_s=120)
+        outs = self.replay(jobs)
+        self.assertEqual([out.ok for out in outs], [False, False])
+        for out in outs:
+            self.assertTrue(out.request_path.is_file())
+            self.assertFalse(out.report_path.exists())
+            self.assertIn("no report came back for this deck's request: klt sim refused or failed", out.message)
+            self.assertIn("submission refused by the fleet", out.message)
+
+    def test_a_condemned_report_and_a_deck_never_staged_are_each_not_ok_by_name(self):
+        jobs = [("d_a", self.dwell()), ("d_b", self.dwell(temp=-40.0))]
+        self.mode("mismatch")
+        with self.assertRaises(runner.DecksFailed):
+            # one worker: the second request is never staged after the first is condemned
+            runner.run_decks(jobs, self.control, 1, "batch", self.cfg(), timeout_s=120)
+        d_a, d_b = self.replay(jobs)
+        self.assertFalse(d_a.ok)
+        self.assertIn("runner_compatibility='mismatch'", d_a.message)
+        self.assertTrue(d_a.report_path.is_file())
+        self.assertFalse(d_b.ok)
+        self.assertIn("no single retained request covers this deck's group", d_b.message)
+        self.assertFalse(d_b.request_path.exists())
+
+    def test_evidence_mixed_by_a_later_resubmission_is_refused_rather_than_guessed(self):
+        jobs = self.pair()
+        runner.run_decks(jobs, self.control, 2, "batch", self.cfg(), timeout_s=120)
+        runner.run_decks(jobs[1:], self.control, 1, "batch", self.cfg(), timeout_s=120)   # ff on its own
+        for out in self.replay(jobs):                            # the pair no longer holds one request
+            self.assertFalse(out.ok)
+            self.assertIn("no single retained request covers this deck's group", out.message)
+        (ff,) = self.replay(jobs[1:])                            # the resubmission replays alone
+        self.assertTrue(ff.ok, ff.message)
+        self.assertEqual(ff.values, {"t_trip": 0.125, "pgdg_end": 0.125})
+
+    def test_the_replay_plans_with_the_timeout_the_run_used(self):
+        jobs = self.nine()
+        runner.run_decks(jobs, self.control, 4, "batch", self.cfg(), timeout_s=120)   # one request of nine
+        for out in self.replay(jobs, timeout_s=None):            # the default plans nine requests of one
+            self.assertFalse(out.ok)
+            self.assertIn("corner(s) that match no requested unit", out.message)
+
+    def test_a_stage_directory_removed_since_the_run_leaves_its_decks_not_ok(self):
+        jobs = self.pair()
+        runner.run_decks(jobs, self.control, 2, "batch", self.cfg(), timeout_s=120)
+        shutil.rmtree(self.root / "stage" / "tt+1")
+        for out in self.replay(jobs):
+            self.assertFalse(out.ok)
+            self.assertIn("klt returned no raw log", out.message)
+            self.assertEqual(out.job_id, "klt-sim-fake")
+
+    def test_nothing_to_replay_and_a_duplicate_name(self):
+        self.assertEqual(self.replay([]), [])
+        with self.assertRaises(klt_batch.BatchIncompatible):
+            self.replay([("d_a", self.dwell()), ("d_a", self.dwell())])
+        self.assertEqual(self.calls(), [])
 
 
 if __name__ == "__main__":
