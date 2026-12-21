@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import csv
 from collections import Counter
+from datetime import datetime, timezone
 import hashlib
 import json
 import re
@@ -26,7 +27,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from dwell_evidence import NAME_RE, collect_evidence, read_events
+from dwell_evidence import NAME_RE, collect_evidence, grid_coverage, ranked_points, read_events, sweep_points
 
 TOL = {
     "settled_abs_v": 1e-3,       # pgdg_pre, ndg_pre, Part A extremes
@@ -312,9 +313,9 @@ def main() -> int:
         for v, _ in sweep.VARIANTS:
             if not any(k.startswith(f"d_{v}__") for k in probe):
                 continue  # a variant this run did not request (the smoke is schematic only)
-            ok = [p for p in points if cross(v, sweep.PIN_BIAS, p) is not None]
-            never += [(v, p) for p in points if cross(v, sweep.PIN_BIAS, p) is None]
-            ranked[v] = sorted(ok, key=lambda p: cross(v, sweep.PIN_BIAS, p), reverse=True)
+            ok = ranked_points(sweep, v, points, probe)
+            never += [(v, p) for p in points if f"d_{v}__{sweep.PIN_BIAS}__{p}" in probe and p not in ok]
+            ranked[v] = ok
             ladder_pts += [(v, p) for p in ranked[v][:sweep.LADDER_POINTS_PER_VARIANT]]
             worst = max([worst] + [cross(v, sweep.PIN_BIAS, p) for p in ok])
         for v, p in ladder_pts:
@@ -332,11 +333,7 @@ def main() -> int:
                 "never": never, "ranked": ranked, "ladder_points": ladder_pts, "cells": cells,
                 "crossing": cross}
 
-    points = [p[0] for p in sweep.grid_points(
-        sweep.cliutil.load_manifest(sweep.MANIFEST)["temperatures_c"],
-        sweep.corners_mod.supply_points(
-            sweep.cliutil.load_manifest(sweep.MANIFEST)["nominal_supply_v"],
-            sweep.cliutil.load_manifest(sweep.MANIFEST)["supply_tolerance"]))]
+    points = sweep_points(sweep)
     b_probe = {n: i["meas"] for n, i in batch.items() if i["accepted"] and i["part"] == "A"}
     b_ladder = {n: i["meas"] for n, i in batch.items() if i["accepted"] and i["part"] == "B"}
     b_pts = sorted({i["point"] for i in batch.values() if i["part"] == "A"}, key=points.index)
@@ -368,7 +365,18 @@ def main() -> int:
 
     accepted_all = bool(batch) and all(i["accepted"] for i in batch.values())
     results_file = ctrl / "dwell_results.md"
-    batch_results_text = results_file.read_text() if accepted_all and results_file.is_file() else ""
+    coverage = grid_coverage(sweep, args.label, points, b_probe, b_ladder)
+    batch_results = b""
+    if accepted_all and coverage and coverage["complete"] and results_file.is_file():
+        # write_results runs after the last accepted corner. Its inherited
+        # baseline predates the run, even when no start event was recorded.
+        earliest = max(Path(i["corner"]["artifacts"]["log"]).stat().st_mtime for i in batch.values())
+        if args.run_start:
+            start = datetime.fromisoformat(args.run_start.replace("Z", "+00:00"))
+            earliest = max(earliest, (start if start.tzinfo else start.replace(tzinfo=timezone.utc)).timestamp())
+        if results_file.stat().st_mtime >= earliest:
+            batch_results = results_file.read_bytes()
+    batch_results_text = batch_results.decode()
     ha, la = md_rows(local_results_text, "point")
     hb, ba = md_rows(batch_results_text, "point")
     pa_diffs = []
@@ -388,8 +396,8 @@ def main() -> int:
                               if nums[0] and nums[1] and len(nums[0]) == len(nums[1]) else None)
                 pa_diffs.append({"point": p, "column": h, "local": lv, "batch": bv,
                                  "within_one_last_digit": last_digit})
-    hlb, lb = md_rows(local_results_text, "variant")
-    hbb, bb = md_rows(batch_results_text, "variant")
+    hlb, lb = md_rows(local_results_text, "variant | point | Part A crossing")
+    hbb, bb = md_rows(batch_results_text, "variant | point | Part A crossing")
     width_cols = [h for h in hbb[1:] if h.endswith("µs")]
     pb_diffs, class_diffs, pb_compared = [], [], 0
     for row_key, cells in bb.items():
@@ -492,7 +500,7 @@ def main() -> int:
     postlayout = lambda r: r["variant"] == "postlayout"  # noqa: E731
     summary = {
         "label": args.label, "ref": args.ref, "record_ref": record_ref,
-        "tolerances": TOL, "gate": gate, "inputs": inputs,
+        "tolerances": TOL, "gate": gate, "inputs": inputs, "grid_coverage": coverage,
         "decks": {"in_run": len(batch), "accepted": gate["accepted_decks"],
                   "part_a": sum(1 for i in batch.values() if i["part"] == "A"),
                   "part_b": sum(1 for i in batch.values() if i["part"] == "B"),
@@ -514,7 +522,8 @@ def main() -> int:
                               "ladder_points": [list(x) for x in batch_d["ladder_points"]],
                               "probe_decks": batch_d["probe_decks"], "ladder_decks": batch_d["ladder_decks"],
                               "points": b_pts}},
-        "printed_tables": {"part_a_cells_compared": pa_compared, "part_b_cells_compared": pb_compared,
+        "printed_tables": {"source_sha256": sha256(batch_results) if batch_results else None,
+                           "part_a_cells_compared": pa_compared, "part_b_cells_compared": pb_compared,
                            "part_a_cells_differing_schematic": sum(1 for x in pa_diffs if "`schematic`" in str(x.get("column"))),
                            "part_a_cells_differing_postlayout": sum(1 for x in pa_diffs if "`schematic`" not in str(x.get("column"))),
                            "part_b_cells_differing_schematic": sum(1 for x in pb_diffs if str(x.get("row", "")).startswith("schematic")),
@@ -576,6 +585,14 @@ def main() -> int:
     (args.out / "tables.md").write_text("\n".join(L) + "\n")
     print(json.dumps({k: summary[k] for k in ("decks", "rows", "derived", "printed_tables", "events")}, indent=1, default=str)[:6000])
     print("gate:", json.dumps({k: gate[k] for k in ("enforced_match_ok", "runner_klt_version", "client_klt_version", "runner_compatibility", "models_lib_comparison", "pdk_stamp_comparison", "engine_version", "ami_id", "instance_type", "distinct_jobs", "report_status", "job_states")}, default=str))
+    if coverage and not coverage["complete"]:
+        print(f"{args.label}: incomplete grid coverage "
+              f"(Part A {coverage['part_a_accepted']}/{coverage['part_a_expected']}, "
+              f"Part B {coverage['part_b_accepted']} accepted)", file=sys.stderr)
+        return 1
+    if coverage and not batch_results:
+        print(f"{args.label}: no results table verified for this run", file=sys.stderr)
+        return 1
     return 0 if accepted_all else 1
 
 

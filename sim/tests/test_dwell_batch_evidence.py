@@ -6,7 +6,7 @@ import json
 import os
 import sys
 import tempfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -45,6 +45,37 @@ class DwellEvidenceTests(BatchTestCase):
                      (FF, self.deck(FILE_SCOPE_DECK).replace('" tt', '" ff'))]
         for name, text in self.jobs:
             (self.control / "decks" / f"{name}.spice").write_text(text)
+
+        self.run = self.root / "run"
+        ctrl = self.run / CONTROL
+        ctrl.parent.mkdir(parents=True)
+        ctrl.symlink_to(self.control, target_is_directory=True)
+        self.events = self.root / "events.jsonl"
+        self.cmp = self.root / "compare"
+        self.started = self.root / "started"
+        self.started.write_text("2026-01-01T00:00:00Z")
+
+    def compare(self, label, *args):
+        argv = ["compare", "--repo", str(REPO), "--ref", "HEAD", "--run-dir", str(self.run),
+                "--label", label, "--events", str(self.events), "--out", str(self.cmp), *args]
+        with mock.patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()):
+            return compare_dwell.main()
+
+    def stage(self, label):
+        args = SimpleNamespace(worktree=self.run, out_root=self.root, id="fixture",
+                               run=[f"{label}={self.run}:{self.events}:{self.cmp}:{self.started}"])
+        with redirect_stdout(io.StringIO()):
+            return package_evidence.stage(args)
+
+    def add_raw_files(self, stage):
+        # The harness fixture supplies run.log. Real fleet jobs also return
+        # a receipt and the deck ngspice executed for each corner.
+        report = json.loads((stage / "report.json").read_text())
+        receipt = stage / "klt/batch-receipt.json"
+        receipt.write_text(json.dumps({"job_id": report["environment"]["remote"]["job_id"]}))
+        for corner in report["corners"]:
+            log = Path(corner["artifacts"]["log"])
+            log.with_name("corner.cir").write_text(f"* {corner['corner_id']}")
 
     def submit(self, jobs):
         cfg = klt_batch.BatchConfig(self.pdk, self.batch_dir)
@@ -112,11 +143,7 @@ class DwellEvidenceTests(BatchTestCase):
         self.assertIsNotNone(evidence[TT].raw_log)
 
     def check_consumers(self, aborted):
-        run = self.root / "run"
-        ctrl = run / CONTROL
-        ctrl.parent.mkdir(parents=True)
-        ctrl.symlink_to(self.control, target_is_directory=True)
-        dest = ctrl / "logs" / f"{TT}.log"
+        dest = self.control / "logs" / f"{TT}.log"
         dest.parent.mkdir()
         dest.write_bytes((REPO / CONTROL / "logs" / dest.name).read_bytes())
         self.mode("aborted" if aborted else "ok")
@@ -126,18 +153,13 @@ class DwellEvidenceTests(BatchTestCase):
         # measurements must always be the raw artifact owned by the corner.
         baseline = (REPO / CONTROL / "logs" / dest.name).read_bytes()
         dest.write_bytes(baseline)
-        events = self.root / "events.jsonl"
-        events.write_text(json.dumps({"event": "failed" if aborted else "accepted", "deck": TT, "job": out.job_id}) + "\n")
+        self.events.write_text(json.dumps({"event": "failed" if aborted else "accepted", "deck": TT, "job": out.job_id}) + "\n")
 
-        cmp_dir = self.root / "compare"
-        args = ["compare", "--repo", str(REPO), "--ref", "HEAD", "--run-dir", str(run),
-                "--label", "fixture", "--events", str(events), "--out", str(cmp_dir)]
-        with mock.patch.object(sys, "argv", args), redirect_stdout(io.StringIO()):
-            self.assertEqual(compare_dwell.main(), int(aborted))
-        with (cmp_dir / "jobs.csv").open() as fh:
+        self.assertEqual(self.compare("fixture"), int(aborted))
+        with (self.cmp / "jobs.csv").open() as fh:
             row, = csv.DictReader(fh)
         self.assertEqual(row["accepted"], "0" if aborted else "1")
-        with (cmp_dir / "measurements.csv").open() as fh:
+        with (self.cmp / "measurements.csv").open() as fh:
             measures = list(csv.DictReader(fh))
         if aborted:
             self.assertEqual(row["log_bytes"], "0")
@@ -147,24 +169,20 @@ class DwellEvidenceTests(BatchTestCase):
             self.assertEqual(trip["batch"], "0.125")
 
         cross = self.root / "cross.csv"
-        args = ["cross", "--a", str(run), "--b", str(run), "--out", str(cross)]
+        args = ["cross", "--a", str(self.run), "--b", str(self.run), "--out", str(cross)]
         with mock.patch.object(sys, "argv", args), redirect_stdout(io.StringIO()):
             self.assertEqual(cross_check_runs.main(), int(aborted))
         with cross.open() as fh:
             pairs = list(csv.DictReader(fh))
         self.assertEqual([r["smoke"] for r in pairs], [] if aborted else ["0.125", "0.125"])
 
-        started = self.root / "started"
-        started.write_text("2026-01-01T00:00:00Z")
-        args = SimpleNamespace(worktree=run, out_root=self.root, id="fixture",
-                               run=[f"fixture={run}:{events}:{cmp_dir}:{started}"])
-        with redirect_stdout(io.StringIO()):
-            self.assertEqual(package_evidence.stage(args), int(aborted))
+        self.add_raw_files(self.batch_dir / TT)
+        self.assertEqual(self.stage("fixture"), int(aborted))
         self.assertEqual((self.root / "staged-files.json").exists(), not aborted)
         if not aborted:
             corner = json.loads((self.batch_dir / TT / "report.json").read_text())["corners"][0]
             original = Path(corner["artifacts"]["log"]).read_bytes()
-            raw = run / "sim/.work/evidence-stage" / package_evidence.SLUG / "fixture/fixture/logs" / dest.name
+            raw = self.run / "sim/.work/evidence-stage" / package_evidence.SLUG / "fixture/fixture/logs" / dest.name
             self.assertEqual(raw.read_bytes(), original)
             self.assertNotEqual(original, baseline)
         self.assertEqual(dest.read_bytes(), baseline)
@@ -174,6 +192,126 @@ class DwellEvidenceTests(BatchTestCase):
 
     def test_successful_corner_uses_original_raw_log_in_all_consumers(self):
         self.check_consumers(aborted=False)
+
+    def test_mixed_group_retry_preserves_both_jobs_through_stage_and_restart(self):
+        invoke = klt_batch.invoke_klt
+
+        def mixed_report(request, outdir, cfg, timeout_s):
+            report = invoke(request, outdir, cfg, timeout_s)
+            job = request.parent.name
+            report["environment"]["remote"]["job_id"] = job
+            if len(report["corners"]) == 2:
+                report["corners"][1].update(status="error", diagnostics=[
+                    {"severity": "error", "code": "timeout", "message": "corner timed out"}])
+            return report
+
+        cfg = klt_batch.BatchConfig(self.pdk, self.batch_dir)
+        with mock.patch.object(klt_batch, "invoke_klt", mixed_report), \
+             mock.patch.object(grid_driver, "BACKOFF_S", 0), redirect_stdout(io.StringIO()):
+            result = grid_driver.grouped_run_all(self.jobs, 1, "batch", cfg)
+        self.assertEqual(set(result), {TT, FF})
+        self.assertEqual(len(self.calls()), 2)
+        for name in (TT + "+1", FF):
+            self.add_raw_files(self.batch_dir / name)
+        originals = dwell_evidence.collect_evidence(self.control)
+        self.assertEqual({key: deck.request_dir for key, deck in originals.items()}, {TT: TT + "+1", FF: FF})
+        self.assertEqual(self.compare("fixture"), 0)
+        self.assertEqual(self.stage("fixture"), 0)
+        raw = self.run / "sim/.work/evidence-stage" / package_evidence.SLUG / "fixture/fixture"
+        for name in (TT, FF):
+            self.assertEqual((raw / "logs" / f"{name}.log").read_bytes(), originals[name].raw_log.read_bytes())
+        self.assertEqual(len(json.loads((self.root / "staged-files.json").read_text())), 12)
+        # Old run directories have the original job outcomes in the ledger.
+        for legacy in (False, True):
+            if legacy:
+                for roster in self.batch_dir.glob("*/members.json"):
+                    roster.unlink()
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(grid_driver.grouped_run_all(self.jobs, 1, "batch", cfg), result)
+            self.assertEqual(len(self.calls()), 2)
+
+    def test_partial_full_grid_keeps_measurements_and_ignores_baseline_tables(self):
+        table = self.control / "dwell_results.md"
+        table.write_bytes((REPO / CONTROL / table.name).read_bytes())
+        out, = self.submit(self.jobs[:1])
+        self.events.write_text(json.dumps({"deck": TT, "event": "accepted", "job": out.job_id}))
+        self.add_raw_files(self.batch_dir / TT)
+        for mtime in (1, table.stat().st_mtime):
+            os.utime(table, (mtime, mtime))
+            self.assertEqual(self.compare("full", "--run-start", self.started.read_text()), 1)
+            summary = json.loads((self.cmp / "summary.json").read_text())
+            self.assertEqual(summary["grid_coverage"], {
+                "complete": False, "part_a_expected": 324, "part_a_accepted": 1,
+                "part_b_expected": None, "part_b_accepted": 0})
+            self.assertEqual(summary["printed_tables"]["part_a_cells_compared"], 0)
+            self.assertEqual(summary["printed_tables"]["part_b_cells_compared"], 0)
+        with (self.cmp / "measurements.csv").open() as fh:
+            trip, = (r for r in csv.DictReader(fh) if r["quantity"] == "t_trip")
+        self.assertEqual(trip["batch"], "0.125")
+        self.assertEqual(self.stage("full"), 0)
+        self.assertFalse((self.control / "batch-fixture/full/dwell_results.md").exists())
+
+    def test_complete_record_grids_require_a_current_table(self):
+        # Replay the recorded numbers here to exercise grid selection and table
+        # provenance separately from the fake fleet's collector tests.
+        self.events.touch()
+        for label in ("smoke", "full"):
+            with self.subTest(label=label):
+                record = RECORD / label
+                with (record / "measurements.csv").open() as fh:
+                    measurements = {}
+                    for row in csv.DictReader(fh):
+                        values = measurements.setdefault(row["deck"], [])
+                        if row["batch"]:
+                            values.append(f"{row['quantity']} = {row['batch']}")
+                evidence = {}
+                for name, values in measurements.items():
+                    log = self.root / (name + ".log")
+                    log.write_text("\n".join(values))
+                    corner = {"artifacts": {"log": str(log)}, "status": "pass"}
+                    evidence[name] = dwell_evidence.DeckEvidence({"corners": [corner]}, name, corner)
+                table = self.control / "dwell_results.md"
+                data = (record / table.name).read_bytes()
+                table.write_bytes(data)
+                expected = json.loads((record / "summary.json").read_text())
+                with mock.patch.object(compare_dwell, "collect_evidence", return_value=evidence):
+                    self.assertEqual(self.compare(label, "--run-start", self.started.read_text()), 0)
+                    summary = json.loads((self.cmp / "summary.json").read_text())
+                    self.assertTrue(summary["grid_coverage"]["complete"])
+                    for key in ("part_a_cells_compared", "part_b_cells_compared", "part_a_cells_differing",
+                                "part_b_cells_differing"):
+                        self.assertEqual(summary["printed_tables"][key], expected["printed_tables"][key])
+                    for comparison in (self.cmp, record):
+                        self.assertEqual(package_evidence.run_table(
+                            self.control, label, evidence, comparison, 1), data)
+                    os.utime(table, (1, 1))
+                    self.assertEqual(self.compare(label, "--run-start", self.started.read_text()), 1)
+                    summary = json.loads((self.cmp / "summary.json").read_text())
+                    self.assertTrue(summary["grid_coverage"]["complete"])
+                    self.assertEqual(summary["printed_tables"]["part_b_cells_compared"], 0)
+
+    def test_missing_raw_files_fail_staging_and_can_be_restored(self):
+        out, = self.submit(self.jobs[:1])
+        self.events.write_text(json.dumps({"deck": TT, "event": "accepted", "job": out.job_id}))
+        self.add_raw_files(self.batch_dir / TT)
+        self.assertEqual(self.compare("fixture"), 0)
+        deck = dwell_evidence.collect_evidence(self.control)[TT]
+        job = self.batch_dir / TT
+        for src in (job / "request.json", job / "report.json", job / "klt/batch-receipt.json",
+                    deck.raw_log.with_name("corner.cir"), deck.raw_log, self.control / "decks" / f"{TT}.spice"):
+            with self.subTest(missing=src.name):
+                data = src.read_bytes()
+                src.unlink()
+                err = io.StringIO()
+                with redirect_stderr(err):
+                    self.assertEqual(self.stage("fixture"), 1)
+                self.assertIn(TT, err.getvalue())
+                self.assertFalse((self.root / "staged-files.json").exists())
+                self.assertFalse((self.control / "batch-fixture").exists())
+                self.assertFalse((self.run / "sim/.work/evidence-stage").exists())
+                src.write_bytes(data)
+        self.assertEqual(self.stage("fixture"), 0)
+        self.assertEqual(len(json.loads((self.root / "staged-files.json").read_text())), 6)
 
     def test_submission_counts_match_committed_driver_events(self):
         for run in ("smoke", "full"):

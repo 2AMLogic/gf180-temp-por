@@ -32,6 +32,7 @@ class DeckEvidence:
     report: dict | None = None
     request_dir: str = ""
     corner: dict | None = None
+    rejection: str = ""
 
     @property
     def raw_log(self) -> Path | None:
@@ -48,23 +49,29 @@ def read_events(paths):
     return events
 
 
-def collect_evidence(ctrl: Path, events=None) -> dict[str, DeckEvidence]:
-    """Replay each staged job's collector once, with scratch destinations.
+def collect_evidence(ctrl: Path, events=None, *, batch=None, require_event=True) -> dict[str, DeckEvidence]:
+    """Replay original request groups and select each deck's own successful corner.
 
-    The per-deck report copies identify packed membership. Only the matching
-    corner of a successful outcome supplies a raw log. With an event ledger,
-    the same deck and job must also have an acceptance or reuse event. The checkout's logs/
-    can contain the committed baseline even when the collector rejected a job.
+    Job membership includes failed siblings. The per-deck report selects which
+    job supplied that deck, even after a sibling has moved to a retry job.
     """
     from harness import klt_batch
     from harness.pdk import find_pdk
 
-    batch = klt_batch.BatchConfig(pdk=find_pdk(), stage_root=ctrl / "batch")
+    if batch is None:
+        batch = klt_batch.BatchConfig(pdk=find_pdk(), stage_root=ctrl / "batch")
     check_retained_fleet(batch)
     stages = {}
-    members = defaultdict(list)
-    # A refused request can leave just an event, with no per-deck report.
-    decks = {name: DeckEvidence() for name in (events or {}) if NAME_RE.fullmatch(name)}
+    members = defaultdict(set)
+    # Earlier runs recorded group membership in per-deck reports and events.
+    decks = {}
+    for name, history in (events or {}).items():
+        if NAME_RE.fullmatch(name):
+            decks[name] = DeckEvidence()
+            for row in history:
+                if row.get("job") and row["event"] in ("accepted", "reuse", "retry", "failed"):
+                    members[row["job"]].add(name)
+
     for directory in sorted(batch.stage_root.glob("d_*")):
         path = directory / "report.json"
         report = json.loads(path.read_text()) if path.is_file() else None
@@ -72,40 +79,90 @@ def collect_evidence(ctrl: Path, events=None) -> dict[str, DeckEvidence]:
         if job and (directory / "body.spice").is_file():
             if job in stages:
                 raise ValueError(f"multiple staged requests claim fleet job {job}")
-            stages[job] = (directory.name, report)
+            stages[job] = (directory, report)
         if NAME_RE.fullmatch(directory.name):
             decks[directory.name] = DeckEvidence(report)
             if job:
-                members[job].append(directory.name)
+                members[job].add(directory.name)
 
     with TemporaryDirectory() as tmp:
-        for job, (request_dir, report) in stages.items():
+        for job, (directory, report) in stages.items():
+            roster = directory / "members.json"
+            names = members[job]
+            if roster.is_file():
+                saved = json.loads(roster.read_text())
+                if saved["job"] == job:
+                    names = saved["decks"]
             units = []
-            for name in members[job]:
+            for name in sorted(names):
+                if not NAME_RE.fullmatch(name):
+                    raise ValueError(f"{directory}: invalid dwell deck name {name!r}")
                 deck = ctrl / "decks" / f"{name}.spice"
-                if decks[name].report != report or not deck.is_file():
+                evidence = decks.get(name)
+                if evidence and evidence.report == report:
+                    evidence.request_dir = directory.name
+                if not deck.is_file():
                     continue
-                decks[name].request_dir = request_dir
                 units.append(klt_batch.translate_deck(
                     deck.read_text(), key=name, log_path=Path(tmp) / f"{name}.log",
                     pdk=batch.pdk, deck_dir=deck.parent, extra_init=klt_batch.compat_init_lines()))
-            if not units:
-                continue
+            if len(units) != len(names) or not units:
+                continue  # Cannot replay the original request with a missing deck.
             try:
                 outcomes = klt_batch._collect_group(units, report, True, batch)
             except klt_batch.BatchRunFatal:
                 raise
-            except klt_batch.BatchResultError:
-                continue  # The report did not validate against the staged group.
+            except klt_batch.BatchResultError as exc:
+                for unit in units:
+                    evidence = decks.get(unit.key)
+                    if evidence and evidence.report == report:
+                        evidence.rejection = str(exc)
+                continue
             for out in outcomes:
+                name = out.unit.key
+                evidence = decks.setdefault(name, DeckEvidence())
+                if evidence.report is not None and evidence.report != report:
+                    continue  # Its per-deck copy points to a different request.
                 if not out.ok:
+                    evidence.rejection = out.message
                     continue
-                if events is not None and not any(
+                if require_event and events is not None and not any(
                     row["event"] in ("accepted", "reuse") and row.get("job") == job
-                    for row in events.get(out.unit.key, ())
+                    for row in events.get(name, ())
                 ):
                     continue
-
                 (corner,) = klt_batch._match(report["corners"], out.unit)
-                decks[out.unit.key].corner = corner
+                decks[name] = DeckEvidence(report, directory.name, corner)
     return decks
+
+
+def sweep_points(sweep):
+    manifest = sweep.cliutil.load_manifest(sweep.MANIFEST)
+    supplies = sweep.corners_mod.supply_points(manifest["nominal_supply_v"], manifest["supply_tolerance"])
+    return [p[0] for p in sweep.grid_points(manifest["temperatures_c"], supplies)]
+
+
+def ranked_points(sweep, variant, points, probe):
+    trips = {p: probe.get(f"d_{variant}__{sweep.PIN_BIAS}__{p}", {}).get("t_trip") for p in points}
+    return sorted((p for p in points if trips[p] is not None), key=trips.get, reverse=True)
+
+
+def grid_coverage(sweep, label, points, probe, ladder):
+    """Check deck identities for the shipped Part A grid and its selected ladder."""
+    if label not in ("smoke", "full"):
+        return None
+    variants = sweep.VARIANTS
+    if label == "smoke":
+        variants = variants[:1]
+        points = [p for p in points if p in ("ss_-40c_2.97v", "ff_125c_3.63v")]
+    expected_a = {f"d_{variant}__{bias}__{point}"
+                  for variant, _ in variants for bias, _ in sweep.BIASES for point in points}
+    ladder_points = [(variant, p) for variant, _ in variants
+                     for p in ranked_points(sweep, variant, points, probe)[:sweep.LADDER_POINTS_PER_VARIANT]]
+    expected_b = {f"d_{variant}__{sweep.PIN_BIAS}__{point}__{width:g}us"
+                  for variant, point in ladder_points for width in sweep.LADDER_WIDTHS_US}
+    a_complete = expected_a == probe.keys()
+    return {"complete": a_complete and expected_b == ladder.keys(),
+            "part_a_expected": len(expected_a), "part_a_accepted": len(probe),
+            "part_b_expected": len(expected_b) if a_complete else None,
+            "part_b_accepted": len(ladder)}

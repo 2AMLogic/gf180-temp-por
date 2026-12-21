@@ -25,14 +25,17 @@ from __future__ import annotations
 
 import argparse
 import csv
+from contextlib import ExitStack
+import hashlib
 import json
 import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
-from dwell_evidence import collect_evidence, read_events
+from dwell_evidence import collect_evidence, grid_coverage, read_events, sweep_points
 
 CTRL_REL = Path("sim/por-output-chain-deglitch/control")
 SLUG = "por-output-chain-deglitch-dwell"
@@ -45,6 +48,36 @@ TOOLS = ("grid_driver.py", "resume_driver.py", "dwell_evidence.py", "compare_dwe
 BATCH = 150
 
 
+def run_table(ctrl, label, accepted, cmp_dir, started):
+    """Retain the verified table, including comparisons written before table digests."""
+    table = ctrl / "dwell_results.md"
+    if not table.is_file():
+        return None
+    modified = table.stat().st_mtime
+    if modified < started or any(modified < deck.raw_log.stat().st_mtime for deck in accepted.values()):
+        return None
+    summary_file = cmp_dir / "summary.json"
+    if not summary_file.is_file():
+        return None
+    summary = json.loads(summary_file.read_text())
+    if "grid_coverage" in summary:
+        if not (summary["grid_coverage"] or {}).get("complete"):
+            return None
+        data = table.read_bytes()
+        return data if hashlib.sha256(data).hexdigest() == summary["printed_tables"]["source_sha256"] else None
+
+    # Legacy summaries have no digest. Check the expected grid independently
+    # before using the run's timestamp to admit its original table.
+    sys.path.insert(0, str(ctrl))
+    import run_dwell_sweep as sweep
+    from harness import runner
+    probe = {name: runner.parse_bare_measurements(deck.raw_log.read_text(errors="replace"))
+             for name, deck in accepted.items() if not name.endswith("us")}
+    ladder = {name: deck for name, deck in accepted.items() if name.endswith("us")}
+    coverage = grid_coverage(sweep, label, sweep_points(sweep), probe, ladder)
+    return table.read_bytes() if coverage and coverage["complete"] else None
+
+
 def stage(a) -> int:
     worktree: Path = a.worktree
     evidence = worktree / CTRL_REL / f"batch-{a.id}"
@@ -53,14 +86,8 @@ def stage(a) -> int:
         print(f"refusing: {evidence} or {stage_root} already exists", file=sys.stderr)
         return 1
     sys.path.insert(0, str(worktree / "sim"))
-    files: list[str] = []
+    files: dict[str, Path] = {}
     runs = {}
-
-    def keep(src: Path, rel: str) -> None:
-        out = stage_root / rel
-        out.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, out)
-        files.append(rel)
 
     prepared = []
     for spec in a.run:
@@ -70,68 +97,96 @@ def stage(a) -> int:
         started_at = datetime.strptime(Path(started).read_text().strip(), "%Y-%m-%dT%H:%M:%SZ")
         t0 = started_at.replace(tzinfo=timezone.utc).timestamp()
         ctrl = run_dir / CTRL_REL
-        collected = collect_evidence(ctrl, read_events([events]))
-        accepted = {name: deck for name, deck in collected.items() if deck.raw_log}
-        if not accepted:
-            print(f"{label}: no accepted fleet decks to stage", file=sys.stderr)
-            return 1
-        # Refuse to publish a comparison from another job or an earlier run.
+        # Check the accepted index first: a missing report or deck can prevent
+        # the collector from rediscovering the very job we must account for.
         with (cmp_dir / "jobs.csv").open(newline="") as fh:
             indexed = {row["deck"]: (row["job_id"], row["request_dir"])
                        for row in csv.DictReader(fh) if row["accepted"] == "1"}
+        request_dirs = sorted({directory for _, directory in indexed.values()})
+        for directory in request_dirs:
+            stage_dir = ctrl / "batch" / directory
+            for path in ("request.json", "report.json", "klt/batch-receipt.json"):
+                files[f"{label}/jobs/{directory}/{Path(path).name}"] = stage_dir / path
+        for name in indexed:
+            files[f"{label}/decks/{name}.spice"] = ctrl / "decks" / f"{name}.spice"
+
+        ledger = read_events([events])
+        collected = collect_evidence(ctrl, ledger)
+        accepted = {name: deck for name, deck in collected.items() if deck.raw_log}
+        for name, deck in accepted.items():
+            files[f"{label}/logs/{name}.log"] = deck.raw_log
+            files[f"{label}/corner/{name}.cir"] = deck.raw_log.parent / "corner.cir"
+        # Validate every run before creating either of the published trees.
+        for rel, src in files.items():
+            if not src.is_file():
+                print(f"missing required artifact {rel}: {src}", file=sys.stderr)
+                return 1
         actual = {name: (deck.report["environment"]["remote"]["job_id"], deck.request_dir)
                   for name, deck in accepted.items()}
-        if indexed != actual:
-            raise ValueError(f"{label}: comparison index and collected jobs disagree")
-        prepared.append((label, ctrl, cmp_dir, events, t0, accepted, len(accepted) == len(collected)))
+        recorded = {name for name, rows in ledger.items()
+                    if any(row["event"] in ("reuse", "accepted") for row in rows)}
+        if indexed != actual or recorded - actual.keys():
+            for name in sorted(indexed.keys() | actual.keys() | recorded):
+                if indexed.get(name) != actual.get(name) or name not in actual:
+                    deck = collected.get(name)
+                    print(f"{label}/{name}: indexed {indexed.get(name)}, collected {actual.get(name)}"
+                          f" {deck.rejection if deck else ''}", file=sys.stderr)
+            return 1
+        if not accepted:
+            print(f"{label}: no accepted fleet decks to stage", file=sys.stderr)
+            return 1
 
-    for label, ctrl, cmp_dir, events, t0, accepted, complete in prepared:
-        dest = evidence / label
-        dest.mkdir(parents=True)
-        for name in COMMITTED:
-            src = (ctrl / name) if name == "dwell_results.md" else (
-                events if name == "events.jsonl" else cmp_dir / name)
-            # The clone starts as a copy of the record: the sweep's own tables are
-            # this run's only if it rewrote them after the run started.
-            if name == "dwell_results.md" and (not complete or not src.is_file() or src.stat().st_mtime < t0):
-                continue
-            if src.is_file():
-                shutil.copyfile(src, dest / name)
-        for name, deck in accepted.items():
-            keep(ctrl / "decks" / f"{name}.spice", f"{label}/decks/{name}.spice")
-            keep(deck.raw_log, f"{label}/logs/{name}.log")
-            cir = deck.raw_log.parent / "corner.cir"
-            if cir.is_file():
-                keep(cir, f"{label}/corner/{name}.cir")
-        request_dirs = sorted({ctrl / "batch" / deck.request_dir for deck in accepted.values()})
-        for d in request_dirs:
-            for src, rel in ((d / "request.json", "request.json"),
-                             (d / "report.json", "report.json"),
-                             (d / "klt" / "batch-receipt.json", "batch-receipt.json")):
-                if src.is_file():
-                    keep(src, f"{label}/jobs/{d.name}/{rel}")
+        table = run_table(ctrl, label, accepted, cmp_dir, t0) if len(accepted) == len(collected) else None
+        prepared.append((label, cmp_dir, events, table))
         runs[label] = {"decks": len(accepted), "jobs": len(request_dirs),
-                       "files": sum(1 for f in files if f.startswith(f"{label}/"))}
-    (evidence / "tools").mkdir()
-    for name in TOOLS:
-        src = a.out_root / name
-        if src.is_file():
-            shutil.copyfile(src, evidence / "tools" / name)
-    for extra in ("tolerances.md", "fleet-observations.txt"):
-        if (a.out_root / extra).is_file():
-            shutil.copyfile(a.out_root / extra, evidence / extra)
-    for src_name, dest_name in (("smoke.stdout", "literal-smoke.stdout.txt"),
-                                ("smoke.stderr", "literal-smoke.stderr.txt"),
-                                ("smoke-resume.stderr", "resume-driver.stderr.txt"),
-                                ("full.stderr", "full-driver-launch-1.stderr.txt"),
-                                ("full2.stderr", "full-driver-launch-2.stderr.txt"),
-                                ("full3.stderr", "full-driver-launch-3.stderr.txt")):
-        if (a.out_root / src_name).is_file() and (a.out_root / src_name).stat().st_size:
-            shutil.copyfile(a.out_root / src_name, evidence / dest_name)
-    cross = a.out_root / "cmp/cross-run.csv"
-    if cross.is_file():
-        shutil.copyfile(cross, evidence / "cross-run.csv")
-    (a.out_root / "staged-files.json").write_text(json.dumps(sorted(files), indent=0) + "\n")
+                       "files": sum(1 for rel in files if rel.startswith(f"{label}/"))}
+
+    # Reserve only our own destinations. Roll both back on a copy failure so
+    # the operator can restore the input and rerun the same staging command.
+    with ExitStack() as rollback:
+        for root in (evidence, stage_root):
+            root.mkdir(parents=True)
+            rollback.callback(shutil.rmtree, root)
+        for rel, src in files.items():
+            out = stage_root / rel
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, out)
+        for label, cmp_dir, events, table_bytes in prepared:
+            dest = evidence / label
+            dest.mkdir(parents=True)
+            for name in COMMITTED:
+                if name == "dwell_results.md":
+                    if table_bytes is not None:
+                        (dest / name).write_bytes(table_bytes)
+                    continue
+                src = events if name == "events.jsonl" else cmp_dir / name
+                if src.is_file():
+                    shutil.copyfile(src, dest / name)
+        (evidence / "tools").mkdir()
+        for name in TOOLS:
+            src = a.out_root / name
+            if src.is_file():
+                shutil.copyfile(src, evidence / "tools" / name)
+        for extra in ("tolerances.md", "fleet-observations.txt"):
+            if (a.out_root / extra).is_file():
+                shutil.copyfile(a.out_root / extra, evidence / extra)
+        for src_name, dest_name in (("smoke.stdout", "literal-smoke.stdout.txt"),
+                                    ("smoke.stderr", "literal-smoke.stderr.txt"),
+                                    ("smoke-resume.stderr", "resume-driver.stderr.txt"),
+                                    ("full.stderr", "full-driver-launch-1.stderr.txt"),
+                                    ("full2.stderr", "full-driver-launch-2.stderr.txt"),
+                                    ("full3.stderr", "full-driver-launch-3.stderr.txt")):
+            if (a.out_root / src_name).is_file() and (a.out_root / src_name).stat().st_size:
+                shutil.copyfile(a.out_root / src_name, evidence / dest_name)
+        cross = a.out_root / "cmp/cross-run.csv"
+        if cross.is_file():
+            shutil.copyfile(cross, evidence / "cross-run.csv")
+        with NamedTemporaryFile(mode="w", dir=a.out_root, delete=False) as fh:
+            index_file = Path(fh.name)
+            rollback.callback(index_file.unlink, missing_ok=True)
+            fh.write(json.dumps(sorted(files), indent=0) + "\n")
+        index_file.replace(a.out_root / "staged-files.json")
+        rollback.pop_all()
     print(json.dumps({"evidence": str(evidence), "stage": str(stage_root), "runs": runs,
                       "staged_files": len(files)}, indent=1))
     return 0

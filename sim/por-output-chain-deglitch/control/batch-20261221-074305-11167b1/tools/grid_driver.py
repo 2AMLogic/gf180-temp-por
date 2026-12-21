@@ -65,7 +65,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(REPO / "sim"))
 sys.path.insert(0, str(REPO / "sim/por-output-chain-deglitch/control"))
 
-from dwell_evidence import NAME_RE, check_retained_fleet
+from dwell_evidence import collect_evidence, read_events
 import run_dwell_sweep as sweep  # noqa: E402
 from harness import klt_batch, runner  # noqa: E402
 
@@ -91,48 +91,6 @@ def unit_for(name: str, text: str, batch) -> klt_batch.BatchUnit:
         extra_init=klt_batch.compat_init_lines(), timeout_s=UNIT_TIMEOUT_S)
 
 
-def report_groups() -> dict[str, list[str]]:
-    """Job id -> the decks whose retained per-deck copies carry that job's report.
-    A packed request's report holds one corner per unit, so it can only be
-    re-validated against every unit of that request, not against one deck."""
-    out: dict[str, list[str]] = {}
-    for rpt in (sweep.CONTROL_DIR / "batch").glob("*/report.json"):
-        name = rpt.parent.name
-        if not NAME_RE.fullmatch(name):
-            continue
-        try:
-            job = str(json.loads(rpt.read_text())["environment"]["remote"]["job_id"])
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-        out.setdefault(job, []).append(name)
-    return out
-
-
-def retained(unit, batch, groups: dict[str, list[str]]) -> tuple[str, object]:
-    """``("ok", UnitOutcome)`` if this run's retained report for ``unit`` passes
-    the harness's own collector; ``("rejected", why)`` / ``("absent",)`` else."""
-    report_path = sweep.CONTROL_DIR / "batch" / unit.key / "report.json"
-    if not report_path.is_file():
-        return "absent", None
-    try:
-        report = json.loads(report_path.read_text())
-        job = str(report["environment"]["remote"]["job_id"])
-        members = groups.get(job, [unit.key])
-        units = [unit_for(m, (sweep.CONTROL_DIR / "decks" / f"{m}.spice").read_text(), batch)
-                 for m in members]
-        outs = klt_batch._collect_group(units, report, True, batch)
-    except klt_batch.BatchRunFatal as exc:
-        if not batch.halted:
-            batch.halted = f"an earlier request in this run was rejected: {exc}"
-        raise
-    except (klt_batch.BatchError, ValueError, OSError, TypeError, KeyError) as exc:
-        return "rejected", f"{type(exc).__name__}: {exc}"
-    if not all(o.ok for o in outs):
-        return "rejected", "a unit of this deck's request is not ok: " + next(
-            o.message for o in outs if not o.ok)
-    return "ok", outs[members.index(unit.key)]
-
-
 def stage_index() -> dict[str, Path]:
     """job id -> stage directory, over every report this run has written."""
     index: dict[str, Path] = {}
@@ -143,40 +101,60 @@ def stage_index() -> dict[str, Path]:
             job = json.loads(rpt.read_text())["environment"]["remote"]["job_id"]
         except (OSError, ValueError, KeyError, TypeError):
             continue
+        if str(job) in index:
+            raise ValueError(f"multiple staged requests claim fleet job {job}")
         index[str(job)] = rpt.parent
     return index
 
 
 def keep_per_deck(outs, index: dict[str, Path]) -> None:
     """Copy the request and report that carried each accepted unit beside its log."""
+    # Record the complete request before per-deck copies can move to a retry.
+    members = {}
+    for out in outs:
+        if out.job_id in index:
+            members.setdefault(out.job_id, []).append(out.unit.key)
+    for job, names in members.items():
+        path = index[job] / "members.json"
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"job": job, "decks": names}) + "\n")
+        tmp.replace(path)
+
     for out in outs:
         stage = index.get(out.job_id)
-        if not out.ok or stage is None:
+        if not out.ok:
             continue
+        if stage is None:
+            raise ValueError(f"{out.unit.key}: missing staged request for fleet job {out.job_id}")
         dest = sweep.CONTROL_DIR / "batch" / out.unit.key
         dest.mkdir(parents=True, exist_ok=True)
         for name in ("request.json", "report.json"):
             src, dst = stage / name, dest / name
             if src.resolve() != dst.resolve():  # a single-unit request is already its deck's directory
-                shutil.copyfile(src, dst)
+                tmp = dst.with_suffix(".tmp")
+                shutil.copyfile(src, tmp)
+                tmp.replace(dst)
 
 
 def grouped_run_all(jobs, workers, backend=klt_batch.BACKEND_LOCAL, batch=None):
     if backend != klt_batch.BACKEND_BATCH or batch is None:
         raise klt_batch.BatchError("grid_driver: the batch backend is required; no local ngspice")
-    check_retained_fleet(batch)
+    ledger = OUT / "events.jsonl"
+    events = read_events([ledger]) if ledger.is_file() else None
+    evidence = collect_evidence(sweep.CONTROL_DIR, events, batch=batch, require_event=False)
     results: dict[str, dict[str, float]] = {}
     pending: list[klt_batch.BatchUnit] = []
-    groups = report_groups()
     for name, text in jobs:
         unit = unit_for(name, text, batch)
-        state, payload = retained(unit, batch, groups)
-        if state == "ok":
-            event("reuse", name, job=payload.job_id)
-            results[name] = runner.parse_bare_measurements(payload.text())
+        deck = evidence.get(name)
+        if deck and deck.raw_log:
+            unit.log_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(deck.raw_log, unit.log_path)
+            event("reuse", name, job=deck.report["environment"]["remote"]["job_id"])
+            results[name] = runner.parse_bare_measurements(deck.raw_log.read_text(errors="replace"))
             continue
-        if state == "rejected":
-            event("retained-rejected", name, message=str(payload)[:400])
+        if deck and deck.report:
+            event("retained-rejected", name, message=deck.rejection[:400] or "no matching staged outcome")
         (sweep.CONTROL_DIR / "decks" / f"{name}.spice").write_text(text)
         pending.append(unit)
     groups = klt_batch.group_units(pending) if pending else []
