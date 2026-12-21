@@ -37,7 +37,7 @@ is claimed (#324). This record's manifest was verified against the broker
 | The same command without `--smoke` (new `--events` path) to completion: 372 decks, 324 probe and 48 ladder; no custom full-grid driver and no local-ngspice fallback | **met**: exit {{FULL_EXIT}}, {{FULL_ACCEPTED}}; every requested deck has a retained request, report and raw log | §1, §2, §7 |
 | Retain per run: command, source commit, start/end, exit status, backend, client/runner versions, PDK/model/engine provenance, job IDs, event ledger, per-deck request, report and raw log, batch receipts | **met** | §1, §2, §7 |
 | Tolerances and baseline recorded before submitting; landed bars reused; earlier smoke exceptions disclosed | **met** | `tolerances.md`, §3.5 |
-| Both schematic bias arms across the complete PVT grid against input-identical local evidence, with absent measurements, ladder classifications and derived bounds; differences explained per DR-032 | **met**: {{SCHEMATIC_ARMS}} on both arms; {{FULL_SCH_OUTSIDE}} rows outside the bars; {{CLASS_CHANGES}} ladder classification changes | §3.2–§3.6 |
+| Both schematic bias arms across the complete PVT grid against input-identical local evidence, with absent measurements, ladder classifications and derived bounds; differences explained per DR-032 | **{{SCHEMATIC_ARMS}}** on both arms; {{FULL_SCH_OUTSIDE}} rows outside the bars; {{CLASS_CHANGES}} ladder classification changes | §3.2–§3.6 |
 | Post-layout results as fresh data, equivalence unverified until #324 | **met**: reported, not judged | §3.2, §3.3 |
 | Append-only evidence in a new dated directory with its own DR-030 manifest; `klt artifact verify` of that manifest against the broker, retained | **met**: {{VERIFY_NEW}} | §5, §7 |
 | Links from #331 and #336; the Judge records the verification marker naming the evidence head | left to the PR and the Judge | — |
@@ -118,11 +118,13 @@ The full command accepted all {{FULL_PROBE}} probe decks and {{FULL_LADDER}} lad
 
 Schematic, the arm equivalence is claimed for:
 
-{{FULL_ROWS}}
+{{FULL_SCH_SENTENCE}}
 
 {{FULL_QTY}}
 
 Post-layout, reported as fresh data and not judged, because the DUT is not the record's (#324):
+
+{{FULL_PL_SENTENCE}}
 
 {{FULL_QTY_POSTLAYOUT}}
 
@@ -140,7 +142,7 @@ Over the schematic arm alone the batch slowest crossing of {{SCH_WORST_BATCH}} w
 
 ### 3.4 The ladder, at the control's stated resolution
 
-{{LADDER_CELLS}}; {{CLASS_CHANGES}} schematic cells changed trips/no-trip classification, and {{FIRST_TRIP_MISMATCH}} ladder points tripped first at a different width.
+{{LADDER_CELLS}}; {{CLASS_CHANGES}} schematic cells changed trips/no-trip classification, and {{FIRST_TRIP_MISMATCH}} ladder points tripped first at a different width ({{FIRST_TRIP_WHO}}).
 
 {{FIRST_TRIP}}
 
@@ -172,7 +174,7 @@ Full command, schematic:
 {{FLEET_SAMPLES}}
 ```
 
-The packed path is what let the full command through it: 84 fleet jobs instead of the 372 the per-deck path would launch, each with its own `--wait-for-capacity 600`.
+The packed path exposed the full command to 84 fleet jobs instead of the 372 the per-deck path launches, each with its own `--wait-for-capacity 600`.
 
 ## 5. Artifact verification
 

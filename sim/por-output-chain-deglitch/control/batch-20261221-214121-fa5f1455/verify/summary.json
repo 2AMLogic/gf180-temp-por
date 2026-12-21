@@ -1,0 +1,13 @@
+{
+ "this_record_manifest": {
+  "manifest": "manifests/artifacts/por-output-chain-deglitch-dwell-20261221-214121-fa5f1455.manifest.json",
+  "status": "ok",
+  "entry_count": 1488,
+  "failed_count": 0,
+  "entries_ok": 1488,
+  "started": "2026-12-21T22:39:30Z",
+  "ended": "2026-12-21T23:04:17Z",
+  "exit_status": "0",
+  "note": "the retained result: start, end and exit status captured by tools/verify_manifest.sh"
+ }
+}

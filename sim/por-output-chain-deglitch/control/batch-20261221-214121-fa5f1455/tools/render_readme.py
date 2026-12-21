@@ -24,6 +24,7 @@ import json
 import math
 import re
 import statistics
+import subprocess
 from collections import Counter
 from pathlib import Path
 
@@ -57,15 +58,30 @@ def timing(run: dict) -> dict:
         cur += delta
         peak = max(peak, cur)
     decks = [r for r in run["jobs"] if r["accepted"] == "1"]
+    by_part = {"A": Counter(), "B": Counter()}
+    for r in rows:
+        by_part["B" if r["part"] == "B" else "A"][r["decks"]] += 1
     return {
-        "decks": len(decks), "jobs": len(rows), "per_job": Counter(r["decks"] for r in rows),
+        "decks": len(decks), "jobs": len(rows), "by_part": by_part,
         "first": min((r["submitted_at"] for r in rows), default=""),
         "last": max((r["terminal_at"] for r in rows), default=""),
         "lat_min": min(lat) if lat else 0, "lat_med": statistics.median(lat) if lat else 0, "lat_max": max(lat) if lat else 0,
         "peak": peak, "instances": sorted({r["instance_type"] for r in rows}),
         "runtime_med": statistics.median(float(r["corner_runtime_s"]) for r in decks if r["corner_runtime_s"]) if decks else 0,
-        "part_jobs": Counter(("B" if r["part"] == "B" else "A") for r in rows),
     }
+
+
+def jobs_text(counts: Counter) -> str:
+    if len(counts) == 1:
+        (size, n), = counts.items()
+        return f"{n} job{'s' if n != 1 else ''} of {size} deck{'s' if size != 1 else ''} each"
+    return ", ".join(f"{n} of {k} decks each" for k, n in sorted(counts.items()))
+
+
+def packing(run: dict) -> str:
+    tm = timing(run)
+    return (f"{tm['decks']} accepted decks on {tm['jobs']} fleet jobs: Part A {jobs_text(tm['by_part']['A'])},"
+            f" Part B {jobs_text(tm['by_part']['B'])}")
 
 
 def outcomes(label: str, run: dict) -> str:
@@ -75,15 +91,6 @@ def outcomes(label: str, run: dict) -> str:
         values = Counter(r[field] for r in rows)
         cells.append(", ".join(f"{n} `{value}`" for value, n in sorted(values.items())))
     return f"| {label} | {cells[0]} | {cells[1]} |"
-
-
-def packing(run: dict) -> str:
-    tm = timing(run)
-    a, b = tm["part_jobs"]["A"], tm["part_jobs"]["B"]
-    nine = sum(n for k, n in tm["per_job"].items() if k == 9)
-    return (f"{tm['decks']} accepted decks on {tm['jobs']} fleet jobs: Part A {a} jobs"
-            f" ({nine} of nine decks each{'' if nine == a else ', the rest ' + str(sorted(k for k in tm['per_job'] if k != 9)) + ' decks'}),"
-            f" Part B {b} jobs of one deck each")
 
 
 def arm_coverage(full: dict, F: dict) -> tuple[str, str]:
@@ -103,16 +110,27 @@ def arm_coverage(full: dict, F: dict) -> tuple[str, str]:
             wl = max(float(r["local"]) for r in tt) - 2e-3
             wb = max(float(r["batch"]) for r in tt) - 2e-3
             rel = wb / wl - 1
+            met = "met" if (n == expected and abs(rel) <= 0.01) else ("not judged: arm incomplete" if n != expected else "**not met**")
+            if v == "schematic" and met != "met":
+                judged = "not met"
             if v == "schematic" and b == "stress":
                 F["SCH_WORST_LOCAL"] = f"{wl * 1e6:.3f} µs"
                 F["SCH_WORST_BATCH"] = f"{wb * 1e6:.3f} µs"
                 F["SCH_WORST"] = f"{wl * 1e6:.3f} µs locally and {wb * 1e6:.3f} µs on the fleet"
-            met = "met" if (n == expected and abs(rel) <= 0.01) else ("not judged: arm incomplete" if n != expected else "**not met**")
-            if v == "schematic" and met != "met":
-                judged = "not met"
             out.append(f"| `{v}` | {b} | {n} / {expected} | {'yes' if n == expected else 'no'} |"
                        f" {wl * 1e6:.3f} / {wb * 1e6:.3f} | {rel * 100:+.3f} % | {met if v == 'schematic' else 'fresh data, not judged'} |")
     return "\n".join(out), judged
+
+
+def sch_sentence(run: dict) -> str:
+    m = run["meas"]
+    sch = [r for r in m if r["variant"] == "schematic"]
+    compared = sum(1 for r in sch if r["within"] in ("yes", "NO"))
+    outside = sum(1 for r in sch if r["within"] == "NO")
+    missing = sum(1 for r in sch if r["within"] == "MISSING ON ONE SIDE")
+    both = sum(1 for r in sch if r["quantity"] == "t_trip" and r["within"] == "yes" and r["abs_diff"] == "")
+    return (f"{compared:,} schematic measurement rows compared on both sides, {outside} outside the bars;"
+            f" {missing} missing on one side; {both} `t_trip` rows absent on both sides (ladder dips that end before the output trips).")
 
 
 def differences(run: dict) -> str:
@@ -141,6 +159,10 @@ def differences(run: dict) -> str:
         f"- **Part B sampled extremes** (`pgdg_min`, `ndg_max`, `pgdg_end`, schematic): {samp_text}.\n"
         f"- **Settled values** (`pgdg_pre`, `ndg_pre`, schematic): the largest absolute difference is {abs(float(worst_set['abs_diff'])):.1e} V"
         f" on `{worst_set['quantity']}`; `ndg_pre` sits at the microvolt level, so only its absolute bar is meaningful.")
+
+
+def cells(count: int, singular: str, plural: str) -> str:
+    return f"{count} {singular if count == 1 else plural}"
 
 
 def main() -> int:
@@ -182,19 +204,20 @@ def main() -> int:
         F[f"{U}_NONPASS"] = prev.non_pass_table(g)
         F[f"{U}_OLDBAR"] = prev.old_bar_text(run, label, "schematic")
         F[f"{U}_PRINTED"] = (
-            f"{pt['part_a_cells_differing']} of {pt['part_a_cells_compared']} printed Part A cells differ"
+            f"{cells(pt['part_a_cells_differing'], 'printed Part A cell differs', 'printed Part A cells differ')}"
             f" ({pt['part_a_cells_differing_beyond_one_last_digit']} of them by more than one unit in the last printed digit);"
-            f" {pt['part_b_cells_differing']} printed Part B cells differ, {len(pt['part_b_classification_changes'])} of them in"
+            f" {cells(pt['part_b_cells_differing'], 'printed Part B cell differs', 'printed Part B cells differ')}, {len(pt['part_b_classification_changes'])} of them in"
             f" trips/no-trip classification. Every differing cell is listed in `{label}/printed_table_diffs.json`.")
         F[f"{U}_ROWS"] = (
             f"{r['compared']} measurement rows compared on both sides, {r['outside_tolerance']} outside the bars"
             f" ({r['outside_tolerance_schematic']} schematic, {r['outside_tolerance_postlayout']} post-layout);"
             f" {r['missing_on_one_side']} missing on one side; {r['no_local_counterpart']} without a local counterpart.")
+        F[f"{U}_SCH_SENTENCE"] = sch_sentence(run)
         F[f"{U}_TABLES"] = (root / "cmp" / label / "tables.md").read_text().rstrip()
         F[f"{U}_DIFFS"] = differences(run)
         F[f"{U}_ACCEPTED"] = (f"{g['accepted_decks']} of {s['decks']['in_run']} decks ({cov['part_a_accepted']} Part A,"
                               f" {cov['part_b_accepted']} Part B) on {tm['jobs']} fleet jobs")
-        F[f"{U}_SCH_ROWS"] = str(sum(d["n"] for d in r["by_quantity"].values()))
+        F[f"{U}_SCH_ROWS"] = f"{sum(d['n'] for d in r['by_quantity'].values()):,}"
         F[f"{U}_SCH_OUTSIDE"] = str(r["outside_tolerance_schematic"])
         F[f"{U}_VERSIONS"] = (f"runner klt {', '.join(g['runner_klt_version'])}, client klt {', '.join(g['client_klt_version'])},"
                               f" `{g['runner_compatibility'][0]}`")
@@ -218,7 +241,6 @@ def main() -> int:
          for v in ("schematic", "postlayout")])
 
     def git(*args: str) -> str:
-        import subprocess
         return subprocess.run(["git", "-C", str(a.repo), *args], capture_output=True, text=True).stdout
 
     local_floor = {}
@@ -227,19 +249,30 @@ def main() -> int:
         if m:
             local_floor[n.rsplit("/", 1)[1][:-4]] = float(m.group(1))
     rows_by = {(r["deck"], r["quantity"]): r for r in full["meas"]}
+
+    def floor(side: str, v: str, p: str, w: float):
+        row = rows_by.get((f"d_{v}__stress__{p}__{w:g}us", "pgdg_min"), {})
+        return float(row[side]) if row.get(side) not in ("", None) else None
+
+    fmt = lambda w: "—" if w is None else f"{w:g} µs"  # noqa: E731
     out = ["| netlist | point | Part A crossing local / batch (µs) | first tripping width local / batch | same |",
            "| --- | --- | ---: | ---: | --- |"]
-    for c in bd.get("cells", []):
-        v, p = c["variant"], c["point"]
+    mismatch = 0
+    mismatches = []
+    for v, p in bd["ladder_points"]:
         lf = next((w for w in WIDTHS if (f := local_floor.get(f"d_{v}__stress__{p}__{w:g}us")) is not None and f <= 1.0), None)
+        bf = next((w for w in WIDTHS if (f := floor("batch", v, p, w)) is not None and f <= 1.0), None)
+        mismatches.append(((v, p), lf, bf))
         lc = rows_by.get((f"d_{v}__stress__{p}", "t_trip"), {})
         lcross = (float(lc["local"]) - 2e-3) * 1e6 if lc.get("local") else float("nan")
-        bw = c["first_tripping_width_us"]
-        fmt = lambda w: "—" if w is None else f"{w:g} µs"  # noqa: E731
-        out.append(f"| `{v}` | `{p}` | {lcross:.2f} / {c['crossing_us']:.2f} | {fmt(lf)} / {fmt(bw)} |"
-                   f" {'yes' if lf == bw else '**no**'} |")
+        bcross = (float(lc["batch"]) - 2e-3) * 1e6 if lc.get("batch") else float("nan")
+        out.append(f"| `{v}` | `{p}` | {lcross:.2f} / {bcross:.2f} | {fmt(lf)} / {fmt(bf)} |"
+                   f" {'yes' if lf == bf else '**no**'} |")
+        mismatch += lf != bf
     F["FIRST_TRIP"] = "\n".join(out)
-    F["FIRST_TRIP_MISMATCH"] = str(sum(1 for line in out[2:] if line.rstrip().endswith("**no** |")))
+    F["FIRST_TRIP_MISMATCH"] = str(mismatch)
+    F["FIRST_TRIP_WHO"] = ("all of them post-layout" if all(lf == bf for (v, _), lf, bf in mismatches if v == "schematic")
+                           else "including schematic points") if mismatch else ""
     pt = sf["printed_tables"]
     F["CLASS_CHANGES"] = str(len(pt["part_b_classification_changes_schematic"]))
     F["BATCH_WORST"] = f"{bd['worst_crossing_us']:.3f} µs"
@@ -248,10 +281,17 @@ def main() -> int:
     F["LOCAL_TDIP"] = f"{ld['tdip_min_us']:g} µs"
     F["LADDER_CELLS"] = f"{pt['part_b_cells_compared']} printed Part B cells, {pt['part_b_cells_differing_schematic']} of them schematic and differing"
     F["FULL_PROBE"], F["FULL_LADDER"] = str(sf["decks"]["part_a"]), str(sf["decks"]["part_b"])
+    pl = sf["rows"]
+    pl_tt = [abs(float(r["rel_diff"])) * 100 for r in full["meas"]
+             if r["variant"] == "postlayout" and r["quantity"] == "t_trip" and r["rel_diff"] != ""]
+    F["FULL_PL_SENTENCE"] = (
+        f"{sum(d['n'] for d in pl['by_quantity_postlayout'].values()):,} post-layout measurement rows compared on both sides,"
+        f" {pl['outside_tolerance_postlayout']} outside the bars; {sum(1 for r in full['meas'] if r['within'] == 'MISSING ON ONE SIDE' and r['variant'] == 'postlayout')}"
+        f" missing on one side. Every crossing time differs, by {min(pl_tt):.1f} % to {max(pl_tt):.1f} %:")
     sch = [r for r in full["meas"] if r["part"] == "A" and r["variant"] == "schematic" and r["bias"] == "stress"
            and r["quantity"] == "t_trip" and r["batch"] != ""]
     sch_worst = max(float(r["batch"]) for r in sch) - 2e-3
-    F["SCHEMATIC_ONLY_BOUND"] = f"{sch_worst * 1e6:.3f} µs gives {math.ceil(sch_worst * 1e6 * 1.10 / 5.0) * 5.0:g} µs"
+    F["SCHEMATIC_ONLY_BOUND"] = f"{math.ceil(sch_worst * 1e6 * 1.10 / 5.0) * 5.0:g} µs"
 
     F["ACCEPTED_TOTAL"] = str(smoke["summary"]["gate"]["accepted_decks"] + full["summary"]["gate"]["accepted_decks"])
 
@@ -282,7 +322,7 @@ def main() -> int:
             return "not finished"
         r = json.loads((d / f"{name}.stdout.json").read_text())
         ok = sum(1 for e in r["entries"] if e["status"] == "ok")
-        return f"exit {rc}, `{r['status']}`, {ok} of {r['entry_count']} entries ok ({prev.ts(d / f'{name}.started')} to {prev.ts(d / f'{name}.ended')})"
+        return f"exit {rc}, `{r['status']}`, {ok:,} of {r['entry_count']:,} entries ok ({prev.ts(d / f'{name}.started')} to {prev.ts(d / f'{name}.ended')})"
 
     F["VERIFY_NEW"] = vsum("new")
 

@@ -46,5 +46,6 @@ print(json.dumps({"this_record_manifest": {
     "note": "the retained result: start, end and exit status captured by tools/verify_manifest.sh"}}, indent=1))
 EOF
 mv -- "$summary_tmp" "$E/verify/summary.json"
+cp "$T/README.template.md" "$O/README.template.md"
 python3 "$T/render_readme.py" --out-root "$O" --record-id "$ID" --ref "$REF" --record-ref "$REC" --repo "$W"
 cp "$O/README.md" "$E/README.md"
