@@ -19,6 +19,7 @@ import json
 import re
 import statistics
 import subprocess
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -137,6 +138,14 @@ def gate_table(g: dict, run: dict) -> str:
     return "| field | value |\n| --- | --- |\n" + "\n".join(f"| {a} | {b} |" for a, b in rows)
 
 
+def accepted_outcomes(label: str, jobs: list[dict]) -> str:
+    counts = []
+    for field in ("state", "report_status"):
+        values = Counter(job[field] for job in jobs if job["accepted"] == "1")
+        counts.append(", ".join(f"{n} `{value}`" for value, n in sorted(values.items())))
+    return f"| {label} | {counts[0]} | {counts[1]} |"
+
+
 def non_pass_table(g: dict) -> str:
     rows = g.get("non_pass_corners") or []
     if not rows:
@@ -189,6 +198,7 @@ def main() -> int:
             f" median engine runtime {tm['runtime_med']:.2f} s.")
         F[f"{U}_QTY"] = qty_table(r["by_quantity"])
         F[f"{U}_GATE"] = gate_table(g, run)
+        F[f"{U}_OUTCOMES"] = accepted_outcomes(label, run["jobs"])
         F[f"{U}_NONPASS"] = non_pass_table(g)
         F[f"{U}_OLDBAR"] = old_bar_text(run, label, "schematic", list_rows=(label == "full"))
         F[f"{U}_PRINTED"] = (

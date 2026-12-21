@@ -65,13 +65,22 @@ Full command timing: {{FULL_TIMING}}
 
 ## 2. What the fleet ran (the enforced match)
 
-Read from `environment` and `provenance` of every accepted report of the full command (`full/summary.json`, `gate`; `full/jobs.csv`). The smoke's values are the same except for its instance types.
+Both runs passed the enforced client/runner, model-library and PDK-stamp checks. The job ledgers give the following outcomes for accepted decks. Each deck ran as one fleet job. [Smoke jobs](smoke/jobs.csv) · [Full-run jobs](full/jobs.csv)
+
+| Run | Job terminal states | Report statuses |
+| --- | --- | --- |
+{{SMOKE_OUTCOMES}}
+{{FULL_OUTCOMES}}
+
+The control accepts a ladder dip that ends before the output trips. In each of the following smoke jobs, the engine exited 0 and only `t_trip` was absent. The corresponding local log also lacks that measurement.
+
+{{SMOKE_NONPASS}}
+
+The full run's environment and provenance follow. Each summary records the instance types and availability zones for its run. [Smoke summary](smoke/summary.json) · [Full-run summary](full/summary.json)
 
 {{FULL_GATE}}
 
-`runner_compatibility: match` is klt's enforced check, run by the runner before it simulates; a client that did not match would have been refused, and the harness treats any other value as fatal for the whole run. Accepted corners that are not `pass`:
-
-{{FULL_NONPASS}}
+The runner checks `runner_compatibility` before simulation. The harness requires `match` on each accepted report.
 
 ## 3. Comparison with the local record
 
@@ -110,7 +119,7 @@ The full command accepted {{ARMS_SENTENCE}} Every accepted deck is compared belo
 - **`T_dip,min(new)` is not derived from this run.** The rule takes the slowest crossing over both netlists, and no post-layout deck was reached. The packed run of PR #809 remains the batch measurement of the whole grid; this run adds the literal command's own reproduction of the schematic stress arm.
 - **Part B (the finite-width ladder) was not reached**, so this run adds no ladder classification beyond the smoke's two points.
 
-The accepted points as the comparison tool renders them (`local / batch` is in `full/tables.md` and every differing printed cell in `full/printed_table_diffs.json`):
+The comparison tool renders the retained measurements below and in `full/tables.md`. The full command stopped before writing its results table, so the comparator verified zero printed cells. Both arrays in `full/printed_table_diffs.json` are empty.
 
 {{FULL_TABLES}}
 
@@ -123,8 +132,8 @@ A smoke comparison at 06:14 UTC on 2026-12-21 (an earlier builder step on #336) 
 
 ### 3.5 What the differences are
 
-- **Crossing times** (`t_trip`): all but a handful identical at the log's six significant digits; the rest differ by one unit in the last digit the log prints (0.01 µs), under 0.1 %, far inside the 1 % bar. Two engines and two PDK builds integrate the same current into the same capacitance; the remainder is the solver's timestep choice. Every differing cell of the full command is listed: four `ff`/`fs` points, +0.07 % to +0.09 % and one at −0.09 %.
-- **Part B sampled extremes** (`pgdg_min`, `ndg_max`, `pgdg_end` over a 10–50 µs dip): the waveform is still moving when the window closes, so a `min`/`max` is the value at the solver's own last timestep inside the window. ngspice-47 chooses slightly different adaptive timesteps from ngspice-46, which moves the sampled value by up to about a millivolt. Every cell stays on the same side of the 1.0 V trip threshold, which is the property the ladder classification uses.
+- **Crossing times** (`t_trip`) differ in four raw rows of `full/measurements.csv`. Three `ff` points shifted by +0.01 µs and one `fs` point by −0.01 µs. Each relative difference was under 0.1%, within the 1% bar.
+- **Part B sampled extremes** (`pgdg_min`, `ndg_max`, `pgdg_end`) depend on the last solver timestep inside the dip window. The largest absolute difference in the smoke was 3.184 mV on `ndg_max`, within the 10 mV limit. All samples stayed on the same side of the 1.0 V threshold as their local counterparts.
 - **Settled values** (`pgdg_pre`, `ndg_pre`): DC operating points; they agree to the log's resolution or to 1e-10 V.
 
 ## 4. Fleet state and the refusal
