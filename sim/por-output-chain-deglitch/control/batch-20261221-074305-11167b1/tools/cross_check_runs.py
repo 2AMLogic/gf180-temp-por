@@ -4,8 +4,8 @@
     python3 cross_check_runs.py --a <run-dir-A> --b <run-dir-B> --out <csv>
 
 Decks that both runs accepted were executed by different fleet jobs (the
-smoke ran each deck as its own request; the full grid packed nine process
-corners per request, and on other instance types). This writes one row per
+smoke used one corner per request; the full grid packed nine corners for
+Part A and kept one corner per request for Part B). This writes one row per
 (deck, quantity) with both values and their difference, and prints a summary.
 """
 

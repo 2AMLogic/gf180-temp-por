@@ -1,5 +1,12 @@
 # Tolerances fixed before the full-grid results were read (issue #336)
 
+> **Review clarification.** The original 07:51 UTC note below records the bars
+> for the packed-grid comparison and the planned per-deck command. An earlier
+> smoke comparison already used a relative bar of 1e-4 and recorded 11
+> exceedances at 06:14 UTC. The packed grid used grouped requests. The
+> [report](README.md#3-smoke-run) gives the chronology and
+> the smoke outcome under both criteria.
+
 Written 2026-12-21T07:51Z, after the smoke run's reports had been looked at
 for their *structure* (version, job and provenance fields) but before any
 batch measurement had been compared with a local one and before the full grid

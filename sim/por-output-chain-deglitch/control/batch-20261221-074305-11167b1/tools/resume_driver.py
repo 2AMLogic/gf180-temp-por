@@ -86,6 +86,10 @@ def retained(name: str, text: str, batch) -> tuple[str, object]:
             extra_init=klt_batch.compat_init_lines())
         (out,) = klt_batch._collect_group(
             [unit], json.loads(report_path.read_text()), True, batch)
+    except klt_batch.BatchRunFatal as exc:
+        if not batch.halted:
+            batch.halted = f"an earlier request in this run was rejected: {exc}"
+        raise
     except (klt_batch.BatchError, ValueError, OSError, TypeError) as exc:
         return "rejected", f"{type(exc).__name__}: {exc}"
     return ("ok", out) if out.ok else ("rejected", out.message)

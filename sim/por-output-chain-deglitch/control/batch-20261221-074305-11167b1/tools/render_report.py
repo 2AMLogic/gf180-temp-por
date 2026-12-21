@@ -4,13 +4,14 @@
     python3 render_report.py --out-root <scratch> --record-id <id> --ref <sha> \
         --record-ref <sha> --repo <worktree> --full-state complete|partial|none
 
-Every number in the rendered report is read from ``cmp/*/summary.json``, the
-``events.jsonl`` files or the run's timestamp files; none is typed in here.
+Run statistics come from the comparison CSVs and summaries, the driver
+event logs and the run timestamp files.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 from collections import Counter
@@ -81,17 +82,25 @@ def main() -> int:
                  ts(O / "full3.rc") or ts(O / "full.rc")),
     }
     launches = sum(1 for r in fr if r.get("event") == "start")
-    cross = [l for l in (O / "cmp/cross-run.csv").read_text().splitlines()[1:] if l] if (O / "cmp/cross-run.csv").is_file() else []
+    cross_path = O / "cmp/cross-run.csv"
+    cross = list(csv.DictReader(cross_path.read_text().splitlines())) if cross_path.is_file() else []
+    full_job_rows = list(csv.DictReader((O / "cmp/full/jobs.csv").read_text().splitlines()))
+    smoke_measurements = csv.DictReader((O / "cmp/smoke/measurements.csv").read_text().splitlines())
+    earlier_exceedances = 0
+    for row in smoke_measurements:
+        if (row["part"] == "B" and row["quantity"] in ("pgdg_min", "ndg_max", "pgdg_end")
+                and row["local"] and row["batch"]):
+            local, batch = float(row["local"]), float(row["batch"])
+            earlier_exceedances += abs(batch - local) > 1e-4 * abs(local)
     fleet = ts(O / "fleet-observations.txt").strip() if (O / "fleet-observations.txt").is_file() else ""
 
     L: list[str] = []
     w = L.append
     w("# Dwell sweep on the batch fleet against the committed local record (issue #336)\n")
-    w("Evidence-only delivery for [#336](https://github.com/2AMLogic/gf180-temp-por/issues/336),"
-      " the outstanding live-verification criterion of #331. Nothing in the design, the sweep or"
-      " the spec changes here. This directory records batch-fleet executions of"
-      " `sim/por-output-chain-deglitch/control/run_dwell_sweep.py` on 2026-12-21 and compares"
-      " them with the control's committed local record, within limits stated up front.\n")
+    w("Partial evidence for [#336](https://github.com/2AMLogic/gf180-temp-por/issues/336)"
+      " and the outstanding live-verification criterion of #331. This directory records the"
+      " 2026-12-21 smoke attempt, its resumed finish, and a packed fleet run covering all 372"
+      " decks. The shipped smoke-then-full sequence remains open in #336.\n")
     w(f"- **Source commit**: `{a.ref}` (a disposable detached clone; the sweep, the harness, the"
       " DUT netlists and the testbench manifest are the ones at that commit)")
     w(f"- **Local record**: the committed `control/decks/d_*` and `control/logs/d_*` at"
@@ -100,8 +109,9 @@ def main() -> int:
     w(f"- **Batch run**: client klt {gs['client_klt_version'][0]} pinned with `--klt-pin"
       f" {gs['client_klt_version'][0]}` against a fleet runner of klt {g['runner_klt_version'][0]},"
       " version check enforced; `KLT_SIM_BACKEND=batch`; no ngspice on the submitting host")
-    w("- **Tolerances**: fixed in writing before any batch measurement was compared:"
-      " [`tolerances.md`](tolerances.md)\n")
+    w("- **Tolerances**. An earlier smoke comparison used a relative bar of 1e-4."
+      " The [full-grid bars](tolerances.md) were recorded later at 07:51 UTC,"
+      " before the packed grid was submitted. See §3 for the smoke result under both criteria.\n")
 
     # ---- verdict -------------------------------------------------------------
     w("## Verdict\n")
@@ -113,23 +123,24 @@ def main() -> int:
       f" deck reports, every one `runner_klt_version` {g['runner_klt_version'][0]} ="
       f" `client_klt_version` {g['client_klt_version'][0]}, `runner_compatibility: match`,"
       f" `models_lib_comparison: match`, `pdk_stamp_comparison: match` (§2, `*/jobs.csv`) |")
-    w(f"| The dwell smoke run succeeds | **{'met' if smoke_n == 20 else 'not met:'}**"
-      f"{'' if smoke_n == 20 else f' {smoke_n} of 20 decks accepted'} | §3 |")
+    w(f"| The shipped smoke command succeeds | **open** | The literal command accepted"
+      f" {smoke_first} of {smoke_all} and exited {runs['smoke'][2] or 'without a recorded code'}."
+      f" The resume driver brought the total to {smoke_n} of {smoke_all} (§3). |")
     if state == "complete":
-        w(f"| Followed by one full control grid, every requested point with retained"
-          f" request/report and raw log, no local fallback | **met, by a disclosed route** |"
-          f" {n_acc}/{n_run} decks accepted in {F['gate']['distinct_jobs']} fleet jobs, each with its request,"
-          f" report and raw log in the artifact store; submitted through the harness's grouped"
-          f" batch path, not the per-deck path (§6) |")
+        w(f"| Run the shipped full control grid after the smoke passes, with retained request,"
+          f" report and raw log for every deck | **open** | The packed driver accepted"
+          f" {n_acc}/{n_run} decks in {F['gate']['distinct_jobs']} fleet jobs."
+          f" It replaced the shipped per-deck submission path and started before the resumed"
+          f" smoke finished (§6). |")
     else:
-        what = "not run to completion" if state == "none" else f"incomplete: {n_acc} of {n_run} decks accepted"
-        w(f"| Followed by one full control grid | **not met** | {what}; the fleet stayed at its"
-          f" vCPU budget for the whole step (§6) |")
+        what = "no complete grid" if state == "none" else f"{n_acc} of {n_run} decks accepted"
+        w(f"| Run the shipped full control grid after the smoke passes | **open** | {what} (§6). |")
     if state == "complete":
         outside, out_pl = F["rows"]["outside_tolerance_schematic"], F["rows"]["outside_tolerance_postlayout"]
         n_sch = sum(d["n"] for d in F["rows"]["by_quantity"].values())
         w(f"| Batch compared with the local record: whole PVT grid, both bias arms, tolerances"
-          f" stated first, classifications and derived bounds included | **met for the schematic arm** |"
+          f" recorded before the packed grid, classifications and derived bounds included"
+          f" | **supported by the packed schematic results** |"
           f" {n_sch} schematic measurement rows compared on both sides, {outside} outside the fixed"
           f" bars; the post-layout arm is reported but not claimed ({out_pl} of its rows fall"
           f" outside the bars, as expected from its changed DUT); `T_dip,min(new)` {F['derived']['batch']['tdip_min_us']:g} µs"
@@ -140,9 +151,8 @@ def main() -> int:
           f" to compare) | the comparison is done for the smoke's points only (§5) |")
     w("| No post-layout agreement claimed against the stale record (#324) | **met** | the"
       " post-layout DUT differs from the record's; that arm is fresh data only (§4) |")
-    w("| Append-only evidence and a comparison report committed and linked | **met** |" if state == "complete" else
-      "| Append-only evidence and a comparison report committed and linked | **met for what ran** |"
-      " this directory and the artifact manifest (§7) |\n")
+    w("| Append-only evidence and a comparison report committed and linked | **recorded for these runs** |"
+      " This directory and the artifact manifest (§7). |\n")
 
     # ---- what ran ------------------------------------------------------------
     w("## 1. What ran\n")
@@ -249,6 +259,15 @@ def main() -> int:
     w("\nBars: settled values and Part A extremes abs ≤ 1 mV; Part B sampled extremes abs ≤ 10 mV"
       " and on the same side of 1.0 V; crossing time rel ≤ 1 %. `ndg_pre` is at the microvolt"
       " level, so only its absolute bar is meaningful. Rows: `smoke/measurements.csv`.\n")
+    w("At 06:14 UTC, the [earlier smoke comparison]"
+      "(https://github.com/2AMLogic/gf180-temp-por/issues/336#issuecomment-7903460128) reported"
+      " 11 Part B sampled extremes outside its 1e-4 relative bar. At 07:51 UTC,"
+      " `tolerances.md` recorded the 10 mV absolute and same-side limits for the packed-grid"
+      " comparison, before that grid was submitted."
+      f" Applying the earlier relative bar to this record's smoke CSV also yields {earlier_exceedances}"
+      " exceedances. The 15 µs FF deck's `pgdg_min` moves from 0.0685404 V to 0.0692903 V"
+      " (1.09%), outside the earlier bar and within the later one. The smoke table above uses"
+      " the later bars.\n")
     w(f"Smoke classifications: every trips/no-trip cell of both ladder points is the same on both"
       f" sides ({S['printed_tables']['part_b_classification_changes'] or 0} changes). Derived over the"
       f" two smoke points: slowest stress-bias crossing {sb['worst_crossing_us']:.3f} µs, so the rule"
@@ -325,9 +344,16 @@ def main() -> int:
         sch_cells = 2 * len(b_pts) if (b_pts := F["derived"]["batch"]["points"]) else 162
         w(f"| printed Part A cells differing, schematic columns | {pt['part_a_cells_differing_schematic']} of {sch_cells}"
           f" ({pt['part_a_cells_differing_beyond_one_last_digit_schematic']} by more than one unit in the last digit) | |")
+        printed = json.loads((O / "cmp/full/printed_table_diffs.json").read_text())
+        postlayout_beyond = Counter(
+            "ratio" if row["column"].startswith("stress/nominal") else "crossing"
+            for row in printed["part_a"]
+            if row["within_one_last_digit"] is False and "`postlayout`" in row["column"]
+        )
         w(f"| printed Part A cells differing, post-layout columns (not claimed) | {pt['part_a_cells_differing_postlayout']}"
           f" of {pt['part_a_cells_compared'] - sch_cells}"
-          f" ({pt['part_a_cells_differing_beyond_one_last_digit'] - pt['part_a_cells_differing_beyond_one_last_digit_schematic']} of them ratio cells by more than one unit) | |")
+          f" ({postlayout_beyond['ratio']} ratio cells and {postlayout_beyond['crossing']}"
+          f" crossing-time cells by more than one unit in the last digit) | |")
         w(f"| printed Part B cells differing, schematic ladder | {pt['part_b_cells_differing_schematic']} of"
           f" {pt['part_b_cells_compared'] // 2}"
           f" ({len(pt['part_b_classification_changes_schematic'])} classification changes) | |")
@@ -340,11 +366,17 @@ def main() -> int:
           f" (`t_trip` at the same 20 µs rungs) | |")
         w("")
         if cross:
-            ident = sum(1 for l in cross if l.rstrip().endswith(",True"))
-            w(f"**Cross-run check.** {len({l.split(',')[0] for l in cross})} decks ran twice in this"
-              f" session: once as single-corner jobs in the smoke and once inside nine-corner jobs in"
-              f" the full grid, on other instance types. {ident} of {len(cross)} measurement pairs are"
-              f" identical at the log's 6 significant digits (`cross-run.csv`).\n")
+            full_corners = {row["deck"]: int(row["corner_count"]) for row in full_job_rows
+                            if row["accepted"] == "1"}
+            packed = [row for row in cross if full_corners[row["deck"]] == 9]
+            single = [row for row in cross if full_corners[row["deck"]] == 1]
+            ident = sum(row["identical"] == "True" for row in cross)
+            w(f"**Cross-run check.** The smoke used single-corner jobs."
+              f" In the full grid, {len({row['deck'] for row in packed})} of the repeated decks"
+              f" used nine-corner jobs ({len(packed)} measurement pairs) and"
+              f" {len({row['deck'] for row in single})} used single-corner jobs"
+              f" ({len(single)} measurement pairs). {ident} of {len(cross)} pairs are identical"
+              f" at the log's 6 significant digits (`cross-run.csv`).\n")
         w("Printed-cell differences are listed in `full/printed_table_diffs.json`. On the schematic"
           " arm they are last-digit rounding effects of the bars above; a classification change"
           " there would be a real difference, and there is none. The post-layout columns are shown"
@@ -395,11 +427,13 @@ def main() -> int:
           " whole window the fleet was held at its vCPU budget by other work, the requests waited"
           " inside klt's 600 s capacity window and were re-submitted, and the drivers refuse to"
           " write results over a gap, so there is no full-grid `dwell_results.md`.\n")
-    if smoke_acc and smoke_acc[-1]["ts"] > runs["full"][0].replace("Z", "") + ".0":
-        w(f"**Ordering.** The smoke's last deck was still waiting for fleet capacity when the full"
-          f" grid was submitted ({short(runs['full'][0])}) and was accepted at"
-          f" {smoke_acc[-1]['ts'][11:19]}Z; the smoke's other 19 reports had recorded the enforced"
-          f" match before the full grid was submitted.\n")
+    if smoke_acc and short(smoke_acc[-1]["ts"]) > short(runs["full"][0]):
+        smoke_finished = short(smoke_acc[-1]["ts"])
+        early_jobs = {row["job_id"] for row in full_job_rows
+                      if row["submitted_at"] and short(row["submitted_at"]) < smoke_finished}
+        w(f"**Ordering.** The full driver started at {short(runs['full'][0])}."
+          f" Its index records {len(early_jobs)} distinct jobs submitted before the final smoke"
+          f" deck was accepted at {smoke_finished}.\n")
     w("### Transient fleet failures seen (none a client/runner mismatch)\n")
     w("| run | deck | job | what the fleet said | outcome |")
     w("| --- | --- | --- | --- | --- |")
@@ -416,7 +450,7 @@ def main() -> int:
 
     # ---- evidence ------------------------------------------------------------
     w("## 7. Where the raw evidence is\n")
-    mrel = f"../../../../../manifests/artifacts/por-output-chain-deglitch-dwell-{a.record_id}.manifest.json"
+    mrel = f"../../../../manifests/artifacts/por-output-chain-deglitch-dwell-{a.record_id}.manifest.json"
     w("Raw bytes are in the fleet's artifact store under DR-030, named by sha256 in"
       f" [`manifests/artifacts/por-output-chain-deglitch-dwell-{a.record_id}.manifest.json`]({mrel}),"
       f" entry prefix `por-output-chain-deglitch-dwell/{a.record_id}/`:\n")
@@ -427,6 +461,8 @@ def main() -> int:
       " runner's `/opt/pdk`);")
     w("- `<run>/jobs/<request>/`: `request.json`, `report.json` and klt's `batch-receipt.json` per"
       " fleet job (a nine-corner request carries nine decks).\n")
+    w("Each accepted row in `<run>/jobs.csv` gives the staged directory in `request_dir`."
+      " Prepend the manifest entry prefix and `<run>/jobs/` to find that job's three files.\n")
     w("From a fleet worker: `klt artifact verify <manifest>` or `klt artifact get <manifest>#<name>`."
       " Git holds what git should: the comparison (`*/measurements.csv`, `*/jobs.csv`,"
       " `*/decks.csv`, `*/summary.json`, `*/tables.md`, `*/printed_table_diffs.json`), the drivers'"
@@ -443,7 +479,7 @@ def main() -> int:
     w("| `package_evidence.py`, `render_report.py` | staging, manifest and this page |")
     w("| `probe_grouping.py`, `dryrun_grouping.py` | the offline check that found the 36 × 9"
       " grouping, and klt's `--dry-run` of those requests (`status: valid`) |")
-    w("| `tolerances.md` | the bars, fixed before the results were read |")
+    w("| `tolerances.md` | the bars recorded before the packed grid was submitted |")
     out = a.repo / "sim/por-output-chain-deglitch/control" / f"batch-{a.record_id}" / "README.md"
     out.write_text("\n".join(L) + "\n")
     print(f"wrote {out} ({len(L)} lines)")

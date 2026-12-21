@@ -1,22 +1,23 @@
 # Dwell sweep on the batch fleet against the committed local record (issue #336)
 
-Evidence-only delivery for [#336](https://github.com/2AMLogic/gf180-temp-por/issues/336), the outstanding live-verification criterion of #331. Nothing in the design, the sweep or the spec changes here. This directory records batch-fleet executions of `sim/por-output-chain-deglitch/control/run_dwell_sweep.py` on 2026-12-21 and compares them with the control's committed local record, within limits stated up front.
+Partial evidence for [#336](https://github.com/2AMLogic/gf180-temp-por/issues/336) and the outstanding live-verification criterion of #331. This directory records the 2026-12-21 smoke attempt, its resumed finish, and a packed fleet run covering all 372 decks. The shipped smoke-then-full sequence remains open in #336.
 
 - **Source commit**: `11167b1603a56e91ac209c79a3be9dd81db45231` (a disposable detached clone; the sweep, the harness, the DUT netlists and the testbench manifest are the ones at that commit)
 - **Local record**: the committed `control/decks/d_*` and `control/logs/d_*` at `2d7a0b19` (2026-08-11, ngspice-46, `gf180mcuD@c6d73a35`) and the `dwell_results.md` generated from them
 - **Batch run**: client klt 0.10.0 pinned with `--klt-pin 0.10.0` against a fleet runner of klt 0.10.0, version check enforced; `KLT_SIM_BACKEND=batch`; no ngspice on the submitting host
-- **Tolerances**: fixed in writing before any batch measurement was compared: [`tolerances.md`](tolerances.md)
+- **Tolerances**. An earlier smoke comparison used a relative bar of 1e-4. The [full-grid bars](tolerances.md) were recorded later at 07:51 UTC, before the packed grid was submitted. See §3 for the smoke result under both criteria.
 
 ## Verdict
 
 | acceptance criterion (issue #336) | result | where |
 | --- | --- | --- |
 | A real fleet run with a matching client/runner build, version check enforced; versions, source commit, PDK provenance, backend and job IDs recorded | **met** | 392 accepted deck reports, every one `runner_klt_version` 0.10.0 = `client_klt_version` 0.10.0, `runner_compatibility: match`, `models_lib_comparison: match`, `pdk_stamp_comparison: match` (§2, `*/jobs.csv`) |
-| The dwell smoke run succeeds | **met** | §3 |
-| Followed by one full control grid, every requested point with retained request/report and raw log, no local fallback | **met, by a disclosed route** | 372/372 decks accepted in 84 fleet jobs, each with its request, report and raw log in the artifact store; submitted through the harness's grouped batch path, not the per-deck path (§6) |
-| Batch compared with the local record: whole PVT grid, both bias arms, tolerances stated first, classifications and derived bounds included | **met for the schematic arm** | 1107 schematic measurement rows compared on both sides, 0 outside the fixed bars; the post-layout arm is reported but not claimed (208 of its rows fall outside the bars, as expected from its changed DUT); `T_dip,min(new)` 30 µs on both sides (§4, §5) |
+| The shipped smoke command succeeds | **open** | The literal command accepted 19 of 20 and exited 1. The resume driver brought the total to 20 of 20 (§3). |
+| Run the shipped full control grid after the smoke passes, with retained request, report and raw log for every deck | **open** | The packed driver accepted 372/372 decks in 84 fleet jobs. It replaced the shipped per-deck submission path and started before the resumed smoke finished (§6). |
+| Batch compared with the local record: whole PVT grid, both bias arms, tolerances recorded before the packed grid, classifications and derived bounds included | **supported by the packed schematic results** | 1107 schematic measurement rows compared on both sides, 0 outside the fixed bars; the post-layout arm is reported but not claimed (208 of its rows fall outside the bars, as expected from its changed DUT); `T_dip,min(new)` 30 µs on both sides (§4, §5) |
 | No post-layout agreement claimed against the stale record (#324) | **met** | the post-layout DUT differs from the record's; that arm is fresh data only (§4) |
-| Append-only evidence and a comparison report committed and linked | **met** |
+| Append-only evidence and a comparison report committed and linked | **recorded for these runs** | This directory and the artifact manifest (§7). |
+
 ## 1. What ran
 
 | run | how it was driven | started (UTC) | ended (UTC) | decks | accepted | retried submissions | exit |
@@ -79,6 +80,8 @@ The resumable driver re-validated the 19 retained reports through the harness's 
 | `pgdg_end` | 20 | 4 | 6.000e-05 | 1.405e-04 | 0 |
 
 Bars: settled values and Part A extremes abs ≤ 1 mV; Part B sampled extremes abs ≤ 10 mV and on the same side of 1.0 V; crossing time rel ≤ 1 %. `ndg_pre` is at the microvolt level, so only its absolute bar is meaningful. Rows: `smoke/measurements.csv`.
+
+At 06:14 UTC, the [earlier smoke comparison](https://github.com/2AMLogic/gf180-temp-por/issues/336#issuecomment-7903460128) reported 11 Part B sampled extremes outside its 1e-4 relative bar. At 07:51 UTC, `tolerances.md` recorded the 10 mV absolute and same-side limits for the packed-grid comparison, before that grid was submitted. Applying the earlier relative bar to this record's smoke CSV also yields 11 exceedances. The 15 µs FF deck's `pgdg_min` moves from 0.0685404 V to 0.0692903 V (1.09%), outside the earlier bar and within the later one. The smoke table above uses the later bars.
 
 Smoke classifications: every trips/no-trip cell of both ladder points is the same on both sides (0 changes). Derived over the two smoke points: slowest stress-bias crossing 22.420 µs, so the rule gives 25 µs there, on both sides. The smoke is not a pinned value; the record's grid-wide figures are in §5.
 
@@ -325,13 +328,13 @@ Columns are `local / batch`. ⚠ would mark a cell whose trips/no-trip classific
 | points that never trip (DR-027 §5) | 0 | 0 |
 | ladder points (three slowest per netlist, stress bias) | 6 | 6 (the same set) |
 | printed Part A cells differing, schematic columns | 4 of 162 (0 by more than one unit in the last digit) | |
-| printed Part A cells differing, post-layout columns (not claimed) | 224 of 243 (172 of them ratio cells by more than one unit) | |
+| printed Part A cells differing, post-layout columns (not claimed) | 224 of 243 (10 ratio cells and 162 crossing-time cells by more than one unit in the last digit) | |
 | printed Part B cells differing, schematic ladder | 0 of 24 (0 classification changes) | |
 | printed Part B cells differing, post-layout ladder (not claimed) | 6 of 24 (3 classification changes, all at the 20 µs rung, where the changed DUT now trips) | |
 | measurements present on one side only, schematic arm | 0 | |
 | measurements present on one side only, post-layout arm (not claimed) | 3 (`t_trip` at the same 20 µs rungs) | |
 
-**Cross-run check.** 12 decks ran twice in this session: once as single-corner jobs in the smoke and once inside nine-corner jobs in the full grid, on other instance types. 69 of 69 measurement pairs are identical at the log's 6 significant digits (`cross-run.csv`).
+**Cross-run check.** The smoke used single-corner jobs. In the full grid, 4 of the repeated decks used nine-corner jobs (24 measurement pairs) and 8 used single-corner jobs (45 measurement pairs). 69 of 69 pairs are identical at the log's 6 significant digits (`cross-run.csv`).
 
 Printed-cell differences are listed in `full/printed_table_diffs.json`. On the schematic arm they are last-digit rounding effects of the bars above; a classification change there would be a real difference, and there is none. The post-layout columns are shown only to mark where the changed DUT moved them.
 
@@ -401,7 +404,7 @@ Instances: 11 of 50 (39 free) vCPUs in use: 176 of 224 (48 free)
 Instances: 6 of 50 (44 free) vCPUs in use: 96 of 224 (128 free)
 ```
 
-**Ordering.** The smoke's last deck was still waiting for fleet capacity when the full grid was submitted (08:04:25Z) and was accepted at 08:32:59Z; the smoke's other 19 reports had recorded the enforced match before the full grid was submitted.
+**Ordering.** The full driver started at 08:04:25Z. Its index records 17 distinct jobs submitted before the final smoke deck was accepted at 08:32:59Z.
 
 ### Transient fleet failures seen (none a client/runner mismatch)
 
@@ -705,12 +708,14 @@ klt sim: batch job klt-sim-3d09a6541d8e: submitted | attempt 1, resubmitted |
 
 ## 7. Where the raw evidence is
 
-Raw bytes are in the fleet's artifact store under DR-030, named by sha256 in [`manifests/artifacts/por-output-chain-deglitch-dwell-20261221-074305-11167b1.manifest.json`](../../../../../manifests/artifacts/por-output-chain-deglitch-dwell-20261221-074305-11167b1.manifest.json), entry prefix `por-output-chain-deglitch-dwell/20261221-074305-11167b1/`:
+Raw bytes are in the fleet's artifact store under DR-030, named by sha256 in [`manifests/artifacts/por-output-chain-deglitch-dwell-20261221-074305-11167b1.manifest.json`](../../../../manifests/artifacts/por-output-chain-deglitch-dwell-20261221-074305-11167b1.manifest.json), entry prefix `por-output-chain-deglitch-dwell/20261221-074305-11167b1/`:
 
 - `<run>/logs/<deck>.log`: the raw ngspice log, byte-exact as klt returned it (the harness's copy under `control/logs/`, identical to klt's `ngspice.log`);
 - `<run>/decks/<deck>.spice`: the deck as submitted;
 - `<run>/corner/<deck>.cir`: the corner deck the runner executed (PDK lines resolved to the runner's `/opt/pdk`);
 - `<run>/jobs/<request>/`: `request.json`, `report.json` and klt's `batch-receipt.json` per fleet job (a nine-corner request carries nine decks).
+
+Each accepted row in `<run>/jobs.csv` gives the staged directory in `request_dir`. Prepend the manifest entry prefix and `<run>/jobs/` to find that job's three files.
 
 From a fleet worker: `klt artifact verify <manifest>` or `klt artifact get <manifest>#<name>`. Git holds what git should: the comparison (`*/measurements.csv`, `*/jobs.csv`, `*/decks.csv`, `*/summary.json`, `*/tables.md`, `*/printed_table_diffs.json`), the drivers' logs (`*/events.jsonl`), the tools (`tools/`) and this page.
 
@@ -725,4 +730,4 @@ From a fleet worker: `klt artifact verify <manifest>` or `klt artifact get <mani
 | `compare_dwell.py` | reads the local record from git and the batch run from the clone; writes the CSVs, `summary.json`, `tables.md` |
 | `package_evidence.py`, `render_report.py` | staging, manifest and this page |
 | `probe_grouping.py`, `dryrun_grouping.py` | the offline check that found the 36 × 9 grouping, and klt's `--dry-run` of those requests (`status: valid`) |
-| `tolerances.md` | the bars, fixed before the results were read |
+| `tolerances.md` | the bars recorded before the packed grid was submitted |

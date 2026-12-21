@@ -33,7 +33,7 @@ TOL = {
     "crossing_rel": 1e-2,        # t_trip crossing time
 }
 MEASURES = ["pgdg_pre", "ndg_pre", "t_trip", "pgdg_min", "ndg_max", "pgdg_end"]
-VOLTAGES = {"pgdg_pre", "ndg_pre", "pgdg_min", "ndg_max", "pgdg_end"}
+SAMPLED_EXTREMES = {"pgdg_min", "ndg_max", "pgdg_end"}
 NAME_RE = re.compile(r"^d_(?P<variant>[a-z]+)__(?P<bias>[a-z]+)__(?P<point>[a-z]+(?:_[a-z]+)*_[-0-9]+c_[0-9.]+v)(?:__(?P<width>\d+(?:\.\d+)?)us)?$")
 CTRL = "sim/por-output-chain-deglitch/control"
 PDK_LINE = re.compile(r'"[^"]*/gf180mcuD/')
@@ -115,6 +115,14 @@ def remote(report: dict) -> dict:
     }
 
 
+def voltage_within_tolerance(part: str, quantity: str, local: float, batch: float,
+                             trip_v: float) -> bool:
+    if part == "B" and quantity in SAMPLED_EXTREMES:
+        return (abs(batch - local) <= TOL["partb_abs_v"]
+                and (local <= trip_v) == (batch <= trip_v))
+    return abs(batch - local) <= TOL["settled_abs_v"]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--repo", type=Path, required=True)
@@ -178,6 +186,8 @@ def main() -> int:
     pdk = cliutil.locate_backend_toolchain("local", "klt")[1]
     request_dirs: dict[str, str] = {}
     for rpt in (ctrl / "batch").glob("*/report.json"):
+        if not (rpt.parent / "body.spice").is_file():
+            continue  # per-deck copies do not have the staged request body
         try:
             request_dirs[str(json.loads(rpt.read_text())["environment"]["remote"]["job_id"])] = rpt.parent.name
         except (OSError, ValueError, KeyError, TypeError):
@@ -282,10 +292,7 @@ def main() -> int:
                 diff = b - a
                 rel = diff / a if a else float("nan")
                 row["abs_diff"], row["rel_diff"] = f"{diff:.3e}", f"{rel:.3e}"
-                bar = TOL["partb_abs_v"] if info["part"] == "B" else TOL["settled_abs_v"]
-                ok = abs(diff) <= bar
-                if q == "pgdg_min":
-                    ok = ok and (a <= sweep.TRIP_V) == (b <= sweep.TRIP_V)
+                ok = voltage_within_tolerance(info["part"], q, a, b, sweep.TRIP_V)
                 row["within"] = "yes" if ok else "NO"
             meas_rows.append(row)
 

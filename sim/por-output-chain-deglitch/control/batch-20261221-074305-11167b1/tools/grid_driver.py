@@ -124,6 +124,10 @@ def retained(unit, batch, groups: dict[str, list[str]]) -> tuple[str, object]:
         units = [unit_for(m, (sweep.CONTROL_DIR / "decks" / f"{m}.spice").read_text(), batch)
                  for m in members]
         outs = klt_batch._collect_group(units, report, True, batch)
+    except klt_batch.BatchRunFatal as exc:
+        if not batch.halted:
+            batch.halted = f"an earlier request in this run was rejected: {exc}"
+        raise
     except (klt_batch.BatchError, ValueError, OSError, TypeError, KeyError) as exc:
         return "rejected", f"{type(exc).__name__}: {exc}"
     if not all(o.ok for o in outs):
@@ -136,6 +140,8 @@ def stage_index() -> dict[str, Path]:
     """job id -> stage directory, over every report this run has written."""
     index: dict[str, Path] = {}
     for rpt in (sweep.CONTROL_DIR / "batch").glob("*/report.json"):
+        if not (rpt.parent / "body.spice").is_file():
+            continue  # per-deck copies are not request staging directories
         try:
             job = json.loads(rpt.read_text())["environment"]["remote"]["job_id"]
         except (OSError, ValueError, KeyError, TypeError):
