@@ -1730,9 +1730,21 @@ def _remote_jobs(remote: dict) -> list[dict]:
     out to several jobs carries one entry per member under ``remote.fleet``
     (klt 0.9.2). Both shapes are gated and recorded the same way.
     """
-    fleet = remote.get("fleet")
-    members = [m for m in fleet if isinstance(m, dict)] if isinstance(fleet, list) else []
-    return members or [remote]
+    jobs = remote.get("fleet", [remote])
+    if not isinstance(jobs, list) or not jobs or any(
+        not isinstance(job, dict) or not isinstance(job.get("job_id"), str)
+        or not job["job_id"].strip() for job in jobs
+    ):
+        raise BatchResultError(
+            "report has no valid fleet job identity: this run was not executed on the "
+            "batch fleet, or a shard has no job_id"
+        )
+    ids = [job["job_id"] for job in jobs]
+    if len(set(ids)) != len(ids):
+        raise BatchResultError("report contains duplicate fleet job IDs")
+    if "job_ids" in remote and remote["job_ids"] != ids:
+        raise BatchResultError("report's environment.remote.job_ids differ from its fleet members")
+    return jobs
 
 
 def _klt_comparison(value) -> tuple[str | None, str]:
@@ -1748,7 +1760,7 @@ def _klt_comparison(value) -> tuple[str | None, str]:
     return (status if isinstance(status, str) else None), str(reason)[:300]
 
 
-def _models_lib_rows(remote: dict, job_id: str, cfg: BatchConfig) -> list[dict]:
+def _models_lib_rows(jobs: list[dict], cfg: BatchConfig) -> list[dict]:
     """Gate a report's fleet jobs on the PDK the runner actually read, and
     return one provenance row per job.
 
@@ -1766,8 +1778,8 @@ def _models_lib_rows(remote: dict, job_id: str, cfg: BatchConfig) -> list[dict]:
         f"instead of {cfg.pdk.path} (found via {cfg.pdk.source})"
     )
     rows: list[dict] = []
-    for job_rec in _remote_jobs(remote):
-        job = str(job_rec.get("job_id") or job_id)
+    for job_rec in jobs:
+        job = job_rec["job_id"]
         runner_hash = _hex64(job_rec.get("runner_models_lib_sha256"))
         klt_status, klt_reason = _klt_comparison(job_rec.get("models_lib_comparison"))
         if klt_status == "mismatch":
@@ -1861,33 +1873,36 @@ def _fleet_gate(report: dict, cfg: BatchConfig) -> tuple[str, list[dict]]:
     what its runner read -- the seam every batch path passes through, corner
     and deck-list alike.
 
-    Fail closed: a report that was not executed on the fleet (no
-    ``environment.remote.job_id``) is rejected, and so is one whose runner
-    ``klt`` is not the submitting client's build (:class:`BatchRunnerMismatch`)
-    or whose runner read a model library other than the one this host
-    resolved (:class:`BatchPdkMismatch`) -- either condemns the whole run.
-    Returns ``(job_id, provenance rows)``.
+    Fail closed on a missing fleet identity, an incompatible runner or a
+    different model library. Split reports carry one identity and model
+    comparison per shard in ``environment.remote.fleet``; the aggregate
+    ``job_ids`` and compatibility roll-ups are checked against those members.
+    Returns ``(job_id, provenance rows)``, with all IDs joined for split jobs.
     """
     remote = (report.get("environment") or {}).get("remote")
-    if not isinstance(remote, dict) or not remote.get("job_id"):
+    if not isinstance(remote, dict):
         raise BatchResultError(
-            "report has no environment.remote.job_id: this run was not executed on the "
+            "report has no environment.remote: this run was not executed on the "
             "batch fleet, so it is rejected (no local result is accepted in batch mode)"
         )
-    job_id = str(remote["job_id"])
-    compat = remote.get("runner_compatibility")
-    if compat is not None and compat != "match":
-        raise BatchRunnerMismatch(
-            f"fleet job {job_id}: runner_compatibility={compat!r} "
-            f"(runner klt {remote.get('runner_klt_version')!r}, client klt "
-            f"{remote.get('client_klt_version')!r}); its result is not accepted -- "
-            "submit with a klt client that matches the fleet runner (--klt), or "
-            "update the runner image"
-        )
-    # What the runner's PDK image actually provided, before anything of its
-    # run is judged: an accepted result must have been simulated against the
-    # model library the record is about to name (#468).
-    return job_id, _models_lib_rows(remote, job_id, cfg)
+    jobs = _remote_jobs(remote)
+    job_id = remote.get("job_id") or ", ".join(job["job_id"] for job in jobs)
+    # Older single-job reports may omit compatibility. Split reports must
+    # establish it for every shard; older reports with a top-level job ID
+    # already carried the overall compatibility.
+    for record in [remote, *jobs] if "fleet" in remote else jobs:
+        compat = record.get("runner_compatibility")
+        required = record is not remote and not remote.get("job_id")
+        if (compat is not None or required) and compat != "match":
+            raise BatchRunnerMismatch(
+                f"fleet job {record.get('job_id') or job_id}: runner_compatibility={compat!r} "
+                f"(runner klt {record.get('runner_klt_version')!r}, client klt "
+                f"{record.get('client_klt_version')!r}); its result is not accepted -- "
+                "submit with a klt client that matches the fleet runner (--klt), or "
+                "update the runner image"
+            )
+    # Validate every member's model comparison before any unit is judged.
+    return job_id, _models_lib_rows(jobs, cfg)
 
 
 def _collect_group(

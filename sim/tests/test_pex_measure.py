@@ -449,7 +449,10 @@ class RunLegDiagnostics(unittest.TestCase):
                                                           "status": "error"})
 
     def test_a_batch_submit_waits_for_fleet_capacity(self):
-        corner = {"corner_id": "tt/novdd/27C", "status": "pass", "measurements": []}
+        self.req["measurements"] = [{"name": "v"}]
+        self.request.write_text(json.dumps(self.req))
+        corner = {"corner_id": "tt/novdd/27C", "status": "pass",
+                  "measurements": [{"name": "v", "value": 1.0, "status": "pass"}]}
         proc = mock.Mock(returncode=0, stderr="", stdout=json.dumps(
             {"corner_count": 1, "corners": [corner],
              "environment": {"remote": {"job_id": "klt-sim-0"}}}))
@@ -462,6 +465,7 @@ class RunLegDiagnostics(unittest.TestCase):
 
 def fleet_doc(job: str = "klt-sim-1", compat: str = "match", client: str = "0.10.0",
               **runner_fields) -> dict:
+    runner_fields.setdefault("runner_klt_version", client)
     return {"corner_count": 1,
             "corners": [{"corner_id": "tt/novdd/27C", "status": "pass",
                          "measurements": [{"name": "v", "value": 1.0, "status": "pass"}]}],
@@ -530,6 +534,109 @@ class ReportCache(unittest.TestCase):
         self.assertEqual(corners[0]["measurements"][0]["value"], 1.0)
         self.assertEqual(self.submits(klt), 0)
         self.assertTrue((self.tmp / "again" / "T27C_V2.97" / "report.json").exists())
+
+    def split_report(self) -> dict:
+        """The klt 0.10.0 sharded shape after finalize_batch_remote.
+
+        The top level has job_ids and aggregate compatibility only; the
+        actual identity, version and model comparison live in each member.
+        """
+        self.req["corners"]["process"] = [{"name": "tt"}, {"name": "ss"}]
+        self.request.write_text(json.dumps(self.req))
+        digest = hashlib.sha256(self.model.read_bytes()).hexdigest()
+        doc = fleet_doc()
+        first = doc["corners"][0]
+        doc.update(corner_count=2, corners=[first, dict(first, corner_id="ss/novdd/27C")])
+        jobs = [
+            fleet_doc(job=f"shard-{i}", runner_models_lib_sha256=digest,
+                      models_lib_comparison={"status": "match"})["environment"]["remote"]
+            for i in range(2)
+        ]
+        doc["environment"]["remote"] = {
+            "fleet": jobs, "job_ids": ["shard-0", "shard-1"], "runner_compatibility": "match",
+        }
+        return doc
+
+    def test_split_report_works_with_and_without_cache(self):
+        doc = self.split_report()
+        with mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": ""}):
+            klt = self.klt(doc)
+            rows = self.leg(klt)
+            self.assertEqual(self.submits(klt), 1)
+            self.assertEqual(len(rows), 2)
+        self.assertEqual(self.leg(self.klt(doc)), rows)
+        kept, = self.cache.glob("*.json")
+        self.assertEqual(json.loads(kept.read_text()), doc)
+        retry = self.klt()
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(self.leg(retry, work="again"), rows)
+        self.assertEqual(self.submits(retry), 0)
+        self.assertIn("shard-0, shard-1", stderr.getvalue())
+
+    def test_bad_shard_identity_or_model_rejects_whole_report(self):
+        good = self.split_report()
+        for label, change in (
+            ("missing job ID", {"job_id": None}),
+            ("duplicate job ID", {"job_id": "shard-0"}),
+            ("incorrect job ID", {"job_id": "other"}),
+            ("runner mismatch", {"runner_compatibility": "mismatch"}),
+            ("runner unknown", {"runner_compatibility": None}),
+            ("model digest", {"runner_models_lib_sha256": "a" * 64}),
+            ("model comparison", {"models_lib_comparison": {"status": "mismatch"}}),
+        ):
+            with self.subTest(label=label):
+                bad = self.split_report()
+                bad["environment"]["remote"]["fleet"][1].update(change)
+                before = set(self.cache.iterdir())
+                dies(self, self.leg, self.klt(bad), dut=label)
+                self.assertEqual(set(self.cache.iterdir()), before)
+                self.leg(self.klt(good), dut=label)
+                kept, = set(self.cache.iterdir()) - before
+                kept.write_text(json.dumps(bad))
+                retry = self.klt(good)
+                self.leg(retry, dut=label)
+                self.assertEqual(self.submits(retry), 1)
+                self.assertEqual(json.loads(kept.read_text()), good)
+
+    def test_cache_checks_every_shards_exact_version(self):
+        good = self.split_report()
+        self.leg(self.klt(good))
+        kept, = self.cache.glob("*.json")
+        for field, version in (("client_klt_version", "0.10.1"),
+                               ("runner_klt_version", "0.10.1"),
+                               ("runner_klt_version", None)):
+            with self.subTest(field=field, version=version):
+                bad = self.split_report()
+                bad["environment"]["remote"]["fleet"][1][field] = version
+                kept.write_text(json.dumps(bad))
+                retry = self.klt(good)
+                self.leg(retry)
+                self.assertEqual(self.submits(retry), 1)
+                self.assertEqual(json.loads(kept.read_text()), good)
+
+    def test_invalid_measurement_rows_fail_before_cache_and_on_replay(self):
+        for field, invalid in (
+            ("value", "1.0"), ("value", True), ("value", float("nan")),
+            ("value", float("inf")), ("value", float("-inf")),
+            ("value", 10 ** 400), ("status", "broken"),
+        ):
+            with self.subTest(field=field, invalid=invalid):
+                label = f"{field}={invalid!r}"
+                bad = fleet_doc()
+                bad["corners"][0]["measurements"][0][field] = invalid
+                before = set(self.cache.iterdir())
+                msg = dies(self, self.leg, self.klt(bad), dut=label)
+                self.assertIn(field, msg)
+                self.assertEqual(set(self.cache.iterdir()), before)
+                good = fleet_doc()
+                self.leg(self.klt(good), dut=label)
+                kept, = set(self.cache.iterdir()) - before
+                kept.write_text(json.dumps(bad))
+                retry = self.klt(good)
+                self.leg(retry, dut=label)
+                self.assertEqual(self.submits(retry), 1)
+                self.assertEqual(json.loads(kept.read_text()), good)
 
     def test_another_dut_is_another_request(self):
         self.leg(self.klt(fleet_doc()))

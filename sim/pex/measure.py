@@ -22,7 +22,7 @@ An attempt the fleet refuses midway (`batch_no_capacity`) is not re-paid:
 with `PEX_REPORT_CACHE` naming a directory (`run_pex.sh` sets one under its
 scratch), each validated report is keyed on the staged files, the resolved
 PDK model library and its dependencies, the backend and the client version.
-A cache hit rechecks the report and prints the original job ID on stderr.
+A cache hit rechecks the report and prints the original job IDs on stderr.
 
 THE EXTRACTED LEG IS PATCHED -- these are the whole of the edits, and they are
 needed because klt's gf180mcu deck extracts devices that the PDK models do not
@@ -322,9 +322,11 @@ def fleet_config(req: dict, work: Path) -> klt_batch.BatchConfig | None:
 
 def version_matches(doc: dict, version: str) -> bool:
     remote = (doc.get("environment") or {}).get("remote") or {}
-    return (remote.get("runner_compatibility") == "match"
-            and remote.get("client_klt_version") == version
-            and remote.get("runner_klt_version", version) == version)
+    return (remote.get("runner_compatibility", "match") == "match"
+            and all(job.get("runner_compatibility") == "match"
+                    and job.get("client_klt_version") == version
+                    and job.get("runner_klt_version") == version
+                    for job in klt_batch._remote_jobs(remote)))
 
 
 def expected_corner_ids(req: dict) -> set[str]:
@@ -369,7 +371,9 @@ def measurement_rows(doc: dict, slug: str, request: str, req: dict,
         if errs:
             raise ValueError(f"{slug}/{request} {corner_id}: {errs[0].get('code')}: "
                              f"{str(errs[0].get('message'))[:400]}")
-        measurements = c.get("measurements", [])
+        measurements = c.get("measurements")
+        if not isinstance(measurements, list) or not measurements:
+            raise ValueError(f"{slug}/{request} {corner_id}: missing measurements")
         names = {m["name"] for m in measurements}
         if names != expected_names:
             raise ValueError(f"{slug}/{request} {corner_id}: "
@@ -377,12 +381,25 @@ def measurement_rows(doc: dict, slug: str, request: str, req: dict,
                              f"unexpected measurements {sorted(names - expected_names)}")
         if len(names) != len(measurements):
             raise ValueError(f"{slug}/{request} {corner_id}: duplicate measurement names")
+        validated = []
+        for m in measurements:
+            value = m.get("value")
+            status = m.get("status")
+            where = f"{slug}/{request} {corner_id} {m['name']}"
+            # Mirror klt 0.8.0's PEX measurement-document row contract:
+            # JSON numbers must be finite, null represents no crossing, and
+            # a missing status is inferred by the downstream parser.
+            try:
+                if value is not None and klt_batch._finite(value) is None:
+                    raise ValueError(f"{where}: value must be a finite number or null")
+            except OverflowError as exc:
+                raise ValueError(f"{where}: value must be a finite number or null") from exc
+            if status not in (None, "pass", "fail", "error"):
+                raise ValueError(f"{where}: invalid measurement status {status!r}")
+            validated.append({"name": m["name"], "value": value, "status": status})
         rows.append({
             "corner_id": f"{slug}/{request.split('_')[1]}/{corner_id}",
-            "measurements": [
-                {"name": m["name"], "value": m.get("value"), "status": m.get("status")}
-                for m in measurements
-            ],
+            "measurements": validated,
         })
     return rows
 
@@ -441,8 +458,9 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
                 hit = cached_result(cache_path, version, slug_dir.name, w.name, req, cfg)
         if hit is not None:
             doc, rows = hit
-            job = doc["environment"]["remote"]["job_id"]
-            print(f"{w.name}: reusing the fleet report of an earlier attempt (job {job})",
+            jobs = klt_batch._remote_jobs(doc["environment"]["remote"])
+            ids = ", ".join(job["job_id"] for job in jobs)
+            print(f"{w.name}: reusing the fleet report of an earlier attempt (jobs {ids})",
                   file=sys.stderr)
         else:
             doc = submit(cmd, request_backend, w.name)
