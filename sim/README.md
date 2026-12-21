@@ -214,6 +214,12 @@ new record instead.
 - `sim/*/records/**`
 - `sim/*/corners/**`
 - `sim/*/netlist-snapshots/**`
+- `manifests/artifacts/*.manifest.json` — the artifact-store manifest a
+  record's **Links** field cites (DR-030), so it is protected like the record
+  that names it. `scripts/check_artifact_manifests.py` only validates the
+  manifests still present; this check is what catches an edited or removed
+  one. A new run writes a new manifest; the `README.md` beside them is not
+  protected.
 
 `sim/*/control/**` (a control re-run overwrites its outputs, see "Control
 experiments"), `sim/devchar/results/**`, and `sim/*/testbench/**` are not
