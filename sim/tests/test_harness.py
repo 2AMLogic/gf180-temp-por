@@ -1072,7 +1072,7 @@ class RunDecksBatchTests(unittest.TestCase):
         """A ``UnitOutcome`` for deck ``name``; an ``ok`` one has read a log."""
         log_path = None
         if status == "ok":
-            log_path = self.control / "logs" / f"{name}.log"
+            log_path = self.control / "returned-logs" / f"{name}.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
             log_path.write_text(log)
         return klt_batch.UnitOutcome(self.units[name], status, message, log_path=log_path, **kw)
@@ -1126,8 +1126,9 @@ class RunDecksBatchTests(unittest.TestCase):
         self.assertEqual((self.control / "decks" / "d_a.spice").read_text(), "* a\n.end\n")
         self.assertEqual([text for text, _ in translated.values()], [text for _, text in self.JOBS])
         self.assertEqual([kw["deck_dir"] for _, kw in translated.values()], [self.control / "decks"] * 3)
-        self.assertEqual([kw["log_path"] for _, kw in translated.values()],
-                         [self.control / "logs" / f"{n}.log" for n in self.NAMES])
+        log_paths = [kw["log_path"] for _, kw in translated.values()]
+        self.assertEqual([path.name for path in log_paths], ["0.log", "1.log", "2.log"])
+        self.assertEqual({path.parent.parent for path in log_paths}, {self.control / "logs"})
         self.assertEqual({kw["timeout_s"] for _, kw in translated.values()}, {klt_batch.DEFAULT_TIMEOUT_S})
         self.assertTrue((self.control / "logs" / "d_a.log").is_file())
 

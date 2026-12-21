@@ -11,6 +11,7 @@ import tempfile
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
@@ -641,13 +642,12 @@ class DecksFailed(klt_batch.BatchError):
 
 
 def _keep_deck_evidence(
-    log_dir: Path, name: str, out: klt_batch.UnitOutcome, carried: Sequence[str]
+    log_dir: Path, name: str, out: klt_batch.UnitOutcome, carried: Sequence[str], name_max: int
 ) -> None:
-    """Copy into ``log_dir`` the request and the report that carried deck
-    ``name`` on the batch backend, as ``klt-<name>.request.json`` and
-    ``klt-<name>.report.json`` -- beside the deck's own ``<name>.log``, and
-    the same pair :func:`run_grid` keeps per group, so a deck that shared a
-    request with others still has an unambiguous copy of its own.
+    """Publish this attempt's raw log and copy the request and report that
+    carried deck ``name`` on the batch backend. The copies sit beside the
+    deck's own ``<name>.log``, so a deck that shared a request has its own
+    copy of the pair :func:`run_grid` keeps per group.
 
     When klt refused or failed before any report came back, there is no
     report to copy: in its place a ``klt-<name>.refused.txt`` names the
@@ -655,12 +655,20 @@ def _keep_deck_evidence(
     rerun replaces the per-deck evidence, removing any log, request or
     report for which this attempt has no current copy.
     """
+    stem = f"klt-{name}"
+    if name_max != -1 and len(os.fsencode(f"{stem}.request.json")) > name_max:
+        # The dot keeps hashed names distinct from every literal klt-<name>.
+        stem = "klt.long-" + hashlib.sha256(os.fsencode(name)).hexdigest()
+
     def target(suffix: str) -> Path:
         # Joined as text, not with_suffix: a deck name may itself hold a dot.
-        return log_dir / f"klt-{name}{suffix}"
+        return log_dir / f"{stem}{suffix}"
 
+    log_path = log_dir / f"{name}.log"
     if out.log_path is None:
-        (log_dir / f"{name}.log").unlink(missing_ok=True)
+        log_path.unlink(missing_ok=True)
+    else:
+        out.log_path.replace(log_path)
     if out.request_path is None:
         target(".request.json").unlink(missing_ok=True)
     else:
@@ -704,8 +712,9 @@ def run_decks(
     go out one request apiece, so a control with several hundred decks cost
     that many instance launches.) A deck klt cannot express, or a deck name
     two decks share, raises ``klt_batch.BatchIncompatible`` before anything
-    is submitted. Local execution, and the one-deck :func:`run_deck`, are
-    unchanged.
+    is submitted. A preflight rejection preserves the previous saved decks
+    and their evidence. Local execution and the one-deck :func:`run_deck`
+    keep their existing behavior.
 
     ``timeout_s`` is the per-unit timeout klt is given (default
     ``klt_batch.DEFAULT_TIMEOUT_S``), and it is what makes packing possible.
@@ -724,6 +733,9 @@ def run_decks(
     (decks that shared a request hold identical copies). When klt refused or
     failed before any report, each deck of that request instead gets
     ``logs/klt-<name>.refused.txt`` naming every deck it carried and why.
+    When the evidence filename would exceed the filesystem's component limit,
+    the request, report and refusal note use the stem ``klt.long-<digest>``.
+    The digest is the SHA-256 of ``os.fsencode(name)``.
     Reruns remove obsolete per-deck copies, including the previous raw log
     when the current attempt produced none.
 
@@ -786,37 +798,48 @@ def _run_decks_batch(
     """
     deck_dir = control_dir / "decks"
     log_dir = control_dir / "logs"
-    deck_dir.mkdir(exist_ok=True)
-    log_dir.mkdir(exist_ok=True)
-    for name, text in jobs:
-        (deck_dir / f"{name}.spice").write_text(text)
-    init = klt_batch.compat_init_lines()
-    units = [
-        klt_batch.translate_deck(
-            text, key=name, log_path=log_dir / f"{name}.log", pdk=batch.pdk,
-            deck_dir=deck_dir, extra_init=init, timeout_s=timeout_s,
-        )
-        for name, text in jobs
-    ]
-    outcomes = klt_batch.run_units(
-        units, batch, tolerate_absent=True, jobs=workers,
-        max_job_seconds=klt_batch.DEFAULT_MAX_JOB_SECONDS, limit_batch_set_to_jobs=True,
-        # A group copy such as klt-a+1.report.json could overwrite the
-        # per-deck report of a previously accepted deck during a subset retry.
-        copy_group_evidence=batch.evidence_dir is None or batch.evidence_dir.resolve() != log_dir.resolve(),
-    )
-    # Which decks rode which request, so a refusal note can name all of them.
-    carried: dict[Path | None, list[str]] = {}
-    for (name, _), out in zip(jobs, outcomes):
-        carried.setdefault(out.request_path, []).append(name)
     results: dict[str, dict[str, float]] = {}
     failed: dict[str, str] = {}
-    for (name, _), out in zip(jobs, outcomes):
-        _keep_deck_evidence(log_dir, name, out, carried[out.request_path])
-        if out.ok:
-            results[name] = parse_bare_measurements(out.text())
-        else:
-            failed[name] = out.message
+    deck_dir.mkdir(exist_ok=True)
+    log_dir.mkdir(exist_ok=True)
+    name_max = os.pathconf(log_dir, "PC_NAME_MAX")
+    with tempfile.TemporaryDirectory(prefix=".batch-", dir=log_dir) as staged_logs, ExitStack() as restore_decks:
+        # Translation and submission resolve includes from the real deck
+        # directory. Keep its previous contents recoverable until outcomes
+        # arrive, and keep new raw logs private until then.
+        for name, text in jobs:
+            path = deck_dir / f"{name}.spice"
+            if path.exists():
+                restore_decks.callback(path.write_bytes, path.read_bytes())
+            else:
+                restore_decks.callback(path.unlink, missing_ok=True)
+            path.write_text(text)
+        init = klt_batch.compat_init_lines()
+        units = [
+            klt_batch.translate_deck(
+                text, key=name, log_path=Path(staged_logs) / f"{index}.log", pdk=batch.pdk,
+                deck_dir=deck_dir, extra_init=init, timeout_s=timeout_s,
+            )
+            for index, (name, text) in enumerate(jobs)
+        ]
+        outcomes = klt_batch.run_units(
+            units, batch, tolerate_absent=True, jobs=workers,
+            max_job_seconds=klt_batch.DEFAULT_MAX_JOB_SECONDS, limit_batch_set_to_jobs=True,
+            # A group copy such as klt-a+1.report.json could overwrite the
+            # per-deck report of a previously accepted deck during a subset retry.
+            copy_group_evidence=batch.evidence_dir is None or batch.evidence_dir.resolve() != log_dir.resolve(),
+        )
+        restore_decks.pop_all()
+        # Which decks rode which request, so a refusal note can name all of them.
+        carried: dict[Path | None, list[str]] = {}
+        for (name, _), out in zip(jobs, outcomes):
+            carried.setdefault(out.request_path, []).append(name)
+        for (name, _), out in zip(jobs, outcomes):
+            if out.ok:
+                results[name] = parse_bare_measurements(out.text())
+            else:
+                failed[name] = out.message
+            _keep_deck_evidence(log_dir, name, out, carried[out.request_path], name_max)
     if failed:
         raise DecksFailed(results, failed,
                           [(name, text) for name, text in jobs if name in failed], batch.halted)

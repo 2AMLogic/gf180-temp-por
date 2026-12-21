@@ -3120,7 +3120,82 @@ class PackedControlDeckTests(BatchTestCase):
         with self.assertRaises(klt_batch.BatchIncompatible):
             runner.run_decks(jobs, self.control, 4, "batch", self.cfg(), timeout_s=300)
         self.assertEqual(self.calls(), [])
-        self.assertEqual((self.control / "decks" / "d_bad.spice").read_text(), jobs[-1][1])
+        self.assertEqual(list((self.control / "decks").iterdir()), [])
+
+    def test_rejected_reruns_preserve_the_previous_decks_and_evidence(self):
+        jobs = [("nominal", self.dwell()), ("sibling", self.dwell(proc="ss"))]
+        cfg = self.cfg()
+        runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        changed = [(name, self.dwell(proc=proc, temp=-40))
+                   for name, proc in (("nominal", "tt"), ("sibling", "ss"))]
+        files = [
+            self.control / subdir / filename
+            for name, _ in jobs
+            for subdir, filename in (
+                ("decks", f"{name}.spice"),
+                ("logs", f"{name}.log"),
+                ("logs", f"klt-{name}.request.json"),
+                ("logs", f"klt-{name}.report.json"),
+            )
+        ]
+        before = [path.read_bytes() for path in files]
+        calls = self.calls()
+        for cause, rejected, timeout, config, error in (
+            ("unsupported deck", changed + [("bad", "* x\n.control\nwrite x\n.endc\n.end\n")],
+             300, cfg, klt_batch.BatchIncompatible),
+            ("duplicate name", changed + changed[:1], 300, cfg, klt_batch.BatchIncompatible),
+            ("invalid timeout", changed, 7200, cfg, klt_batch.BatchError),
+            ("missing klt", changed, 300, self.cfg(klt=str(self.root / "missing-klt")), klt_batch.KltMissing),
+        ):
+            with self.subTest(cause=cause):
+                with self.assertRaises(error):
+                    runner.run_decks(rejected, self.control, 1, "batch", config, timeout_s=timeout)
+                self.assertEqual(self.calls(), calls)
+                self.assertEqual([path.read_bytes() for path in files], before)
+                self.assertFalse((self.control / "decks" / "bad.spice").exists())
+
+    def test_long_deck_names_keep_measurements_and_evidence_through_a_refused_rerun(self):
+        name_max = os.pathconf(self.logs().parent, "PC_NAME_MAX")
+        last_literal = name_max - len("klt-.request.json")
+        fits = "x" * last_literal
+        long_ascii = "x" * (last_literal + 2)
+        long_unicode = "y" * (last_literal - 1) + "é"  # one byte over the limit
+        jobs = [
+            ("good", self.dwell()),
+            ("retry", self.dwell(temp=-40)),
+            (fits, self.dwell(proc="ss", temp=-40)),
+            (long_ascii, self.dwell(proc="ff", temp=-40)),
+            (long_unicode, self.dwell(proc="fs", temp=-40)),
+        ]
+        expected = {"t_trip": 0.125, "pgdg_end": 0.125}
+        cfg = self.cfg()
+        results = runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        self.assertEqual(list(results), [name for name, _ in jobs])
+        self.assertTrue(all(result == expected for result in results.values()))
+        self.assertEqual(len(self.requests()), 2)
+        evidence = {fits: f"klt-{fits}"}
+        for name in (long_ascii, long_unicode):
+            evidence[name] = "klt.long-" + hashlib.sha256(os.fsencode(name)).hexdigest()
+        stage = self.root / "stage" / "retry+3"
+        for name, stem in evidence.items():
+            self.assertTrue((self.logs() / f"{name}.log").is_file())
+            for kind in ("request", "report"):
+                self.assertEqual((self.logs() / f"{stem}.{kind}.json").read_bytes(),
+                                 (stage / f"{kind}.json").read_bytes())
+
+        self.mode("refuse_some")
+        with mock.patch.dict(os.environ, FAKE_KLT_REFUSE="retry+3"), self.assertRaises(runner.DecksFailed) as caught:
+            runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        self.assertEqual(caught.exception.results, {"good": expected})
+        self.assertEqual(caught.exception.failed_jobs, jobs[1:])
+        for name, stem in evidence.items():
+            self.assertFalse((self.logs() / f"{name}.log").exists())
+            self.assertFalse((self.logs() / f"{stem}.report.json").exists())
+            self.assertEqual((self.logs() / f"{stem}.request.json").read_bytes(),
+                             (stage / "request.json").read_bytes())
+            note = (self.logs() / f"{stem}.refused.txt").read_text()
+            self.assertTrue(note.startswith(f"{name}:"))
+            self.assertIn("refused by the fleet", note)
 
     def test_duplicate_deck_names_are_refused_before_submission(self):
         with self.assertRaises(klt_batch.BatchIncompatible):
