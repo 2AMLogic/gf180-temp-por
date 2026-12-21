@@ -3368,6 +3368,69 @@ class ReplayControlDecksTests(BatchTestCase):
             self.assertEqual((self.logs() / f"{out.unit.key}.log").read_text(),
                              "a baseline that is not fleet evidence")
 
+    def test_reused_stage_does_not_attribute_a_later_jobs_logs_to_the_first_job(self):
+        jobs = self.pair()
+        runner.run_decks(jobs, self.control, 2, "batch", self.cfg(), timeout_s=120)
+        other = self.root / "other-control"
+        other.mkdir()
+        invoke = klt_batch.invoke_klt
+
+        def later_job(request, outdir, cfg, timeout_s):
+            report = invoke(request, outdir, cfg, timeout_s)
+            report["environment"]["remote"]["job_id"] = "klt-sim-later"
+            for corner in report["corners"]:
+                log = Path(corner["artifacts"]["log"])
+                log.write_text("t_trip = 0.75\n")
+                corner["measurements"][0]["value"] = 0.75
+            return report
+
+        with mock.patch.object(klt_batch, "invoke_klt", later_job):
+            runner.run_decks(jobs, other, 2, "batch", self.cfg(), timeout_s=120)
+        for out in self.replay(jobs):
+            self.assertFalse(out.ok)
+            self.assertEqual(out.job_id, "klt-sim-fake")
+            self.assertEqual((out.log_path, out.values), (None, {}))
+            self.assertIn("cannot verify the staged raw log", out.message)
+        for out in runner.replay_decks(jobs, other, self.cfg(), timeout_s=120):
+            self.assertTrue(out.ok, out.message)
+            self.assertEqual(out.job_id, "klt-sim-later")
+            self.assertEqual(runner.parse_bare_measurements(out.text()), {"t_trip": 0.75})
+
+    def test_raw_log_change_with_unchanged_stage_report_rejects_only_that_corner(self):
+        jobs = self.pair()
+        runner.run_decks(jobs, self.control, 2, "batch", self.cfg(), timeout_s=120)
+        tt, ff = self.replay(jobs)
+        ff.log_path.write_text("t_trip = 0.75\n")
+        tt, ff = self.replay(jobs)
+        self.assertTrue(tt.ok, tt.message)
+        self.assertFalse(ff.ok)
+        self.assertIsNone(ff.log_path)
+        self.assertEqual(ff.values, {})
+        self.assertIn("cannot verify the staged raw log", ff.message)
+
+    def test_matching_but_invalid_evidence_does_not_prevent_other_groups_from_replaying(self):
+        jobs = self.pair() + [("cold", self.dwell(temp=-40.0))]
+        runner.run_decks(jobs, self.control, 2, "batch", self.cfg(), timeout_s=120)
+        request = json.loads((self.logs() / "klt-tt.request.json").read_text())
+        request["corners"]["process"] = [{"name": "ss", "sections": ["ss"]}]
+        for kind, payload, error in (
+            ("request", request, "retained request does not match the planned group"),
+            ("report", [], "retained report is not a simulation report object"),
+            ("report", {"environment": ["malformed"]}, "report 'environment' is not an object"),
+        ):
+            with self.subTest(kind=kind, payload=payload):
+                paths = [self.logs() / f"klt-{name}.{kind}.json" for name in ("tt", "ff")]
+                saved = [path.read_bytes() for path in paths]
+                for path in paths:
+                    path.write_text(json.dumps(payload))
+                tt, ff, cold = self.replay(jobs)
+                for out in (tt, ff):
+                    self.assertFalse(out.ok)
+                    self.assertIn(error, out.message)
+                self.assertTrue(cold.ok, cold.message)
+                for path, original in zip(paths, saved):
+                    path.write_bytes(original)
+
     def test_only_the_accepted_sibling_of_a_failed_corner_contributes_measurements(self):
         jobs = self.pair()
         invoke = klt_batch.invoke_klt
@@ -3454,7 +3517,7 @@ class ReplayControlDecksTests(BatchTestCase):
         runner.run_decks(jobs, self.control, 4, "batch", self.cfg(), timeout_s=120)   # one request of nine
         for out in self.replay(jobs, timeout_s=None):            # the default plans nine requests of one
             self.assertFalse(out.ok)
-            self.assertIn("corner(s) that match no requested unit", out.message)
+            self.assertIn("retained request does not match the planned group", out.message)
 
     def test_a_stage_directory_removed_since_the_run_leaves_its_decks_not_ok(self):
         jobs = self.pair()

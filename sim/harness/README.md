@@ -634,13 +634,16 @@ klt version instead of a local ngspice.
   keeps its own evidence under `control/logs/`: the byte-exact `<deck>.log`
   and a copy of the request and report that carried it
   (`klt-<deck>.request.json` / `.report.json`, identical for the decks of one
-  request); a request refused before any report leaves a
-  `klt-<deck>.refused.txt` naming every deck it carried and why. A stage
-  directory is named after a packed request's first deck, so read a run back
-  per deck with `runner.replay_decks` — the same `jobs` and `timeout_s` as the
-  call that ran — which replays each retained report through the collector
-  that judged it live and returns, per deck, whether it was accepted, the job
-  id it shared, and the fleet's own raw log, submitting and writing nothing.
+  request). An accepted deck keeps a `klt-<deck>.raw.sha256` file binding its
+  fleet job, report and raw log bytes. A request refused before any report
+  leaves a `klt-<deck>.refused.txt` naming every deck it carried and why.
+  `runner.replay_decks` takes the original `jobs`, batch stage root and
+  `timeout_s`. It checks the planned requests against the retained copies
+  and returns each deck's acceptance, job ID and verified fleet log without
+  submitting a job or modifying the evidence. A reused stage directory or
+  a missing log binding yields a per-deck error. For a new dwell sweep,
+  pass `--backend batch --events PATH` to write the ledger consumed by
+  `compare_dwell.py --events PATH` and `package_evidence.py stage`.
 
 ### Building a request without submitting it (`--emit-request DIR`)
 

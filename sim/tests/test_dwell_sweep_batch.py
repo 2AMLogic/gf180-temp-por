@@ -181,7 +181,8 @@ class DwellSweepBatchTests(BatchTestCase):
                 self.assertTrue((self.logs / f"klt-{name}.{kind}.json").is_file(), name)
         self.assertIn("SMOKE RUN", (self.control / "dwell_results.md").read_text())
         outs = runner.replay_decks([(n, (self.decks / f"{n}.spice").read_text()) for n in sorted(part_a | part_b)],
-                                   self.control, self.cfg(), timeout_s=120)
+                                   self.control, klt_batch.BatchConfig(self.pdk, self.control / "batch"),
+                                   timeout_s=120)
         self.assertTrue(all(out.ok for out in outs), [out.message for out in outs])
         self.assertEqual(len({out.job_id for out in outs}), 20)
 
@@ -205,7 +206,8 @@ class DwellSweepBatchTests(BatchTestCase):
         self.assertIn("slowest crossing at the stress bias: 30.400 us -> T_dip,min(new) = 35 us", stdout)
 
         # read back: 324 deck names on 36 jobs, nine decks to a job, each with its own corner's log
-        outs = runner.replay_decks(self.part_a(), self.control, self.cfg(), timeout_s=120)
+        cfg = klt_batch.BatchConfig(self.pdk, self.control / "batch")
+        outs = runner.replay_decks(self.part_a(), self.control, cfg, timeout_s=120)
         self.assertEqual([out.unit.key for out in outs], part_a)
         self.assertTrue(all(out.ok for out in outs), [out.message for out in outs if not out.ok][:3])
         jobs_of = Counter(out.job_id for out in outs)
@@ -218,7 +220,7 @@ class DwellSweepBatchTests(BatchTestCase):
             self.assertEqual(out.report_path.read_bytes(),
                              (self.control / "batch" / out.job_id / "report.json").read_bytes())
         ladder = [(p.stem, p.read_text()) for p in sorted(self.decks.glob("d_*us.spice"))]
-        outs = runner.replay_decks(ladder, self.control, self.cfg(), timeout_s=120)
+        outs = runner.replay_decks(ladder, self.control, cfg, timeout_s=120)
         self.assertEqual({out.unit.key for out in outs}, part_b)
         self.assertEqual(len({out.job_id for out in outs}), 48)
 

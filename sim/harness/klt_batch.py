@@ -1380,18 +1380,22 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
     return request
 
 
-def _stage(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig, name: str,
-           request_name: str = "request.json") -> tuple[Path, dict]:
-    stage = cfg.stage_root / name
-    stage.mkdir(parents=True, exist_ok=True)
+def _staged_body(body: str, stage: Path) -> str:
     lines = []
-    for line in units[0].body.splitlines():
+    for line in body.splitlines():
         m = _INCLUDE_RE.match(line.strip())
         if m and m.group(1) and Path(m.group(1)).is_absolute():
             rel = os.path.relpath(m.group(1), stage.resolve())
             line = f'.include "{rel}"'
         lines.append(line)
-    (stage / "body.spice").write_text("\n".join(lines) + "\n")
+    return "\n".join(lines) + "\n"
+
+
+def _stage(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig, name: str,
+           request_name: str = "request.json") -> tuple[Path, dict]:
+    stage = cfg.stage_root / name
+    stage.mkdir(parents=True, exist_ok=True)
+    (stage / "body.spice").write_text(_staged_body(units[0].body, stage))
     request = _build_request(units, pdk, cfg)
     req_path = stage / request_name
     req_path.write_text(json.dumps(request, indent=2) + "\n")
@@ -1950,7 +1954,10 @@ def _finite(value) -> float | None:
     Booleans (a JSON ``true`` is a Python ``int``) and strings are refused."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    value = float(value)
+    try:
+        value = float(value)
+    except OverflowError:
+        return None
     return value if math.isfinite(value) else None
 
 
@@ -1987,13 +1994,18 @@ def _fleet_gate(report: dict, cfg: BatchConfig) -> tuple[str, list[dict]]:
     resolved (:class:`BatchPdkMismatch`) -- either condemns the whole run.
     Returns ``(job_id, provenance rows)``.
     """
-    remote = (report.get("environment") or {}).get("remote")
-    if not isinstance(remote, dict) or not remote.get("job_id"):
+    if not isinstance(report, dict) or "error" in report:
+        raise BatchResultError("retained report is not a simulation report object")
+    environment = report.get("environment")
+    if not isinstance(environment, dict):
+        raise BatchResultError("report 'environment' is not an object")
+    remote = environment.get("remote")
+    if not isinstance(remote, dict) or not isinstance(remote.get("job_id"), str) or not remote["job_id"].strip():
         raise BatchResultError(
             "report has no environment.remote.job_id: this run was not executed on the "
             "batch fleet, so it is rejected (no local result is accepted in batch mode)"
         )
-    job_id = str(remote["job_id"])
+    job_id = remote["job_id"]
     compat = remote.get("runner_compatibility")
     if compat is not None and compat != "match":
         raise BatchRunnerMismatch(
@@ -2285,6 +2297,8 @@ def _corner_fields(c: dict) -> tuple[float, str | None, list[dict], list[dict], 
         diags = []
     if not isinstance(diags, list) or not all(isinstance(d, dict) for d in diags):
         raise BatchResultError("corner field diagnostics is not a list of objects")
+    if any("code" in d and not isinstance(d["code"], str) for d in diags):
+        raise BatchResultError("corner field diagnostics contains a non-string code")
 
     meas = c.get("measurements")
     if meas is None:
@@ -2389,7 +2403,10 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
             return fail(f"klt rawfile holds no usable trace for this unit: {exc}")
 
     u.log_path.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(log, u.log_path)     # byte-for-byte; never rewritten
+    try:
+        shutil.copyfile(log, u.log_path)  # byte-for-byte; never rewritten
+    except OSError as exc:
+        return fail(f"could not copy the klt raw log: {exc}")
     if u.trace is not None:
         try:
             u.trace.path.parent.mkdir(parents=True, exist_ok=True)

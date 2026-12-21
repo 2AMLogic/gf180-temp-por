@@ -74,10 +74,10 @@ Part A is 36 requests of nine instead of 324 of one; Part B's decks differ in
 their dip width and stay one request apiece. Each deck keeps its own evidence
 under ``logs/``: its raw log and a copy of the request and the report that
 carried it (``klt-<deck>.request.json`` / ``.report.json``, identical for
-the nine). A later reader reconstructs who rode which job, and which of them
-was accepted, from those copies with ``runner.replay_decks`` -- never from
-the request directories under ``batch/``, which a packed run names after the
-first deck of nine.
+the nine). Add ``--events PATH`` to write a new per-deck JSONL ledger for the
+existing comparison and staging tools. The ledger uses ``runner.replay_decks``
+to verify accepted decks against the original fleet artifacts under ``batch/``.
+Keep the run's stage directory available through comparison and staging.
 
 This is a **control experiment, not a record** -- it overwrites its own
 outputs in place on every run (see ``sim/README.md``, "Control experiments").
@@ -93,10 +93,14 @@ Stdlib only, no virtualenv required.
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
 import sys
+from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
+from typing import TextIO
 
 CONTROL_DIR = Path(__file__).resolve().parent
 EXPERIMENT_DIR = CONTROL_DIR.parent
@@ -242,15 +246,37 @@ def run_all(
     workers: int,
     backend: str = klt_batch.BACKEND_LOCAL,
     batch: "klt_batch.BatchConfig | None" = None,
+    *,
+    events: TextIO | None = None,
 ) -> dict[str, dict[str, float]]:
     """Run every deck under this experiment's ``CONTROL_DIR``; see
     :func:`harness.runner.run_decks`, which this delegates to, for the
     worker clamp and the batch-backend contract. On the batch backend every
     deck is given ``BATCH_DECK_TIMEOUT_S``, which is what packs the nine
     process corners of a group into one fleet job; the local backend runs
-    each deck as before."""
-    return runner.run_decks(jobs, CONTROL_DIR, workers, backend=backend, batch=batch,
-                            timeout_s=BATCH_DECK_TIMEOUT_S)
+    each deck as before. With a batch event ledger, replay this phase's
+    retained evidence before the next phase can run. Keep failed siblings
+    in the ledger so comparison and staging can recover the full roster."""
+    try:
+        result = runner.run_decks(jobs, CONTROL_DIR, workers, backend=backend, batch=batch,
+                                  timeout_s=BATCH_DECK_TIMEOUT_S)
+    except runner.DecksFailed as exc:
+        result = exc
+    if events is not None:
+        for out in runner.replay_decks(jobs, CONTROL_DIR, batch, timeout_s=BATCH_DECK_TIMEOUT_S):
+            row = {
+                "deck": out.unit.key,
+                "event": "accepted" if out.ok else "failed",
+                "job": out.job_id,
+                "part": "B" if out.unit.key.endswith("us") else "A",
+            }
+            if not out.ok:
+                row["message"] = out.message
+            events.write(json.dumps(row) + "\n")
+        events.flush()
+    if isinstance(result, runner.DecksFailed):
+        raise result
+    return result
 
 
 def part_a_jobs(pdk, variants, points, options, deck_dir: Path) -> list[tuple[str, str]]:
@@ -315,8 +341,14 @@ def main() -> int:
         help="two PVT points and the schematic netlist only -- for checking the "
              "deck composes and runs, NOT for pinning a value",
     )
+    parser.add_argument(
+        "--events", type=Path, metavar="PATH",
+        help="write a new per-deck JSONL ledger for batch comparison and staging",
+    )
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args()
+    if args.events is not None and args.backend != klt_batch.BACKEND_BATCH:
+        parser.error("--events requires --backend batch")
 
     toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt)
     if toolchain is None:
@@ -326,8 +358,17 @@ def main() -> int:
         klt_batch.BatchConfig(pdk=pdk, stage_root=CONTROL_DIR / "batch", klt=args.klt)
         if backend == klt_batch.BACKEND_BATCH else None
     )
+    try:
+        ledger = args.events.open("x", encoding="utf-8") if args.events is not None else nullcontext()
+    except OSError as exc:
+        parser.error(f"cannot create event ledger: {exc}")
+    with ledger as events:
+        return run_sweep(args.smoke, args.jobs, pdk, ngspice_version, backend, batch, events)
 
+
+def run_sweep(smoke, workers, pdk, ngspice_version, backend, batch, events) -> int:
     assert T_DIP_S - 300.1e-6 >= SETTLE_MIN_S, "dip starts before the filter can settle"
+    submit = run_all if events is None else partial(run_all, events=events)
 
     manifest = cliutil.load_manifest(MANIFEST)
     options = list(manifest.get("options", []))
@@ -335,7 +376,7 @@ def main() -> int:
     points = grid_points(manifest["temperatures_c"], supplies)
 
     variants = VARIANTS
-    if args.smoke:
+    if smoke:
         variants = VARIANTS[:1]
         points = [p for p in points if p[0] in ("ss_-40c_2.97v", "ff_125c_3.63v")]
 
@@ -348,7 +389,7 @@ def main() -> int:
     # ---- Part A: crossing time, full grid, both netlists, both bias arms ----
     jobs = part_a_jobs(pdk, variants, points, options, deck_dir)
     print(f"Part A: {len(jobs)} decks ({PROBE_DIP_S * 1e6:g} us probe dip) ...")
-    probe = run_all(jobs, args.jobs, backend, batch)
+    probe = submit(jobs, workers, backend, batch)
 
     worst_us = 0.0
     never: list[tuple[str, str]] = []
@@ -370,10 +411,10 @@ def main() -> int:
     chosen = ladder_points(probe, variants, points)
     jobs = part_b_jobs(pdk, chosen, points, options, deck_dir)
     print(f"Part B: {len(jobs)} decks (finite-width ladder) ...")
-    ladder = run_all(jobs, args.jobs, backend, batch)
+    ladder = submit(jobs, workers, backend, batch)
 
     write_results(pdk, ngspice_version, variants, points, probe, ladder,
-                  chosen, worst_us, tdip_us, never, args.smoke)
+                  chosen, worst_us, tdip_us, never, smoke)
     print(f"wrote {os.path.relpath(CONTROL_DIR / 'dwell_results.md', REPO_ROOT)}")
     return 0
 

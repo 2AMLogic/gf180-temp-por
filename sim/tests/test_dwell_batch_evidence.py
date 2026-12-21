@@ -194,6 +194,58 @@ class DwellEvidenceTests(BatchTestCase):
     def test_successful_corner_uses_original_raw_log_in_all_consumers(self):
         self.check_consumers(aborted=False)
 
+    def check_shipped_ledger(self, failed_sibling):
+        sweep = grid_driver.sweep
+        invoke = klt_batch.invoke_klt
+
+        def packed_report(request, outdir, cfg, timeout_s):
+            report = invoke(request, outdir, cfg, timeout_s)
+            if failed_sibling:
+                report["corners"][1].update(status="error", diagnostics=[
+                    {"severity": "error", "code": "timeout", "message": "corner timed out"}])
+            return report
+
+        argv = ["run_dwell_sweep.py", "--backend", "batch", "--events", str(self.events)]
+        with mock.patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()), \
+             redirect_stderr(io.StringIO()), \
+             mock.patch.object(sweep, "part_a_jobs", return_value=self.jobs), \
+             mock.patch.object(sweep, "part_b_jobs", return_value=[]), \
+             mock.patch.object(sweep, "write_results"), \
+             mock.patch.object(klt_batch, "invoke_klt", packed_report):
+            if failed_sibling:
+                with self.assertRaises(sweep.runner.DecksFailed):
+                    sweep.main()
+            else:
+                self.assertEqual(sweep.main(), 0)
+
+        self.assertEqual(sum(call[:1] == ["sim"] for call in self.calls()), 1)
+        rows = [json.loads(line) for line in self.events.read_text().splitlines()]
+        expected = {TT: "accepted", FF: "failed" if failed_sibling else "accepted"}
+        self.assertEqual({row["deck"]: row["event"] for row in rows}, expected)
+        self.assertEqual({row["job"] for row in rows}, {"klt-sim-fake"})
+        stage = self.batch_dir / (TT + "+1")
+        self.add_raw_files(stage)
+        self.assertEqual(self.compare("fixture"), int(failed_sibling))
+        self.assertEqual(self.stage("fixture"), 0)
+
+        report = json.loads((stage / "report.json").read_text())
+        raw = self.run / "sim/.work/evidence-stage" / package_evidence.SLUG / "fixture/fixture/logs"
+        for (name, _), corner in zip(self.jobs, report["corners"]):
+            packaged = raw / f"{name}.log"
+            if expected[name] == "accepted":
+                self.assertEqual(packaged.read_bytes(), Path(corner["artifacts"]["log"]).read_bytes())
+            else:
+                self.assertFalse(packaged.exists())
+        with (self.cmp / "measurements.csv").open() as fh:
+            measured = {row["deck"] for row in csv.DictReader(fh) if row["batch"]}
+        self.assertEqual(measured, {name for name, event in expected.items() if event == "accepted"})
+
+    def test_shipped_ledger_stages_both_packed_corners_on_one_job(self):
+        self.check_shipped_ledger(failed_sibling=False)
+
+    def test_shipped_ledger_stages_only_the_accepted_packed_sibling(self):
+        self.check_shipped_ledger(failed_sibling=True)
+
     def test_mixed_group_retry_preserves_both_jobs_through_stage_and_restart(self):
         invoke = klt_batch.invoke_klt
 
