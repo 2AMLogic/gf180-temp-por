@@ -11,6 +11,7 @@ import tempfile
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
@@ -523,39 +524,42 @@ def run_deck_raw(
     ``backend="batch"`` (with a ``klt_batch.BatchConfig``) submits the deck
     through ``klt sim --backend batch`` instead (#331): the returned text is
     the byte-exact klt-returned ngspice log, copied to the same
-    ``logs/<name>.log``. Any batch failure raises ``klt_batch.BatchError``;
-    the local ``subprocess.run`` below is never reached in batch mode. A
-    measurement that is merely absent from the log stays absent (the contract
-    of ``parse_bare_measurements`` callers); every other klt failure raises.
+    ``logs/<name>.log``. The saved request, report or refusal note describes
+    this attempt. A local run removes those files when it publishes its log.
+    A measurement absent from the log stays absent, as expected by callers of
+    ``parse_bare_measurements``. Other batch failures raise ``klt_batch.BatchError``.
+    This is the one-deck path, one request for the one deck; several decks
+    at once go through :func:`run_decks`, which submits them together.
     """
-    use_batch = _require_batch(backend, batch)
+    if _require_batch(backend, batch):
+        (out,) = _run_control_batch(
+            [(name, text)], control_dir, 1, batch, timeout_s or klt_batch.DEFAULT_TIMEOUT_S,
+            packed=False,
+        )
+        if not out.ok:
+            raise klt_batch.BatchResultError(f"{name}: {out.message}")
+        return out.text()
+
     deck_dir = control_dir / "decks"
     log_dir = control_dir / "logs"
     deck_dir.mkdir(exist_ok=True)
     log_dir.mkdir(exist_ok=True)
     deck_path = deck_dir / f"{name}.spice"
-    deck_path.write_text(text)
-    if use_batch:
-        unit = klt_batch.translate_deck(
-            text,
-            key=name,
-            log_path=log_dir / f"{name}.log",
-            pdk=batch.pdk,
-            deck_dir=deck_dir,
-            extra_init=klt_batch.compat_init_lines(),
-            **({"timeout_s": timeout_s} if timeout_s else {}),
+    with ExitStack() as restore_deck:
+        _write_control_deck(deck_path, text, restore_deck)
+        proc = subprocess.run(
+            [NGSPICE, "-b", deck_path.name],
+            capture_output=True,
+            text=True,
+            cwd=deck_dir,
+            check=False,
+            timeout=timeout_s,
         )
-        return klt_batch.run_single(unit, batch, tolerate_absent=True).text()
-    proc = subprocess.run(
-        [NGSPICE, "-b", deck_path.name],
-        capture_output=True,
-        text=True,
-        cwd=deck_dir,
-        check=False,
-        timeout=timeout_s,
-    )
-    output = proc.stdout + "\n" + proc.stderr
-    (log_dir / f"{name}.log").write_text(output)
+        output = proc.stdout + "\n" + proc.stderr
+        for path in _deck_evidence_paths(log_dir, name):
+            path.unlink(missing_ok=True)
+        (log_dir / f"{name}.log").write_text(output)
+        restore_deck.pop_all()
     return output
 
 
@@ -581,12 +585,130 @@ def run_deck(
     )
 
 
+class DecksFailed(klt_batch.BatchError):
+    """A batch :func:`run_decks` left some decks without a result.
+
+    Raised instead of returning a partial measurement map, which a caller
+    would read as a complete one. What did come back is not lost: it is on
+    ``results``, and resubmitting ``failed_jobs`` -- the ``(name, text)`` of
+    every deck that did not -- runs those decks alone, never the accepted
+    ones again. ``halted`` is set when the run stopped on a fleet-gate
+    rejection (a runner or PDK mismatch): that ``BatchConfig`` refuses every
+    later submission, so the failed decks can then be resubmitted on a fresh
+    one only.
+    """
+
+    #: ``{name: measurements}`` of the decks that came back, in ``jobs`` order.
+    results: dict[str, dict[str, float]]
+    #: ``{name: why}`` of the decks that did not, in ``jobs`` order.
+    failed: dict[str, str]
+    #: ``[(name, text)]`` of every deck in ``failed``: a ``jobs`` list for the resubmission.
+    failed_jobs: list[tuple[str, str]]
+    #: ``BatchConfig.halted`` once the run ended: the run-wide rejection it
+    #: stopped on, or ``None``.
+    halted: str | None
+
+    #: How many decks the message lists before summarising the rest.
+    LISTED = 10
+
+    def __init__(
+        self,
+        results: dict[str, dict[str, float]],
+        failed: dict[str, str],
+        failed_jobs: list[tuple[str, str]],
+        halted: str | None = None,
+    ):
+        super().__init__(self._describe(results, failed, halted))
+        self.results = results
+        self.failed = failed
+        self.failed_jobs = failed_jobs
+        self.halted = halted
+
+    @staticmethod
+    def _describe(results, failed, halted) -> str:
+        came = f"{len(results)} came back" if results else "none came back"
+        lines = [
+            (f"batch run left {len(failed)} of {len(failed) + len(results)} deck(s) without a "
+             f"result ({came}); resubmit `failed_jobs` to run only those:")
+        ]
+        for i, (name, why) in enumerate(failed.items()):
+            if i == DecksFailed.LISTED:
+                lines.append(f"  ... and {len(failed) - i} more (every deck is in `failed`)")
+                break
+            lines.append(f"  {name}: {why[:300]}")
+        if halted:
+            lines.append(f"the run was halted on this BatchConfig ({halted}); "
+                         "build a fresh one to resubmit")
+        return "\n".join(lines)
+
+
+def _write_control_deck(path: Path, text: str, restore: ExitStack) -> None:
+    """Make the deck available to the simulator, restoring it on preflight failure."""
+    if path.exists():
+        restore.callback(path.write_bytes, path.read_bytes())
+    else:
+        restore.callback(path.unlink, missing_ok=True)
+    path.write_text(text)
+
+
+def _deck_evidence_paths(log_dir: Path, name: str) -> tuple[Path, Path, Path]:
+    name_max = os.pathconf(log_dir, "PC_NAME_MAX")
+    stem = f"klt-{name}"
+    if name_max != -1 and len(os.fsencode(f"{stem}.request.json")) > name_max:
+        # The dot keeps hashed names distinct from every literal klt-<name>.
+        stem = "klt.long-" + hashlib.sha256(os.fsencode(name)).hexdigest()
+
+    return (log_dir / f"{stem}.request.json", log_dir / f"{stem}.report.json",
+            log_dir / f"{stem}.refused.txt")
+
+
+def _keep_deck_evidence(
+    log_dir: Path, name: str, out: klt_batch.UnitOutcome, carried: Sequence[str]
+) -> None:
+    """Publish this attempt's raw log and copy the request and report that
+    carried deck ``name`` on the batch backend. The copies sit beside the
+    deck's own ``<name>.log``, so a deck that shared a request has its own
+    copy of the pair :func:`run_grid` keeps per group.
+
+    When klt refused or failed before any report came back, there is no
+    report to copy: in its place a ``klt-<name>.refused.txt`` names the
+    request, every deck it carried (``carried``) and what klt said. A
+    rerun replaces the per-deck evidence, removing any log, request or
+    report for which this attempt has no current copy.
+    """
+    request_path, report_path, refusal_path = _deck_evidence_paths(log_dir, name)
+    log_path = log_dir / f"{name}.log"
+    if out.log_path is None:
+        log_path.unlink(missing_ok=True)
+    else:
+        out.log_path = out.log_path.replace(log_path)
+    if out.request_path is None:
+        request_path.unlink(missing_ok=True)
+    else:
+        shutil.copyfile(out.request_path, request_path)
+    if out.report_path is not None:
+        shutil.copyfile(out.report_path, report_path)
+        refusal_path.unlink(missing_ok=True)
+        return
+    report_path.unlink(missing_ok=True)
+    request = (f"{out.request_path.parent.name} -- decks it carried: {', '.join(carried)}"
+               if out.request_path is not None else "none (the deck was never staged)")
+    refusal_path.write_text(
+        f"{name}: no report came back for this deck in this run.\n"
+        "\n"
+        f"request: {request}\n"
+        f"why: {out.message}\n"
+    )
+
+
 def run_decks(
     jobs: list[tuple[str, str]],
     control_dir: Path,
     workers: int,
     backend: str = klt_batch.BACKEND_LOCAL,
     batch: "klt_batch.BatchConfig | None" = None,
+    *,
+    timeout_s: int | None = None,
 ) -> dict[str, dict[str, float]]:
     """Run every ``(name, text)`` deck in ``jobs`` through :func:`run_deck`,
     at most ``workers`` at a time, and return ``{name: measurements}`` in
@@ -595,10 +717,49 @@ def run_decks(
     ``workers`` is clamped to ``max(1, min(workers, len(jobs)))``, so a caller
     may pass its own cap unconditionally and an empty ``jobs`` list is a
     no-op returning ``{}`` rather than a ``ThreadPoolExecutor`` error.
-    ``backend="batch"`` (with a ``klt_batch.BatchConfig``) sends each deck
-    through ``klt sim --backend batch`` -- decks, measurements and parsing
-    unchanged -- and any failure other than an absent measurement aborts the
-    run, with no local fallback.
+    ``backend="batch"`` (with a ``klt_batch.BatchConfig``) sends the decks
+    through ``klt sim --backend batch`` (#810). Every deck is written under
+    ``decks/`` and translated first, and the units go to
+    :func:`klt_batch.run_units` together, so decks that share a body and a
+    temperature can share one request, and with it one fleet job. Repeated
+    corners go in separate requests so each named deck runs once. (They used to
+    go out one request apiece, so a control with several hundred decks cost
+    that many instance launches.) A deck klt cannot express, or a deck name
+    two decks share, raises ``klt_batch.BatchIncompatible`` before anything
+    is submitted. A preflight rejection preserves the previous saved decks
+    and their evidence. Local execution and the one-deck :func:`run_deck`
+    keep their existing behavior.
+
+    ``timeout_s`` is the per-unit timeout klt is given (default
+    ``klt_batch.DEFAULT_TIMEOUT_S``), and it is what makes packing possible.
+    klt bounds a request's job by ``units x timeout_s + 120 s`` against the
+    fleet's whole-job ceiling of 3600 s, and a job the fleet kills there
+    loses every unit of it, finished or not -- so each request is cut to at
+    most ``klt_batch.max_units_per_job(timeout_s)`` units. At the default
+    1800 s that is one unit per job (the per-deck behaviour); at 300 s
+    eleven decks share one. Choose it above the slowest deck's real runtime:
+    a deck that outruns it is a failed deck. A timeout no single deck fits
+    under raises before anything is submitted.
+
+    Per deck, under ``control_dir``: the original ``decks/<name>.spice``; the
+    byte-exact ``logs/<name>.log``; and a copy of the very request and report
+    that carried it, ``logs/klt-<name>.request.json`` and ``.report.json``
+    (decks that shared a request hold identical copies). When klt refused or
+    failed before any report, each deck of that request instead gets
+    ``logs/klt-<name>.refused.txt`` naming every deck it carried and why.
+    When the evidence filename would exceed the filesystem's component limit,
+    the request, report and refusal note use the stem ``klt.long-<digest>``.
+    The digest is the SHA-256 of ``os.fsencode(name)``.
+    Reruns remove obsolete per-deck copies, including the previous raw log
+    when the current attempt produced none.
+
+    Any deck left without a result raises :class:`DecksFailed` -- never a
+    partial measurement map -- carrying what did come back (``results``) and
+    what did not (``failed``, ``failed_jobs``), so the caller can resubmit
+    the failed decks alone. The fleet gate is ``klt_batch.run_units``'s own:
+    a runner or PDK mismatch halts every later request on ``batch``. In
+    batch-set mode each call carries at most ``min(workers, batch.max_in_flight)``
+    requests. Their reports are checked before the next call.
 
     Shared home for the per-experiment "run a list of named decks in a thread
     pool and key the measurements by deck name" loop that used to be
@@ -612,6 +773,25 @@ def run_decks(
     sim/por-output-chain-deglitch/control/run_dwell_sweep.py, differing only
     in the worker cap and in whether the backend arguments were forwarded.
     """
+    use_batch = _require_batch(backend, batch)
+    if use_batch:
+        if not jobs:
+            return {}
+        outcomes = _run_control_batch(
+            jobs, control_dir, max(1, min(workers, len(jobs))), batch,
+            klt_batch.DEFAULT_TIMEOUT_S if timeout_s is None else timeout_s, packed=True,
+        )
+        results = {}
+        failed = {}
+        for (name, _), out in zip(jobs, outcomes):
+            if out.ok:
+                results[name] = parse_bare_measurements(out.text())
+            else:
+                failed[name] = out.message
+        if failed:
+            raise DecksFailed(results, failed,
+                              [(name, text) for name, text in jobs if name in failed], batch.halted)
+        return results
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(jobs)))) as pool:
         return dict(
             zip(
@@ -622,6 +802,56 @@ def run_decks(
                 ),
             )
         )
+
+
+def _run_control_batch(
+    jobs: list[tuple[str, str]],
+    control_dir: Path,
+    workers: int,
+    batch: klt_batch.BatchConfig,
+    timeout_s: int,
+    *,
+    packed: bool,
+) -> list[klt_batch.UnitOutcome]:
+    """Translate the control decks, run them and publish their per-deck evidence.
+
+    Single-deck callers keep their explicit timeout and original batch-set
+    settings. Packed calls bound each request and the number in flight.
+    """
+    deck_dir = control_dir / "decks"
+    log_dir = control_dir / "logs"
+    deck_dir.mkdir(exist_ok=True)
+    log_dir.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".batch-", dir=log_dir) as staged_logs, ExitStack() as restore_decks:
+        # Translation and submission resolve includes from the real deck
+        # directory. Keep its previous contents recoverable until outcomes
+        # arrive, and keep new raw logs private until then.
+        for name, text in jobs:
+            _write_control_deck(deck_dir / f"{name}.spice", text, restore_decks)
+        init = klt_batch.compat_init_lines()
+        units = [
+            klt_batch.translate_deck(
+                text, key=name, log_path=Path(staged_logs) / f"{index}.log", pdk=batch.pdk,
+                deck_dir=deck_dir, extra_init=init, timeout_s=timeout_s,
+            )
+            for index, (name, text) in enumerate(jobs)
+        ]
+        outcomes = klt_batch.run_units(
+            units, batch, tolerate_absent=True, jobs=workers,
+            max_job_seconds=klt_batch.DEFAULT_MAX_JOB_SECONDS if packed else None,
+            limit_batch_set_to_jobs=packed,
+            # A group copy such as klt-a+1.report.json could overwrite the
+            # per-deck report of a previously accepted deck during a subset retry.
+            copy_group_evidence=batch.evidence_dir is None or batch.evidence_dir.resolve() != log_dir.resolve(),
+        )
+        restore_decks.pop_all()
+        # Which decks rode which request, so a refusal note can name all of them.
+        carried: dict[Path | None, list[str]] = {}
+        for (name, _), out in zip(jobs, outcomes):
+            carried.setdefault(out.request_path, []).append(name)
+        for (name, _), out in zip(jobs, outcomes):
+            _keep_deck_evidence(log_dir, name, out, carried[out.request_path])
+    return outcomes
 
 
 def find_crossings(

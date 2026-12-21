@@ -93,6 +93,11 @@ if "netlist" in req:   # a corner request's body (a deck list ships no body)
 
 if mode == "refuse":
     print(json.dumps({"error": {"message": "submission refused by the fleet"}})); sys.exit(1)
+# Only the requests whose stage directory (the group name) contains
+# $FAKE_KLT_REFUSE: a refusal beside a successful group (#810).
+if mode == "refuse_some" and os.environ.get("FAKE_KLT_REFUSE") \
+        and os.environ["FAKE_KLT_REFUSE"] in req_path.parent.name:
+    print(json.dumps({"error": {"message": "submission refused by the fleet"}})); sys.exit(1)
 if mode == "invalid_json":
     print("this is not json"); sys.exit(0)
 if mode == "empty":
@@ -208,6 +213,8 @@ for p in procs:
             cid = f"{p}/{row}/{t}"
             d = outdir / ("c%d" % len(corners)); d.mkdir(parents=True, exist_ok=True)
             lines = ["ngspice banner", "stdout of " + cid]
+            if mode == "identify_execution":
+                lines.append(f"execution {n_prev}/{len(corners)}")
             meas = []
             for m in req["measurements"]:
                 name = m["name"]
@@ -361,6 +368,7 @@ class BatchTestCase(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         os.environ.pop("FAKE_KLT_MODE", None)
+        os.environ.pop("FAKE_KLT_REFUSE", None)
         os.environ.pop(klt_batch.ENV_BACKEND, None)
         (self.root / "home").mkdir()
         self.pdk = fake_pdk(self.root / "gf180mcuD")
@@ -2797,6 +2805,484 @@ class ControlScriptWiringTests(BatchTestCase):
         self.assertEqual(len(part_a.args[0]), 81 * 2 * 2)   # x 2 netlists x 2 bias arms
         self.assertEqual(part_a.args[1], cliutil.default_jobs())
         self.assertEqual(part_b.args[0], [])               # nothing tripped -> no ladder
+
+
+class PackedControlDeckTests(BatchTestCase):
+    """`runner.run_decks` on the batch backend (#810): every deck is written and
+    translated first and the units go to `klt_batch.run_units` together, so
+    decks that share a body and a temperature share one request -- one fleet
+    job -- where the per-deck path launched one per deck. Each deck still gets
+    its own raw log, its own measurements and its own copy of the request and
+    the report that carried it; a deck left without a result is reported by
+    name and is resubmittable on its own."""
+
+    PROCS = corners.CORNER_SETS["full"]        # the nine process corners, in grid order
+
+    def dwell(self, proc="tt", temp=27.0, vdd=3.3):
+        """A control deck as `run_dwell_sweep.py` composes one: file-scope
+        `.meas` cards over one `.lib` bundle, one `.temp`, one supply."""
+        lib = str(self.pdk.model_lib)
+        return (self.deck(FILE_SCOPE_DECK)
+                .replace(f'.lib "{lib}" tt', f'.lib "{lib}" {proc}')
+                .replace(".temp 27.0", f".temp {temp}")
+                .replace(".param vdd_val=3.3", f".param vdd_val={vdd}"))
+
+    def requests(self):
+        """Every request the fake klt received."""
+        paths = sorted(self.state.glob("req-*.json"), key=lambda p: int(p.stem.split("-")[1]))
+        return [json.loads(p.read_text()) for p in paths]
+
+    def logs(self):
+        return self.control / "logs"
+
+    def nine(self):
+        return [(f"p_{p}", self.dwell(proc=p)) for p in self.PROCS]
+
+    def test_decks_sharing_a_body_and_temperature_share_one_request(self):
+        jobs = self.nine()
+        jobs += [("cold_ss", self.dwell(proc="ss", temp=-40.0)),                   # another temperature
+                 ("lo_tt", self.dwell(vdd=2.97)), ("lo_ff", self.dwell(proc="ff", vdd=2.97))]  # another body
+        out = runner.run_decks(jobs, self.control, 4, "batch", self.cfg(), timeout_s=300)
+        self.assertNoLocalNgspice()
+        self.assertEqual(list(out), [name for name, _ in jobs])
+        reqs = self.requests()
+        self.assertEqual(len(reqs), 3)                                  # 9 + 1 + 2 decks
+        by_procs = {tuple(p["name"] for p in r["corners"]["process"]): r for r in reqs}
+        self.assertEqual(set(by_procs), {self.PROCS, ("ss",), ("tt", "ff")})
+        self.assertEqual(by_procs[self.PROCS]["corners"]["temperature_c"], [27.0])
+        self.assertEqual(by_procs[self.PROCS]["options"]["timeout_s"], 300)
+        self.assertEqual(by_procs[("ss",)]["corners"]["temperature_c"], [-40.0])
+        for name, _ in jobs:
+            self.assertEqual((self.control / "decks" / f"{name}.spice").read_text(), dict(jobs)[name])
+            self.assertTrue((self.logs() / f"{name}.log").is_file(), name)
+
+        # Each deck's evidence is its own copy of the very request and report
+        # that carried it -- nine identical pairs for the nine packed decks.
+        stage = self.root / "stage" / "p_tt+8"
+        packed_req, packed_rep = (stage / "request.json").read_bytes(), (stage / "report.json").read_bytes()
+        for p in self.PROCS:
+            self.assertEqual((self.logs() / f"klt-p_{p}.request.json").read_bytes(), packed_req)
+            self.assertEqual((self.logs() / f"klt-p_{p}.report.json").read_bytes(), packed_rep)
+        self.assertNotEqual((self.logs() / "klt-cold_ss.request.json").read_bytes(), packed_req)
+        self.assertTrue((self.logs() / "klt-cold_ss.report.json").is_file())
+        self.assertFalse(list(self.logs().glob("klt-*.refused.txt")))
+
+    def test_colliding_group_names_keep_their_own_request_and_report(self):
+        # The first request is called a+1. Two more names collapse under
+        # underscore sanitization, and a named report.json would overwrite itself.
+        groups = [
+            (["a", "b"], ["tt", "ss"], 27.0),
+            (["a+1"], ["ff"], -40.0),
+            (["x y"], ["ss"], 85.0),
+            (["x_y"], ["tt"], 125.0),
+            (["report"], ["ff"], 0.0),
+        ]
+        jobs = [(name, self.dwell(proc=proc, temp=temp))
+                for names, procs, temp in groups for name, proc in zip(names, procs)]
+        for batch_set in (False, True):
+            with self.subTest(batch_set=batch_set):
+                runner.run_decks(jobs, self.control, 1, "batch", self.cfg(batch_set=batch_set),
+                                 timeout_s=300)
+                for names, procs, temp in groups:
+                    for name in names:
+                        req = json.loads((self.logs() / f"klt-{name}.request.json").read_text())
+                        report = json.loads((self.logs() / f"klt-{name}.report.json").read_text())
+                        self.assertEqual([p["name"] for p in req["corners"]["process"]], procs, name)
+                        self.assertEqual(req["corners"]["temperature_c"], [temp], name)
+                        self.assertEqual([(c["process"], c["temperature_c"]) for c in report["corners"]],
+                                         [(proc, temp) for proc in procs], name)
+
+    def test_repeated_corners_have_one_simulator_execution_per_named_deck(self):
+        jobs = [("trial_a", self.dwell()), ("trial_b", self.dwell()),
+                ("control", self.dwell(proc="ss"))]
+        self.mode("identify_execution")
+        for batch_set in (False, True):
+            with self.subTest(batch_set=batch_set):
+                before = len(self.requests())
+                results = runner.run_decks(jobs, self.control, 2, "batch", self.cfg(batch_set=batch_set),
+                                           timeout_s=300)
+                self.assertEqual(list(results), [name for name, _ in jobs])
+                requests = self.requests()[before:]
+                self.assertEqual(len(requests), 2)
+                self.assertCountEqual([p["name"] for r in requests for p in r["corners"]["process"]],
+                                      ["tt", "tt", "ss"])
+                sources = []
+                for name, _ in jobs:
+                    report = json.loads((self.logs() / f"klt-{name}.report.json").read_text())
+                    process = "ss" if name == "control" else "tt"
+                    (corner,) = [c for c in report["corners"] if c["process"] == process]
+                    source = Path(corner["artifacts"]["log"])
+                    self.assertEqual((self.logs() / f"{name}.log").read_bytes(), source.read_bytes())
+                    sources.append(source)
+                self.assertEqual(len(set(sources)), len(jobs))
+                self.assertEqual(len({source.read_bytes() for source in sources}), len(jobs))
+
+    def test_backend_and_api_switches_replace_only_the_rerun_decks_evidence(self):
+        jobs = [("nominal", self.dwell()), ("sibling", self.dwell(proc="ss"))]
+        request = self.logs() / "klt-nominal.request.json"
+        report = self.logs() / "klt-nominal.report.json"
+        refused = self.logs() / "klt-nominal.refused.txt"
+        raw_log = self.logs() / "nominal.log"
+        for prior in ("ok", "refuse"):
+            for backend in ("local", "batch"):
+                with self.subTest(prior=prior, backend=backend):
+                    self.mode(prior)
+                    if prior == "refuse":
+                        with self.assertRaises(runner.DecksFailed):
+                            runner.run_decks(jobs, self.control, 1, "batch", self.cfg(), timeout_s=300)
+                        self.assertTrue(refused.is_file())
+                    else:
+                        runner.run_decks(jobs, self.control, 1, "batch", self.cfg(), timeout_s=300)
+                        self.assertTrue(report.is_file())
+                    siblings = {p: p.read_bytes() for p in self.logs().glob("*sibling.*")}
+                    self.mode("ok")
+                    cold = self.dwell(temp=-40)
+                    if backend == "local":
+                        runner.run_decks([("nominal", cold)], self.control, 1)
+                        self.assertFalse(request.exists())
+                        self.assertFalse(report.exists())
+                        self.assertEqual(raw_log.read_text(), "\n")  # fake local ngspice
+                    else:
+                        runner.run_deck("nominal", cold, self.control, "batch", self.cfg())
+                        self.assertEqual(json.loads(request.read_text())["corners"]["temperature_c"], [-40])
+                        (corner,) = json.loads(report.read_text())["corners"]
+                        self.assertEqual(corner["temperature_c"], -40)
+                        self.assertEqual(raw_log.read_bytes(), Path(corner["artifacts"]["log"]).read_bytes())
+                    self.assertFalse(refused.exists())
+                    self.assertEqual({p: p.read_bytes() for p in self.logs().glob("*sibling.*")}, siblings)
+
+    def test_packed_measurements_and_logs_equal_the_single_deck_route(self):
+        jobs = self.nine() + [("cold_ss", self.dwell(proc="ss", temp=-40.0)), ("lo_ff", self.dwell(vdd=2.97))]
+        packed = runner.run_decks(jobs, self.control, 4, "batch", self.cfg(), timeout_s=300)
+        single_dir = self.root / "single"
+        (single_dir / "decks").mkdir(parents=True)
+        for name, text in jobs:
+            one = runner.run_deck(name, text, single_dir, backend="batch", batch=self.cfg())
+            self.assertEqual(one, packed[name], name)
+            self.assertEqual((single_dir / "logs" / f"{name}.log").read_bytes(),
+                             (self.logs() / f"{name}.log").read_bytes(), name)
+        self.assertEqual(packed["p_tt"], {"t_trip": 0.125, "pgdg_end": 0.125})
+
+    def test_an_absent_measurement_stays_absent_for_every_packed_deck(self):
+        self.mode("absent_meas")
+        jobs = self.nine()
+        out = runner.run_decks(jobs, self.control, 2, "batch", self.cfg(), timeout_s=300)
+        self.assertEqual(len(self.requests()), 1)
+        for name, _ in jobs:
+            self.assertEqual(out[name], {"pgdg_end": 0.125})            # t_trip never happened
+            self.assertNotIn(b"t_trip =", (self.logs() / f"{name}.log").read_bytes())
+            self.assertTrue((self.logs() / f"klt-{name}.report.json").is_file())
+
+    def test_units_per_job_is_the_fleet_ceiling_arithmetic(self):
+        self.assertEqual(klt_batch.max_units_per_job(300), 11)      # 11 x 300 + 120 = 3420 <= 3600
+        self.assertEqual(klt_batch.max_units_per_job(1800), 1)      # 2 x 1800 + 120 = 3720 > 3600
+        self.assertEqual(klt_batch.max_units_per_job(3480), 1)      # a bound equal to the ceiling passes
+        self.assertEqual(klt_batch.max_units_per_job(120), 29)
+        for bad in (3481, 3600, 7200, 0, -300):
+            with self.subTest(timeout_s=bad), self.assertRaises(klt_batch.BatchError):
+                klt_batch.max_units_per_job(bad)
+
+    def test_a_group_is_cut_to_the_units_one_fleet_job_may_hold(self):
+        lib = str(self.pdk.model_lib)
+        units = []
+        for i in range(12):
+            # twelve corners of one body: a distinct process bundle apiece
+            # (any section name; the fake klt resolves none)
+            libs = "\n".join(f'.lib "{lib}" {s}' for s in ("typical", *[f"x{j}" for j in range(i)]))
+            text = self.deck(FILE_SCOPE_DECK).replace(f'.lib "{lib}" tt', libs)
+            units.append(klt_batch.translate_deck(text, key=f"d_{i:02d}", log_path=self.logs() / f"d_{i:02d}.log",
+                                                   pdk=self.pdk, deck_dir=self.control / "decks", timeout_s=300))
+        self.assertEqual(klt_batch.group_units(units), [list(range(12))])
+        outs = klt_batch.run_units(units, self.cfg(), jobs=3, max_job_seconds=klt_batch.DEFAULT_MAX_JOB_SECONDS)
+        self.assertEqual([o.unit.key for o in outs], [f"d_{i:02d}" for i in range(12)])
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        sizes = sorted(len(r["corners"]["process"]) for r in self.requests())
+        self.assertEqual(sizes, [1, 11])                             # 11 fit at 300 s; the 12th is its own
+        # Uncut by default: a grid or Monte Carlo caller packages exactly as before.
+        outs = klt_batch.run_units(units, self.cfg(), jobs=3)
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        self.assertEqual(sorted(len(r["corners"]["process"]) for r in self.requests()), [1, 11, 12])
+
+    def test_bounded_requests_keep_distinct_parameter_rows_and_split_indistinguishable_ones(self):
+        values = (3.3, 3.3 + 1e-10, 2.97, 3.3)
+        units = [self.unit(f"d{i}", lift_params=("vdd_val",), timeout_s=300,
+                           template=CONTROL_DECK.replace(".param vdd_val=3.3", f".param vdd_val={v}"))
+                 for i, v in enumerate(values)]
+        outcomes = klt_batch.run_units(units, self.cfg(), max_job_seconds=klt_batch.DEFAULT_MAX_JOB_SECONDS)
+        self.assertTrue(all(out.ok for out in outcomes), [out.message for out in outcomes])
+        self.assertCountEqual([v for r in self.requests() for v in r["corners"]["params"]["vdd_val"]], values)
+        self.assertEqual(len(self.requests()), 3)
+
+    def test_the_default_timeout_keeps_one_deck_per_job(self):
+        jobs = [("d_a", self.dwell()), ("d_b", self.dwell(proc="ss"))]
+        runner.run_decks(jobs, self.control, 2, "batch", self.cfg())
+        reqs = self.requests()
+        self.assertEqual([len(r["corners"]["process"]) for r in reqs], [1, 1])
+        self.assertEqual([r["options"]["timeout_s"] for r in reqs], [1800, 1800])
+        # 2 x 1740 s + 120 s is exactly the ceiling, so the same two decks pack.
+        runner.run_decks(jobs, self.control, 2, "batch", self.cfg(), timeout_s=1740)
+        reqs = self.requests()
+        self.assertEqual([len(r["corners"]["process"]) for r in reqs], [1, 1, 2])
+
+    def test_a_timeout_no_single_deck_fits_is_refused_before_any_submission(self):
+        with self.assertRaises(klt_batch.BatchError) as caught:
+            runner.run_decks([("d_a", self.dwell())], self.control, 1, "batch", self.cfg(), timeout_s=7200)
+        self.assertIn("timeout_s=7200", str(caught.exception))
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.logs() / "d_a.log").exists())
+
+    def test_a_refused_request_is_reported_per_deck_and_only_its_decks_are_resubmitted(self):
+        jobs = self.nine() + [(f"bad_{p}", self.dwell(proc=p, vdd=3.0)) for p in ("tt", "ss", "ff")]
+        os.environ["FAKE_KLT_REFUSE"] = "bad_"
+        self.addCleanup(os.environ.pop, "FAKE_KLT_REFUSE", None)
+        self.mode("refuse_some")
+        cfg = self.cfg()
+        with self.assertRaises(runner.DecksFailed) as caught:
+            runner.run_decks(jobs, self.control, 4, "batch", cfg, timeout_s=300)
+        exc = caught.exception
+        self.assertIsInstance(exc, klt_batch.BatchError)
+        self.assertEqual(len(self.calls()), 2)                       # both requests went out; one came back
+        self.assertEqual(list(exc.results), [f"p_{p}" for p in self.PROCS])
+        self.assertEqual(exc.results["p_tt"], {"t_trip": 0.125, "pgdg_end": 0.125})
+        self.assertEqual(list(exc.failed), ["bad_tt", "bad_ss", "bad_ff"])
+        self.assertIn("refused by the fleet", exc.failed["bad_tt"])
+        self.assertIsNone(exc.halted)
+        self.assertIn("3 of 12 deck(s)", str(exc))
+        self.assertIn("bad_tt: klt sim refused or failed for bad_tt+2", str(exc))
+        self.assertIn("bad_ff: ", str(exc))
+
+        # The decks that came back keep their full evidence; every deck of the
+        # refused request has its request and a note naming the refusal.
+        for p in self.PROCS:
+            self.assertTrue((self.logs() / f"p_{p}.log").is_file())
+            self.assertTrue((self.logs() / f"klt-p_{p}.report.json").is_file())
+            self.assertFalse((self.logs() / f"klt-p_{p}.refused.txt").exists())
+        for p in ("tt", "ss", "ff"):
+            self.assertTrue((self.logs() / f"klt-bad_{p}.request.json").is_file())
+            self.assertFalse((self.logs() / f"klt-bad_{p}.report.json").exists())
+            self.assertFalse((self.logs() / f"bad_{p}.log").exists())
+            note = (self.logs() / f"klt-bad_{p}.refused.txt").read_text()
+            self.assertIn("bad_tt, bad_ss, bad_ff", note)            # every affected deck is named
+            self.assertIn("refused by the fleet", note)
+        refused = json.loads((self.logs() / "klt-bad_tt.request.json").read_text())
+        self.assertEqual([p["name"] for p in refused["corners"]["process"]], ["tt", "ss", "ff"])
+
+        # Resubmitting the failed subset launches that subset alone.
+        del os.environ["FAKE_KLT_REFUSE"]
+        before = (self.logs() / "p_tt.log").read_bytes()
+        out = runner.run_decks(exc.failed_jobs, self.control, 4, "batch", cfg, timeout_s=300)
+        self.assertEqual(list(out), ["bad_tt", "bad_ss", "bad_ff"])
+        self.assertEqual(out["bad_ss"], {"t_trip": 0.125, "pgdg_end": 0.125})
+        self.assertEqual(len(self.calls()), 3)
+        (again,) = self.requests()[2:]
+        self.assertEqual([p["name"] for p in again["corners"]["process"]], ["tt", "ss", "ff"])
+        for p in ("tt", "ss", "ff"):
+            self.assertTrue((self.logs() / f"bad_{p}.log").is_file())
+            self.assertTrue((self.logs() / f"klt-bad_{p}.report.json").is_file())
+            self.assertFalse((self.logs() / f"klt-bad_{p}.refused.txt").exists())   # superseded
+        self.assertEqual((self.logs() / "p_tt.log").read_bytes(), before)             # accepted decks untouched
+
+    def test_retry_keeps_accepted_evidence_when_the_group_name_is_also_a_deck(self):
+        jobs = [("a", self.dwell()), ("b", self.dwell(proc="ss")),
+                ("a+1", self.dwell(proc="ff", temp=-40))]
+        cfg = self.cfg(evidence_dir=self.logs())
+        self.mode("refuse_some")
+        with mock.patch.dict(os.environ, FAKE_KLT_REFUSE="a+1"), self.assertRaises(runner.DecksFailed) as caught:
+            runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        self.assertEqual(list(caught.exception.results), ["a+1"])
+        accepted = [self.logs() / f"klt-a+1.{kind}.json" for kind in ("request", "report")]
+        before = [path.read_bytes() for path in accepted]
+        runner.run_decks(caught.exception.failed_jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        self.assertEqual([path.read_bytes() for path in accepted], before)
+
+    def test_a_report_from_an_earlier_run_is_not_passed_off_as_this_one(self):
+        jobs = [("d_a", self.dwell())]
+        cfg = self.cfg()
+        runner.run_decks(jobs, self.control, 1, "batch", cfg)
+        self.assertTrue((self.root / "stage" / "d_a" / "report.json").is_file())
+        self.mode("refuse")
+        with self.assertRaises(runner.DecksFailed):
+            runner.run_decks(jobs, self.control, 1, "batch", cfg)
+        self.assertEqual(runner.read_bare_logs(self.control), {})
+        self.assertFalse((self.logs() / "klt-d_a.report.json").exists())
+        self.assertTrue((self.logs() / "klt-d_a.refused.txt").is_file())
+        self.assertTrue((self.logs() / "klt-d_a.request.json").is_file())
+
+    def test_a_failed_corner_keeps_the_report_that_shows_it_and_no_log(self):
+        jobs = [("d_a", self.dwell()), ("d_b", self.dwell(proc="ss"))]
+        cfg = self.cfg()
+        runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        self.assertTrue(all((self.logs() / f"{name}.log").is_file() for name, _ in jobs))
+        self.mode("failed_corner")
+        with self.assertRaises(runner.DecksFailed) as caught:
+            runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        exc = caught.exception
+        self.assertEqual(exc.results, {})
+        self.assertEqual(list(exc.failed), ["d_a", "d_b"])
+        self.assertIn("[netlist]: netlist: boom", exc.failed["d_a"])
+        for name, _ in jobs:
+            self.assertFalse((self.logs() / f"{name}.log").exists())
+            report = json.loads((self.logs() / f"klt-{name}.report.json").read_text())
+            # the two decks share a body, so one request -- one report -- carries both
+            self.assertEqual([c["status"] for c in report["corners"]], ["error", "error"])
+            self.assertFalse((self.logs() / f"klt-{name}.refused.txt").exists())
+
+    def test_a_condemned_report_halts_the_run_and_cannot_be_retried_on_the_same_config(self):
+        self.mode("mismatch")
+        jobs = [("d_a", self.dwell()), ("d_b", self.dwell(temp=-40.0)), ("d_c", self.dwell(temp=125.0))]
+        cfg = self.cfg()
+        with self.assertRaises(runner.DecksFailed) as caught:
+            runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)   # one worker: later groups see the halt
+        exc = caught.exception
+        self.assertEqual(len(self.calls()), 1)                       # only the condemned request was submitted
+        self.assertEqual(exc.results, {})
+        self.assertIn("fleet job klt-sim-fake: runner_compatibility='mismatch'", exc.failed["d_a"])
+        self.assertTrue(exc.failed["d_b"].startswith("not submitted:"), exc.failed["d_b"])
+        self.assertEqual(exc.halted, cfg.halted)
+        self.assertIn("runner_compatibility='mismatch'", exc.halted)
+        self.assertIn("halted", str(exc))
+        for name, _ in jobs:
+            self.assertFalse((self.logs() / f"{name}.log").exists())       # nothing condemned is accepted
+        self.assertTrue((self.logs() / "klt-d_a.report.json").is_file())   # the report that condemned the runner
+        self.assertFalse((self.logs() / "klt-d_b.report.json").exists())
+        self.assertFalse((self.logs() / "klt-d_b.request.json").exists())  # never staged
+        self.assertIn("not submitted:", (self.logs() / "klt-d_b.refused.txt").read_text())
+        with self.assertRaises(runner.DecksFailed):
+            runner.run_decks(exc.failed_jobs, self.control, 3, "batch", cfg)
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_batch_set_stops_before_submitting_the_next_request_on_mismatch(self):
+        jobs = [(f"d_{i}", self.dwell(temp=temp)) for i, temp in enumerate((-40, 27, 125))]
+        cfg = self.cfg(batch_set=True, max_in_flight=4)
+        self.mode("mismatch")
+        with self.assertRaises(runner.DecksFailed) as caught:
+            runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        self.assertEqual(len(self.requests()), 1)
+        (cmd,) = self.calls()
+        self.assertEqual(cmd[cmd.index("--max-in-flight") + 1], "1")
+        self.assertIn("mismatch", caught.exception.halted)
+        self.assertEqual(caught.exception.results, {})
+        for name in ("d_1", "d_2"):
+            self.assertIn("not submitted", caught.exception.failed[name])
+            self.assertFalse((self.logs() / f"klt-{name}.request.json").exists())
+        with self.assertRaises(runner.DecksFailed):
+            runner.run_decks(jobs, self.control, 3, "batch", cfg)
+        self.assertEqual(len(self.calls()), 1)
+        self.assertEqual(cfg.max_in_flight, 4)
+
+    def test_successive_batch_sets_obey_both_concurrency_limits(self):
+        jobs = [(f"d_{i}", self.dwell(temp=i)) for i in range(5)]
+        for workers, fleet_limit in ((2, 4), (4, 2)):
+            with self.subTest(workers=workers, fleet_limit=fleet_limit):
+                before = len(self.calls())
+                cfg = self.cfg(batch_set=True, max_in_flight=fleet_limit)
+                results = runner.run_decks(jobs, self.control, workers, "batch", cfg, timeout_s=300)
+                self.assertEqual(list(results), [name for name, _ in jobs])
+                sizes = []
+                for cmd in self.calls()[before:]:
+                    limit = cmd.index("--max-in-flight")
+                    self.assertLessEqual(int(cmd[limit + 1]), 2)
+                    sizes.append(len(cmd[cmd.index("--batch-set") + 1:limit]))
+                self.assertEqual(sizes, [2, 2, 1])
+                self.assertEqual(len(cfg.provenance), 5)
+
+    def test_a_deck_klt_cannot_express_aborts_before_anything_is_submitted(self):
+        jobs = self.nine() + [("d_bad", "* x\n.control\nwrite x\n.endc\n.end\n")]
+        with self.assertRaises(klt_batch.BatchIncompatible):
+            runner.run_decks(jobs, self.control, 4, "batch", self.cfg(), timeout_s=300)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(list((self.control / "decks").iterdir()), [])
+
+    def test_rejected_reruns_preserve_the_previous_decks_and_evidence(self):
+        jobs = [("nominal", self.dwell()), ("sibling", self.dwell(proc="ss"))]
+        cfg = self.cfg()
+        runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        changed = [(name, self.dwell(proc=proc, temp=-40))
+                   for name, proc in (("nominal", "tt"), ("sibling", "ss"))]
+        files = [
+            self.control / subdir / filename
+            for name, _ in jobs
+            for subdir, filename in (
+                ("decks", f"{name}.spice"),
+                ("logs", f"{name}.log"),
+                ("logs", f"klt-{name}.request.json"),
+                ("logs", f"klt-{name}.report.json"),
+            )
+        ]
+        before = [path.read_bytes() for path in files]
+        calls = self.calls()
+        for cause, rejected, timeout, config, error in (
+            ("unsupported deck", changed + [("bad", "* x\n.control\nwrite x\n.endc\n.end\n")],
+             300, cfg, klt_batch.BatchIncompatible),
+            ("duplicate name", changed + changed[:1], 300, cfg, klt_batch.BatchIncompatible),
+            ("invalid timeout", changed, 7200, cfg, klt_batch.BatchError),
+            ("missing klt", changed, 300, self.cfg(klt=str(self.root / "missing-klt")), klt_batch.KltMissing),
+        ):
+            with self.subTest(cause=cause):
+                with self.assertRaises(error):
+                    runner.run_decks(rejected, self.control, 1, "batch", config, timeout_s=timeout)
+                self.assertEqual(self.calls(), calls)
+                self.assertEqual([path.read_bytes() for path in files], before)
+                self.assertFalse((self.control / "decks" / "bad.spice").exists())
+
+    def test_long_deck_names_keep_measurements_and_evidence_through_a_refused_rerun(self):
+        name_max = os.pathconf(self.logs().parent, "PC_NAME_MAX")
+        last_literal = name_max - len("klt-.request.json")
+        fits = "x" * last_literal
+        long_ascii = "x" * (last_literal + 2)
+        long_unicode = "y" * (last_literal - 1) + "é"  # one byte over the limit
+        jobs = [
+            ("good", self.dwell()),
+            ("retry", self.dwell(temp=-40)),
+            (fits, self.dwell(proc="ss", temp=-40)),
+            (long_ascii, self.dwell(proc="ff", temp=-40)),
+            (long_unicode, self.dwell(proc="fs", temp=-40)),
+        ]
+        expected = {"t_trip": 0.125, "pgdg_end": 0.125}
+        cfg = self.cfg()
+        results = runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        self.assertEqual(list(results), [name for name, _ in jobs])
+        self.assertTrue(all(result == expected for result in results.values()))
+        self.assertEqual(len(self.requests()), 2)
+        evidence = {fits: f"klt-{fits}"}
+        for name in (long_ascii, long_unicode):
+            evidence[name] = "klt.long-" + hashlib.sha256(os.fsencode(name)).hexdigest()
+        stage = self.root / "stage" / "retry+3"
+        for name, stem in evidence.items():
+            self.assertTrue((self.logs() / f"{name}.log").is_file())
+            for kind in ("request", "report"):
+                self.assertEqual((self.logs() / f"{stem}.{kind}.json").read_bytes(),
+                                 (stage / f"{kind}.json").read_bytes())
+
+        self.mode("refuse_some")
+        with mock.patch.dict(os.environ, FAKE_KLT_REFUSE="retry+3"), self.assertRaises(runner.DecksFailed) as caught:
+            runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
+        self.assertEqual(caught.exception.results, {"good": expected})
+        self.assertEqual(caught.exception.failed_jobs, jobs[1:])
+        for name, stem in evidence.items():
+            self.assertFalse((self.logs() / f"{name}.log").exists())
+            self.assertFalse((self.logs() / f"{stem}.report.json").exists())
+            self.assertEqual((self.logs() / f"{stem}.request.json").read_bytes(),
+                             (stage / "request.json").read_bytes())
+            note = (self.logs() / f"{stem}.refused.txt").read_text()
+            self.assertTrue(note.startswith(f"{name}:"))
+            self.assertIn("refused by the fleet", note)
+
+    def test_duplicate_deck_names_are_refused_before_submission(self):
+        with self.assertRaises(klt_batch.BatchIncompatible):
+            runner.run_decks([("d_a", self.dwell()), ("d_a", self.dwell())], self.control, 2, "batch", self.cfg())
+        self.assertEqual(self.calls(), [])
+
+    def test_an_empty_job_list_submits_nothing(self):
+        self.assertEqual(runner.run_decks([], self.control, 8, "batch", self.cfg()), {})
+        self.assertEqual(self.calls(), [])
+
+    def test_the_worker_cap_still_bounds_concurrent_requests(self):
+        jobs = [(f"d_{i}", self.dwell(temp=float(t))) for i, t in enumerate((-40, 27, 125))]   # three requests
+        with mock.patch.object(klt_batch, "ThreadPoolExecutor", wraps=klt_batch.ThreadPoolExecutor) as pool:
+            runner.run_decks(jobs, self.control, 2, "batch", self.cfg(), timeout_s=300)
+        self.assertEqual(pool.call_args.kwargs["max_workers"], 2)
+        self.assertEqual(len(self.requests()), 3)
 
 
 if __name__ == "__main__":
