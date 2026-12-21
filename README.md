@@ -160,12 +160,12 @@ needs `ngspice` and a gf180mcu PDK install):
 ```bash
 python3 sim/run_corners.py --check-env     # is ngspice + the PDK present?
 python3 sim/run_corners.py --list          # experiments, corners, corner sets
-python3 sim/run_corners.py <experiment>    # run the full PVT grid, mint a record
+python3 sim/run_corners.py <experiment> --no-write  # run the full grid locally
 bash sim/selftest.sh                       # prove the harness works end to end
 source sim/env.sh                          # same PDK in an interactive ngspice/xschem
 ```
 
-Every run writes an append-only evidence record under
+Recording runs require the artifact broker and write an append-only evidence record under
 `sim/<experiment-slug>/records/`. The record format is authoritative in
 [`sim/README.md`](sim/README.md); how to run the harness and write a
 testbench is in [`sim/harness/README.md`](sim/harness/README.md).
@@ -221,11 +221,10 @@ full in [issue #292](https://github.com/2AMLogic/gf180-temp-por/issues/292))
 needs: clone this repository, install the prerequisites below, and reproduce
 the full simulation campaign behind
 [`docs/chipalooza/challenge-3-proposal.md`](docs/chipalooza/challenge-3-proposal.md)'s
-§4 spec table from a single command, with no step that only works from this
-repository's already-checked-out state — plus two short named derivation
-commands for five rows that need a manual second step (see "[Mapping the
-proposal's spec table to output
-files](#mapping-the-proposals-spec-table-to-output-files)" below).
+§4 spec table from a single command. Seven simulation rows also cite
+calculations from recorded data. The three commands to reproduce them and
+the layout check for the footprint row are in
+[Mapping the proposal's spec table to output files](#mapping-the-proposals-spec-table-to-output-files).
 
 **Pick the command by what you can reach.** The campaign driver is
 `python3 sim/characterize.py`, and it has two modes:
@@ -238,8 +237,7 @@ files](#mapping-the-proposals-spec-table-to-output-files)" below).
 Recording needs the broker because, per
 [DR-030](spec/decision-records/DR-030-evidence-artifact-store.md), a recorded
 run's raw bytes — the per-corner ngspice logs and the netlist snapshot — go to
-the artifact store, and git keeps only the manifest. The writers fail closed:
-with `$KLT_ARTIFACT_BROKER` unset, every experiment in `make characterize`
+the artifact store. The caller commits the summary and manifest. With `$KLT_ARTIFACT_BROKER` unset, every experiment in `make characterize`
 fails its preflight with exit code 3 before simulating anything (the driver
 tries each in turn, so its summary reads `ENV ERROR` for all of them).
 `--no-write` needs no broker, no `klt` and no fleet access; it is the same
@@ -257,7 +255,7 @@ broker](#checking-one-experiment-without-a-broker)" below.
 | `xschem` | ≥ 3.4.7 | schematic capture / netlist export — **not** needed to run `make check`/`make smoke`/`make characterize` below, which simulate the netlists already committed under `design/netlist/`; only needed to regenerate them | build from source per [`design/README.md`](design/README.md)'s Requirements note (Ubuntu's apt package below 3.4.7 has a netlisting regression) |
 | python3 | ≥ 3.9 | the simulation harness itself | stdlib only — no pip packages needed for `make check`/`make smoke`/`make characterize` (`make check` also needs `klt`, next row) |
 | `klayout-tools` (`klt`) 0.8.0 | pinned in [`layout/toolchain.json`](layout/toolchain.json) | layout DRC/LVS/extraction | `uv tool install --force klayout-tools==0.8.0` — brings the KLayout engine `klt` runs on; the layout flow's full prerequisite list is in [`layout/README.md`](layout/README.md#prerequisites) |
-| artifact broker — `$KLT_ARTIFACT_BROKER` set, and a `klt` with `artifact put` on `PATH` | any `klt` that has `artifact put` | **recording only** — `make characterize` publishes each run's raw bytes to the artifact store and commits a manifest ([DR-030](spec/decision-records/DR-030-evidence-artifact-store.md)); it fails closed, exit 3, without it | fleet workers have it configured; there is no public install. Without it, run the campaign with `--no-write` |
+| artifact broker — `$KLT_ARTIFACT_BROKER` set, and a `klt` with `artifact put` on `PATH` | any `klt` that has `artifact put` | **recording only** — `make characterize` publishes the raw bytes and writes the summary and manifest for the caller to commit ([DR-030](spec/decision-records/DR-030-evidence-artifact-store.md)); it fails closed, exit 3, without it | fleet workers have it configured; there is no public install. Without it, run the campaign with `--no-write` |
 
 The `klt` row is listed for completeness of the open-source flow this project
 uses end to end ([`layout/README.md`](layout/README.md)); its DRC/LVS/extraction
@@ -287,7 +285,7 @@ Run these from the repository root.
 |---|---|---|---|
 | `make check` | `sim/check_append_only.py --base origin/main` (no edited or deleted `sim/` evidence vs `origin/main`) + `sim/build_tb.py --check` (testbench fragments match `design/netlist/` exports) + `signoff/check.py` (CI's evidence-rot gate on the live tree; **needs `klt` on `PATH`**, a grader newer than the pin only warns) + `make test` (`sim/tests`/`layout/tests`/`signoff/tests`/`scripts/tests` unit tests) (headless, no PDK needed) + an explicit environment/PDK report (`sim/run_corners.py --check-env`) | ~25 s (the `signoff/check.py` step is ~1–3 s of it) | non-zero on any failure, including stale signoff evidence, a missing `klt`, PDK or ngspice |
 | `make smoke` | `sim/selftest.sh`: harness unit tests plus a full-PVT-grid (81-point) run of the harness's own acceptance testbench, `sim/smoke-bias/` (an ideal divider, a PDK poly-resistor/nfet bias, and the same vertical-PNP diode the sensing core's CTAT leg is built from) — proves ngspice, the PDK, and the corner-sweep mechanics all actually work, fast | ~3-4 s | non-zero on any failure |
-| `make characterize` | The full campaign behind the proposal's §4 spec table: every **schematic-level** experiment discovered under `sim/*/testbench/` — the full 81-point PVT grid for a deterministic experiment (`sim/run_corners.py`), or the full N≥500-per-binding-point Monte Carlo sweep for one that carries an `"mc"` block (`sim/run_mc.py`) — each minting a new append-only evidence record. **Needs the artifact broker** (prerequisites above); `python3 sim/characterize.py --no-write` is the same campaign for a reviewer without it | see "Fresh-clone dry run" below | the driver exits `3` without the broker (nothing simulated; `make` then exits non-zero); otherwise non-zero if any experiment fails |
+| `make characterize` | The full campaign behind the proposal's §4 spec table: every **schematic-level** experiment discovered under `sim/*/testbench/` — the experiment's full PVT grid for a deterministic experiment (`sim/run_corners.py`), or the full N≥500-per-binding-point Monte Carlo sweep for one that carries an `"mc"` block (`sim/run_mc.py`) — each minting a new append-only evidence record. **Needs the artifact broker** (prerequisites above); `python3 sim/characterize.py --no-write` is the same campaign for a reviewer without it | see "Fresh-clone dry run" below | the driver exits `3` without the broker (nothing simulated; `make` then exits non-zero); otherwise non-zero if any experiment fails |
 
 Both modes are `python3 sim/characterize.py`, a thin driver over the two
 entry points above (`sim/characterize.py`'s module docstring has the full
@@ -296,7 +294,7 @@ of scope — they are triggered by a layout change, not by routine
 characterization, and this project's post-layout re-run already exists as
 separately-recorded evidence). List what a run would do without running it
 (`python3 sim/characterize.py --list`), or run just one experiment
-(`python3 sim/characterize.py --only <slug>`) — both useful for checking one
+(`python3 sim/characterize.py --no-write --only <slug>`) — both useful for checking one
 spec row without paying for the whole campaign.
 
 ### Checking one experiment without a broker
@@ -354,55 +352,44 @@ characterize summary (2.5s total):
 characterize: all experiments passed.
 ```
 
-(Abridged: 79 per-point lines are cut, and `jobs` is half the host's core
+(Abridged: 78 per-point lines are cut, and `jobs` is half the host's core
 count. The per-point lines arrive in completion order, so they are not in
 grid order on a parallel run.)
 
-**Where the numbers are.** Everything a `--no-write` run produces is on your
-terminal; the `evidence : not recorded` line is the harness saying so. Read
-three places, top to bottom:
+**Reading the smoke result.** First confirm `summary (81/81 points ok, …)`
+and exit code `0`. Each `[n/81] ok` line gives one corner's measurements.
+The summary gives their minimum, maximum, mean and spread, the same
+statistics as the recorded grid's “Spread across the grid” table.
 
-- the per-point lines — `[n/81] ok <corner-id> <measurement>=<value> …`, one
-  per PVT point, every measured value at that point;
-- the **`summary` table** — for each measurement, the min, max, mean and
-  spread % across the grid. These are the numbers to compare against a
-  proposal row, and they are the same statistics the committed record's
-  "Spread across the grid" table carries (the record additionally names the
-  corner each min and max was measured at);
-- any **`CHECK FAIL`** lines under the table — one per ratified limit the
-  grid violates, naming the measurement, the limit, the value and the corner.
-  None means every check passed.
+A `CHECK FAIL` line identifies a numerical limit violation. The runner
+checks measurements from successful points only. If a simulation fails,
+the remaining points can produce a summary with no `CHECK FAIL` lines
+and the runner still exits `2`. For a passing grid, require the expected
+point count to succeed and the command to exit `0`. Exit `1` indicates a
+failed numerical check and `3` an environment error. The campaign driver
+returns the highest exit code across its experiments.
 
-The exit code is the verdict: `0` pass, `1` a check failed, `2` a simulation
-failed or did not converge, `3` an environment problem (no `ngspice`, no PDK,
-or — on a recording run — no broker). `characterize.py` exits with the worst
-code any experiment returned.
-
-**For a spec row**, read the experiment slug out of that row's Evidence
-citation (the path component right after `sim/` — see "[Mapping the
-proposal's spec table to output files](#mapping-the-proposals-spec-table-to-output-files)")
-and run `python3 sim/characterize.py --no-write --only <slug>`. That is a
-real circuit, so expect minutes, not seconds: the wall-clock table under
-"Fresh-clone dry run" below has measured examples. The printed `summary`
-table is your copy of the row's evidence; the committed record under
-`sim/<slug>/records/` is what the proposal's number was taken from, and its
-Environment section names the PDK build and netlist it was taken against — a
-difference your run cannot explain from those is worth reporting. A Monte
-Carlo experiment (`por-threshold-mc`, `temp-accuracy-mc`, and their
-`-defect` negative controls) prints a per-binding-point `summary` block in
-the same place — mean, sigma, the `[3σ]` interval and empirical yield per
-measurement — with `[3sigma] FAIL` lines for a violated limit.
+**For a spec row**, use the [mapping below](#mapping-the-proposals-spec-table-to-output-files)
+to identify its source experiment. Run
+`python3 sim/characterize.py --no-write --only <slug>` to repeat its
+schematic simulation. These runs can take minutes. Compare a directly
+measured value with the same statistic in the cited schematic record,
+whose Environment section identifies the PDK build and netlist. For a
+Monte Carlo experiment, check the expected sample count and read each
+binding point's mean, sigma, 3σ interval and empirical yield. A violated
+limit produces a `[3sigma] FAIL` line. For a row that combines measurements
+across points, use the recorded-input commands below.
 
 ### Where results land
 
-A `--no-write` run writes nothing under `sim/` or `manifests/` — its output is
-the terminal text above. The only files it leaves are the generated decks
-under the git-ignored `sim/.work/<experiment-slug>/<record-id>/`, so a
-failing corner can be re-run by hand ([`sim/harness/README.md`](sim/harness/README.md),
-"What a run writes").
+Both modes print a record ID. In a local `--no-write` run, the printed
+`work dir` points to the git-ignored `sim/.work/<experiment-slug>/<record-id>/`.
+For the smoke example it contains 81 generated `.spice` decks and their
+81 raw ngspice `.log` files. Inspect these files to diagnose a point.
+The run leaves the tracked tree untouched.
 
-A recording run (`make characterize`, from a fleet worker with the broker)
-mints one new `<record-id>` per experiment and commits:
+A recording run (`make characterize`, on a fleet worker with the broker)
+also writes the following files per experiment for the caller to commit.
 
 - `sim/<experiment-slug>/records/<record-id>.md` — the append-only summary
   record (the field set [`sim/README.md`](sim/README.md) defines)
@@ -443,43 +430,35 @@ per `sim/README.md`'s append-only rule.
 
 ### Mapping the proposal's spec table to output files
 
-[`docs/chipalooza/challenge-3-proposal.md`](docs/chipalooza/challenge-3-proposal.md)
-§4's Evidence column already names, for every row, the exact
-`sim/<slug>/records/<record-id>.md` file that row's number was measured
-from. Because every recording `make characterize` run mints a **new**
-record-id by design (the append-only rule above), and a `--no-write` run
-mints none, the literal filename in that column is not what your own run
-will reproduce — the stable mapping is the **experiment slug**, the path
-component right after `sim/`. Read the slug out of an Evidence citation
-(e.g. `sim/por-vth/records/...` → `por-vth`), then either look in
-`sim/<that-slug>/records/` for the record your recording run just wrote, or
-find that slug's `=== <slug> ===` block in the terminal output of a
-`--no-write` run and read its `summary` table.
-`python3 sim/run_corners.py --list` / `python3 sim/run_mc.py --list` print
-every slug next to the spec claim it substantiates, and
-`python3 sim/characterize.py --list` prints the same slugs in the order a
-full campaign runs them.
+For directly measured schematic values, take the experiment slug from the
+[proposal's §4 Evidence column](docs/chipalooza/challenge-3-proposal.md).
+For example, `sim/por-vth/records/…` names `por-vth`. Find the experiment
+header and `summary` in your terminal, or open the Markdown record under
+`sim/<slug>/records/` if you recorded the run. Use the ID printed by your
+run. The proposal cites the historical ID. `python3 sim/characterize.py
+--list` lists the schematic experiments. Post-layout values have their own
+cited records.
 
-**Two exceptions**, both disclosed at their row in the proposal's §4 table:
-`sim/temp-accuracy-mc/`'s `-breakdown.md` attribution file (§4.1) and every
-`sim/por-iq/*-derived.md` file (§4.3) are not written directly by
-`make characterize` — each is a second, manual derivation step run against a
-record `make characterize` did mint (`python3
-sim/temp-accuracy-mc/analyze_breakdown.py <record-id> --write` and `python3
-sim/por-iq/analyze_por_iq.py <temp-accuracy-vt-record-id> --write`,
-respectively). **Both take a recorded run as their input**: they read that
-run's raw per-corner logs, which only a recording run produces, so there
-is nothing for them to read after a `--no-write` run — and for a run
-minted since DR-030 they fetch those logs through the artifact broker, like
-every other derived-record tool listed under "New records" in
-[`sim/README.md`](sim/README.md). A reviewer without broker access therefore
-reads the committed `-breakdown.md` / `-derived.md` files (the committed
-record's own numbers, which the proposal's rows quote) rather than
-regenerating them. `por-iq` itself has no `testbench/tb.json` and is not one
-of the slugs `sim/characterize.py --list` enumerates — do not look for it
-there. (§4.4's footprint row is a third exception, but a categorically
-different one: it is layout evidence, regenerated by
-`bash layout/run_checks.sh`, not simulation evidence at all.)
+**Reproducing the derived values.** Seven simulation rows cite calculations
+from recorded measurements. From the repository root, run the commands below
+without `--write` to print the calculations from the committed pre-DR-030
+corner logs. These examples need only Python and the public clone.
+
+| Proposal rows | Command | What to compare |
+|---|---|---|
+| §4.1 PTAT slope, CTAT slope, supply sensitivity | `python3 sim/temp-accuracy-vt/analyze_derived.py 20260801-121458-660d016` | In the [derived record](sim/temp-accuracy-vt/records/20260801-121458-660d016-derived.md), PTAT at 25 °C spans 4.304–4.30756 mV/K. The CTAT endpoint slopes span −1.88424 to −1.82384 mV/°C. The largest peak-to-peak temperature change over the supply window is 0.1216 °C. |
+| §4.1 untrimmed and trimmed temperature error | `python3 sim/temp-accuracy-mc/analyze_breakdown.py 20260802-082345-989ce7a` | The [Monte Carlo record](sim/temp-accuracy-mc/records/20260802-082345-989ce7a.md) gives the 3σ intervals and yields. The [breakdown](sim/temp-accuracy-mc/records/20260802-082345-989ce7a-breakdown.md) attributes the measured spread to the mismatch terms. |
+| §4.3 POR and total quiescent current | `python3 sim/por-iq/analyze_por_iq.py 20260801-121458-660d016` | Compare the [schematic current ranges](sim/por-iq/records/20260801-121458-660d016-por-iq-derived.md). Repeat with ID `20260811-084152-68c0017` for the [post-layout ranges](sim/por-iq/records/20260811-084152-68c0017-por-iq-derived.md). Both use `temp-accuracy-vt` as input. |
+
+Each script reads the source experiment’s `corners/<record-id>/` logs for
+a pre-DR-030 record. For newer records it fetches the logs listed in the
+artifact manifest, which requires broker access. The ID of a `--no-write` run locates only
+scratch files. To save a derived record for a new recorded source ID, add
+`--write`. The `por-iq` calculation has no testbench of its own.
+
+The §4.4 footprint is the eighth row that needs a separate command.
+`bash layout/run_checks.sh` generates [the layout statistics](layout/reports/temp_por_top/stats.json)
+from the layout without a simulation record.
 
 ### Fresh-clone dry run
 
@@ -494,7 +473,7 @@ exact line simulates nothing — every experiment fails its preflight, and the
 driver exits 3. What it was checking — that the driver resolves the PDK and
 discovers every experiment from a fresh clone — is now checked without a
 broker by `python3 sim/characterize.py --no-write --only <slug>`
-([above](#checking-one-experiment-without-a-broker)), which leaves the tree
+([above](#checking-one-experiment-without-a-broker)), which leaves tracked files
 untouched. Where the prose below says the run wrote logs or records into the
 tree, read it as the pre-DR-030 layout; "[Where results land](#where-results-land)"
 is the current one. (When this note was added, the `--no-write` command above,
