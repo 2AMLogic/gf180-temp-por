@@ -500,7 +500,7 @@ tree, read it as the pre-DR-030 layout; "[Where results land](#where-results-lan
 is the current one. (When this note was added, the `--no-write` command above,
 `make smoke` and `make characterize` were each re-run from a `git clone
 --no-local` under `env -i` with the broker stripped: the first two passed,
-and `make characterize` exited 3 having simulated nothing.)
+and `make characterize` simulated nothing and failed on the driver's exit 3.)
 
 Performed against a real `git clone --no-local` of this work into `/tmp`
 (forces an actual file copy, not a hardlinked shortcut back to the
