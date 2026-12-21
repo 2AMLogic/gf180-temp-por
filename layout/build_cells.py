@@ -749,28 +749,28 @@ def _draw_resistor_bank(
 
 
 def _golden_devices(source: str, subckt: str) -> dict[str, dict]:
-    """Parse ``design/netlist/<source>``'s ``<subckt>`` for its MOS devices."""
-    text = (REPO_ROOT / "design" / "netlist" / source).read_text()
+    """Parse the layout source's ``<subckt>`` for its MOS devices."""
+    text = lvsref.golden_text(source)
     return lvsref.parse_devices(lvsref.subckt_body(text, subckt))
 
 
 def _golden_caps(source: str, subckt: str) -> dict[str, dict]:
-    """Parse ``design/netlist/<source>``'s ``<subckt>`` for its MiM caps."""
-    text = (REPO_ROOT / "design" / "netlist" / source).read_text()
+    """Parse the layout source's ``<subckt>`` for its MiM caps."""
+    text = lvsref.golden_text(source)
     return lvsref.parse_capacitors(lvsref.subckt_body(text, subckt))
 
 
 def _golden_resistors(source: str, subckt: str) -> dict[str, dict]:
-    """Parse ``design/netlist/<source>``'s ``<subckt>`` for its poly resistors."""
-    text = (REPO_ROOT / "design" / "netlist" / source).read_text()
+    """Parse the layout source's ``<subckt>`` for its poly resistors."""
+    text = lvsref.golden_text(source)
     return {name: card for name, card in
             lvsref.parse_passives(lvsref.subckt_body(text, subckt)).items()
             if card["kind"] == "resistor"}
 
 
 def _golden_bipolars(source: str, subckt: str) -> dict[str, dict]:
-    """Parse ``design/netlist/<source>``'s ``<subckt>`` for its vertical PNPs."""
-    text = (REPO_ROOT / "design" / "netlist" / source).read_text()
+    """Parse the layout source's ``<subckt>`` for its vertical PNPs."""
+    text = lvsref.golden_text(source)
     return {name: card for name, card in
             lvsref.parse_passives(lvsref.subckt_body(text, subckt)).items()
             if card["kind"] == "bipolar"}
@@ -4165,12 +4165,7 @@ def _temp_core_resistor_bank(
     """
     x0 = _snap(x0)
     y0 = _snap(y0)
-    devices = lvsref.parse_passives(
-        lvsref.subckt_body(
-            (REPO_ROOT / "design" / "netlist" / "temp_core.spice").read_text(),
-            "temp_core",
-        )
-    )
+    devices = _golden_resistors("temp_core.spice", "temp_core")
     order = lvsref.CELLS["temp_core"]["resistors"]
     width = lvsref.to_um(devices[order[0]]["params"]["r_width"])
     plan = []

@@ -17,7 +17,7 @@
 * ---- Forked from ------------------------------------------------------
 *
 * Forked from layout/postlayout/temp_core.spice (sha256
-* 6d280659c21c8b2154ea7a27fc8d74f94e1a7833ec9a6e936c83728925025df5)
+* ffd1cc174eb3978f51e58b0dc53fc4342f1936a1439c67ca8111a9222a695a05)
 *
 * That digest is checked on every CI run by sim/tests/test_postlayout_forks.py:
 * if layout/postlayout/temp_core.spice is regenerated (new layout, new klt)
@@ -123,6 +123,7 @@ vac   pg_fb xdut.pg dc 0 ac 1
 *   terminal on it, R<net>_t<k> the arm between them.
 *   klt 0.8.0, deck gf180mcu,
 *   GDS sha256 bb959a85a179b168...
+* Layout schematic source: layout/netlist/pre-dr031/temp_core.spice (commit ed6f00b887610c21eaaeb8aacffbd121cea361cb)
 * Net names are the schematic's, restored through klt lvs's own net
 *   correspondence -- match, 69/69 nets, every one paired.
 *

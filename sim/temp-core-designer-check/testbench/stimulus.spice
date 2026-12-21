@@ -1,5 +1,15 @@
 * temp-core-designer-check -- stimulus half of the testbench fragment.
 *
+* DR-031 CONVERSION (chopper): this bench used to be a pure `op` sweep. With
+* the chopper the enabled DUTs are clocked, so an operating point is no
+* longer the steady state -- the ring sits at its metastable point and the
+* commutators in whatever static state the cross-coupled NORs resolve to.
+* Every enabled branch is therefore released with an EN step at 20 us
+* (RESETn releasing, the way the top level drives it) and measured as a
+* time average over 500..600 us in tb.json, after the loop, the chopper and
+* the two-pole PTAT filter have settled. The disabled branch is
+* unchanged (EN stays low). The measures are the same quantities as before,
+* as averages, plus the PTAT ripple and the chop frequency.
 * The other half is a verbatim copy of design/netlist/temp_core.spice,
 * appended by build_tb.py to produce tb_temp_core.spice. Edit THIS file (or
 * the schematic), never the generated fragment.
@@ -18,7 +28,7 @@
 *            -> supply sensitivity, as a direct difference against branch 1.
 *   4. xld   a fourth DUT with a 10 Mohm pad load
 *            -> how much the missing output buffer costs, measured rather
-*               than argued (the PTAT node's source impedance is R2).
+*               than argued (the pad sees R2 plus XRPF).
 *   5. xL*   four standalone copies of the trim ladder at codes 0 / 32 / 33 /
 *            63, driven by an ideal 2.5 uA
 *            -> trim range, LSB size and monotonicity across the whole PVT
@@ -26,6 +36,9 @@
 *
 * Absolute-temperature probe: `temper` is not reachable from a measure
 * expression, so it is published as a node voltage (1 V per kelvin).
+*
+* Chop clock probe: v(xdut.ck) is the ring buffer output; tb.json times one
+* period of it for the chop frequency.
 
 Btk tk 0 v='temper + 273.15'
 Rtk tk 0 1G
@@ -35,7 +48,7 @@ Rtk tk 0 1G
 * iq_ua is the conservative number: it includes the 0.5 uA reference that
 * bias_core pushes into the pin (see design/temp_core.md, Iq budget).
 vsup  vdd 0 dc {vdd_val}
-ven   en  0 dc {vdd_val}
+ven   en  0 PWL(0 0 20u 0 20.001u {vdd_val} 1m {vdd_val})
 xdut  vdd 0 ibias en ptat ctat temp_core
 ibref vdd ibias dc 500n
 Rlp   ptat 0 1T
@@ -78,7 +91,7 @@ Rlcd  ctatd 0 1T
 * construction. EN gets its own vdd_nom-referenced driver so this copy is
 * never driven above its own rail.
 vsupn vddn 0 dc {vdd_nom}
-venn  enn  0 dc {vdd_nom}
+venn  enn  0 PWL(0 0 20u 0 20.001u {vdd_nom} 1m {vdd_nom})
 xnom  vddn 0 ibiasn enn ptatn ctatn temp_core
 ibrfn vddn ibiasn dc 500n
 Rlpn  ptatn 0 1T
@@ -94,13 +107,16 @@ Rlcl  ctatl 0 10meg
 * ---- 5. trim ladder, standalone, four codes ---------------------------
 * Same devices and same r_length values as the ladder inside temp_core.
 .subckt trimlad top vss b5 b4 b3 b2 b1 b0
-XR2F  top t5   vss ppolyf_u r_width=2u r_length=2652.6u m=1
-XR2T5 t5  t4   vss ppolyf_u r_width=2u r_length=229.71u m=1
-XR2T4 t4  t3   vss ppolyf_u r_width=2u r_length=114.69u m=1
-XR2T3 t3  t2   vss ppolyf_u r_width=2u r_length=57.18u  m=1
-XR2T2 t2  t1   vss ppolyf_u r_width=2u r_length=28.42u  m=1
-XR2T1 t1  t0   vss ppolyf_u r_width=2u r_length=14.03u  m=1
-XR2T0 t0  vss  vss ppolyf_u r_width=2u r_length=6.85u   m=1
+* Same devices and r_width/r_length as the ladder inside temp_core after
+* DR-031: 4 um wide (every segment 4x the area at the same resistance, the
+* model's width offset included), shorted segments halved against XR2F.
+XR2F  top t5   vss ppolyf_u r_width=4u r_length=5599.03u m=1
+XR2T5 t5  t4   vss ppolyf_u r_width=4u r_length=233.07u m=1
+XR2T4 t4  t3   vss ppolyf_u r_width=4u r_length=116.54u m=1
+XR2T3 t3  t2   vss ppolyf_u r_width=4u r_length=58.28u  m=1
+XR2T2 t2  t1   vss ppolyf_u r_width=4u r_length=29.14u  m=1
+XR2T1 t1  t0   vss ppolyf_u r_width=4u r_length=14.57u  m=1
+XR2T0 t0  vss  vss ppolyf_u r_width=4u r_length=7.29u   m=1
 XSW5  t5  b5 t4  vss nfet_03v3 W=32u L=0.5u nf=1 m=1
 XSW4  t4  b4 t3  vss nfet_03v3 W=32u L=0.5u nf=1 m=1
 XSW3  t3  b3 t2  vss nfet_03v3 W=32u L=0.5u nf=1 m=1
