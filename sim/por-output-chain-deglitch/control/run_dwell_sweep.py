@@ -163,6 +163,16 @@ TDIP_QUANTUM_US = 5.0  # rounded up to a multiple of this
 # backend ignores it.
 BATCH_DECK_TIMEOUT_S = 120
 
+# Paths a re-run is allowed to dirty (see runner.git_describe): this script's
+# own outputs plus its three siblings', which share this control directory's
+# results files, decks/ and logs/. traces/ is the asym probe's -- listed so
+# its regeneration does not mark this sweep's inputs dirty.
+GENERATED = tuple(
+    str((CONTROL_DIR / n).relative_to(REPO_ROOT))
+    for n in ("results.md", "cdg_results.md", "dwell_results.md",
+              "width_results.md", "decks", "logs", "traces")
+)
+
 
 def pin_tdip_us(worst_us: float) -> float:
     """T_dip,min(new) from the slowest measured crossing time. See the module
@@ -451,6 +461,7 @@ def write_results(pdk, ngspice_version, variants, points, probe, ladder,
         f"- ngspice: `{ngspice_version}`",
         f"- PDK: `{pdk.variant}@{pdk.version}` ({pdk.source})",
         f"- harness: `{HARNESS_VERSION}`",
+        f"- git: `{runner.git_describe(REPO_ROOT, GENERATED)}`",
         f"- probe dip: {PROBE_DIP_S * 1e6:g} µs (open-ended — the crossing time,"
         " not the dip, is what is read)",
         f"- stress bias: {dict(BIASES)['stress'] * 1e9:g} nA"
