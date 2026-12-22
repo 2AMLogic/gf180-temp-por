@@ -11,6 +11,10 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ### 2026-12-21
 
+- **PR #826**: test(sim): record the packed dwell sweep run on the batch fleet
+- **PR #822**: fix: make append-only CI check cover artifact manifests
+- **Issue #336** (closed): Run the packed shipped dwell sweep on the batch fleet and record the comparison
+- **Issue #816** (closed): Enforce the append-only rule for artifact manifests in CI
 - **PR #824**: feat(sim): pack the dwell sweep into bounded jobs, replay per deck
 - **PR #823**: docs: document --no-write characterization for broker-less reviewers
 - **PR #821**: fix: correct the README LVS net count and police the root README
