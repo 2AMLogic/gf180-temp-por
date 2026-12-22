@@ -8,7 +8,7 @@ evidence**, graded mechanically rather than read by hand.
 | [`block-manifest.json`](block-manifest.json) | The claim. Declares the block's `kind` and, per T1 checklist item, the evidence envelope that backs it. This is the file the fleet roll-up (`klt signoff --fleet`) consumes. |
 | [`tier-report.json`](tier-report.json) | The verdict. `klt signoff --manifest block-manifest.json --format json` output, committed as an append-only evidence record. |
 | [`evidence/`](evidence/) | Hand-rolled *generic* evidence envelopes — the opt-in wrapper for a record no `klt` verb produces. T1 item 8 accepts one; items 1, 2, 9 and 10 accept one only when it is bound to an audited artifact. Also holds the three audited inventories those envelopes bind to. |
-| [`inventories.py`](inventories.py) | Builds and verifies those inventories (member-file hashes, spec-row to testbench audit). Imported by `check.py`. |
+| [`inventories.py`](inventories.py) | Builds and verifies those inventories (member-file hashes, text assertions on four documentation members, spec-row to testbench audit). Imported by `check.py`. |
 | [`toolchain.json`](toolchain.json) | The `klt` build that **grades** this block, pinned separately from `layout/toolchain.json`'s pin on the build that **produced** the DRC/LVS evidence. |
 | [`check.py`](check.py) | The gate CI runs. Re-grades the tree and fails on any drift from the committed verdict. |
 
@@ -48,8 +48,8 @@ artifact, and there is no partition boundary to declare.
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. See "Item 6" below for why both row sets fail. |
 | 7 | Post-layout verification | **`unmet` / `check_failed`** | `layout/reports/temp_por_top/pex.json`, a `klt pex` report (`--measure-command` mode) on `layout/cells/temp_por_top.gds` against `design/netlist/temp_por_top.spice`: four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 9153 `delta[]` rows, **48 errored** (all `por-brownout`: the schematic leg yields no value for `treassert`, `trel2`, `trel2_last`, `t_reassert_us`, `t_pulse_regen_ms` and `release_chatter_us` at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`); the three cell-level rows `por-reset-pulse`, `por-reset-valid-floor` and `temp-trim-strategy` are covered by two further `klt pex` reports, `layout/reports/por_output_chain/pex.json` (162 corner decks, 1944 `delta[]` rows, 0 errored, status `pass`) and `layout/reports/temp_core/pex.json` (216 corner decks, 4320 rows, 0 errored, status `pass`), each graded `met` when cited alone but **not cited by the manifest**, because `klt signoff` accepts exactly one `klt pex` citation for item 7 (a list grades `invalid_evidence`); the one remaining declared gap (`spec_rows."7"`) is `temp-accuracy-trimmed` (derived, not a `.meas`; [#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). **`body_bias.status` is `unbiased`** (64 PMOS bodies); see the item 7 section below. |
 | 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:14a33fbb…`. **Disclosed exceptions below.** |
-| 9 | Testbenches shipped | **`met`** | `evidence/t1-item-9-testbenches.json`, bound to `evidence/inventory-testbenches.json`: all 29 spec rows classified, every measured row mapped to the committed `testbench/` and `testbench-postlayout/` files of 24 `sim/` experiments (each file hashed, with the testbench's own PVT settings from its `tb.json`), the cold-start invocations from `sim/harness/README.md`, and the PDK pin from `.github/workflows/ci.yml`. **Binding limits below.** |
-| 10 | Repo hygiene | **`met`** | `evidence/t1-item-10-repo-hygiene.json`, bound to `evidence/inventory-repo-hygiene.json`: `README.md`, `LICENSE`, `spec/target-spec.md` and `.github/workflows/ci.yml`, each hashed, with four stated assertions re-checked on every run. **Binding limits below.** |
+| 9 | Testbenches shipped | **`met`** | `evidence/t1-item-9-testbenches.json`, bound to `evidence/inventory-testbenches.json`: all 29 spec rows classified, every measured row mapped to the committed `testbench/` and `testbench-postlayout/` files of 24 `sim/` experiments (each deck, `tb.json` and script hashed, the one testbench `README.md` listed by path, with the testbench's own PVT settings from its `tb.json`), the cold-start invocations from `sim/harness/README.md`, and the PDK pin from `.github/workflows/ci.yml`. **Binding limits below.** |
+| 10 | Repo hygiene | **`met`** | `evidence/t1-item-10-repo-hygiene.json`, bound to `evidence/inventory-repo-hygiene.json`: `LICENSE` and `spec/target-spec.md`, each hashed, and `README.md` and `.github/workflows/ci.yml`, listed by path, with four stated assertions re-checked on every run. **Binding limits below.** |
 | 11 | Power delivery (structural) | **`met`** | `layout/reports/temp_por_top/erc_supply.json` (a `klt erc` supply-spec run) plus `layout/reports/temp_por_top/lvs.json`, whose `net_correspondence` carries both supplies ([#300](https://github.com/2AMLogic/gf180-temp-por/issues/300), `ties[]` added by [#310](https://github.com/2AMLogic/gf180-temp-por/issues/310)). The report has `erc_finding_count: 0` — zero `erc.supply_short`, zero `erc.unconnected_net`, and zero `erc.missing_tie`, with all four declared `ties[]` entries graded `checked` (none `skipped`/degenerate) — pinned to `sha256:fec5706f…` (the committed GDS) and `sha256:7d95fad8…` (the committed spec). The grader reports all four ties as caller-asserted (`ties_checked_by_assertion`), three of them resting on an asserted well (`ties_checked_by_well_assertion`) — this is provenance, not a weaker bar; see `layout/README.md`'s "Item 11" section. **Produced with the released `klt 0.8.0`** (the layout pin since #400; PR #351's operator ruling had first declined to grade item 11 on an unreleased-build run and moved the report onto the released `klt 0.7.0` — see below), with the spec's own declared coverage disclosed below. |
 
 **This report grades fewer items `met` than #145's 10/10, and both are
@@ -247,15 +247,34 @@ No native (`drc`, `lvs`, `erc`) envelope is cited for any of the four.
 **Binding proves the artifact's bytes are the ones the envelope audited. It
 does not prove the artifact is complete or that the files it describes are
 unchanged** — a modified schematic leaves the inventory's own bytes alone. So
-the inventories list **every member file with its sha256**, and
+the inventories list **every member file**, and
 `signoff/inventories.py` rebuilds each from the live tree on every
-`check.py` run and fails, naming the file, on a changed member, a deleted
-one, or a relevant file the inventory does not list. The envelopes
+`check.py` run and fails, naming the file, on a changed hashed member, a
+deleted member, or a relevant file the inventory does not list. The envelopes
 themselves are generated, not written: `check.py` fails on a hand-edited
 summary or provenance. `check.py --regen` rebuilds the inventories,
 envelopes and manifest pins together, and **refuses to write anything when
 the audit fails**, so a `pass` is never recorded over a claim the tree does
 not support.
+
+A member is recorded one of two ways
+([#818](https://github.com/2AMLogic/gf180-temp-por/issues/818)):
+
+| Recorded as | Members | What fails the gate |
+|---|---|---|
+| **Hashed** (`path` + `sha256`) | Schematics, netlists, testbench decks, `tb.json` files, testbench scripts, `sim/pdk.json`, `LICENSE`, `spec/target-spec.md` | Any byte change, until `--regen`. |
+| **Path-only** (`path`, no digest) | `README.md`, `.github/workflows/ci.yml`, `sim/harness/README.md`, `sim/por-brownout-slew/testbench/README.md` | Deleting the file, or removing text the inventory quotes from it: a cold-start command, a required `README.md` heading or the spec link, the CI step that runs `signoff/check.py`, the PDK pin (stored as an extracted value, so moving it fails too). |
+
+The four path-only members are documentation whose wording changes often.
+What the inventories claim about them is their presence and the text quoted
+from them, re-derived on every run; a digest on top of that forced a
+regeneration after each wording edit (measured in #818). **What this gives
+up:** an edit to one of them that keeps the asserted text — for example a
+`ci.yml` change that removes a CI step other than `signoff/check.py` — no
+longer fails this gate and no longer prompts a `--regen`. Reading that diff
+is left to review of the change itself. The set is closed
+(`PATH_ONLY_MEMBERS` in `signoff/inventories.py`): a document added under a
+testbench directory is hashed like any other member.
 
 The audits behind each `pass`:
 
@@ -281,12 +300,17 @@ The audits behind each `pass`:
   `[TBD]` `por-digital-min-vdd`) are listed as such, not as measurements.
   **It does not re-run a testbench or re-derive any measured value**, and it
   does not assert any row passes — the disclosed exceptions under item 8
-  still apply.
+  still apply. `sim/harness/README.md` is a path-only member: each
+  cold-start command must still appear in it, and its other prose is not
+  bound. So is `sim/por-brownout-slew/testbench/README.md`, a narrative file
+  no harness code reads: it must exist, and nothing more is claimed of it.
 - **Item 10.** `LICENSE` contains the Apache License text; `README.md` states
   what the block is, links the spec, has a reproduction section and a
   license section; the spec has anchored rows; CI runs `signoff/check.py`.
-  Because `ci.yml` and the spec are hashed members, editing either requires
-  `--regen` and a look at the diff.
+  `LICENSE` and the spec are hashed members, so editing either requires
+  `--regen` and a look at the diff. `README.md` and `ci.yml` are path-only
+  members: those assertions, and the PDK pin item 9 extracts from `ci.yml`,
+  are what is checked, and an edit that keeps them needs no `--regen`.
 
 Consequence for the fleet roll-up
 ([2AMLogic/2am#956](https://github.com/2AMLogic/2am/issues/956)): `klt

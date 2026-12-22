@@ -51,7 +51,10 @@ all of them (see signoff/README.md, "What the grader cannot check"):
    inventory is complete or whether a file it describes has since changed.
    `signoff/inventories.py` rebuilds each inventory from the live tree and
    `check_anchored_evidence` fails on any changed, missing or newly added
-   member, and on a manifest/envelope/artifact disagreement.
+   member, and on a manifest/envelope/artifact disagreement. Four
+   documentation members (two READMEs under `sim/`, the root README and
+   `ci.yml`) are listed by path and held to text assertions, not to a
+   digest, so a wording edit to one of them is not a change here.
 7. **Quoted LVS counts in the prose match the committed reports.**
    Hand-copied `N devices|nets|pins` aggregates in the live-evidence
    documents drift silently whenever a report is regenerated with new

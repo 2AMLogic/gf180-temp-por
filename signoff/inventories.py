@@ -8,8 +8,8 @@ manifest pins the same `content_hash`. That binding proves the artifact's
 *bytes* are fresh. It proves nothing about whether the artifact is *true*, or
 whether a file the inventory is about has moved underneath it.
 
-So the artifacts bound here are inventories that carry the sha256 of every
-member file, and this module is both their only writer and their verifier:
+So the artifacts bound here are inventories that list every member file, and
+this module is both their only writer and their verifier:
 
 * `build_*` derives an inventory from the tree and **raises** when the audit
   fails (a spec row that claims a measurement but names no committed
@@ -20,6 +20,18 @@ member file, and this module is both their only writer and their verifier:
   it with the committed one, member by member, so a changed, deleted or newly
   added file fails with its name -- even though the inventory's own bytes did
   not change.
+
+A member is recorded one of two ways:
+
+* **hashed** -- `{path, sha256}`. Schematics, netlists, testbench decks,
+  `tb.json` files, testbench scripts, `sim/pdk.json`, `LICENSE` and the spec.
+  Any byte change fails until the inventory is regenerated.
+* **path-only** -- `{path}`, for the four documentation files in
+  `PATH_ONLY_MEMBERS`. What an inventory claims about them is that they
+  exist and carry text the builders re-derive on every run (a cold-start
+  command, a README heading, the CI step that runs `signoff/check.py`, the
+  PDK pin), so removing that text, or the file, still fails; rewording the
+  prose around it does not.
 
 Pure stdlib; no klt, PDK, xschem or ngspice. Nothing here runs a simulation
 or touches `sim/` evidence: `sim/` is only read.
@@ -176,6 +188,24 @@ _COLD_START_NEEDLE = {"<experiment>": "smoke-bias"}
 
 HYGIENE_FILES = ["README.md", "LICENSE", SPEC, CI_WORKFLOW]
 
+# Documentation members listed by path, with no whole-file digest. Each is
+# prose that changes often and that no inventory claim depends on byte for
+# byte. What is claimed about the first three is asserted from their text by
+# the builders below (COLD_START, the README headings, the `signoff/check.py`
+# CI step, `_ci_pdk_pin`); the testbench README is a narrative file no
+# harness code reads, and only its presence is claimed. A digest on top of
+# that only forced a regeneration after every wording edit. Everything else
+# stays hashed, and this set is closed: a new document under a testbench
+# directory is hashed like any other member until it is added here on purpose.
+PATH_ONLY_MEMBERS = frozenset(
+    {
+        "README.md",
+        CI_WORKFLOW,
+        HARNESS_README,
+        "sim/por-brownout-slew/testbench/README.md",
+    }
+)
+
 
 class AuditError(Exception):
     """The tree does not support the claim an inventory would make."""
@@ -197,6 +227,8 @@ def _member(root: Path, rel: str) -> dict:
     path = root / rel
     if not path.is_file():
         raise AuditError(f"{rel}: listed in an inventory but missing")
+    if rel in PATH_ONLY_MEMBERS:
+        return {"path": rel}
     return {"path": rel, "sha256": sha256_file(path)}
 
 
@@ -421,12 +453,26 @@ def build_envelope(root: Path, item: int) -> dict:
             )
         else:
             what = ", ".join(m["path"] for m in inventory["files"]) + " with the stated assertions"
+        path_only = path_only_members(inventory)
+        if path_only:
+            members = (
+                "Every member file is listed, each with its sha256 except these "
+                "documentation members, listed by path only: " + ", ".join(path_only) + ". "
+                "Those are checked for presence and for the text the inventory quotes from "
+                "them, not byte for byte, so a wording edit leaves the inventory unchanged. "
+                "signoff/check.py re-derives the inventory from the live tree, so the bound "
+                "hash proves the inventory is current and the member hashes prove the hashed "
+                "files it describes are."
+            )
+        else:
+            members = (
+                "Every member file is listed with its sha256 and signoff/check.py re-derives "
+                "the inventory from the live tree, so the bound hash proves the inventory is "
+                "current and the member hashes prove the files it describes are."
+            )
         summary = (
-            f"Audited inventory for T1 item {item} ({ITEM_TITLES[item]}): {what}. Every "
-            "member file is listed with its sha256 and signoff/check.py re-derives the "
-            "inventory from the live tree, so the bound hash proves the inventory is current "
-            "and the member hashes prove the files it describes are. It does not run a "
-            "simulation or re-derive any measured value."
+            f"Audited inventory for T1 item {item} ({ITEM_TITLES[item]}): {what}. {members} "
+            "It does not run a simulation or re-derive any measured value."
         )
     return {
         "schema_version": 1,
@@ -464,14 +510,18 @@ def write_all(root: Path = REPO_ROOT) -> dict[int, str]:
     return pins
 
 
-def _member_map(node, prefix: str = "") -> tuple[dict[str, str], object]:
-    """Flatten {path,sha256} members to {section/path: hash}; return the rest."""
-    members: dict[str, str] = {}
+def _member_map(node, prefix: str = "") -> tuple[dict[str, str | None], object]:
+    """Flatten members to {section/path: hash}; return the rest.
+
+    A hashed member is `{path, sha256}`; a path-only one is `{path}` and maps
+    to `None`, so it is still tracked by name.
+    """
+    members: dict[str, str | None] = {}
 
     def walk(value, where: str):
         if isinstance(value, dict):
-            if set(value) == {"path", "sha256"}:
-                members[f"{where}:{value['path']}"] = value["sha256"]
+            if set(value) in ({"path", "sha256"}, {"path"}):
+                members[f"{where}:{value['path']}"] = value.get("sha256")
                 return "<member>"
             return {k: walk(v, f"{where}/{k}") for k, v in value.items()}
         if isinstance(value, list):
@@ -479,6 +529,12 @@ def _member_map(node, prefix: str = "") -> tuple[dict[str, str], object]:
         return value
 
     return members, walk(node, prefix)
+
+
+def path_only_members(inventory: dict) -> list[str]:
+    """Paths an inventory lists without a digest, sorted."""
+    members, _ = _member_map(inventory)
+    return sorted({key.partition(":")[2] for key, digest in members.items() if digest is None})
 
 
 def diff_inventory(committed: dict, rebuilt: dict) -> list[str]:
@@ -491,6 +547,13 @@ def diff_inventory(committed: dict, rebuilt: dict) -> list[str]:
             problems.append(f"{path}: listed in the inventory but no longer in the tree")
         elif key not in old:
             problems.append(f"{path}: in the tree but absent from the inventory")
+        elif (old[key] is None) != (new[key] is None):
+            recorded, expected = (
+                ("without a digest", "hashed") if old[key] is None else ("with a digest", "path-only")
+            )
+            problems.append(
+                f"{path}: the inventory lists it {recorded} but it is now a {expected} member"
+            )
         elif old[key] != new[key]:
             problems.append(f"{path}: changed since it was inventoried")
     if not problems and old_rest != new_rest:
