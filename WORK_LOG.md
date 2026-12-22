@@ -9,6 +9,12 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-22
+
+- **PR #828**: fix(sim): add the - git: provenance line to the dwell sweep report
+- **Issue #508** (closed): run_dwell_sweep.py's dwell_results.md carries no `- git:` provenance line (the fleet-scale fourth of the deglitch control set)
+- **Issue #331** (closed): sim/harness/runner.py: batch (klt sim) execution path so control grids can run off dispatch workers (mechanism question from #321)
+
 ### 2026-12-21
 
 - **PR #826**: test(sim): record the packed dwell sweep run on the batch fleet
