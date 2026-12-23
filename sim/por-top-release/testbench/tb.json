@@ -1,0 +1,71 @@
+{
+  "name": "por-top-release",
+  "description": "Cold start, release and reset-asserted supply current on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid.",
+  "claim": "spec/target-spec.md#por-iq -- supply current with RESETn asserted, on the reset-only assembly. Also DR-010's always-on element on IBIAS and a live release at every point. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
+  "netlist": "tb_por_top_release.spice",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-5",
+    "abstol=1e-15",
+    "vntol=1e-9"
+  ],
+  "analyses": [
+    "tran 10u 30m",
+    "meas tran iq_pre avg i(vsup) from=1.5m to=1.9m",
+    "meas tran vrst_pre find v(resetn) at=1.9m",
+    "meas tran vib_pre find v(xdut.ibias) at=1.9m",
+    "meas tran vref_pre find v(xdut.vref) at=1.9m",
+    "meas tran trel when v(resetn)=1.0 rise=1",
+    "meas tran vrst_post find v(resetn) at=28m",
+    "meas tran vib_post find v(xdut.ibias) at=28m"
+  ],
+  "measure": {
+    "vibias_asserted_v": "vib_pre",
+    "vibias_released_v": "vib_post",
+    "vref_asserted_v": "vref_pre",
+    "resetn_asserted_mv": "vrst_pre*1e3",
+    "resetn_released_v": "vrst_post",
+    "t_release_ms": "trel*1e3",
+    "iq_por_ua": "-iq_pre*1e6"
+  },
+  "checks": {
+    "vibias_asserted_v": {
+      "min": 0.3,
+      "description": "DR-010: the shared IBIAS node sits at a diode drop while reset is asserted."
+    },
+    "resetn_asserted_mv": {
+      "max": 300.0,
+      "description": "No early release: RESETn is still low with the rail settled."
+    },
+    "t_release_ms": {
+      "min": 1.0,
+      "max": 29.0,
+      "description": "Liveness: RESETn releases inside the run."
+    },
+    "resetn_released_v": {
+      "min": 2.8,
+      "description": "spec/target-spec.md#por-drive: the released state is driven to the rail."
+    },
+    "vref_asserted_v": {
+      "min": 1.14,
+      "max": 1.26,
+      "description": "VREF while reset is asserted."
+    },
+    "iq_por_ua": {
+      "max": 3.0,
+      "description": "spec/target-spec.md#por-iq at its ratified 3.0 uA ceiling (DR-018), averaged from 1.5 ms to 1.9 ms."
+    }
+  },
+  "unchecked_measurement_notes": {
+    "vibias_released_v": "IBIAS after release. On temp_por_top it steps down here when temp_core turns on."
+  }
+}

@@ -78,6 +78,21 @@ FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
     # testbench/gen_rung.py (see sim/por-brownout-slew/testbench/README.md);
     # each rung's netlist snapshot freezes the exact fragment that ran.
     "por-brownout-slew": ("tb_por_brownout_slew.spice", ("temp_por_top",)),
+    # #835's reset-only assembly, por_top: the same benches on the three
+    # always-on cells, without temp_core. sim/tests/test_por_top_benches.py
+    # holds each one to its temp_por_top sibling above. The last one instances
+    # the three cells directly so each IBIAS pin can carry an ammeter.
+    "por-top-vth": ("tb_por_top_vth.spice", ("por_top",)),
+    "por-top-ramp-rate": ("tb_por_top_ramp_rate.spice", ("por_top",)),
+    "por-top-brownout": ("tb_por_top_brownout.spice", ("por_top",)),
+    "por-top-brownout-slew": ("tb_por_top_brownout_slew.spice", ("por_top",)),
+    "por-top-brownout-spurious": ("tb_por_top_brownout_spurious.spice", ("por_top",)),
+    "por-top-glitch": ("tb_por_top_glitch.spice", ("por_top",)),
+    "por-top-release": ("tb_por_top_release.spice", ("por_top",)),
+    "por-top-ibias-sharing": (
+        "tb_por_top_ibias_sharing.spice",
+        ("bias_core", "por_comparator", "por_output_chain"),
+    ),
     # #15's Monte Carlo local-mismatch testbenches -- cell-level idealised-bias
     # DUTs (same cells temp-core-designer-check / por-comparator-designer-check
     # use), not the full four-cell assembly: mismatch is a property of these

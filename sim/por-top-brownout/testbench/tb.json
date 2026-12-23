@@ -1,0 +1,73 @@
+{
+  "name": "por-top-brownout",
+  "description": "A 1.0 V / 50 us dip with 1 us edges on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid, and the reset pulse that follows it.",
+  "claim": "spec/target-spec.md#por-reset-pulse -- the regenerated pulse is at least 1 ms on the reset-only assembly. Also records spec/target-spec.md#por-brownout re-assertion at a falling edge outside the row's slew limit, an existing miss (DR-011). Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
+  "netlist": "tb_por_top_brownout.spice",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-4",
+    "abstol=1e-13",
+    "vntol=1e-8",
+    "method=gear"
+  ],
+  "analyses": [
+    "tran 20u 55m",
+    "meas tran vrst_pre find v(resetn) at=19.9m",
+    "meas tran vdd_dip find v(vdd) at=20.03m",
+    "meas tran vrst_dip find v(resetn) at=20.045m",
+    "meas tran treassert when v(resetn)=0.3 fall=1 td=20m",
+    "meas tran trel2 when v(resetn)=1.0 rise=1 td=20.052m",
+    "meas tran trel2_last when v(resetn)=1.0 rise=last td=20.052m",
+    "meas tran vrst_final find v(resetn) at=54.5m"
+  ],
+  "measure": {
+    "resetn_pre_dip_v": "vrst_pre",
+    "vdd_dip_v": "vdd_dip",
+    "resetn_floor_in_dip_mv": "vrst_dip*1e3",
+    "t_reassert_us": "(treassert-20m)*1e6",
+    "t_pulse_regen_ms": "(trel2-treassert)*1e3",
+    "release_chatter_us": "(trel2_last-trel2)*1e6",
+    "resetn_final_v": "vrst_final"
+  },
+  "checks": {
+    "resetn_pre_dip_v": {
+      "min": 2.8,
+      "description": "Sanity: RESETn is released before the dip."
+    },
+    "vdd_dip_v": {
+      "max": 1.05,
+      "description": "Sanity: the dip reached 1.0 V."
+    },
+    "t_reassert_us": {
+      "min": 0.0,
+      "max": 50.0,
+      "description": "Re-assertion within the 50 us dip. EXPECTED TO MISS: the 1 us falling edge is outside the ratified 2.30 mV/us limit (DR-011), and temp_por_top misses it too."
+    },
+    "t_pulse_regen_ms": {
+      "min": 1.0,
+      "description": "spec/target-spec.md#por-reset-pulse: from the instant RESETn re-asserts to the instant it releases again."
+    },
+    "resetn_floor_in_dip_mv": {
+      "max": 100.0,
+      "description": "RESETn 45 us into the dip. EXPECTED TO MISS for the same reason as t_reassert_us; it is not a floor measurement (DR-011)."
+    },
+    "release_chatter_us": {
+      "min": -0.01,
+      "max": 0.01,
+      "description": "No double pulse on the release after the dip."
+    },
+    "resetn_final_v": {
+      "min": 2.8,
+      "description": "RESETn is back at a released high by the end of the run."
+    }
+  }
+}

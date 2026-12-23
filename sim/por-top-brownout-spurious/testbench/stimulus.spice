@@ -1,0 +1,50 @@
+* por-top-brownout-spurious -- stimulus half of the testbench fragment.
+*
+* The other half is design/netlist/por_top.spice, appended by
+* sim/build_tb.py. That file carries all three cells of the reset-only
+* assembly (bias_core, por_comparator, por_output_chain). Edit THIS file
+* (or the schematics), never the generated fragment.
+*
+* Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
+* harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c.
+*
+* Same rail, same RESETn load and same measurements as sim/por-brownout-spurious/, whose
+* stimulus header gives the reasons for each. Two things differ: the DUT
+* is the three-port por_top, and the PTAT and CTAT pad loads are gone
+* with the pads. sim/tests/test_por_top_benches.py checks that nothing
+* else does.
+*
+* Records DR-013's finding on por_top: on dips falling in 0.3 ms and 1.0 ms,
+* POR_RAW asserts while the rail is still above the ratified release
+* threshold. temp_por_top has this miss, and it is listed as existing.
+
+vb1 vddb1 0 PWL(
++ 0        0
++ 1m       {vdd_val}
++ 20m      {vdd_val}
++ 20.3m    1.0
++ 20.35m   1.0
++ 20.65m   {vdd_val}
++ )
+Crnb1 resetnb1 0 5p
+xb1 vddb1 0 resetnb1 por_top
+vb3 vddb3 0 PWL(
++ 0        0
++ 1m       {vdd_val}
++ 20m      {vdd_val}
++ 21.0m    1.0
++ 21.05m   1.0
++ 22.05m   {vdd_val}
++ )
+Crnb3 resetnb3 0 5p
+xb3 vddb3 0 resetnb3 por_top
+vb6 vddb6 0 PWL(
++ 0        0
++ 1m       {vdd_val}
++ 20m      {vdd_val}
++ 23.0m    1.0
++ 23.05m   1.0
++ 26.05m   {vdd_val}
++ )
+Crnb6 resetnb6 0 5p
+xb6 vddb6 0 resetnb6 por_top

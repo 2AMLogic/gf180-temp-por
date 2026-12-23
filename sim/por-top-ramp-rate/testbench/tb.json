@@ -1,0 +1,209 @@
+{
+  "name": "por-top-ramp-rate",
+  "description": "Supply ramps at 1 V/s, 10 V/s, 0.1 V/us and 1 V/us on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid: RESETn low from 0 V, released once, no early release, and valid-low over the whole ramp.",
+  "claim": "spec/target-spec.md#por-ramp-rate and spec/target-spec.md#por-reset-valid-floor -- both ratified ramp endpoints and one decade inside each, on the reset-only assembly. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
+  "netlist": "tb_por_top_ramp_rate.spice",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-4",
+    "abstol=1e-13",
+    "vntol=1e-8",
+    "method=gear"
+  ],
+  "analyses": [
+    "tran 2m 3.7",
+    "meas tran trel1 when v(resetnr1)=1.0 rise=1",
+    "meas tran trel1_last when v(resetnr1)=1.0 rise=last",
+    "meas tran vddrel1 find v(vddr1) when v(resetnr1)=1.0 rise=1",
+    "meas tran rst1_at1v find v(resetnr1) at=1.0",
+    "meas tran rst1_at2v find v(resetnr1) at=2.0",
+    "meas tran trel2 when v(resetnr2)=1.0 rise=1",
+    "meas tran trel2_last when v(resetnr2)=1.0 rise=last",
+    "meas tran vddrel2 find v(vddr2) when v(resetnr2)=1.0 rise=1",
+    "meas tran rst2_at1v find v(resetnr2) at=0.1",
+    "meas tran rst2_at2v find v(resetnr2) at=0.2",
+    "meas tran trel3 when v(resetnr3)=1.0 rise=1",
+    "meas tran trel3_last when v(resetnr3)=1.0 rise=last",
+    "meas tran vddrel3 find v(vddr3) when v(resetnr3)=1.0 rise=1",
+    "meas tran rst3_at1v find v(resetnr3) at=10u",
+    "meas tran rst3_at2v find v(resetnr3) at=20u",
+    "meas tran trel4 when v(resetnr4)=1.0 rise=1",
+    "meas tran trel4_last when v(resetnr4)=1.0 rise=last",
+    "meas tran vddrel4 find v(vddr4) when v(resetnr4)=1.0 rise=1",
+    "meas tran rst4_at1v find v(resetnr4) at=1u",
+    "meas tran rst4_at2v find v(resetnr4) at=2u",
+    "meas tran vref_rel4 find v(xr4.vref) when v(resetnr4)=1.0 rise=1",
+    "meas tran biasok_rel4 find v(xr4.bias_ok) when v(resetnr4)=1.0 rise=1"
+  ],
+  "measure": {
+    "vddrel_1vs_v": "vddrel1",
+    "vddrel_10vs_v": "vddrel2",
+    "vddrel_100kvs_v": "vddrel3",
+    "vddrel_1mvs_v": "vddrel4",
+    "chatter_1vs_us": "(trel1_last-trel1)*1e6",
+    "chatter_10vs_us": "(trel2_last-trel2)*1e6",
+    "chatter_100kvs_us": "(trel3_last-trel3)*1e6",
+    "chatter_1mvs_us": "(trel4_last-trel4)*1e6",
+    "resetn_at_1v_1vs_mv": "rst1_at1v*1e3",
+    "resetn_at_2v_1vs_mv": "rst1_at2v*1e3",
+    "resetn_at_1v_10vs_mv": "rst2_at1v*1e3",
+    "resetn_at_2v_10vs_mv": "rst2_at2v*1e3",
+    "resetn_at_1v_100kvs_mv": "rst3_at1v*1e3",
+    "resetn_at_2v_100kvs_mv": "rst3_at2v*1e3",
+    "resetn_at_1v_1mvs_mv": "rst4_at1v*1e3",
+    "resetn_at_2v_1mvs_mv": "rst4_at2v*1e3",
+    "t_release_1vs_ms": "trel1*1e3",
+    "t_release_10vs_ms": "trel2*1e3",
+    "t_release_100kvs_ms": "trel3*1e3",
+    "t_release_1mvs_ms": "trel4*1e3",
+    "vref_at_rel_1mvs_v": "vref_rel4",
+    "biasok_at_rel_1mvs_v": "biasok_rel4",
+    "floor_ratio_1vs": "maximum(v(resetnr1)*(time lt trel1-1e-4)*(v(vddr1) gt 1e-3)/(v(vddr1)+1e-9))",
+    "floor_ratio_10vs": "maximum(v(resetnr2)*(time lt trel2-1e-4)*(v(vddr2) gt 1e-3)/(v(vddr2)+1e-9))",
+    "floor_ratio_100kvs": "maximum(v(resetnr3)*(time lt trel3-1e-4)*(v(vddr3) gt 1e-3)/(v(vddr3)+1e-9))",
+    "floor_ratio_1mvs": "maximum(v(resetnr4)*(time lt trel4-1e-4)*(v(vddr4) gt 1e-3)/(v(vddr4)+1e-9))",
+    "floor_mv_1vs": "maximum(v(resetnr1)*(time lt trel1-1e-4))*1e3",
+    "floor_mv_10vs": "maximum(v(resetnr2)*(time lt trel2-1e-4))*1e3",
+    "floor_mv_100kvs": "maximum(v(resetnr3)*(time lt trel3-1e-4))*1e3",
+    "floor_mv_1mvs": "maximum(v(resetnr4)*(time lt trel4-1e-4))*1e3"
+  },
+  "checks": {
+    "vddrel_1vs_v": {
+      "min": 2.47,
+      "max": 3.7,
+      "description": "spec/target-spec.md#por-ramp-rate at 1 V/s (slow limit), no early release: the rail when RESETn releases is at or above the ratified minimum release threshold."
+    },
+    "vddrel_10vs_v": {
+      "min": 2.47,
+      "max": 3.7,
+      "description": "spec/target-spec.md#por-ramp-rate at 10 V/s, no early release: the rail when RESETn releases is at or above the ratified minimum release threshold."
+    },
+    "vddrel_100kvs_v": {
+      "min": 2.47,
+      "max": 3.7,
+      "description": "spec/target-spec.md#por-ramp-rate at 0.1 V/us, no early release: the rail when RESETn releases is at or above the ratified minimum release threshold."
+    },
+    "vddrel_1mvs_v": {
+      "min": 2.47,
+      "max": 3.7,
+      "description": "spec/target-spec.md#por-ramp-rate at 1 V/us (fast limit), no early release: the rail when RESETn releases is at or above the ratified minimum release threshold."
+    },
+    "chatter_1vs_us": {
+      "min": -0.001,
+      "max": 0.001,
+      "description": "No double pulse at 1 V/s (slow limit): the first and last rising crossings of RESETn coincide."
+    },
+    "chatter_10vs_us": {
+      "min": -0.001,
+      "max": 0.001,
+      "description": "No double pulse at 10 V/s: the first and last rising crossings of RESETn coincide."
+    },
+    "chatter_100kvs_us": {
+      "min": -0.001,
+      "max": 0.001,
+      "description": "No double pulse at 0.1 V/us: the first and last rising crossings of RESETn coincide."
+    },
+    "chatter_1mvs_us": {
+      "min": -0.001,
+      "max": 0.001,
+      "description": "No double pulse at 1 V/us (fast limit): the first and last rising crossings of RESETn coincide."
+    },
+    "resetn_at_1v_1vs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 1 V, at 1 V/s (slow limit)."
+    },
+    "resetn_at_2v_1vs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 2 V, at 1 V/s (slow limit)."
+    },
+    "resetn_at_1v_10vs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 1 V, at 10 V/s."
+    },
+    "resetn_at_2v_10vs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 2 V, at 10 V/s."
+    },
+    "resetn_at_1v_100kvs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 1 V, at 0.1 V/us."
+    },
+    "resetn_at_2v_100kvs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 2 V, at 0.1 V/us."
+    },
+    "resetn_at_1v_1mvs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 1 V, at 1 V/us (fast limit)."
+    },
+    "resetn_at_2v_1mvs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 2 V, at 1 V/us (fast limit)."
+    },
+    "t_release_1vs_ms": {
+      "min": 1.0,
+      "max": 3600.0,
+      "description": "Liveness at 1 V/s (slow limit): RESETn does release inside the run."
+    },
+    "t_release_10vs_ms": {
+      "min": 1.0,
+      "max": 3600.0,
+      "description": "Liveness at 10 V/s: RESETn does release inside the run."
+    },
+    "t_release_100kvs_ms": {
+      "min": 1.0,
+      "max": 3600.0,
+      "description": "Liveness at 0.1 V/us: RESETn does release inside the run."
+    },
+    "t_release_1mvs_ms": {
+      "min": 1.0,
+      "max": 3600.0,
+      "description": "Liveness at 1 V/us (fast limit): RESETn does release inside the run."
+    },
+    "floor_ratio_1vs": {
+      "max": 0.1,
+      "description": "spec/target-spec.md#por-reset-valid-floor, ratio limb, at 1 V/s (slow limit): the largest V(RESETn)/VDD from a 1 mV rail to 100 us before release."
+    },
+    "floor_ratio_10vs": {
+      "max": 0.1,
+      "description": "spec/target-spec.md#por-reset-valid-floor, ratio limb, at 10 V/s: the largest V(RESETn)/VDD from a 1 mV rail to 100 us before release."
+    },
+    "floor_ratio_100kvs": {
+      "max": 0.1,
+      "description": "spec/target-spec.md#por-reset-valid-floor, ratio limb, at 0.1 V/us: the largest V(RESETn)/VDD from a 1 mV rail to 100 us before release."
+    },
+    "floor_ratio_1mvs": {
+      "max": 0.1,
+      "description": "spec/target-spec.md#por-reset-valid-floor, ratio limb, at 1 V/us (fast limit): the largest V(RESETn)/VDD from a 1 mV rail to 100 us before release."
+    },
+    "floor_mv_1vs": {
+      "max": 300.0,
+      "description": "spec/target-spec.md#por-reset-valid-floor, absolute limb, at 1 V/s (slow limit): the largest V(RESETn) from power-on to 100 us before release."
+    },
+    "floor_mv_10vs": {
+      "max": 300.0,
+      "description": "spec/target-spec.md#por-reset-valid-floor, absolute limb, at 10 V/s: the largest V(RESETn) from power-on to 100 us before release."
+    },
+    "floor_mv_100kvs": {
+      "max": 300.0,
+      "description": "spec/target-spec.md#por-reset-valid-floor, absolute limb, at 0.1 V/us: the largest V(RESETn) from power-on to 100 us before release."
+    },
+    "floor_mv_1mvs": {
+      "max": 300.0,
+      "description": "spec/target-spec.md#por-reset-valid-floor, absolute limb, at 1 V/us (fast limit): the largest V(RESETn) from power-on to 100 us before release."
+    }
+  },
+  "unchecked_measurement_notes": {
+    "vref_at_rel_1mvs_v": "VREF at the fast-limit release, context for vddrel_1mvs_v.",
+    "biasok_at_rel_1mvs_v": "BIAS_OK at the fast-limit release, context for vddrel_1mvs_v."
+  }
+}

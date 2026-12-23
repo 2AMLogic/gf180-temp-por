@@ -38,6 +38,10 @@ def committed_netlists() -> dict[str, str]:
     return {p.stem: p.read_text() for p in sorted(NETLIST_DIR.glob("*.spice"))}
 
 
+def reset_top_deck(*instances: str) -> str:
+    return "\n".join((".subckt por_top VDD VSS RESETn", *instances, ".ends")) + "\n"
+
+
 def top_deck(instance: str) -> str:
     return (
         ".subckt temp_por_top VDD VSS PTAT CTAT RESETn\n"
@@ -64,6 +68,14 @@ class SymbolAndSchematicTest(unittest.TestCase):
         self.assertEqual(
             netlist.symbol_pins(netlist.TOP_CELL), netlist.RATIFIED_TOP_PORTS
         )
+
+    def test_reset_top_symbol_pins_are_the_three_pad_variant(self):
+        self.assertEqual(
+            netlist.symbol_pins(netlist.RESET_TOP_CELL), ["VDD", "VSS", "RESETn"]
+        )
+
+    def test_cells_lists_both_tops_first(self):
+        self.assertEqual(netlist.cells(), ["temp_por_top", "por_top", *SUB_CELLS])
 
     def test_symbol_pins_match_schematic_ports_for_every_cell(self):
         for cell in netlist.cells():
@@ -253,6 +265,74 @@ class CheckInvariantsTest(unittest.TestCase):
         }
         failures = "\n".join(netlist.check_invariants(netlists))
         self.assertIn("drifted from the ratified interface", failures)
+
+
+class ResetTopInvariantsTest(unittest.TestCase):
+    """por_top (DR-034), checked on the committed netlists with one edit each."""
+
+    ROWS = {
+        "bias_core": "xbias VDD VSS IBIAS VREF BIAS_OK bias_core",
+        "por_comparator": "xcmp VDD VSS IBIAS VREF BIAS_OK POR_RAW por_comparator",
+        "por_output_chain": "xpor VDD VSS IBIAS POR_RAW RESETn por_output_chain",
+    }
+
+    def failures(self, deck: str) -> list[str]:
+        return netlist.check_invariants({**committed_netlists(), "por_top": deck})
+
+    def test_the_synthetic_deck_passes_unedited(self):
+        self.assertEqual(self.failures(reset_top_deck(*self.ROWS.values())), [])
+
+    def test_the_sub_circuits_are_the_ones_temp_por_top_carries(self):
+        committed = committed_netlists()
+        for cell in self.ROWS:
+            self.assertEqual(
+                netlist._subckt_body(committed["por_top"], cell),
+                netlist._subckt_body(committed["temp_por_top"], cell),
+                cell,
+            )
+
+    def test_each_missing_cell_is_reported(self):
+        for cell in self.ROWS:
+            rows = [row for name, row in self.ROWS.items() if name != cell]
+            self.assertEqual(
+                self.failures(reset_top_deck(*rows)), [f"{cell}: not instantiated in por_top"]
+            )
+
+    def test_temp_core_in_the_reset_top_is_reported(self):
+        deck = reset_top_deck(
+            *self.ROWS.values(), "xtemp VDD VSS IBIAS RESETn PTAT CTAT temp_core"
+        )
+        self.assertEqual(
+            self.failures(deck),
+            ["temp_core: instantiated in por_top, which must not contain it"],
+        )
+
+    def test_a_second_copy_of_a_cell_is_reported(self):
+        deck = reset_top_deck(
+            *self.ROWS.values(), "xpor2 VDD VSS IBIAS POR_RAW NC por_output_chain"
+        )
+        self.assertEqual(
+            self.failures(deck),
+            ["por_output_chain: instantiated 2 times in por_top, expected 1"],
+        )
+
+    def test_net_count_mismatch_is_reported(self):
+        rows = {**self.ROWS, "bias_core": "xbias VDD VSS IBIAS VREF bias_core"}
+        failures = "\n".join(self.failures(reset_top_deck(*rows.values())))
+        self.assertIn("por_top: instance xbias of bias_core connects 4 nets", failures)
+
+    def test_a_reset_top_cannot_stand_in_for_temp_por_top(self):
+        """A cell only por_top instances still fails the temp_por_top check."""
+        committed = committed_netlists()
+        committed["temp_por_top"] = top_deck(self.ROWS["bias_core"])
+        failures = netlist.check_invariants(committed)
+        for cell in ("por_comparator", "por_output_chain", "temp_core"):
+            self.assertIn(f"{cell}: not instantiated in temp_por_top", failures)
+
+    def test_pinout_drift_is_reported(self):
+        deck = reset_top_deck(*self.ROWS.values()).replace("VSS RESETn", "VSS PTAT RESETn", 1)
+        failures = "\n".join(self.failures(deck))
+        self.assertIn("por_top: top-level pinout drifted from the ratified interface", failures)
 
 
 if __name__ == "__main__":

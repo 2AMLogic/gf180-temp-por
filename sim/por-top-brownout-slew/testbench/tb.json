@@ -1,0 +1,81 @@
+{
+  "name": "por-top-brownout-slew",
+  "description": "A 1.0 V / 50 us dip falling at 2.30 mV/us on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid.",
+  "claim": "spec/target-spec.md#por-brownout -- a dip at the ratified falling-slew limit re-asserts RESETn during the dip on the reset-only assembly. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
+  "netlist": "tb_por_top_brownout_slew.spice",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-4",
+    "abstol=1e-13",
+    "vntol=1e-8",
+    "method=gear"
+  ],
+  "analyses": [
+    "tran 20u 22.397m",
+    "meas tran vrst_pre find v(resetn) at=19.9m",
+    "let bok_r = v(xdut.bias_ok)/(v(vdd)+0.001)",
+    "let rst_r = v(resetn)/(v(vdd)+0.001)",
+    "let praw_r = v(xdut.por_raw)/(v(vdd)+0.001)",
+    "meas tran rst_r_min_overall min rst_r from=20m to=22.397m",
+    "meas tran vdd_settled find v(vdd) at=19.9m",
+    "  meas tran bok_r_min_hi min bok_r from=20m to=21.1935m",
+    "  meas tran rst_r_min_hi min rst_r from=20m to=21.1935m",
+    "  meas tran praw_r_min_hi min praw_r from=20m to=21.1935m",
+    "  meas tran vrst_floor_hi find v(resetn) at=21.1885m",
+    "  meas tran vdd_dip_hi find v(vdd) at=21.1685m",
+    "  meas tran bok_r_min_nom min bok_r from=20m to=21.05m",
+    "  meas tran rst_r_min_nom min rst_r from=20m to=21.05m",
+    "  meas tran praw_r_min_nom min praw_r from=20m to=21.05m",
+    "  meas tran vrst_floor_nom find v(resetn) at=21.045m",
+    "  meas tran vdd_dip_nom find v(vdd) at=21.025m",
+    "  meas tran bok_r_min_lo min bok_r from=20m to=20.9065m",
+    "  meas tran rst_r_min_lo min rst_r from=20m to=20.9065m",
+    "  meas tran praw_r_min_lo min praw_r from=20m to=20.9065m",
+    "  meas tran vrst_floor_lo find v(resetn) at=20.9015m",
+    "  meas tran vdd_dip_lo find v(vdd) at=20.8815m"
+  ],
+  "measure": {
+    "resetn_pre_dip_v": "vrst_pre",
+    "vdd_dip_v": "vdd_settled gt 3.465 ? vdd_dip_hi : vdd_settled gt 3.135 ? vdd_dip_nom : vdd_dip_lo",
+    "bias_ok_ratio_min_in_dip": "vdd_settled gt 3.465 ? bok_r_min_hi : vdd_settled gt 3.135 ? bok_r_min_nom : bok_r_min_lo",
+    "resetn_ratio_min_in_dip": "vdd_settled gt 3.465 ? rst_r_min_hi : vdd_settled gt 3.135 ? rst_r_min_nom : rst_r_min_lo",
+    "por_raw_ratio_min_in_dip": "vdd_settled gt 3.465 ? praw_r_min_hi : vdd_settled gt 3.135 ? praw_r_min_nom : praw_r_min_lo",
+    "resetn_ratio_min_overall": "rst_r_min_overall",
+    "resetn_floor_in_dip_mv": "(vdd_settled gt 3.465 ? vrst_floor_hi : vdd_settled gt 3.135 ? vrst_floor_nom : vrst_floor_lo)*1e3"
+  },
+  "checks": {
+    "resetn_pre_dip_v": {
+      "min": 2.8,
+      "description": "Sanity: RESETn is released before the dip."
+    },
+    "vdd_dip_v": {
+      "max": 1.05,
+      "description": "Sanity: the dip reached 1.0 V."
+    },
+    "bias_ok_ratio_min_in_dip": {
+      "max": 0.5,
+      "description": "BIAS_OK falls during the dip instead of riding the rail as a false valid (DR-011)."
+    },
+    "resetn_ratio_min_in_dip": {
+      "max": 0.1,
+      "description": "spec/target-spec.md#por-brownout: RESETn reaches the valid-low ratio (0.1 x VDD) during the dip."
+    },
+    "resetn_ratio_min_overall": {
+      "max": 0.15,
+      "description": "Attribution: RESETn reaches a near-valid low somewhere in the dip or on the recovery edge."
+    }
+  },
+  "unchecked_measurement_notes": {
+    "por_raw_ratio_min_in_dip": "The comparator's own decision during the dip, for attribution.",
+    "resetn_floor_in_dip_mv": "RESETn 45 us into the 1.0 V dwell."
+  }
+}

@@ -8,8 +8,9 @@
 Every ``design/*.sch`` cell is netlisted **as a ``.subckt``** (never as a flat
 deck) into ``design/netlist/<cell>.spice``:
 
-* ``temp_por_top.spice`` carries the whole hierarchy -- the top cell plus every
-  sub-circuit definition it instantiates.
+* a top cell's file (``temp_por_top.spice``, ``por_top.spice``) carries its
+  whole hierarchy -- the top cell plus every sub-circuit definition it
+  instantiates.
 * each sub-circuit also gets its own single-``.subckt`` file, so a testbench can
   target one half of the block without dragging in the rest.
 
@@ -59,6 +60,25 @@ TOP_CELL = "temp_por_top"
 # DR-003 is the reason there is nothing else: fixed >=1 ms pulse, no config pins.
 RATIFIED_TOP_PORTS = ["VDD", "VSS", "PTAT", "CTAT", "RESETn"]
 
+# The reset-only variant (DR-034): the same always-on cells without temp_core,
+# so no PTAT or CTAT port. Unlike TOP_CELL, which must instance every
+# sub-circuit in design/, it names its cells: one of each, and no others.
+RESET_TOP_CELL = "por_top"
+RESET_TOP_PORTS = ["VDD", "VSS", "RESETn"]
+RESET_TOP_CELLS = ["bias_core", "por_comparator", "por_output_chain"]
+
+#: top cell -> (its port list, the decision records that fix it)
+TOP_PINOUTS = {
+    TOP_CELL: (
+        RATIFIED_TOP_PORTS,
+        "DR-001 supply pair, DR-002 PTAT/CTAT, DR-003 no config pins, DR-004 RESETn",
+    ),
+    RESET_TOP_CELL: (
+        RESET_TOP_PORTS,
+        "DR-034 three-pad variant; DR-001 supply pair, DR-004 RESETn",
+    ),
+}
+
 SYM_PIN_RE = re.compile(r"^B\s+\d+\s+\S+\s+\S+\s+\S+\s+\S+\s*\{(.*)\}\s*$")
 SCH_PIN_RE = re.compile(r"^C\s+\{devices/(i|o|io)pin\.sym\}\s+.*?\{(.*)\}\s*$")
 
@@ -68,11 +88,12 @@ class ExportError(RuntimeError):
 
 
 def cells() -> list[str]:
-    """All cells in design/, top level first then sub-circuits alphabetically."""
+    """All cells in design/, top levels first then sub-circuits alphabetically."""
     names = sorted(p.stem for p in DESIGN_DIR.glob("*.sch"))
-    if TOP_CELL not in names:
-        raise ExportError(f"{DESIGN_DIR}/{TOP_CELL}.sch is missing")
-    return [TOP_CELL] + [n for n in names if n != TOP_CELL]
+    for top in TOP_PINOUTS:
+        if top not in names:
+            raise ExportError(f"{DESIGN_DIR}/{top}.sch is missing")
+    return list(TOP_PINOUTS) + [n for n in names if n not in TOP_PINOUTS]
 
 
 def xschem_env() -> dict[str, str]:
@@ -174,20 +195,20 @@ def subckt_ports(netlist: str, cell: str) -> list[str]:
         raise ExportError(f".subckt {cell} not found in its own netlist") from exc
 
 
-def instance_lines(netlist: str, cell: str) -> list[list[str]]:
-    """Instance lines of `cell` inside the top-level .subckt block.
+def instance_lines(netlist: str, cell: str, top: str = TOP_CELL) -> list[list[str]]:
+    """Instance lines of `cell` inside the ``.subckt <top>`` block.
 
     Sits on the same shared parser as :func:`subckt_ports` above --
     ``layout/lvs_reference.py``'s ``subckt_body`` -- so the scan is scoped to
-    ``.subckt temp_por_top`` (an ``X`` card inside some other ``.subckt``
+    ``.subckt <top>`` (an ``X`` card inside some other ``.subckt``
     definition in the same file cannot satisfy the instantiation invariant),
     ``+`` continuations are already joined, and ``key=value`` instance
     parameters are stripped: every returned row is ``[instance, *nets, cell]``.
     """
     try:
-        body = _subckt_body(netlist, TOP_CELL)
+        body = _subckt_body(netlist, top)
     except _LvsReferenceError as exc:
-        raise ExportError(f".subckt {TOP_CELL} not found in its own netlist") from exc
+        raise ExportError(f".subckt {top} not found in its own netlist") from exc
     found: list[list[str]] = []
     for line in body:
         tokens = line.split()
@@ -203,15 +224,19 @@ def check_invariants(netlists: dict[str, str]) -> list[str]:
     """Pinout / port-order invariants. Returns a list of failure messages."""
     failures: list[str] = []
 
-    top_ports = subckt_ports(netlists[TOP_CELL], TOP_CELL)
-    if top_ports != RATIFIED_TOP_PORTS:
-        failures.append(
-            f"top-level pinout drifted from the ratified interface:\n"
-            f"    expected: {RATIFIED_TOP_PORTS}\n"
-            f"    netlist:  {top_ports}\n"
-            f"  (DR-001 supply pair, DR-002 PTAT/CTAT, DR-003 no config pins,"
-            f" DR-004 RESETn)"
-        )
+    # A dict without a top can only come from a caller that built it by hand:
+    # cells() refuses to export when any top's schematic is missing.
+    tops = [TOP_CELL] + [t for t in TOP_PINOUTS if t != TOP_CELL and t in netlists]
+    for top in tops:
+        expected, records = TOP_PINOUTS[top]
+        top_ports = subckt_ports(netlists[top], top)
+        if top_ports != expected:
+            failures.append(
+                f"{top}: top-level pinout drifted from the ratified interface:\n"
+                f"    expected: {expected}\n"
+                f"    netlist:  {top_ports}\n"
+                f"  ({records})"
+            )
 
     for cell, netlist in netlists.items():
         ports = subckt_ports(netlist, cell)
@@ -239,22 +264,32 @@ def check_invariants(netlists: dict[str, str]) -> list[str]:
                 f"    .subckt:    {ports}"
             )
 
-    top = netlists[TOP_CELL]
-    for cell in netlists:
-        if cell == TOP_CELL:
-            continue
-        instances = instance_lines(top, cell)
-        if not instances:
-            failures.append(f"{cell}: not instantiated in {TOP_CELL}")
-            continue
-        width = len(subckt_ports(netlists[cell], cell))
-        for tokens in instances:
-            nets = tokens[1:-1]
-            if len(nets) != width:
-                failures.append(
-                    f"{TOP_CELL}: instance {tokens[0]} of {cell} connects "
-                    f"{len(nets)} nets, but {cell} has {width} ports"
-                )
+    for top in tops:
+        # temp_por_top must instance every sub-circuit in design/, so a cell
+        # nobody uses fails here. por_top must instance exactly its own list.
+        required = (
+            RESET_TOP_CELLS
+            if top == RESET_TOP_CELL
+            else [c for c in netlists if c not in TOP_PINOUTS]
+        )
+        for cell in required:
+            instances = instance_lines(netlists[top], cell, top)
+            if not instances:
+                failures.append(f"{cell}: not instantiated in {top}")
+                continue
+            if top == RESET_TOP_CELL and len(instances) != 1:
+                failures.append(f"{cell}: instantiated {len(instances)} times in {top}, expected 1")
+            width = len(subckt_ports(netlists[cell], cell))
+            for tokens in instances:
+                nets = tokens[1:-1]
+                if len(nets) != width:
+                    failures.append(
+                        f"{top}: instance {tokens[0]} of {cell} connects "
+                        f"{len(nets)} nets, but {cell} has {width} ports"
+                    )
+        for cell in netlists:
+            if cell not in required and instance_lines(netlists[top], cell, top):
+                failures.append(f"{cell}: instantiated in {top}, which must not contain it")
     return failures
 
 

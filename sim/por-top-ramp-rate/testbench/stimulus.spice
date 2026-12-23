@@ -1,0 +1,35 @@
+* por-top-ramp-rate -- stimulus half of the testbench fragment.
+*
+* The other half is design/netlist/por_top.spice, appended by
+* sim/build_tb.py. That file carries all three cells of the reset-only
+* assembly (bias_core, por_comparator, por_output_chain). Edit THIS file
+* (or the schematics), never the generated fragment.
+*
+* Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
+* harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c.
+*
+* Same rail, same RESETn load and same measurements as sim/por-ramp-rate/, whose
+* stimulus header gives the reasons for each. Two things differ: the DUT
+* is the three-port por_top, and the PTAT and CTAT pad loads are gone
+* with the pads. sim/tests/test_por_top_benches.py checks that nothing
+* else does.
+*
+* Substantiates spec/target-spec.md#por-ramp-rate and
+* #por-reset-valid-floor on por_top. sim/por-ramp-rate/ reads RESETn at 1 V
+* and 2 V only; the floor row covers every VDD from 0 V. So this manifest adds
+* the largest V(RESETn)/VDD and the largest V(RESETn) over the whole
+* reset-asserted interval of each ramp, which ends 100 us before the release
+* crossing to leave out the release edge itself.
+
+vr1 vddr1 0 PWL(0 0 {vdd_val} {vdd_val})
+Crnr1 resetnr1 0 5p
+xr1 vddr1 0 resetnr1 por_top
+vr2 vddr2 0 PWL(0 0 {vdd_val/10} {vdd_val})
+Crnr2 resetnr2 0 5p
+xr2 vddr2 0 resetnr2 por_top
+vr3 vddr3 0 PWL(0 0 {vdd_val/1e5} {vdd_val})
+Crnr3 resetnr3 0 5p
+xr3 vddr3 0 resetnr3 por_top
+vr4 vddr4 0 PWL(0 0 {vdd_val/1e6} {vdd_val})
+Crnr4 resetnr4 0 5p
+xr4 vddr4 0 resetnr4 por_top

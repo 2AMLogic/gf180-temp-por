@@ -1,0 +1,34 @@
+* por-top-brownout -- stimulus half of the testbench fragment.
+*
+* The other half is design/netlist/por_top.spice, appended by
+* sim/build_tb.py. That file carries all three cells of the reset-only
+* assembly (bias_core, por_comparator, por_output_chain). Edit THIS file
+* (or the schematics), never the generated fragment.
+*
+* Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
+* harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c.
+*
+* Same rail, same RESETn load and same measurements as sim/por-brownout/, whose
+* stimulus header gives the reasons for each. Two things differ: the DUT
+* is the three-port por_top, and the PTAT and CTAT pad loads are gone
+* with the pads. sim/tests/test_por_top_benches.py checks that nothing
+* else does.
+*
+* Reads spec/target-spec.md#por-reset-pulse on por_top: the pulse that
+* regenerates after a dip. The falling edge of this dip lasts 1 us, about
+* 1000x faster than the row's slew limit (DR-011), so t_reassert_us and
+* resetn_floor_in_dip_mv are expected to miss here exactly as they do on
+* temp_por_top. The por-brownout row itself is judged on the 2.30 mV/us edge
+* in sim/por-top-brownout-slew/.
+
+vsup vdd 0 PWL(
++ 0        0
++ 1m       {vdd_val}
++ 20m      {vdd_val}
++ 20.001m  1.0
++ 20.051m  1.0
++ 20.052m  {vdd_val}
++ 55m      {vdd_val}
++ )
+Crn resetn 0 5p
+xdut vdd 0 resetn por_top

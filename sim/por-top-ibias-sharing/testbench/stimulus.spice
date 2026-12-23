@@ -1,0 +1,65 @@
+* por-top-ibias-sharing -- stimulus half of the testbench fragment.
+*
+* The other half is design/netlist/{bias_core,por_comparator,
+* por_output_chain}.spice, appended by sim/build_tb.py. Edit THIS file (or
+* the schematics), never the generated fragment.
+*
+* Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
+* harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c.
+*
+* WHAT IT MEASURES
+*
+* The bias current por_output_chain receives from the shared IBIAS net when
+* temp_core is not on that net, and how short a POR_RAW pulse its deglitch
+* filter then rejects. DR-024 measured the same current on the four-cell
+* block: temp_core takes part of it once RESETn releases. In por_top nothing
+* does, so the filter runs faster after release than it does there.
+*
+* The three cells are wired exactly as in design/por_top.sch. They are
+* instanced one by one, not through the por_top subcircuit, so that each
+* IBIAS pin can carry its own zero-volt ammeter. sim/por-top-release/ reads
+* the IBIAS voltage on por_top itself, which ties the two together.
+*
+* Unlike sim/por-output-chain-ibias-sharing/, which forces temp_core's EN to
+* stand in for the reset state, this deck waits for a real release: the
+* asserted sample is at 1.9 ms, with the one-shot still running, and the
+* released sample is at 25 ms.
+*
+* TWO COPIES ON THE SAME RAIL
+*
+*   a  untouched. Supplies every current reading.
+*   b  the same, with POR_RAW passed to por_output_chain through a gate that
+*      can pull it low after release. The filter then runs on the current
+*      this block really delivers. The gate is an ideal buffer, so it does
+*      not load the comparator.
+*
+*   26.0, 26.1, 26.2 ms   three 1 us POR_RAW lows with 0.1 us edges, the
+*                         burst sim/por-output-chain-deglitch/ uses.
+*   27.0 ms               POR_RAW low for 60 us. The time PGDG takes to fall
+*                         to its 1.0 V trip point is the dwell: a shorter
+*                         pulse is rejected, a longer one is passed.
+
+vsup vdd 0 PWL(0 0 1m {vdd_val} 30m {vdd_val})
+
+vibcorea ncorea sharea dc 0
+vibcmpa  sharea ncmpa  dc 0
+vibpora  sharea npora  dc 0
+xbiasa vdd 0 ncorea vrefa oka           bias_core
+xcmpa  vdd 0 ncmpa  vrefa oka por_rawa  por_comparator
+xpora  vdd 0 npora  por_rawa resetna    por_output_chain
+Crna resetna 0 5p
+
+vgate gate 0 PWL(0 1
++ 25.9999m 1 26m 0 26.001m 0 26.0011m 1
++ 26.0999m 1 26.1m 0 26.101m 0 26.1011m 1
++ 26.1999m 1 26.2m 0 26.201m 0 26.2011m 1
++ 26.9999m 1 27m 0 27.06m 0 27.0601m 1
++ 30m 1)
+Bgate por_gated 0 v='v(por_rawb)*v(gate)'
+vibcoreb ncoreb shareb dc 0
+vibcmpb  shareb ncmpb  dc 0
+vibporb  shareb nporb  dc 0
+xbiasb vdd 0 ncoreb vrefb okb           bias_core
+xcmpb  vdd 0 ncmpb  vrefb okb por_rawb  por_comparator
+xporb  vdd 0 nporb  por_gated resetnb   por_output_chain
+Crnb resetnb 0 5p

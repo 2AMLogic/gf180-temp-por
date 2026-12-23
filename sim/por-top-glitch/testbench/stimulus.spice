@@ -1,0 +1,33 @@
+* por-top-glitch -- stimulus half of the testbench fragment.
+*
+* The other half is design/netlist/por_top.spice, appended by
+* sim/build_tb.py. That file carries all three cells of the reset-only
+* assembly (bias_core, por_comparator, por_output_chain). Edit THIS file
+* (or the schematics), never the generated fragment.
+*
+* Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
+* harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c.
+*
+* Same rail, same RESETn load and same measurements as sim/por-glitch/, whose
+* stimulus header gives the reasons for each. Two things differ: the DUT
+* is the three-port por_top, and the PTAT and CTAT pad loads are gone
+* with the pads. sim/tests/test_por_top_benches.py checks that nothing
+* else does.
+*
+* Records what a 300 ns supply glitch to 0.2 V does to RESETn on por_top.
+* temp_por_top fails this at every point, because 0.2 V is below the
+* 0.5-0.65 V depth the block can ride through (DR-014, DR-017). It cannot
+* show a change in deglitch strength, since it fails either way;
+* sim/por-top-ibias-sharing/ measures that.
+
+vsup vdd 0 PWL(
++ 0          0
++ 1m         {vdd_val}
++ 20m        {vdd_val}
++ 20.0001m   0.2
++ 20.0002m   0.2
++ 20.0003m   {vdd_val}
++ 26m        {vdd_val}
++ )
+Crn resetn 0 5p
+xdut vdd 0 resetn por_top

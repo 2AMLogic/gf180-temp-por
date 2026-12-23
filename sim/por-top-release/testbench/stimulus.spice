@@ -1,0 +1,25 @@
+* por-top-release -- stimulus half of the testbench fragment.
+*
+* The other half is design/netlist/por_top.spice, appended by
+* sim/build_tb.py. That file carries all three cells of the reset-only
+* assembly (bias_core, por_comparator, por_output_chain). Edit THIS file
+* (or the schematics), never the generated fragment.
+*
+* Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
+* harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c.
+*
+* Same rail, same RESETn load and same measurements as sim/temp-por-top-release/, whose
+* stimulus header gives the reasons for each. Two things differ: the DUT
+* is the three-port por_top, and the PTAT and CTAT pad loads are gone
+* with the pads. sim/tests/test_por_top_benches.py checks that nothing
+* else does.
+*
+* Reads spec/target-spec.md#por-iq on por_top directly, in the state that row
+* is defined in: RESETn asserted, rail settled. The limit is the ratified
+* 3.0 uA (DR-018); the sibling bench still checks the withdrawn 1.0 uA. Also
+* shows that por_top starts and releases at every point with IBIAS held by
+* por_output_chain's always-on diode (DR-010).
+
+vsup vdd 0 PWL(0 0 1m {vdd_val} 30m {vdd_val})
+Crn resetn 0 5p
+xdut vdd 0 resetn por_top
