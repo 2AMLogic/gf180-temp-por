@@ -71,7 +71,7 @@ def compose(pdk, manifest: dict, netlist: Path) -> str:
         for flag in ("bias_ok", "xcmp__cmpo"):
             body.append(f"let {flag}_r_{b} = v(x{b}.{flag})/(v(vdd{b})+0.001)")
             body.append(f"meas tran t_{flag}_{b} when {flag}_r_{b}=0.5 fall=1 td=20m")
-        # `meas` prints six digits, 0.1 us at 20 ms: too coarse to order these events.
+        # `meas` prints 0.1 us at 20 ms, too coarse to order these events; it stores 0.01 us.
         for event in ("t_bias_ok", "t_xcmp__cmpo", "t_praw"):
             body += [f"let us_{event}_{b} = ({event}_{b}-{T_DIP_S!r})*1e6", f"print us_{event}_{b}"]
         body.append(f"meas tran sns_praw_{b} find v(x{b}.xcmp__sns) {at}")
@@ -96,7 +96,7 @@ def when(m: dict, key: str, b: str) -> str:
         return "never"
     floor_us, rise_us = EDGE_S[b] * 1e6, (EDGE_S[b] + DWELL_S) * 1e6
     where = "" if us <= floor_us else ", in dwell" if us <= rise_us else ", **on recovery**"
-    return f"{us:.3f} µs{where}"
+    return f"{us:.2f} µs{where}"
 
 
 def volts(v: float) -> str:
