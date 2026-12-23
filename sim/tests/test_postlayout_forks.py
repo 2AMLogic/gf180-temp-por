@@ -206,6 +206,22 @@ class ControlScriptNetlistPatternTests(unittest.TestCase):
         source_nodes = matches[0][0].split()[1:3]
         self.assertEqual(rewritten[0].split()[1:3], source_nodes)
 
+    def test_the_bias_ok_gate_control_moves_only_the_comparators_enable_arms(self):
+        """#841: one changed variable -- three arms move, bias_core's two stay."""
+        control = SIM_DIR / "por-brownout-spurious" / "control" / "run_bias_ok_gate.py"
+        spec = importlib.util.spec_from_file_location("run_bias_ok_gate_guard", control)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        before = mod.EXTRACTION.read_text().splitlines()
+        after = mod.cut_enable("\n".join(before)).splitlines()[1:]
+        # zip() truncates to the shorter side, and strict= needs Python 3.10.
+        self.assertEqual(len(after), len(before))
+        moved = [(a, b) for a, b in zip(before, after) if a != b]
+        self.assertEqual(len(moved), 3)
+        for a, b in moved:
+            self.assertEqual(a.split()[2], "BIAS_OK")
+            self.assertEqual(b.split(), [*a.split()[:2], "VDD", a.split()[3]])
+
 
 if __name__ == "__main__":
     unittest.main()
