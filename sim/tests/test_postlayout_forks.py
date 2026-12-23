@@ -214,7 +214,9 @@ class ControlScriptNetlistPatternTests(unittest.TestCase):
         spec.loader.exec_module(mod)
         before = mod.EXTRACTION.read_text().splitlines()
         after = mod.cut_enable("\n".join(before)).splitlines()[1:]
-        moved = [(a, b) for a, b in zip(before, after, strict=True) if a != b]
+        # zip() truncates to the shorter side, and strict= needs Python 3.10.
+        self.assertEqual(len(after), len(before))
+        moved = [(a, b) for a, b in zip(before, after) if a != b]
         self.assertEqual(len(moved), 3)
         for a, b in moved:
             self.assertEqual(a.split()[2], "BIAS_OK")
