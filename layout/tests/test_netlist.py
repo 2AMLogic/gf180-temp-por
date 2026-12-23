@@ -268,7 +268,7 @@ class CheckInvariantsTest(unittest.TestCase):
 
 
 class ResetTopInvariantsTest(unittest.TestCase):
-    """por_top (DR-034), checked on the committed netlists with one edit each."""
+    """por_top (DR-035), checked on the committed netlists with one edit each."""
 
     ROWS = {
         "bias_core": "xbias VDD VSS IBIAS VREF BIAS_OK bias_core",

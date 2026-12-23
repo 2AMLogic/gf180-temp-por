@@ -74,6 +74,10 @@ ROW_BASIS: dict[str, dict] = {
         "kind": "design-gate",
         "gate": "python3 design/netlist.py --check",
     },
+    "pinout-por-top": {
+        "kind": "design-gate",
+        "gate": "python3 design/netlist.py --check",
+    },
     "temp-accuracy-untrimmed": {
         "kind": MEASURED,
         "experiments": ["temp-accuracy-vt", "temp-accuracy-mc"],

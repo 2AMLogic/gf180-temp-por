@@ -88,6 +88,7 @@ performance targets.
 | <a id="corner-grid"></a>`corner-grid` | PVT grid for every recorded claim | 9 process corners (`tt, ff, ss, fs, sf, res_ff, res_ss, bjt_ff, bjt_ss`) × 3 temperatures (−40/27/125 °C) × 3 supplies (2.97/3.30/3.63 V) = **81 points** | Harness default is `full`; passive (resistor/BJT) corners are not optional here because they move the PTAT resistor ratio and the POR divider. | **[DR-006]** |
 | <a id="accuracy-window"></a>`accuracy-window` | Validity window for the accuracy rows | Post-POR-release, rail settled, 2.97–3.63 V | Accuracy is **not** specified while the rail is ramping or below POR release — that regime is governed by the POR rows in [§4](#4-power-on-reset-por). | **[DR-001]** |
 | <a id="pinout"></a>`pinout` | Electrical interface | `VDD`, `VSS`, `PTAT`, `CTAT`, `RESETn` (5 pads) | No trim/config/programming pins in wave 1. Asserted by `design/netlist.py --check`. | **[DR-001, DR-002, DR-004]** |
+| <a id="pinout-por-top"></a>`pinout-por-top` | Electrical interface, reset-only variant | `VDD`, `VSS`, `RESETn` (3 pads) | For `por_top`, the block without the temperature sensor ([`design/por_top.md`](../design/por_top.md)). The rows of [§4](#4-power-on-reset-por) and [`por-iq`](#por-iq) apply to it at the same limits; the temperature rows do not apply. Asserted by `design/netlist.py --check`. | **[DR-035]** |
 
 ---
 
@@ -344,6 +345,7 @@ Each is a *new* line, not a change to an existing one.
 | `area`'s `[TBD-#17]` placeholder replaced with the measured post-layout footprint (1.059 mm², `temp_por_top.gds`'s own bounding box, chosen over the 0.342 mm² tiled sub-cell sum and the 0.369 mm² drawn-polygon area as the row's convention); the ≤0.05 mm² wave-1 planning budget retained unchanged and recorded as **not met (21.2× over)**, not deleted or relaxed. Evidence wired into `layout/run_checks.sh` (`klt stats`) as regenerable `layout/reports/<cell>/stats.json` for all six cells | DR-022 (area post-layout measurement), #211 |
 | `sim/por-vth/`'s and `sim/por-comparator-designer-check/`'s fixed-*duration* ramp (supply axis simultaneously a ramp-rate axis) replaced with one derived from a constant `dVDD/dt`, plus a quasi-staticity guard segment on `sim/por-vth/`. New schematic and post-layout `por-vth` records now PASS **81/81** on all three POR-threshold rows (`por-hysteresis` maxing at 215.655 mV post-layout, vs. 261.092 mV/FAIL under the confounded deck) — the historical records and DR-021's decomposition of them are unchanged and stand as evidence of the old deck. No ratified value added, removed or relaxed | #206 |
 | `area`'s measured footprint re-stamped after the floorplan compaction — 1.060 → 0.575 mm², **not met** 21.2× → 11.5× over — with the ≤0.05 mm² wave-1 planning budget retained unchanged and every other row untouched | DR-033 (compact the floorplan, lease the whitespace), #755 |
+| `pinout-por-top`, the three-pad reset-only variant, added beside the five-pad `pinout` row. No existing row changed | DR-035 (reset-only top cell), #835 |
 
 The eight rows of the deleted README draft table are all present here:
 temp range → [`temp-range`](#temp-range); temp accuracy →

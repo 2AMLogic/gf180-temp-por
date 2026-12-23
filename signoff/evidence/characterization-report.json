@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "generic",
   "status": "pass",
-  "summary": "Aggregated per-spec-row characterization record for gf180-temp-por: spec/target-spec.md carries 29 anchored spec rows, each with its measured value, binding PVT corner, per-row status tag, and a link to the sim/ evidence record the verdict rests on. Disclosed exceptions that travel with this claim, not omitted from it: (a) the temp-accuracy-untrimmed and temp-accuracy-trimmed rows are recorded measured-and-NOT-MET under DR-029 (Monte Carlo mean +/- 3 sigma -19.23..+19.63 C against a +/-3 C target, ~6.5x over budget) and the target was deliberately not relaxed; (b) rows tagged 'pending #1' are measured and recorded but await the operator's ratification sweep. This envelope asserts that the aggregated characterization artifact required by T1 item 8 exists and is current for the pinned revision of spec/target-spec.md -- it does NOT assert that every spec row passes.",
+  "summary": "Aggregated per-spec-row characterization record for gf180-temp-por: spec/target-spec.md carries 30 anchored spec rows, each with its measured value, binding PVT corner, per-row status tag, and a link to the sim/ evidence record the verdict rests on. Disclosed exceptions that travel with this claim, not omitted from it: (a) the temp-accuracy-untrimmed and temp-accuracy-trimmed rows are recorded measured-and-NOT-MET under DR-029 (Monte Carlo mean +/- 3 sigma -19.23..+19.63 C against a +/-3 C target, ~6.5x over budget) and the target was deliberately not relaxed; (b) rows tagged 'pending #1' are measured and recorded but await the operator's ratification sweep. This envelope asserts that the aggregated characterization artifact required by T1 item 8 exists and is current for the pinned revision of spec/target-spec.md -- it does NOT assert that every spec row passes.",
   "source": "spec/target-spec.md",
   "provenance": {
     "klt_version": null,
@@ -10,7 +10,7 @@
     "pdk": null,
     "deck": null,
     "input": {
-      "content_hash": "sha256:14a33fbb7f01ba9a433441ca9baec16bcc3ddf8789fda5a1ba92d82593009e6f"
+      "content_hash": "sha256:ae1c3c2514ccf7315168a4f0b7aad447632525fb24a51fcf0b65f6dc07120fa5"
     }
   }
 }

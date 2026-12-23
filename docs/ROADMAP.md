@@ -35,7 +35,7 @@ of this file (2026-11-16).
 | 6 | Monte Carlo | unmet, `check_failed` | both `klt yield` reports fail: temperature rows miss yield (#415), POR rows under-sampled at N=500 (#416); no negative control (#417) |
 | 7 | Post-layout | unmet, `check_failed` | `klt pex` report has 48 errored `por-brownout` rows of 9153, and still describes a GDS revision no longer in the tree (#551) |
 | 8 | Characterization report | met | `spec/target-spec.md`, 29 rows; two temperature rows recorded not met (DR-029) |
-| 9 | Testbenches shipped | met | 24 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
+| 9 | Testbenches shipped | met | 32 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
 | 11 | Power delivery | met | `erc_supply.json`, zero findings |
 

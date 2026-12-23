@@ -60,7 +60,7 @@ TOP_CELL = "temp_por_top"
 # DR-003 is the reason there is nothing else: fixed >=1 ms pulse, no config pins.
 RATIFIED_TOP_PORTS = ["VDD", "VSS", "PTAT", "CTAT", "RESETn"]
 
-# The reset-only variant (DR-034): the same always-on cells without temp_core,
+# The reset-only variant (DR-035): the same always-on cells without temp_core,
 # so no PTAT or CTAT port. Unlike TOP_CELL, which must instance every
 # sub-circuit in design/, it names its cells: one of each, and no others.
 RESET_TOP_CELL = "por_top"
@@ -75,7 +75,7 @@ TOP_PINOUTS = {
     ),
     RESET_TOP_CELL: (
         RESET_TOP_PORTS,
-        "DR-034 three-pad variant; DR-001 supply pair, DR-004 RESETn",
+        "DR-035 three-pad variant; DR-001 supply pair, DR-004 RESETn",
     ),
 }
 

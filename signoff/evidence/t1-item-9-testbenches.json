@@ -3,7 +3,7 @@
   "kind": "generic",
   "t1_item": 9,
   "status": "pass",
-  "summary": "Audited inventory for T1 item 9 (Testbenches shipped): the committed testbench files of 24 sim/ experiments mapped to all 29 spec rows, the cold-start invocation and the pinned PDK revision. Every member file is listed with its sha256 and signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the files it describes are. It does not run a simulation or re-derive any measured value.",
+  "summary": "Audited inventory for T1 item 9 (Testbenches shipped): the committed testbench files of 32 sim/ experiments mapped to all 30 spec rows, the cold-start invocation and the pinned PDK revision. Every member file is listed with its sha256 and signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the files it describes are. It does not run a simulation or re-derive any measured value.",
   "source": "signoff/evidence/inventory-testbenches.json",
   "provenance": {
     "klt_version": null,
@@ -15,7 +15,7 @@
         "path": "signoff/evidence/inventory-testbenches.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:f390c15ac3d10781c08a5e74c199ca4186b4143c920e3bc4c0e7f608f2a39f43"
+      "content_hash": "sha256:fa14c28f9db69d78475835710d3f196a48522a2acf8d40198bb8047d8699cb0f"
     }
   }
 }

@@ -68,6 +68,14 @@ pinout, and are therefore easy to erode by accident:
 that drifts from the ratified interface fails loudly instead of quietly
 shipping. Changing the pinout means changing a decision record first.
 
+### The reset-only variant, `por_top`
+
+[`por_top`](por_top.md) is the same block without the temperature sensor, for
+an integrator that needs only the reset. It has three pads: `VDD`, `VSS` and
+`RESETn` ([DR-035](../spec/decision-records/DR-035-reset-only-top-cell.md)). It instances
+`bias_core`, `por_comparator` and `por_output_chain` unmodified. There is no
+layout for it yet (#836). `--check` asserts its port list too.
+
 ## Hierarchy
 
 One cell per design sub-issue, per
@@ -79,6 +87,11 @@ temp_por_top                     top level, the ratified pad interface
 ├── xtemp  temp_core             PTAT/CTAT sensing core           issue #9
 ├── xcmp   por_comparator        threshold comparator + hysteresis issue #10
 └── xpor   por_output_chain      deglitch, pulse, output stage    issue #12
+
+por_top                          top level without the sensor     issue #835
+├── xbias  bias_core
+├── xcmp   por_comparator
+└── xpor   por_output_chain
 ```
 
 Internal nets:
@@ -159,15 +172,16 @@ and nothing else.
 1. **Committed netlists are current** — regenerating into a temp directory
    reproduces `design/netlist/*.spice` byte-for-byte. This is simultaneously the
    staleness check and the reproducibility check.
-2. **The top-level pinout matches the ratified interface** — exact port list and
-   order (see the table above).
+2. **Each top-level pinout matches the ratified interface** — exact port list and
+   order, for `temp_por_top` (see the table above) and for `por_top`.
 3. **Symbol pins match schematic ports**, per cell, in order. xschem takes the
    `.subckt` port list from the *symbol* when one exists, so a symbol that has
    drifted from its schematic silently drops or miswires a port on every
    instantiation. (xschem's own ERC catches the count mismatch and exits
    non-zero; this check also catches order/name drift.)
-4. **Every sub-circuit is instantiated in the top level** with the right number
-   of nets.
+4. **Every sub-circuit is instantiated in `temp_por_top`** with the right number
+   of nets, and `por_top` instances exactly one each of `bias_core`,
+   `por_comparator` and `por_output_chain`, and nothing else.
 
 `--check` exits non-zero on any failure and prints the offending diff, so it is
 usable as a pre-commit or CI gate once a runner exists.
@@ -178,6 +192,7 @@ usable as a pre-commit or CI gate once a runner exists.
 
 - `temp_por_top.spice` — the whole hierarchy: `temp_por_top` plus every
   sub-circuit definition it instantiates. Include this to simulate the block.
+- `por_top.spice` — the same for the reset-only variant.
 - `bias_core.spice`, `temp_core.spice`, `por_comparator.spice`,
   `por_output_chain.spice` — a single `.subckt` each, so a testbench can target
   one sub-circuit on its own (#13/#14 need exactly this).
@@ -187,8 +202,8 @@ usable as a pre-commit or CI gate once a runner exists.
 xdut VDD VSS PTAT CTAT RESETn temp_por_top
 ```
 
-> **Include exactly one of these files per deck.** `temp_por_top.spice` already
-> contains the sub-circuit definitions; including it *and* a sub-circuit file
+> **Include exactly one of these files per deck.** `temp_por_top.spice` and
+> `por_top.spice` already contain the sub-circuit definitions; including one *and* a sub-circuit file
 > redefines the same `.subckt` twice.
 
 Port order is positional in SPICE — take it from the `.subckt` line of the file

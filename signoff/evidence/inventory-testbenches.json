@@ -61,6 +61,10 @@
       "kind": "design-gate",
       "gate": "python3 design/netlist.py --check"
     },
+    "pinout-por-top": {
+      "kind": "design-gate",
+      "gate": "python3 design/netlist.py --check"
+    },
     "por-brownout": {
       "kind": "measured",
       "experiments": [
@@ -792,6 +796,254 @@
         {
           "path": "sim/por-threshold-mc-defect/testbench/tb_por_threshold_mc_defect.spice",
           "sha256": "sha256:f90e26842a833caf9afa91a8564c52fce59c5ffba93a74da8d8c42348f77dd7e"
+        }
+      ]
+    },
+    "por-top-brownout": {
+      "testbench_dirs": [
+        "testbench"
+      ],
+      "pvt": {
+        "corners": [
+          "full"
+        ],
+        "temperatures_c": [
+          -40,
+          27,
+          125
+        ],
+        "nominal_supply_v": 3.3,
+        "supply_tolerance": 0.1
+      },
+      "files": [
+        {
+          "path": "sim/por-top-brownout/testbench/stimulus.spice",
+          "sha256": "sha256:0fbb078c9a0f5bd50cb96c1d6882ca0cac0f4171649fbd81f327929245371a53"
+        },
+        {
+          "path": "sim/por-top-brownout/testbench/tb.json",
+          "sha256": "sha256:f9865ec8056d3820b845353829e0f7504ae34e5e5a33a9096c5eef3428f671c2"
+        },
+        {
+          "path": "sim/por-top-brownout/testbench/tb_por_top_brownout.spice",
+          "sha256": "sha256:b209955d7df41d32e5b97c4d858661ee3a8f130f4d50b2138c453f9193218de2"
+        }
+      ]
+    },
+    "por-top-brownout-slew": {
+      "testbench_dirs": [
+        "testbench"
+      ],
+      "pvt": {
+        "corners": [
+          "full"
+        ],
+        "temperatures_c": [
+          -40,
+          27,
+          125
+        ],
+        "nominal_supply_v": 3.3,
+        "supply_tolerance": 0.1
+      },
+      "files": [
+        {
+          "path": "sim/por-top-brownout-slew/testbench/stimulus.spice",
+          "sha256": "sha256:ba6ff4ab217bf50fed6a4461bffd1d814d385669e4e69262216817bff5d6883b"
+        },
+        {
+          "path": "sim/por-top-brownout-slew/testbench/tb.json",
+          "sha256": "sha256:85f8762bc8e875894ccfdbdd226c794abc3b977a8e530676d13a79f6bf8a22fe"
+        },
+        {
+          "path": "sim/por-top-brownout-slew/testbench/tb_por_top_brownout_slew.spice",
+          "sha256": "sha256:d07ae7f4bbe6104dbc0c6565ae0047596523766c6fb5ef46213c5c8aac3a3d94"
+        }
+      ]
+    },
+    "por-top-brownout-spurious": {
+      "testbench_dirs": [
+        "testbench"
+      ],
+      "pvt": {
+        "corners": [
+          "full"
+        ],
+        "temperatures_c": [
+          -40,
+          27,
+          125
+        ],
+        "nominal_supply_v": 3.3,
+        "supply_tolerance": 0.1
+      },
+      "files": [
+        {
+          "path": "sim/por-top-brownout-spurious/testbench/stimulus.spice",
+          "sha256": "sha256:626bc60ffe74dae7a287c3abb89ee52df99bd88d1b02183ef9e735e359ab1e10"
+        },
+        {
+          "path": "sim/por-top-brownout-spurious/testbench/tb.json",
+          "sha256": "sha256:fd8d5a3e5984a4aa0a2b8f4efb18d9c1328a245f86b7923102bf69dc4aaab6cf"
+        },
+        {
+          "path": "sim/por-top-brownout-spurious/testbench/tb_por_top_brownout_spurious.spice",
+          "sha256": "sha256:8749536a18fa74097601ef3b74e9cf55fb0cff6a04fd956370b5e1bc17539041"
+        }
+      ]
+    },
+    "por-top-glitch": {
+      "testbench_dirs": [
+        "testbench"
+      ],
+      "pvt": {
+        "corners": [
+          "full"
+        ],
+        "temperatures_c": [
+          -40,
+          27,
+          125
+        ],
+        "nominal_supply_v": 3.3,
+        "supply_tolerance": 0.1
+      },
+      "files": [
+        {
+          "path": "sim/por-top-glitch/testbench/stimulus.spice",
+          "sha256": "sha256:db8bf80017d55ed730f1ec1aafcf9f1dba9e8fceccd0c99bf1439f2245169196"
+        },
+        {
+          "path": "sim/por-top-glitch/testbench/tb.json",
+          "sha256": "sha256:ea7d54b7f65b44c44a60673430fee4d2f72aa6879d9237e47685c288a84913ec"
+        },
+        {
+          "path": "sim/por-top-glitch/testbench/tb_por_top_glitch.spice",
+          "sha256": "sha256:433a622af0c02fdc0a411760ec21efbbcff204d5fc105193f2a5902e7b568ac0"
+        }
+      ]
+    },
+    "por-top-ibias-sharing": {
+      "testbench_dirs": [
+        "testbench"
+      ],
+      "pvt": {
+        "corners": [
+          "full"
+        ],
+        "temperatures_c": [
+          -40,
+          27,
+          125
+        ],
+        "nominal_supply_v": 3.3,
+        "supply_tolerance": 0.1
+      },
+      "files": [
+        {
+          "path": "sim/por-top-ibias-sharing/testbench/stimulus.spice",
+          "sha256": "sha256:d8dfb77f0739b085d6df4611dbba1aac851e5892adaf3aafda0e335abb2796da"
+        },
+        {
+          "path": "sim/por-top-ibias-sharing/testbench/tb.json",
+          "sha256": "sha256:044f11b908655bfb600be2d0cff4d20449dce055dc8de82173eccf124aa0c759"
+        },
+        {
+          "path": "sim/por-top-ibias-sharing/testbench/tb_por_top_ibias_sharing.spice",
+          "sha256": "sha256:a06459d912b2d6ac4edc7ce85fe550983d75f4a1f8e0942f073a6c6bd6830a65"
+        }
+      ]
+    },
+    "por-top-ramp-rate": {
+      "testbench_dirs": [
+        "testbench"
+      ],
+      "pvt": {
+        "corners": [
+          "full"
+        ],
+        "temperatures_c": [
+          -40,
+          27,
+          125
+        ],
+        "nominal_supply_v": 3.3,
+        "supply_tolerance": 0.1
+      },
+      "files": [
+        {
+          "path": "sim/por-top-ramp-rate/testbench/stimulus.spice",
+          "sha256": "sha256:71a33815172709c49d969a2fa7a8beccad38eb8c764607af2b87a1d7e62b7829"
+        },
+        {
+          "path": "sim/por-top-ramp-rate/testbench/tb.json",
+          "sha256": "sha256:6ee4c1bc86c496704d81414bc4efa5869541123b66be3c57148d47b2efc9eb9e"
+        },
+        {
+          "path": "sim/por-top-ramp-rate/testbench/tb_por_top_ramp_rate.spice",
+          "sha256": "sha256:0cb62557a4a3d90b48e06f0ab8ea61de0f65af87a1ffcc81c15faf88796cd846"
+        }
+      ]
+    },
+    "por-top-release": {
+      "testbench_dirs": [
+        "testbench"
+      ],
+      "pvt": {
+        "corners": [
+          "full"
+        ],
+        "temperatures_c": [
+          -40,
+          27,
+          125
+        ],
+        "nominal_supply_v": 3.3,
+        "supply_tolerance": 0.1
+      },
+      "files": [
+        {
+          "path": "sim/por-top-release/testbench/stimulus.spice",
+          "sha256": "sha256:f0ef253eed07192127bbc5e97cfb44549745290ce45e9110ae92485e369b6d78"
+        },
+        {
+          "path": "sim/por-top-release/testbench/tb.json",
+          "sha256": "sha256:b4e2e3d12660375f5e0d34f13373f2eed18ddf582f4608e430673e89688d7b34"
+        },
+        {
+          "path": "sim/por-top-release/testbench/tb_por_top_release.spice",
+          "sha256": "sha256:1f79be88c4a2fd73b52fe390f2024a62cab7174890f9d2a1f7620095dbcdca2f"
+        }
+      ]
+    },
+    "por-top-vth": {
+      "testbench_dirs": [
+        "testbench"
+      ],
+      "pvt": {
+        "corners": [
+          "full"
+        ],
+        "temperatures_c": [
+          -40,
+          27,
+          125
+        ],
+        "nominal_supply_v": 3.3,
+        "supply_tolerance": 0.1
+      },
+      "files": [
+        {
+          "path": "sim/por-top-vth/testbench/stimulus.spice",
+          "sha256": "sha256:e882f92ebbbdc07ff04b9a938bfb245023b364b5be83f43f80ebacfe754f32d8"
+        },
+        {
+          "path": "sim/por-top-vth/testbench/tb.json",
+          "sha256": "sha256:82106fcc07f0081759167182e37e68e9c57eb441ea18e1b729ae2bdd136fca78"
+        },
+        {
+          "path": "sim/por-top-vth/testbench/tb_por_top_vth.spice",
+          "sha256": "sha256:e9c4ed2d4492a3d3d8ae730cb7b1a57150f659463b0ea43d4568909843d76db0"
         }
       ]
     },
