@@ -9,6 +9,13 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-23
+
+- **PR #843**: docs: trace the early POR_RAW trip to BIAS_OK gating
+- **PR #840**: docs: record refusal of the 2.80 V supply monitor in DR-034
+- **Issue #841** (closed): Identify why POR_RAW trips above 2.73 V on intermediate falling supply ramps
+- **Issue #837** (closed): Decide whether this block takes a 2.80 V supply monitor: spec rows or a recorded refusal
+
 ### 2026-12-22
 
 - **PR #805**: Bump Repo Skills 0.29.20 -> 0.29.29
@@ -443,9 +450,4 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 - **Issue #394** (closed): Remove .loom/manifest.json.tmp: truncated install leftover
 - **Issue #387** (closed): T1 item 5 phase 1: bump the grader pin and declare spec_rows."5" with every measured row as a gap
 - **Issue #385** (closed): T1 item 7 (post-layout verification): klt pex delta report for temp_por_top
-
-### 2026-10-24
-
-- **PR #382**: feat: store new sim evidence bytes in the artifact store, commit manifests
-- **Issue #381** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
 
