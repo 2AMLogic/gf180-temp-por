@@ -920,13 +920,42 @@ magnitude off, and now the **same sign** — `VREF` depressed in both the
 prediction and the measurement. That resolves the "wrong order of magnitude"
 and "wrong sign of the `VREF` offset" objections DR-013 raised.
 
-**It does not resolve the separate paradox DR-013 also raised.** A depressed
-`VREF` still predicts, via the static `VPOR-downarrow = VREF ·
-(RTOP+RBOT+RHYS)/(RBOT+RHYS)` divider algebra in `design/por_comparator.md`,
-a *lower* assert threshold — yet the assert rail measures *above*
-`VPOR-uparrow,max`. That is a property of the comparator/divider's dynamic
-response during a fast dip, not of this cell's own reference feedthrough,
-and it remains unidentified — see DR-025.
+**DR-013's other paradox is answered at one corner: the early trip is not a
+threshold decision.** By the static divider algebra in
+`design/por_comparator.md`, a depressed `VREF` predicts a *lower* assert
+threshold, yet the assert rail measures *above* `VPOR-uparrow,max`. The
+control for #841
+([`control/results.md`](../sim/por-brownout-spurious/control/results.md))
+reproduces that on the five-pad extraction committed on 2026-12-20, at
+`fs`/125 °C, with the supply falling from 3.63 V to 1.0 V in 1 ms
+(2.63 mV/µs):
+
+- **As extracted, `POR_RAW` asserts at 3.118 V**, while the sense node `SNS`
+  is still 421 mV above `VREF`. The comparator's input pair has not switched.
+- **`BIAS_OK` falls first.** The settle detector's margin is the `RT` tap,
+  3.99 mV before the fall. The moving rail leaves a loop error `NA − NB` of
+  6.17 mV, so the detector input goes negative. `BIAS_OK` falls 194.45 µs into
+  the ramp, and `CMPO` and `POR_RAW` follow 0.06 µs later.
+- **With only the comparator's `BIAS_OK` gates tied to `VDD`, `POR_RAW`
+  asserts at 2.224 V.** `BIAS_OK` still falls at 194.45 µs, but the trip now
+  waits until `SNS` is 24 mV below `VREF`. It is lower, as the algebra
+  predicts.
+- **Slew decides whether this happens.** Falling in 3 ms (0.877 mV/µs), the
+  loop error is 1.95 mV, inside the tap: `BIAS_OK` holds and both versions trip
+  at 2.366 V. Falling in 0.3 ms (8.77 mV/µs), the unmodified block trips early
+  at 3.143 V, again just after `BIAS_OK` falls.
+
+What this leaves open:
+
+- **Other corners.** One corner and supply were run, on the extraction only.
+  The early trips in the older records are not attributed by it.
+- **The onset slew.** At this corner it lies between 0.877 and 2.63 mV/µs.
+- **The source of the loop error.** The feedthrough term above is the
+  candidate. The control did not vary it.
+- **A fix.** The tie is a probe, not a proposal. Without the gate, the 0.3 ms
+  fall gets no `POR_RAW` assert until the supply is already recovering, and
+  the 2.224 V trip is only 4 mV above the 2.22 V minimum of
+  [`por-vth-fall`](../spec/target-spec.md#por-vth-fall).
 
 ### Not the same defect as `por-ramp-rate`'s release-edge chatter (issue #56)
 

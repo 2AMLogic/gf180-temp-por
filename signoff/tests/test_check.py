@@ -884,6 +884,15 @@ class LvsProseCountsTest(unittest.TestCase):
         self.edit_doc("layout/README.md", "136/136 nets", "136/145 nets")
         self.assert_fails("'136/145 nets'", "136 nets")
 
+    def test_root_readme_drifted_count_fails(self):
+        self.edit_doc("README.md", "239 devices\nand 136 nets", "239 devices\nand 143 nets")
+        self.assert_fails("README.md:", "temp_por_top", "'143 nets'", "136 nets")
+
+    def test_root_readme_unbound_count_fails_closed(self):
+        path = self.tmp / "README.md"
+        path.write_text("scratch: 7 pins quoted before any report citation.\n" + path.read_text())
+        self.assert_fails("README.md:", "'7 pins'", "no preceding layout/reports/")
+
     def test_unbindable_count_fails_closed(self):
         path = self.tmp / "layout/README.md"
         path.write_text("scratch: 7 pins quoted before any report citation.\n" + path.read_text())

@@ -381,10 +381,13 @@ are millivolts or less.
 The committed `pex.json` records 351 corners on each leg, extraction with
 `klt 0.8.0` and KLayout 0.30.14, and the extraction PDK build. The staged
 grid contains 39 requests per leg. The simulation client pin is
-`SIM_KLT_VERSION=0.10.0` in `run_pex.sh`. Verifying the runner version,
-job ID and available model digest for each request requires the original
-per-request `report.json` files under
-`$PEX_SCRATCH/out/measure/{schematic,extracted}/`.
+`SIM_KLT_VERSION=0.10.0` in `run_pex.sh`. The original per-request reports are
+gone; [`pex-receipts.md`](../layout/reports/temp_por_top/pex-receipts.md),
+recovered from the batch job store, lists a job ID for each of the 78 requests
+(351 of 351 corners per leg), with runner and client `klt 0.10.0` and runner
+model library SHA-256 `f6f4a96e…`. It has two limits: the client's
+`runner_compatibility` verdict is unreported, and where a request has more than
+one job with identical results the store cannot show which one `pex.json` used.
 
 Each request supplies one literal `.param vdd_val`. `build_requests.py` refuses
 a swept supply axis, and `measure.py` checks the returned corner count. With

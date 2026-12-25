@@ -9,6 +9,39 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-23
+
+- **PR #843**: docs: trace the early POR_RAW trip to BIAS_OK gating
+- **PR #840**: docs: record refusal of the 2.80 V supply monitor in DR-034
+- **Issue #841** (closed): Identify why POR_RAW trips above 2.73 V on intermediate falling supply ramps
+- **Issue #837** (closed): Decide whether this block takes a 2.80 V supply monitor: spec rows or a recorded refusal
+
+### 2026-12-22
+
+- **PR #805**: Bump Repo Skills 0.29.20 -> 0.29.29
+- **PR #828**: fix(sim): add the - git: provenance line to the dwell sweep report
+- **Issue #508** (closed): run_dwell_sweep.py's dwell_results.md carries no `- git:` provenance line (the fleet-scale fourth of the deglitch control set)
+- **Issue #331** (closed): sim/harness/runner.py: batch (klt sim) execution path so control grids can run off dispatch workers (mechanism question from #321)
+
+### 2026-12-21
+
+- **PR #826**: test(sim): record the packed dwell sweep run on the batch fleet
+- **PR #822**: fix: make append-only CI check cover artifact manifests
+- **Issue #336** (closed): Run the packed shipped dwell sweep on the batch fleet and record the comparison
+- **Issue #816** (closed): Enforce the append-only rule for artifact manifests in CI
+- **PR #824**: feat(sim): pack the dwell sweep into bounded jobs, replay per deck
+- **PR #823**: docs: document --no-write characterization for broker-less reviewers
+- **PR #821**: fix: correct the README LVS net count and police the root README
+- **PR #819**: fix(ci): fetch full git history in pdk-checks for selftest reference clones
+- **PR #814**: docs: refresh the roadmap to 2026-12-21
+- **PR #813**: sim(por-output-chain-deglitch): record the shipped dwell smoke and the full command's capacity refusal
+- **PR #811**: feat(sim): pack batch control decks into shared klt sim requests
+- **PR #809**: sim(por-output-chain-deglitch): record the dwell sweep's batch-fleet run against the local record
+- **Issue #815** (closed): Pack the shipped dwell sweep into bounded fleet jobs and retain evidence for each deck
+- **Issue #817** (closed): Give Chipalooza reviewers a working characterization command without broker access
+- **Issue #820** (closed): Correct the stale temp_por_top LVS net count in the root README
+- **Issue #810** (closed): sim(harness): the batch path of runner.run_decks submits one fleet job per deck; pack decks through klt_batch.run_units
+
 ### 2026-12-20
 
 - **PR #803**: fix(layout): restore the brownout slew rung on the extracted netlist
@@ -417,9 +450,4 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 - **Issue #394** (closed): Remove .loom/manifest.json.tmp: truncated install leftover
 - **Issue #387** (closed): T1 item 5 phase 1: bump the grader pin and declare spec_rows."5" with every measured row as a gap
 - **Issue #385** (closed): T1 item 7 (post-layout verification): klt pex delta report for temp_por_top
-
-### 2026-10-24
-
-- **PR #382**: feat: store new sim evidence bytes in the artifact store, commit manifests
-- **Issue #381** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
 

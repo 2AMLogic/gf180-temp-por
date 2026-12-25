@@ -623,10 +623,27 @@ klt version instead of a local ngspice.
   `control/batch/` (git-ignored) or `<workdir>/batch/`; `run_grid` and
   `run_mc.py` also copy `klt-*.request.json` / `klt-*.report.json` next to
   the record's logs, named after the group (`run_mc.py`: the binding point).
-* Each control deck is its own request (their measurement cards differ), so a
-  60- or 324-deck control is that many fleet submissions, bounded by `--jobs`
-  / the script's worker count; a fleet concurrency-cap refusal is retried with
-  bounded jittered backoff.
+* Control decks that share a body and a temperature go out as one request
+  when their caller bounds them: `runner.run_decks(timeout_s=)` sets the
+  per-unit timeout, klt bounds a job by `units x timeout_s + 120 s` against
+  the fleet's 3600 s ceiling, and each request is cut to
+  `klt_batch.max_units_per_job(timeout_s)` units — one deck per job at the
+  default 1800 s, twenty-nine at 120 s. `run_dwell_sweep.py` runs at 120 s,
+  so its 324 Part A decks are 36 jobs of nine process corners; a fleet
+  concurrency-cap refusal is retried with bounded jittered backoff. Each deck
+  keeps its own evidence under `control/logs/`: the byte-exact `<deck>.log`
+  and a copy of the request and report that carried it
+  (`klt-<deck>.request.json` / `.report.json`, identical for the decks of one
+  request). An accepted deck keeps a `klt-<deck>.raw.sha256` file binding its
+  fleet job, report and raw log bytes. A request refused before any report
+  leaves a `klt-<deck>.refused.txt` naming every deck it carried and why.
+  `runner.replay_decks` takes the original `jobs`, batch stage root and
+  `timeout_s`. It checks the planned requests against the retained copies
+  and returns each deck's acceptance, job ID and verified fleet log without
+  submitting a job or modifying the evidence. A reused stage directory or
+  a missing log binding yields a per-deck error. For a new dwell sweep,
+  pass `--backend batch --events PATH` to write the ledger consumed by
+  `compare_dwell.py --events PATH` and `package_evidence.py stage`.
 
 ### Building a request without submitting it (`--emit-request DIR`)
 

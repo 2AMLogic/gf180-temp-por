@@ -70,12 +70,7 @@ WIRED_PEERS = (
 
 # Scripts with the gap whose fix is tracked separately. Ratchet: shrink-only.
 # Each value says what wiring it needs and where that is tracked.
-GRANDFATHERED: dict[str, str] = {
-    "sim/por-output-chain-deglitch/control/run_dwell_sweep.py": (
-        "a 36-deck grid across variants and bias arms with -j/--jobs and a"
-        " klt_batch backend; its re-run belongs on the batch fleet -- #508"
-    ),
-}
+GRANDFATHERED: dict[str, str] = {}
 
 
 def _control_scripts() -> dict[str, str]:

@@ -1,0 +1,5 @@
+2026-12-21T21:58:59Z
+smoke exit 0; 20/20 decks accepted on 20 distinct fleet jobs (ledger smoke.events.jsonl)
+every accepted report: runner_klt_version 0.10.0 = client_klt_version 0.10.0; runner_compatibility match; models_lib_comparison match; pdk_stamp_comparison match; backend batch; ami-001472b34c8e75632; engine 47; open_pdks f6eeac7d
+runner = client model-library sha256 f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24
+gate evaluated at (first line); the full command was started after it
