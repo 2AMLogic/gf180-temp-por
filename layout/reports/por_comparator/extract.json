@@ -808,13 +808,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.032,
+      "device_extraction": 0.077,
       "diagnostics": 0.0,
       "netlist_write": 0.001,
       "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.0
+      "netlist_normalized_hash": 0.001
     },
-    "total_seconds": 0.11,
-    "unattributed_seconds": 0.075
+    "total_seconds": 0.217,
+    "unattributed_seconds": 0.137
   }
 }

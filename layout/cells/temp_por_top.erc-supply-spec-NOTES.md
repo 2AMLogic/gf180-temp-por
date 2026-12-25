@@ -140,8 +140,9 @@ Why each field is shaped this way:
 - `ties[]` (T1 item 11, issue #310) declares every substrate/well tie
   this block draws, now that the tie-collapse bug that justified omitting
   it (klayout-tools#2169: a blanket drawn well self-connected and merged
-  the whole routed design into one island) is fixed upstream. Four
-  entries, one per electrically distinct tie population -- verified by
+  the whole routed design into one island) is fixed upstream. Six
+  entries, one per electrically distinct tie population (four until #856
+  split the vertical PNPs into one PDK cell per device) -- verified by
   loading this block's own merged GDS with `klayout.db` and checking each
   tap_boxes narrowing in isolation before combining them (no entry here
   was written by inspection of the drawn geometry alone):
@@ -150,12 +151,16 @@ Why each field is shaped this way:
      in the design -- `temp_core`'s NW1 (the cascoded-mirror/startup
      network), `bias_core`'s PMOS row, `por_comparator`'s PMOS row and
      its instanced `por_comparator_bias_okb_inv`, `por_output_chain`'s
-     PMOS row. `well_excludes: ["127/5"]` drops the two vertical-PNP
-     base tubs (DRC_BJT-marked) from this class; `well_excludes_boxes`
+     PMOS row. `well_excludes: ["127/5"]` drops the vertical-PNP base
+     tubs that carry a DRC_BJT mark (nineteen, one per device since
+     #856) from this class; `well_excludes_boxes`
      additionally drops `temp_core`'s NW2 (the differential input
      pair's shared well -- see `nw2_tail_well` below), since neither a
      drawn marker nor a DRC_BJT patch distinguishes NW2 from NW1 on the
-     same layer. `tap_requires` still cannot name a real tap boolean
+     same layer, and, since #856, the whole extent of `temp_core`'s PNP
+     array: its sixteen dummy units are PDK cells without a `DRC_BJT`
+     mark, so nothing on the marker layer drops their wells from this
+     class (`pnp_dummy_tubs` below picks them up where they belong). `tap_requires` still cannot name a real tap boolean
      here (klayout-tools#2199/#2234 -- a gate never divides a comp
      region in klt erc's connectivity model, so a well-wide boolean
      manufactures false ties): every `tap_boxes` entry is instead a
@@ -188,27 +193,39 @@ Why each field is shaped this way:
      every source/drain island it touches; narrow, per-tap boxes are the
      only safe declaration on this implant-free stream, not a stylistic
      choice).
-  2. `pnp_base_tubs` -> VSS: the two vertical-PNP arrays' own base tubs
-     (`temp_core`'s rank-3 centroid array and `bias_core`'s own array),
-     selected by `well_requires: ["127/5"]` (DRC_BJT) -- a falsifiable
-     selection, since it keeps exactly these 2 of the design's 8 drawn
-     Nwell shapes, never all 8 or none. Both arrays' base rings are
-     diode-connected to their own collector substrate ring, which is
+  2. `pnp_base_tubs` -> VSS: the vertical PNPs' own base tubs, one well
+     per device since #856 (`temp_core`'s rank-3 centroid array and
+     `bias_core`'s own array, 19 in all), selected by
+     `well_requires: ["127/5"]` (DRC_BJT) -- a falsifiable selection, since
+     it keeps exactly these 19 of the design's 41 drawn Nwell shapes,
+     never all 41 or none. Every unit's base ring is
+     diode-connected to its own collector, the substrate, which is
      why the base -- unlike every device-body well above -- ties to VSS,
-     not VDD (`layout/build_cells.py`'s `_temp_core_pnp_array` docstring:
-     'both rings down to VSS'). `tap_boxes` names each array's own base-
-     tap ring segments (`temp_core`'s inner Nplus-marked ring, `bias_core`'s
-     contacted ring and, since #733, the two interior n+ stripes
-     mirrored about the centre emitter of its 1:8 array, without which its centre
-     emitters sat 29 µm from the ring -- the two arrays use different tap
-     constructions, so a shared `tap_requires` cannot cover both without
-     either missing `bias_core`'s tap or, worse, degenerating silently),
-     never the rings' own enclosing rectangle, which would also sweep in the 9/10
-     emitter comp squares each ring encloses -- real device terminals
-     wired to `NC`/`NA`/`EC`/`ER`, not taps, and shorting them into the
-     tap net would be exactly the false-tie mechanism `devices[]` already
-     exists to prevent one level up (this time via an over-broad tap
-     assertion rather than an un-declared device body).
+     not VDD. `tap_requires: ["32/0"]` names the tap as each unit's own
+     n+ base ring -- the PDK cell's ring, 0.32 µm from its emitter, which
+     #516's implants and #856's per-device cells made the same shape in
+     both arrays -- so no `tap_boxes` are needed: inside a marked unit
+     the only Comp under Nplus is that ring, and the p+ emitter it
+     encloses (a real device terminal wired to `NC`/`NA`/`EC`/`ER`) is
+     not. Until #856 this entry listed the two arrays' shared tap
+     constructions by box (`temp_core`'s ring and #519's stripes,
+     `bias_core`'s ring and #733's stripes), which differed array to
+     array and so could not share one boolean.
+  2b. `pnp_dummy_tubs` -> VSS: `temp_core`'s sixteen dummy PNP units --
+     the same PDK cell, unmarked, so neither `device_body_wells` nor
+     `pnp_base_tubs` can select them by marker. `well_requires_boxes`
+     names the array's extent and `well_excludes: ["127/5"]` drops the
+     nine marked units, leaving exactly the sixteen; `tap_requires` is
+     the same n+ base ring, tied to VSS with every device's.
+  2c. `pnp_collector_rings` -> VSS, `well_layer: null` + `well_boxes`
+     (klayout-tools#2255): the p+ collector ring each of the 35 units
+     draws on the substrate outside its own well. `well_boxes` asserts
+     each ring's own four bands (140 boxes, 35 independent polygons),
+     never a ring's enclosing rectangle -- which would sweep in the
+     emitter, the base ring and the well -- and `tap_requires:
+     ["31/0"]` names the p+ tap inside them. Before #856 one shared
+     collector ring around `temp_core`'s array was declared under
+     `substrate_tie`; `bias_core` drew none.
   3. `nw2_tail_well` -> NT: `temp_core`'s differential-pair well, which
      this design deliberately body-ties to the pair's own shared tail
      node (`NT`, not VDD -- a standard body-effect-cancellation move for
@@ -230,8 +247,7 @@ Why each field is shaped this way:
      (klayout-tools#2255): the deck draws no p-well/p-substrate layer at
      all, so every native-substrate tie in this design -- the outer
      perimeter guard ring, the domain-seam moat, each of `bias_core`'s/
-     `por_comparator`'s/`por_output_chain`'s own guard rings,
-     `temp_core`'s PNP arrays' outer (Pplus) collector rings, and, since
+     `por_comparator`'s/`por_output_chain`'s own guard rings, and, since
      #532, `temp_core`'s thirteen per-run p+ row straps below the NMOS
      row -- has
      nothing to name as a drawn well. `well_boxes` asserts each ring's
@@ -240,11 +256,11 @@ Why each field is shaped this way:
      own extent and would grade `degenerate_well_assertion` per
      klayout-tools#2255's own falsifiability test -- and, for every
      ring, would also sweep in the guard-ringed interior's real devices);
-     `well_boxes`' 34 regions -- 21 ring/strips segments across the 6
-     guard-ring/moat/collector-ring structures plus, since #532, the 13
+     `well_boxes`' 30 regions -- 17 ring/strips segments across the 5
+     guard-ring/moat structures plus, since #532, the 13
      single-region `temp_core` row straps -- merge
-     into 19 independent polygons (none of the regions touch each other:
-     the 6 ring structures stay mutually separate, and each row strap is
+     into 18 independent polygons (none of the regions touch each other:
+     the 5 ring structures stay mutually separate, and each row strap is
      its own comp island),
      so `erc.missing_tie` grades each region on its own evidence, not on
      whichever ring happens to pass. `tap_boxes` narrows each ring
@@ -275,7 +291,7 @@ Why each field is shaped this way:
      unaffected, including when the broken tie shares its `well_layer`,
      its `net`, or both with a genuinely-tied entry elsewhere in this
      same array. Confirmed one region at a time for all five of
-     `device_body_wells`' wells, for each of `pnp_base_tubs`' two base
+     `device_body_wells`' wells, for each of `pnp_base_tubs`' base
      tubs, and for a whole `substrate_tie` ring: exactly one finding
      each, on that region's bbox, `erc_coverage.skipped` still empty.
   2. Declaring a tie's `net` WRONG also reports `erc.missing_tie`, with a

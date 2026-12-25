@@ -421,14 +421,18 @@ BIPOLAR_CLASS = "bjt"
 BIPOLAR_NAME_RE = re.compile(r"^(?:npn|pnp)_(\d+)p(\d+)x(\d+)p(\d+)$")
 
 #: How far the drawn ``DRC_BJT`` mark extends beyond the emitter window on every
-#: side, in um. The deck's bipolar base region is ``Nwell`` ∩ ``DRC_BJT``, so
-#: this margin is exactly what fixes the extracted ``AB``/``PB`` (and, with no
-#: drawn collector layer, ``AC``/``PC``). It lives here rather than in
-#: ``build_cells.py`` because it is a *device* dimension, not a floorplan one:
-#: it has to stay small enough that two neighbouring marks in an array never
-#: merge (which would give both devices one shared base region) and large enough
-#: to clear the deck's ``bjt.separation.comp.1`` against the array's well tap.
-BIPOLAR_BASE_MARGIN_UM = 1.5
+#: side, in um: 6.64 um from the emitter centre, which is the PDK cell's own
+#: mark (``pnp_10p00x10p00.gds`` draws it over the emitter, the n+ base ring,
+#: the device's Nwell and the p+ collector ring on the substrate). The deck's
+#: bipolar base region is ``Nwell`` ∩ ``DRC_BJT``, so with a per-device well
+#: this margin makes the extracted ``AB``/``PB`` (and, with no drawn collector
+#: layer, ``AC``/``PC``) the whole drawn well -- the device's own footprint,
+#: not a patch of a shared one. It lives here rather than in ``build_cells.py``
+#: because it is a *device* dimension, not a floorplan one: the emitter half
+#: plus this margin is the outer edge of the collector ring's implant, and
+#: two neighbouring marks never merge because every array pitches its units
+#: wider than twice that (#856).
+BIPOLAR_BASE_MARGIN_UM = 1.64
 
 #: Layout cell -> how to build its reference netlist from a golden netlist.
 #:

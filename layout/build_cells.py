@@ -39,8 +39,9 @@ Layers are the gf180mcu drawn layers ``klt``'s curated ``gf180mcu`` deck reads
                     (the poly-resistor marker pair, ``temp_core``'s R2 ladder
                     only, #93)
     DRC_BJT 127/5
-                    (the vertical-bipolar marker, ``temp_core``'s PNP array
-                    only, #93)
+                    (the vertical-bipolar marker, over every drawn PNP in
+                     ``temp_core`` and ``bias_core``: one PDK-cell-sized box
+                     per device, #856)
 
 Device dimensions are never retyped here. The real sub-circuit cells
 (``bias_core``, ``por_comparator``, ``por_output_chain``) read every ``L``/``W``
@@ -155,9 +156,12 @@ METAL5 = (81, 0)
 #: ``requires``), so leaving it off would be a silent under-description.
 #:
 #: For a vertical bipolar the deck's base region is ``Nwell`` ∩ ``DRC_BJT``, its
-#: emitter is the ``Comp`` inside that base, and it draws no collector at all
-#: (the substrate is the collector). ``DRC_BJT`` being a DRC layer too is why it
-#: has to stay clear of every ``Comp`` that is not an emitter.
+#: emitter is the ``Comp`` inside that base less every ``Nplus`` (so the n+ base
+#: ring under the same mark stays a tie, klayout-tools#302), and it draws no
+#: collector at all (the substrate is the collector). ``DRC_BJT`` being a DRC
+#: layer too is why it has to stay clear of every ``Comp`` that is not part of
+#: its own device: each mark covers one PDK-drawn unit and nothing else
+#: (:func:`_pnp_shell`).
 PPLUS = (31, 0)
 NPLUS = (32, 0)
 SAB = (49, 0)
@@ -671,27 +675,23 @@ BIAS_CORE_PNP_SLOTS = {
     "XQ8H": (2, 2),
     "XQR": (3, 1),
 }
-#: Nwell margin around the PNP array's emitter bounding box, in um.
-PNP_NWELL_MARGIN_UM = 8.0
-#: Where the array's Nwell tap ring sits inside that margin, in um from the
-#: emitter bounding box. Far enough outside every ``DRC_BJT`` mark to clear
-#: ``bjt.separation.comp.1`` with margin, and far enough inside the Nwell edge
-#: to clear ``nwell.enclosing.comp.1`` with margin.
-PNP_TAP_OFFSET_UM = 4.0
-PNP_TAP_W_UM = 1.0
-#: The two interior tap stripes that tie the array's emitters (#733, see
-#: :func:`_pnp_tap_stripe`): their n+ COMP width, how far that COMP stops
-#: short of the next column's ``DRC_BJT`` mark, and how far it stops short
-#: of the escape riser sharing its gap. ``BJT.3`` keeps a mark 0.1 um off
-#: unrelated COMP, and COMP under a mark is an emitter, so the first
-#: clearance is what keeps the stripe a tap; the second is 0.1 um of the
-#: stripe's own Metal1 overhang and 0.3 um of Metal1-to-Metal1 clearance,
-#: over ``metal1.space.1``'s 0.23 -- a riser is an emitter net and the
-#: stripe is the base's tie. The 5 um column gap less both marks (1.5 um
-#: each), the riser and these two clearances is what leaves the width.
-PNP_TAP_STRIPE_W_UM = 1.0
-PNP_TAP_MARK_CLEAR_UM = 0.3
-PNP_TAP_CLEAR_UM = 0.4
+#: Empty frame kept around the PNP array's emitter bounding box, in um. Each
+#: unit reaches :data:`PNP_COLLECTOR_OUTER_UM` past the bounding box; the
+#: frame holds the rest of the room the array had as one shared well (#856),
+#: so redrawing the devices moves nothing else in the cell -- not the MiM
+#: caps above the array, not the resistor banks beside it, not the cell's own
+#: extent.
+PNP_FRAME_MARGIN_UM = 8.0
+#: The array's tie to ``VSS``: one Metal1 riser, ``PNP_TIE_W_UM`` wide and
+#: centred this far left of the first column's emitter edge, from the VSS
+#: rail up to a bar above the top row; a stub from every column's top unit
+#: reaches that bar. Left of the first column's escape riser with
+#: ``metal1.space.1`` to spare, on the x the array's old tap ring used.
+PNP_TIE_RISER_OFFSET_UM = 4.5
+#: The bar's bottom, this far above the top row's base ring; the escape
+#: risers end below it.
+PNP_TIE_BAR_CLEAR_UM = 0.5
+PNP_TIE_BAR_W_UM = 1.0
 #: Metal1 escape-riser width in um.
 PNP_ESCAPE_W_UM = 0.4
 #: The resistor banks drawn in the passive block's bank row, widest first,
@@ -1264,41 +1264,75 @@ def _poly_resistor(
     return (heads[0] + width / 2.0, heads[1] + width / 2.0)
 
 
-#: Emitter-to-emitter gap inside the drawn PNP array, in um (DRM ``DF.3a`` asks
-#: 0.28). Wide enough that two neighbouring emitters' ``DRC_BJT`` marks -- each
-#: grown by ``lvs_reference.BIPOLAR_BASE_MARGIN_UM`` -- stay geometrically separate,
-#: which is what gives every drawn device its own base region (hence its own
-#: ``AB``/``PB``) while one shared drawn Nwell still puts every base on one net.
+#: How far apart two drawn PNP units' emitter windows sit, in um (DRM ``DF.3a``
+#: asks 0.28 between emitters). With one well per device (:func:`_pnp_shell`)
+#: the pitch only has to keep neighbouring devices apart: two marks never
+#: merge (every drawn unit keeps its own base region, hence its own
+#: ``AB``/``PB``), two collector rings stay clear of each other, and an
+#: emitter escape riser fits between them (:func:`_bias_core_passives`).
 PNP_GAP_UM = 5.0
 PNP_CONT_INSET_UM = 0.5  # contact array inset from the emitter window's edge
 PNP_CONT_PITCH_UM = 2.0
 PNP_PLATE_INSET_UM = 0.3  # Metal1 emitter plate inset from the same edge
 
+#: The vertical PNP as the PDK draws it, in um from the emitter window's
+#: centre: the dimensions of ``pnp_10p00x10p00``'s own cell
+#: (``libs.tech/klayout/tech/pymacros/cells/bjt/pnp_10p00x10p00.gds``), which
+#: the ``pnp_10p00x10p00`` model every drawn PNP in this block uses is named
+#: after. Each drawn device gets the whole cell (#856), not just its emitter:
+#: a 10 x 10 um p+ emitter, an n+ base ring around it inside the device's own
+#: Nwell, a p+ collector ring on the substrate outside that well, and one
+#: ``DRC_BJT`` box over all of it.
+#:
+#: Why the whole cell. The PDK's DRC deck asks two things of a marked device
+#: that an emitter-only mark cannot give. ``BJT.2`` wants every ``DRC_BJT``
+#: polygon to cover p+ diffusion *outside every Nwell* -- the collector ring
+#: -- and ``DF.3c`` wants 0.32 um between the diffusions under a mark. A
+#: shared array well cannot carry a collector ring between its devices without
+#: splitting, and a mark reaching past the array to a ring outside it runs
+#: over other diffusions (``temp_core``'s dummy emitters would extract as
+#: sixteen extra devices). One well per device makes both rules local.
+#:
+#: Every number below is the PDK cell's own, and several sit exactly on a DRM
+#: limit the way the cell itself does: the 0.16 um implant extension beyond
+#: its COMP (``NP.5di``/``PP.5b``), the 0.16 um from an implant to the
+#: opposite-type COMP (``NP.3a``/``PP.3a``) and the 0.32 um between the three
+#: diffusions (``DF.3c``). Nothing here adds margin to them: the drawn device
+#: *is* the modelled one, and a redraw that moved an edge would be a
+#: different device wearing the same model name.
+PNP_BASE_RING_INNER_UM = 5.32  # n+ base ring, inner edge from the emitter centre
+PNP_RING_WIDTH_UM = 0.42  # base and collector ring COMP width
+PNP_IMPLANT_EXTENSION_UM = 0.16  # DRM NP.5b/PP.5b, either side of a ring's COMP
+PNP_WELL_HALF_UM = 5.9  # the device's own Nwell, to the base implant's outer edge
+PNP_COLLECTOR_INNER_UM = 6.06  # p+ collector ring, inner edge from the centre
+PNP_COLLECTOR_OUTER_UM = 6.64  # its implant's outer edge: the mark's edge too
+#: Width of the Metal1 that ties every device's base and collector rings to
+#: VSS and to each other (straps between units, stubs, the array's own riser).
+PNP_TIE_W_UM = 1.0
+
 
 def _pnp_unit(b: CellBuilder, x0: float, y0: float, width: float, length: float) -> None:
-    """One drawn vertical PNP's emitter window and device mark at ``x0, y0``.
+    """One drawn vertical PNP's emitter window at ``x0, y0``.
 
-    The base is the caller's drawn Nwell (shared by the whole array, so every
-    base is one net), the collector is the substrate and is not drawn at all,
-    and this is the rest: a ``Comp`` emitter window of the size the PDK
-    subcircuit's own name declares, a contact array inside it, its Metal1 plate,
-    and the ``DRC_BJT`` mark grown by ``lvs_reference.BIPOLAR_BASE_MARGIN_UM`` on
-    every side -- the mark being what turns Nwell into a *base* rather than an
-    ordinary PMOS well, and what fixes the extracted base area.
+    The base is the device's own Nwell and the collector the substrate, both
+    drawn by :func:`_pnp_shell` around this window's centre, and this is the
+    emitter itself: a ``Comp`` window of the size the PDK subcircuit's own
+    name declares, its p+ implant at the PDK cell's 0.16 um, and the contact
+    array inside it. The Metal1 plate and its escape are the caller's.
     """
     b.box(COMP, x0, y0, x0 + width, y0 + length)
-    # The emitter window is p+ inside the Nwell base, same as
+    # The emitter window is p+ inside the base well, same as
     # ``_temp_core_pnp_array()``'s emitters draw (#516) -- the two PNP paths
-    # drew the implant on one and not the other before this.
+    # drew the implant on one and not the other before this. The PDK cell's
+    # 0.16 um overhang is also what leaves the base ring's n+ implant exactly
+    # NP.3a's 0.16 um clear of this p+ COMP.
     b.box(
         PPLUS,
-        x0 - IMPLANT_OVERHANG_UM,
-        y0 - IMPLANT_OVERHANG_UM,
-        x0 + width + IMPLANT_OVERHANG_UM,
-        y0 + length + IMPLANT_OVERHANG_UM,
+        x0 - PNP_IMPLANT_EXTENSION_UM,
+        y0 - PNP_IMPLANT_EXTENSION_UM,
+        x0 + width + PNP_IMPLANT_EXTENSION_UM,
+        y0 + length + PNP_IMPLANT_EXTENSION_UM,
     )
-    margin = lvsref.BIPOLAR_BASE_MARGIN_UM
-    b.box(DRC_BJT, x0 - margin, y0 - margin, x0 + width + margin, y0 + length + margin)
     for cx in _span(
         x0 + PNP_CONT_INSET_UM, x0 + width - PNP_CONT_INSET_UM, PNP_CONT_PITCH_UM
     ):
@@ -1306,6 +1340,161 @@ def _pnp_unit(b: CellBuilder, x0: float, y0: float, width: float, length: float)
             y0 + PNP_CONT_INSET_UM, y0 + length - PNP_CONT_INSET_UM, PNP_CONT_PITCH_UM
         ):
             b.contact(cx, cy)
+
+
+def _pnp_ring(
+    b: CellBuilder,
+    spec: tuple[int, int],
+    cx: float,
+    cy: float,
+    inner: float,
+    width: float,
+    open_side: str | None = None,
+) -> None:
+    """A square ring of ``width`` from ``inner`` outward, about ``cx, cy``.
+
+    ``open_side`` leaves one band out, which is how a unit whose emitter
+    escapes on Metal1 opens its moat toward that escape: the two bands
+    either side still run the full width, so the moat stays one connected
+    U. Only :func:`_pnp_tie` passes it; a diffusion ring is always closed.
+    """
+    outer = inner + width
+    bands = {
+        "S": (-outer, -outer, outer, -inner),
+        "N": (-outer, inner, outer, outer),
+        "W": (-outer, -inner, -inner, inner),
+        "E": (inner, -inner, outer, inner),
+    }
+    for side in ("S", "N", "W", "E"):
+        if side != open_side:
+            x0, y0, x1, y1 = bands[side]
+            b.box(spec, cx + x0, cy + y0, cx + x1, cy + y1)
+
+
+def _pnp_shell(b: CellBuilder, cx: float, cy: float, marked: bool = True) -> None:
+    """One drawn PNP's well, base ring, collector ring and device mark.
+
+    Everything but the emitter, drawn about the emitter window's centre
+    ``cx, cy`` at the PDK cell's dimensions (:data:`PNP_BASE_RING_INNER_UM`
+    and the constants beside it), in the order the device is built up: the
+    n+ base ring and its implant, the device's own Nwell out to that
+    implant's edge, the p+ collector ring on the substrate from the Nwell
+    edge outward, and -- on a device, not on a dummy -- the ``DRC_BJT`` box
+    over all of it, whose edge is the collector implant's.
+
+    Every unit in an array draws exactly this, whatever its routing: the
+    rings are closed on all four sides and identical unit to unit, so the
+    silicon the 8:1 emitter ratio has to match across is the same under
+    every device. Where an emitter has to leave on Metal1 it is the Metal1
+    moat that opens (:func:`_pnp_tie`), never a diffusion.
+
+    A dummy (``marked=False``) is the same silicon without the mark: the
+    deck recognises a bipolar only off ``DRC_BJT``, so an unmarked unit adds
+    no device to the extracted netlist while giving its neighbours the
+    surroundings every unit in the array sees.
+    """
+    _pnp_ring(b, COMP, cx, cy, PNP_BASE_RING_INNER_UM, PNP_RING_WIDTH_UM)
+    _pnp_ring(
+        b,
+        NPLUS,
+        cx,
+        cy,
+        PNP_BASE_RING_INNER_UM - PNP_IMPLANT_EXTENSION_UM,
+        PNP_RING_WIDTH_UM + 2.0 * PNP_IMPLANT_EXTENSION_UM,
+    )
+    b.box(
+        NWELL,
+        cx - PNP_WELL_HALF_UM,
+        cy - PNP_WELL_HALF_UM,
+        cx + PNP_WELL_HALF_UM,
+        cy + PNP_WELL_HALF_UM,
+    )
+    _pnp_ring(b, COMP, cx, cy, PNP_COLLECTOR_INNER_UM, PNP_RING_WIDTH_UM)
+    _pnp_ring(
+        b,
+        PPLUS,
+        cx,
+        cy,
+        PNP_WELL_HALF_UM,
+        PNP_COLLECTOR_OUTER_UM - PNP_WELL_HALF_UM,
+    )
+    if marked:
+        half = PNP_COLLECTOR_OUTER_UM
+        b.box(DRC_BJT, cx - half, cy - half, cx + half, cy + half)
+
+
+def _pnp_tie(
+    b: CellBuilder, cx: float, cy: float, open_side: str | None = None
+) -> None:
+    """The Metal1 moat over a unit's two rings, and the contacts on them.
+
+    Every drawn PNP in this block is diode-connected: the schematic puts its
+    base and its collector on the same net, ``VSS``, which is also the
+    substrate the collector ring sits in. So one moat of Metal1 covers both
+    rings -- the base ring's inner edge to the collector ring's outer, over
+    the Nwell edge between them -- tying the two as one ``VSS`` shape rather
+    than keeping them apart as two terminals, and every ring band carries
+    its own contacts at :data:`TAP_PITCH_UM` (the corner ones belong to the
+    S/N bands; the W/E bands start a pitch in). The array's straps
+    (:func:`_pnp_lattice`) land on the same moat.
+
+    ``open_side`` leaves one band of the *moat* (and its contacts) out: that
+    is where the unit's emitter plate leaves on Metal1, over the closed
+    diffusion rings and with no contact into them. The diffusion itself is
+    never opened -- see :func:`_pnp_shell`.
+    """
+    _pnp_ring(
+        b,
+        METAL1,
+        cx,
+        cy,
+        PNP_BASE_RING_INNER_UM,
+        PNP_COLLECTOR_INNER_UM + PNP_RING_WIDTH_UM - PNP_BASE_RING_INNER_UM,
+        open_side,
+    )
+    for inner in (PNP_BASE_RING_INNER_UM, PNP_COLLECTOR_INNER_UM):
+        mid = inner + PNP_RING_WIDTH_UM / 2.0
+        for x in _span(-mid, mid, TAP_PITCH_UM):
+            for sign, side in ((-1.0, "S"), (1.0, "N")):
+                if side != open_side:
+                    b.contact(cx + x, cy + sign * mid)
+        for y in _span(-mid + TAP_PITCH_UM, mid - TAP_PITCH_UM, TAP_PITCH_UM):
+            for sign, side in ((-1.0, "W"), (1.0, "E")):
+                if side != open_side:
+                    b.contact(cx + sign * mid, cy + y)
+
+
+def _pnp_lattice(
+    b: CellBuilder,
+    xs: list[float],
+    ys: list[float],
+    occupied: set[tuple[int, int]],
+    axes: tuple[str, ...] = ("x", "y"),
+) -> None:
+    """Metal1 straps joining every neighbouring unit's rings into one tie.
+
+    ``xs`` and ``ys`` are the unit centres' coordinates on the array's two
+    axes, ascending, and ``occupied`` the ``(column, row)`` slots that hold a
+    unit. Between each neighbouring pair of columns a strap runs along every
+    row centre (axis ``"x"``), and between each neighbouring pair of rows
+    along every column centre (axis ``"y"``), each from one unit's base-ring
+    inner edge to the other's -- so it crosses both units' base and collector
+    bands and the gap between them, and the whole array's rings end up one
+    ``VSS``-tied sheet. A caller whose gaps carry other Metal1 names the
+    axis that would cross them.
+    """
+    half = PNP_TIE_W_UM / 2.0
+    reach = PNP_BASE_RING_INNER_UM
+    for i, (x0, x1) in enumerate(zip(xs, xs[1:])):
+        if "x" in axes:
+            for j, y in enumerate(ys):
+                if {(i, j), (i + 1, j)} <= occupied:
+                    b.box(METAL1, x0 + reach, y - half, x1 - reach, y + half)
+    for j, (y0, y1) in enumerate(zip(ys, ys[1:])):
+        if "y" in axes:
+            for i, x in enumerate(xs):
+                if {(i, j), (i, j + 1)} <= occupied:
+                    b.box(METAL1, x - half, y0 + reach, x + half, y1 - reach)
 
 
 def _contact_rows(width_um: float) -> list[float]:
@@ -1859,38 +2048,6 @@ def _draw_pmos_row_tie_posts(b: CellBuilder, pmos: list[dict], vdd_y1: float) ->
             b.contact(xc, y)
 
 
-def _pnp_tap_stripe(b: CellBuilder, x0: float, y0: float, y_strap: float) -> None:
-    """An interior Nwell tap stripe through ``bias_core``'s PNP array (#733).
-
-    The tap ring alone cannot tie this array, at any band width: the three
-    side bands sit outside the ``DRC_BJT`` marks and the top band above the
-    array, so the inner emitters of the bottom two rows are 29 um from the
-    nearest one -- against the DRM's 20 um ``DF.13_LV`` -- and nothing drawn
-    along the array's perimeter can be nearer. Tap material has to run
-    through the array, as ``temp_core``'s does (#519).
-
-    The stripe is ``PNP_TAP_STRIPE_W_UM`` of n+ COMP at ``x0``, running from
-    the ring's bottom level ``y0`` up into the top strap (it merges with the
-    strap's COMP, implant and Metal1 over the strap's own band at
-    ``y_strap``), contacted at ``TAP_PITCH_UM``. That merge is its whole
-    tie: the stripe is the base, as the ring is, and it needs no routing of
-    its own.
-
-    The caller mirrors two stripes about the centre emitter. The outer
-    edge of each clears the adjacent BJT marker, while the inner edge
-    clears the Metal1 riser serving the centre column.
-    """
-    x1 = x0 + PNP_TAP_STRIPE_W_UM
-    b.box(COMP, x0, y0, x1, y_strap + PNP_TAP_W_UM)
-    b.blanket(NPLUS, [(x0, y0, x1, y_strap + PNP_TAP_W_UM)], IMPLANT_OVERHANG_UM)
-    b.box(METAL1, x0 - 0.1, y0 - 0.1, x1 + 0.1, y_strap + PNP_TAP_W_UM + 0.1)
-    # The last contact stays a half-pitch below the strap's own band, clear
-    # of the strap's contact row inside it.
-    half = PNP_TAP_W_UM / 2.0
-    for y in _span(y0 + half, y_strap - half, TAP_PITCH_UM):
-        b.contact((x0 + x1) / 2.0, y)
-
-
 def _bias_core_passives(
     b: CellBuilder, px0: float, track_y: dict[str, float], vss_y1: float
 ) -> tuple[list[tuple[str, float, float, float, float]], float, float]:
@@ -1901,9 +2058,10 @@ def _bias_core_passives(
 
     Three regions, left to right / bottom to top from ``px0``:
 
-    * the **PNP array** -- one drawn Nwell holding all ten emitters, each with
-      its own ``DRC_BJT`` mark, laid out per :data:`BIAS_CORE_PNP_SLOTS`, with a
-      VSS-tied Nwell tap ring around it and one Metal1 escape riser per net;
+    * the **PNP array** -- ten PDK-drawn units, each its own well with its
+      base and collector rings (:func:`_pnp_shell`, #856), laid out per
+      :data:`BIAS_CORE_PNP_SLOTS`, every ring tied on Metal1 into one
+      ``VSS`` sheet, and one Metal1 escape riser per net;
     * the **MiM caps**, above the array -- drawn here, routed by the caller
       (``bias_core``) once the whole frame's own geometry (row tracks, VDD
       rail, passive-block tracks) exists to route them onto (#264: routing a
@@ -1914,14 +2072,22 @@ def _bias_core_passives(
       function the reference netlist declares them from.
 
     Every terminal risers straight down on Metal1 to its own Poly2 track in
-    ``track_y``. Nothing here draws a horizontal Metal1 run, so no two nets'
-    Metal1 can meet: a riser crossing a track it does not belong to has no
-    contact, exactly as in the MOS row above.
+    ``track_y``. Nothing here draws a horizontal Metal1 run below the array's
+    top row, so no two nets' Metal1 can meet there: a riser crossing a track
+    it does not belong to has no contact, exactly as in the MOS row above.
     """
     resistors = _golden_resistors("bias_core.spice", "bias_core")
     bipolars = _golden_bipolars("bias_core.spice", "bias_core")
 
     # --- PNP array ----------------------------------------------------------
+    # One PDK cell per device (#856), the same closed rings under every
+    # unit. Each unit's Metal1 moat opens toward the side its emitter plate
+    # leaves on, the escape risers run up the gaps between columns (clear
+    # of every unit's rings by the gap's spare width), and the rings are
+    # tied together on Metal1: a strap between every two units that share a
+    # column, a stub from each column's top unit up to a bar above the
+    # array, and the bar's own riser down to the VSS rail. No strap crosses
+    # a gap, where the escape risers are.
     emitter_w, emitter_l = lvsref.emitter_window_um(bipolars["XQ1"]["model"])
     for name, card in bipolars.items():
         if lvsref.emitter_window_um(card["model"]) != (emitter_w, emitter_l):
@@ -1929,54 +2095,46 @@ def _bias_core_passives(
     pitch = emitter_w + PNP_GAP_UM
     columns = max(column for column, _row in BIAS_CORE_PNP_SLOTS.values()) + 1
     rows = max(row for _column, row in BIAS_CORE_PNP_SLOTS.values()) + 1
-    ax = px0 + PNP_NWELL_MARGIN_UM
+    ax = px0 + PNP_FRAME_MARGIN_UM
     ay = PASSIVE_BASE_Y_UM
     array_w = (columns - 1) * pitch + emitter_w
     array_h = (rows - 1) * pitch + emitter_l
+    centres_x = [ax + column * pitch + emitter_w / 2.0 for column in range(columns)]
+    centres_y = [ay + row * pitch + emitter_l / 2.0 for row in range(rows)]
 
-    b.box(
-        NWELL,
-        ax - PNP_NWELL_MARGIN_UM,
-        ay - PNP_NWELL_MARGIN_UM,
-        ax + array_w + PNP_NWELL_MARGIN_UM,
-        ay + array_h + PNP_NWELL_MARGIN_UM,
-    )
-    for name, (column, row) in BIAS_CORE_PNP_SLOTS.items():
-        _pnp_unit(
-            b, ax + column * pitch, ay + row * pitch, emitter_w, emitter_l
-        )
-        del name
-
-    # Mirror the base contacts about XQ1 in the 3x3 ratio array. The
-    # middle column's EC plates escape left and its NA plate escapes
-    # right. Keep both risers on the emitter side of their stripe.
+    # The escape columns, and the side each unit's moat opens on: col 0 out
+    # to the left, col 1's EC plates into the first gap and its NA plate into
+    # the second, col 2 into the third gap, XQR out to the right.
     gap = PNP_GAP_UM / 2.0
     plate = PNP_PLATE_INSET_UM
     half = PNP_ESCAPE_W_UM / 2.0
-    mark_clearance = lvsref.BIPOLAR_BASE_MARGIN_UM + PNP_TAP_MARK_CLEAR_UM
-    left_stripe = ax + emitter_w + mark_clearance
-    right_stripe = ax + 2 * pitch - mark_clearance - PNP_TAP_STRIPE_W_UM
-    riser_offset = PNP_TAP_CLEAR_UM + half
     escape_x = {
         "EC": (
             ax - gap + half,  # col 0, out to the left
-            left_stripe + PNP_TAP_STRIPE_W_UM + riser_offset,  # col 1, EC
-            ax + 2 * pitch + emitter_w + gap,  # col 2, out to the right
+            ax + emitter_w + gap,  # col 1, the first gap's centre
+            ax + 2 * pitch + emitter_w + gap,  # col 2, the third gap's centre
         ),
-        "NA": (right_stripe - riser_offset,),  # XQ1, into the second gap
+        "NA": (ax + pitch + emitter_w + gap,),  # XQ1, the second gap's centre
         "ER": (ax + 3 * pitch + emitter_w + gap,),  # XQR, out to the right
     }
-    #: Which escape column each drawn emitter's Metal1 plate reaches out to.
+    #: Which escape column each drawn emitter's Metal1 plate reaches out to,
+    #: and the side its moat opens on to let it.
     plate_reach = {
-        (0, 0): escape_x["EC"][0], (0, 1): escape_x["EC"][0],
-        (0, 2): escape_x["EC"][0],
-        (1, 0): escape_x["EC"][1], (1, 2): escape_x["EC"][1],
-        (2, 0): escape_x["EC"][2], (2, 1): escape_x["EC"][2],
-        (2, 2): escape_x["EC"][2],
-        (1, 1): escape_x["NA"][0],
-        (3, 1): escape_x["ER"][0],
+        (0, 0): (escape_x["EC"][0], "W"), (0, 1): (escape_x["EC"][0], "W"),
+        (0, 2): (escape_x["EC"][0], "W"),
+        (1, 0): (escape_x["EC"][1], "W"), (1, 2): (escape_x["EC"][1], "W"),
+        (2, 0): (escape_x["EC"][2], "E"), (2, 1): (escape_x["EC"][2], "E"),
+        (2, 2): (escape_x["EC"][2], "E"),
+        (1, 1): (escape_x["NA"][0], "E"),
+        (3, 1): (escape_x["ER"][0], "E"),
     }
-    for (column, row), reach in plate_reach.items():
+    for name, (column, row) in BIAS_CORE_PNP_SLOTS.items():
+        cx, cy = centres_x[column], centres_y[row]
+        _pnp_unit(b, cx - emitter_w / 2.0, cy - emitter_l / 2.0, emitter_w, emitter_l)
+        _pnp_shell(b, cx, cy)
+        _pnp_tie(b, cx, cy, plate_reach[(column, row)][1])
+        del name
+    for (column, row), (reach, _side) in plate_reach.items():
         x0 = ax + column * pitch + plate
         x1 = ax + column * pitch + emitter_w - plate
         b.box(
@@ -1994,51 +2152,47 @@ def _bias_core_passives(
             b.box(METAL1, x - half, track_y[net] - 0.2, x + half, top)
             b.contact(x, track_y[net])
 
-    # Nwell tap ring: continuous on three sides, open at the bottom where every
-    # escape riser leaves, and tied to VSS by its own riser down to the rail.
-    # Alone it cannot reach the inner emitters (#733), so two symmetric stripes
-    # hang from its top band through the array. As everywhere else in this
-    # cell the deck cannot confirm the tie -- it has no tap layer
-    # (klayout-tools#303) -- so `_assert_tap_coverage` checks it at build
-    # time instead.
-    tap = PNP_TAP_OFFSET_UM
-    tap_x0, tap_x1 = ax - tap - PNP_TAP_W_UM, ax + array_w + tap
-    tap_y0, tap_y1 = ay - tap, ay + array_h + tap
-    ring = [
-        (tap_x0, tap_y0, tap_x0 + PNP_TAP_W_UM, tap_y1 + PNP_TAP_W_UM),
-        (tap_x1, tap_y0, tap_x1 + PNP_TAP_W_UM, tap_y1 + PNP_TAP_W_UM),
-        (tap_x0, tap_y1, tap_x1 + PNP_TAP_W_UM, tap_y1 + PNP_TAP_W_UM),
-    ]
-    for rect in ring:
-        b.box(COMP, *rect)
-        b.box(METAL1, rect[0] - 0.1, rect[1] - 0.1, rect[2] + 0.1, rect[3] + 0.1)
-    # A tie into the Nwell is n+ COMP (#516) -- the same type the shared base
-    # ring of ``_temp_core_pnp_array()`` already carries.
-    b.blanket(NPLUS, ring, IMPLANT_OVERHANG_UM)
-    tap_half = PNP_TAP_W_UM / 2.0
-    for y in _span(tap_y0 + tap_half, tap_y1 + tap_half, TAP_PITCH_UM):
-        b.contact(tap_x0 + tap_half, y)
-        b.contact(tap_x1 + tap_half, y)
-    for x in _span(tap_x0 + tap_half, tap_x1 + tap_half, TAP_PITCH_UM):
-        b.contact(x, tap_y1 + tap_half)
-    b.box(METAL1, tap_x0 + 0.1, vss_y1, tap_x0 + PNP_TAP_W_UM - 0.1, tap_y0)
-    for stripe_x0 in (left_stripe, right_stripe):
-        _pnp_tap_stripe(b, stripe_x0, tap_y0, tap_y1)
+    # The common tie. Every base ring and collector ring is VSS -- the
+    # devices are diode-connected and the collector is the substrate -- so
+    # the straps, the bar and the riser join all of them to the rail. As
+    # everywhere else in this cell the deck cannot confirm the tie's
+    # distance half per point (klayout-tools#303), so `_assert_tap_coverage`
+    # checks it at build time instead; with a base ring 0.32 um from every
+    # emitter it is now met by construction, where #733's interior stripes
+    # once had to reach the inner emitters across a shared well.
+    _pnp_lattice(
+        b, centres_x, centres_y, set(BIAS_CORE_PNP_SLOTS.values()), axes=("y",)
+    )
+    tie_half = PNP_TIE_W_UM / 2.0
+    bar_y0 = centres_y[-1] + PNP_BASE_RING_INNER_UM + PNP_RING_WIDTH_UM + PNP_TIE_BAR_CLEAR_UM
+    bar_y1 = bar_y0 + PNP_TIE_BAR_W_UM
+    riser_cx = ax - PNP_TIE_RISER_OFFSET_UM
+    b.box(METAL1, riser_cx - tie_half, vss_y1, riser_cx + tie_half, bar_y1)
+    b.box(METAL1, riser_cx - tie_half, bar_y0, centres_x[-1] + PNP_COLLECTOR_OUTER_UM, bar_y1)
+    for column in range(columns):
+        top_row = max(row for c, row in BIAS_CORE_PNP_SLOTS.values() if c == column)
+        b.box(
+            METAL1,
+            centres_x[column] - tie_half,
+            centres_y[top_row] + PNP_COLLECTOR_INNER_UM,
+            centres_x[column] + tie_half,
+            bar_y1,
+        )
 
-    nwell_x1 = ax + array_w + PNP_NWELL_MARGIN_UM
-    nwell_y1 = ay + array_h + PNP_NWELL_MARGIN_UM
+    array_x1 = ax + array_w + PNP_FRAME_MARGIN_UM
+    array_y1 = ay + array_h + PNP_FRAME_MARGIN_UM
 
     # --- MiM caps, above the array -----------------------------------------
     caps = _golden_caps("bias_core.spice", "bias_core")
     mim_plates, mim_x1, mim_y1 = _mim_block(
-        caps, {"XCC": (1, 1), "XCOK": (1, 1)}, px0, nwell_y1 + 6.0
+        caps, {"XCC": (1, 1), "XCOK": (1, 1)}, px0, array_y1 + 6.0
     )
     for _name, x, y, width, height in mim_plates:
         _mim_cap(b, x, y, width, height)
 
     # --- resistor banks -----------------------------------------------------
-    bank_x = max(nwell_x1, mim_x1) + RES_BANK_GAP_UM
-    block_y1 = max(nwell_y1, mim_y1)
+    bank_x = max(array_x1, mim_x1) + RES_BANK_GAP_UM
+    block_y1 = max(array_y1, mim_y1)
     for name in BIAS_CORE_RESISTOR_ORDER:
         card = resistors[name]
         heads = _draw_resistor_bank(b, bank_x, PASSIVE_BASE_Y_UM, card)
@@ -3946,41 +4100,23 @@ _R_HEAD = 1.0
 _R_DUMMY_LEGS = 2  # unmarked, uncontacted edge legs at each end of the bank
 
 #: rank 3's ``pnp_10p00x10p00`` unit emitter, and the 5x5 grid that holds the
-#: active 3x3 (``XQ1`` centre + ``XQ8A..XQ8H`` around it) inside a ring of
-#: dummy unit cells.
+#: active 3x3 (``XQ1`` centre + ``XQ8A..H`` around it) inside a ring of
+#: dummy unit cells. Every unit is one PDK-drawn device cell
+#: (:func:`_pnp_shell`, #856); the pitch keeps neighbouring units' collector
+#: implants 0.72 um apart (``PP.2`` asks 0.40) and their marks separate.
 _Q_EMITTER = 10.0
 _Q_PITCH = 14.0
 _Q_GRID = 5
 _Q_GAP = 25.0  # x between the resistor bank and the PNP array
 
-#: The array's Nwell tap geometry (#519), named so the tap-distance invariant
-#: ``layout/tests/test_lvs_reference.py`` asserts against is derived from the
-#: same numbers the drawing is. The base ring is the tap: ``ring(COMP,
-#: _Q_TAP_RING_OFFSET_UM, _Q_TAP_RING_WIDTH_UM)`` is the n+ COMP band, with
-#: its NPLUS extending :data:`_Q_TAP_IMPLANT_OVERHANG_UM` beyond the COMP on
-#: every side -- the convention every tap this cell draws follows, because a
-#: tap COMP without its own implant is invisible to the tap rules (it is the
-#: implant layers that classify a tap) and an uncovered ``comp.coverage.1``
-#: violation besides.
-_Q_TAP_RING_OFFSET_UM = 4.0
-_Q_TAP_RING_WIDTH_UM = 2.0
-_Q_TAP_IMPLANT_OVERHANG_UM = 0.3
-
-#: A perimeter-only tap ring cannot satisfy the DRM's ``DF.13_LV`` (the
-#: deck's ``comp.tap_distance.nwell.lv.1``: an Nwell tap may sit at most
-#: 20 um from PCOMP inside the same well) at *any* width: the centre emitter
-#: is 28 um inside the emitter bounding box, so tap material outside that box
-#: is at least 28 um away. #519 therefore runs two interior stripes through
-#: the array, in the gaps either side of the centre column -- the only pair
-#: of stripe sites that is free of Metal2 routing (the Metal2 verticals sit
-#: over emitter centres at ``cx()``, not in the gaps) and mirror-symmetric
-#: about the centre unit, so the common-centroid matching the 8:1 emitter
-#: ratio rests on is preserved. Each neighbouring active unit's ``DRC_BJT``
-#: patch eats 1.0 um of the 4.0 um gap and ``BJT.3`` keeps a patch 0.1 um off
-#: unrelated COMP, leaving a 2.0 um inter-patch window; the stripe COMP is
-#: centred in it at 1.8 um.
-_Q_TAP_STRIPE_GAPS = (1, 2)  # the col1/col2 and col2/col3 gaps
-_Q_TAP_STRIPE_COMP_UM = 1.8
+#: Where the array's common tie leaves it for the ``VSS`` track: a Metal1
+#: stub below the bottom row, running this far down from the emitter edge
+#: and ending this far short of it (inside the bottom row's base band, which
+#: it crosses the collector band to reach), this far in from the array's
+#: right edge and carrying one Via1 at its lower end.
+_Q_TIE_STUB_UM = 3.0
+_Q_TIE_STUB_TOP_UM = 0.5
+_Q_TIE_INSET_UM = 6.0
 
 #: The MiM cap ``XCC`` (#259, executing DR-028): the lower-left corner of its
 #: bottom plate. It sits in the band above the PMOS row's Nwell (which tops out
@@ -4233,21 +4369,28 @@ def _temp_core_resistor_bank(
 
 def _temp_core_pnp_array(b: CellBuilder, channel: _Channel, x0: float, y0: float) -> None:
     """rank 3's vertical-PNP centroid array: ``XQ1`` at the centre of the
-    active 3x3, the eight ``XQ8`` units around it, one shared base/collector
-    ring construction, and a dummy unit cell on the whole perimeter. The
-    ring's tap job is finished by two interior Nwell tap stripes (#519), in
-    the gaps either side of the centre column: a perimeter-only tap cannot
-    reach the centre emitter inside the DRM's 20 um ``DF.13_LV`` limit at any
-    ring width, so tap material has to run through the array (see
-    :data:`_Q_TAP_STRIPE_GAPS`).
+    active 3x3, the eight ``XQ8`` units around it, and a dummy unit cell on
+    the whole perimeter. Every unit -- the sixteen dummies too -- is one
+    PDK-drawn ``pnp_10p00x10p00`` cell (:func:`_pnp_shell`, #856): its own
+    Nwell, its n+ base ring and its p+ collector ring at the PDK's own
+    dimensions. The dummies carry no ``DRC_BJT`` mark, so no deck reads
+    them as devices, while giving the nine real units the surroundings a
+    lone PDK cell would see on every side.
 
-    Only the nine active units carry a ``DRC_BJT`` patch, and each patch is
-    scoped to its own emitter rather than blanketing the array. That is what
-    makes the extraction match the schematic: the deck derives a bipolar base
-    as ``Nwell & DRC_BJT`` and an emitter as ``Comp &`` that base, so a marker
-    covering the whole array turns the shared n+ **base ring** into a 26th
-    emitter, and marking the sixteen dummies would put sixteen devices in the
-    netlist that no golden netlist asked for.
+    Only the nine active units are marked, and each mark covers exactly its
+    own unit -- emitter, base ring, well and collector ring. That is what
+    keeps the extraction matching the schematic: the deck derives a bipolar
+    base as ``Nwell & DRC_BJT`` and an emitter as ``Comp &`` that base less
+    every ``Nplus``, so one mark over the whole array would put the sixteen
+    dummies into the netlist as sixteen devices no golden netlist asked for.
+
+    The array's rings are one tie: a Metal1 strap between every two
+    neighbouring units (:func:`_pnp_lattice`) joins all twenty-five base
+    rings and collector rings -- every device is diode-connected, so both are
+    ``VSS`` -- and one stub below the array carries the sheet down to the
+    ``VSS`` track. ``DF.13_LV`` is met by construction, each emitter's own
+    base ring being 0.32 um away, where #519's interior stripes once had to
+    reach the centre unit across a shared well.
     """
     span = (_Q_GRID - 1) * _Q_PITCH + _Q_EMITTER
     active = range(1, _Q_GRID - 1)
@@ -4266,90 +4409,28 @@ def _temp_core_pnp_array(b: CellBuilder, channel: _Channel, x0: float, y0: float
         for col in range(_Q_GRID):
             x, y = x0 + col * _Q_PITCH, y0 + row * _Q_PITCH
             b.box(COMP, x, y, x + _Q_EMITTER, y + _Q_EMITTER)
-            b.box(PPLUS, x - 0.3, y - 0.3, x + _Q_EMITTER + 0.3, y + _Q_EMITTER + 0.3)
+            b.box(
+                PPLUS,
+                x - PNP_IMPLANT_EXTENSION_UM,
+                y - PNP_IMPLANT_EXTENSION_UM,
+                x + _Q_EMITTER + PNP_IMPLANT_EXTENSION_UM,
+                y + _Q_EMITTER + PNP_IMPLANT_EXTENSION_UM,
+            )
             steps = int(_Q_EMITTER - 1.0)
             for i in range(steps):
                 for j in range(steps):
                     b.contact(x + 0.5 + i, y + 0.5 + j)
             b.box(METAL1, x + 0.2, y + 0.2, x + _Q_EMITTER - 0.2, y + _Q_EMITTER - 0.2)
-            if row in active and col in active:
-                # "BJT.3" keeps DRC_BJT 0.1 um clear of unrelated COMP; the
-                # 1 um patch margin leaves 3 um to the next unit's diffusion.
-                b.box(DRC_BJT, x - 1.0, y - 1.0, x + _Q_EMITTER + 1.0, y + _Q_EMITTER + 1.0)
+            marked = row in active and col in active
+            _pnp_shell(b, cx(col), cy(row), marked=marked)
+            _pnp_tie(b, cx(col), cy(row))
 
-    def ring(spec, inner: float, width: float) -> None:
-        lo, hi = x0 - inner, x0 + span + inner
-        blo, bhi = y0 - inner, y0 + span + inner
-        b.box(spec, lo, blo, hi, blo + width)
-        b.box(spec, lo, bhi - width, hi, bhi)
-        b.box(spec, lo, blo, lo + width, bhi)
-        b.box(spec, hi - width, blo, hi, bhi)
-
-    def ring_contacts(inner: float, width: float) -> None:
-        lo, hi = x0 - inner, x0 + span + inner
-        blo, bhi = y0 - inner, y0 + span + inner
-        mid = width / 2.0
-        for i in range(int((hi - lo) - 1.0)):
-            pos = lo + 0.5 + i
-            b.contact(pos, blo + mid)
-            b.contact(pos, bhi - mid)
-        for i in range(int((bhi - blo) - 1.0)):
-            pos = blo + 0.5 + i
-            b.contact(lo + mid, pos)
-            b.contact(hi - mid, pos)
-
-    # Shared base ring (n+ COMP inside the Nwell) ...
-    ring(COMP, _Q_TAP_RING_OFFSET_UM, _Q_TAP_RING_WIDTH_UM)
-    ring(
-        NPLUS,
-        _Q_TAP_RING_OFFSET_UM + _Q_TAP_IMPLANT_OVERHANG_UM,
-        _Q_TAP_RING_WIDTH_UM + 2.0 * _Q_TAP_IMPLANT_OVERHANG_UM,
+    _pnp_lattice(
+        b,
+        [cx(col) for col in range(_Q_GRID)],
+        [cy(row) for row in range(_Q_GRID)],
+        {(col, row) for col in range(_Q_GRID) for row in range(_Q_GRID)},
     )
-    ring_contacts(_Q_TAP_RING_OFFSET_UM, _Q_TAP_RING_WIDTH_UM)
-    ring(METAL1, 3.8, 1.6)
-    # ... one Nwell holding the whole array and its base ring ...
-    b.box(NWELL, x0 - 5.5, y0 - 5.5, x0 + span + 5.5, y0 + span + 5.5)
-    # ... and the collector ring (p+ COMP on substrate, outside the Nwell).
-    ring(COMP, 10.0, 2.0)
-    ring(PPLUS, 10.3, 2.6)
-    ring_contacts(10.0, 2.0)
-    ring(METAL1, 9.8, 1.6)
-
-    # --- interior tap stripes (#519) ---------------------------------------
-    # The base ring above is the array's only Nwell tap, and it leaves the
-    # centre emitter 2 * _Q_PITCH + 2 = 30 um from tap material where DF.13_LV
-    # caps it at 20 um. Each stripe runs the full array height and merges into
-    # the ring's own COMP/NPLUS/Metal1 bands at top and bottom -- the stripes
-    # are the same net (the Nwell base) as the ring, and the merge is what
-    # ties them to the ring's Metal1 without any new routing. The lane()
-    # Metal2 runs that cross here (lane(0)/lane(3) over both stripes, lane(2)
-    # over the col1/col2 one) pass over the stripe Metal1 on another layer,
-    # with no via at any crossing, so nothing is bridged.
-    for gap in _Q_TAP_STRIPE_GAPS:
-        mid = x0 + gap * _Q_PITCH + _Q_EMITTER + (_Q_PITCH - _Q_EMITTER) / 2.0
-        half = _Q_TAP_STRIPE_COMP_UM / 2.0
-        overhang = half + _Q_TAP_IMPLANT_OVERHANG_UM
-        b.box(
-            COMP,
-            mid - half,
-            y0 - _Q_TAP_RING_OFFSET_UM,
-            mid + half,
-            y0 + span + _Q_TAP_RING_OFFSET_UM,
-        )
-        b.box(
-            NPLUS,
-            mid - overhang,
-            y0 - _Q_TAP_RING_OFFSET_UM - _Q_TAP_IMPLANT_OVERHANG_UM,
-            mid + overhang,
-            y0 + span + _Q_TAP_RING_OFFSET_UM + _Q_TAP_IMPLANT_OVERHANG_UM,
-        )
-        for y in _span(
-            y0 - _Q_TAP_RING_WIDTH_UM, y0 + span + _Q_TAP_RING_WIDTH_UM, TAP_PITCH_UM
-        ):
-            b.contact(mid, y)
-        # the ring's own Metal1 width (1.6) and extent (offset 3.8), so the
-        # stripe merges into its band rather than stopping clear of it.
-        b.box(METAL1, mid - 0.8, y0 - 3.8, mid + 0.8, y0 + span + 3.8)
 
     # --- the eight XQ8 emitters, all on NC --------------------------------
     # Every wire below stays out of lane(2), which is XQ1's only way out of
@@ -4381,15 +4462,23 @@ def _temp_core_pnp_array(b: CellBuilder, channel: _Channel, x0: float, y0: float
     na_y = channel.land_via("NA", na_exit)
     _m2_v(b, na_exit, na_y, lane(2))
 
-    # --- both rings down to VSS -------------------------------------------
-    # The deck cannot check this tie (Nwell is never joined to Contact, so the
-    # extracted base stays an anonymous net either way) -- it is drawn because
-    # it is right, and layout/README.md records that it is unchecked.
-    tie_x = x0 + span - 6.0
-    _m1_to_m2(b, tie_x, y0 - 3.0)
-    _m1_to_m2(b, tie_x, y0 - 9.0)
+    # --- the whole tie down to VSS -----------------------------------------
+    # A stub off the bottom row's collector band carries the rings' sheet
+    # to one Via1, and Metal2 takes it from there to the VSS track. LVS
+    # confirms the base tie (the deck resolves a drawn Nwell tap), and
+    # `_assert_tap_coverage` checks every ring's contacts reach VSS.
+    tie_x = x0 + span - _Q_TIE_INSET_UM
+    tie_half = PNP_TIE_W_UM / 2.0
+    b.box(
+        METAL1,
+        tie_x - tie_half,
+        y0 - _Q_TIE_STUB_UM,
+        tie_x + tie_half,
+        y0 - _Q_TIE_STUB_TOP_UM,
+    )
+    _m1_to_m2(b, tie_x, y0 - _Q_TIE_STUB_UM)
     vss_y = channel.land_via("VSS", tie_x)
-    _m2_v(b, tie_x, vss_y, y0 - 3.0)
+    _m2_v(b, tie_x, vss_y, y0 - _Q_TIE_STUB_UM)
 
 
 # --------------------------------------------------------------------------- #
@@ -5271,8 +5360,10 @@ def _assert_implant_types(b: CellBuilder, cell: str) -> None:
     * MOS COMP -- any polygon the gate poly crosses -- outside every Nwell
       is inside ``Nplus`` (field NMOS), and inside an Nwell inside
       ``Pplus`` (well PMOS);
-    * PNP emitter COMP (``Comp & DRC_BJT``) is inside ``Pplus`` -- it sits
-      inside the base Nwell, but it is p+ all the same;
+    * PNP emitter COMP (``Comp & DRC_BJT`` less every ``Nplus``, which is
+      the base ring) is inside ``Pplus`` -- it sits inside the device's own
+      base Nwell, but it is p+ all the same -- and the ``Nplus`` part under
+      a mark carries no ``Pplus``;
     * every other ungated COMP polygon on the substrate side (taps, straps,
       rings) is inside ``Pplus``;
     * every other ungated COMP polygon inside an Nwell is inside *either*
@@ -5324,8 +5415,20 @@ def _assert_implant_types(b: CellBuilder, cell: str) -> None:
     require_covered(mos_comp - nwell, nplus, "MOS COMP outside every Nwell (NMOS)")
     require_covered(mos_comp & nwell, pplus, "MOS COMP inside an Nwell (PMOS)")
 
-    require_covered(tap_comp & region(DRC_BJT), pplus, "PNP emitter COMP")
-    plain = tap_comp - region(DRC_BJT)
+    # Under a DRC_BJT mark the ungated COMP is a PNP's emitter or its base
+    # ring (#856): the emitter is the part that carries no Nplus -- the
+    # deck's own split, an emitter being Comp inside the marked base less
+    # every Nplus -- and it is p+; the ring is the Nplus part, an n+ tie
+    # into the device's own well, and must not be p+ as well.
+    mark = region(DRC_BJT)
+    require_covered((tap_comp & mark) - nplus, pplus, "PNP emitter COMP")
+    mixed = (tap_comp & mark & nplus) & pplus
+    if not mixed.is_empty():
+        raise AssertionError(
+            f"{cell}: a marked PNP's base ring COMP carries both implants "
+            f"(first offender near {mixed.bbox().to_dtype(b.layout.dbu)})"
+        )
+    plain = tap_comp - mark
     require_covered(
         plain - nwell, pplus, "ungated COMP outside every Nwell (substrate ties)"
     )

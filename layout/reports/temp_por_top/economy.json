@@ -14,8 +14,8 @@
   "bbox_area_um2": 575086.25,
   "bbox_area_mm2": 0.57508625,
   "aspect_ratio": 1.5842323651452281,
-  "drawn_area_um2": 139866.7296,
-  "utilization": 0.24321000476015553,
+  "drawn_area_um2": 135679.16580000002,
+  "utilization": 0.23592837735209288,
   "tight_bbox_um": {
     "left": -44.25,
     "bottom": -394.25,
@@ -32,8 +32,8 @@
     "bottom": 0.0,
     "top": 100.417
   },
-  "whitespace_area_um2": 435219.52040000004,
-  "whitespace_fraction": 0.7567899952398445,
+  "whitespace_area_um2": 439407.0842,
+  "whitespace_fraction": 0.7640716226479072,
   "whitespace_grid": {
     "cols": 40,
     "rows": 25,
@@ -1351,8 +1351,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.6971183013408316,
-        "whitespace_fraction": 0.30288169865916836
+        "covered_fraction": 0.42091995403220633,
+        "whitespace_fraction": 0.5790800459677936
       },
       {
         "row": 2,
@@ -1365,8 +1365,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.7288372266097813,
-        "whitespace_fraction": 0.27116277339021866
+        "covered_fraction": 0.458871066042101,
+        "whitespace_fraction": 0.5411289339578991
       },
       {
         "row": 2,
@@ -1379,8 +1379,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 0.7249250618441934,
-        "whitespace_fraction": 0.27507493815580664
+        "covered_fraction": 0.24835835097453512,
+        "whitespace_fraction": 0.7516416490254649
       },
       {
         "row": 2,
@@ -1393,8 +1393,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 0.3986897690767557,
-        "whitespace_fraction": 0.6013102309232443
+        "covered_fraction": 0.37486240905956136,
+        "whitespace_fraction": 0.6251375909404386
       },
       {
         "row": 2,
@@ -1911,8 +1911,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.931358169551188,
-        "whitespace_fraction": 0.068641830448812
+        "covered_fraction": 0.6270887950807714,
+        "whitespace_fraction": 0.3729112049192286
       },
       {
         "row": 3,
@@ -1925,8 +1925,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 1.0,
-        "whitespace_fraction": 0.0
+        "covered_fraction": 0.8345216461255406,
+        "whitespace_fraction": 0.16547835387445942
       },
       {
         "row": 3,
@@ -1939,8 +1939,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 1.0,
-        "whitespace_fraction": 0.0
+        "covered_fraction": 0.49598768298073537,
+        "whitespace_fraction": 0.5040123170192646
       },
       {
         "row": 3,
@@ -1953,8 +1953,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 0.6752158243231917,
-        "whitespace_fraction": 0.3247841756768083
+        "covered_fraction": 0.6312128069734305,
+        "whitespace_fraction": 0.3687871930265695
       },
       {
         "row": 3,
@@ -2471,8 +2471,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.7935119091814391,
-        "whitespace_fraction": 0.2064880908185609
+        "covered_fraction": 0.4922978384738748,
+        "whitespace_fraction": 0.5077021615261252
       },
       {
         "row": 4,
@@ -2485,8 +2485,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.8438864277637406,
-        "whitespace_fraction": 0.15611357223625943
+        "covered_fraction": 0.5806726780447795,
+        "whitespace_fraction": 0.4193273219552205
       },
       {
         "row": 4,
@@ -2499,8 +2499,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 0.8319502074688797,
-        "whitespace_fraction": 0.1680497925311203
+        "covered_fraction": 0.19587747111590123,
+        "whitespace_fraction": 0.8041225288840987
       },
       {
         "row": 4,
@@ -2513,8 +2513,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 0.6839929525615999,
-        "whitespace_fraction": 0.31600704743840013
+        "covered_fraction": 0.6495756547589859,
+        "whitespace_fraction": 0.35042434524101407
       },
       {
         "row": 4,
@@ -10423,8 +10423,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.098249377541196,
-        "whitespace_fraction": 0.901750622458804
+        "covered_fraction": 0.03046313995363923,
+        "whitespace_fraction": 0.9695368600463607
       },
       {
         "row": 18,
@@ -10437,8 +10437,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.4045643153526971,
-        "whitespace_fraction": 0.5954356846473029
+        "covered_fraction": 0.11160060810473618,
+        "whitespace_fraction": 0.8883993918952638
       },
       {
         "row": 18,
@@ -10451,8 +10451,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 0.4045643153526971,
-        "whitespace_fraction": 0.5954356846473029
+        "covered_fraction": 0.12827628156505716,
+        "whitespace_fraction": 0.8717237184349429
       },
       {
         "row": 18,
@@ -10465,8 +10465,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 0.41554376809114374,
-        "whitespace_fraction": 0.5844562319088562
+        "covered_fraction": 0.14966795589160495,
+        "whitespace_fraction": 0.850332044108395
       },
       {
         "row": 18,
@@ -10479,8 +10479,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.17036565748846763,
-        "whitespace_fraction": 0.8296343425115323
+        "covered_fraction": 0.026035757713072705,
+        "whitespace_fraction": 0.9739642422869272
       },
       {
         "row": 18,
@@ -10983,8 +10983,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.29346687340233835,
-        "whitespace_fraction": 0.7065331265976617
+        "covered_fraction": 0.17508276411180487,
+        "whitespace_fraction": 0.8249172358881951
       },
       {
         "row": 19,
@@ -10997,8 +10997,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 1.0,
-        "whitespace_fraction": 0.0
+        "covered_fraction": 0.7934194901984583,
+        "whitespace_fraction": 0.20658050980154175
       },
       {
         "row": 19,
@@ -11011,8 +11011,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 1.0,
-        "whitespace_fraction": 0.0
+        "covered_fraction": 0.9318534895149182,
+        "whitespace_fraction": 0.0681465104850818
       },
       {
         "row": 19,
@@ -11025,8 +11025,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 1.0,
-        "whitespace_fraction": 0.0
+        "covered_fraction": 0.9681304082151486,
+        "whitespace_fraction": 0.03186959178485138
       },
       {
         "row": 19,
@@ -11039,8 +11039,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.33871148636676546,
-        "whitespace_fraction": 0.6612885136332345
+        "covered_fraction": 0.07204138840264351,
+        "whitespace_fraction": 0.9279586115973565
       },
       {
         "row": 19,
@@ -11543,8 +11543,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.2892129919354656,
-        "whitespace_fraction": 0.7107870080645344
+        "covered_fraction": 0.1729902522751328,
+        "whitespace_fraction": 0.8270097477248672
       },
       {
         "row": 20,
@@ -11557,8 +11557,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 1.0,
-        "whitespace_fraction": 0.0
+        "covered_fraction": 0.7948296838992569,
+        "whitespace_fraction": 0.2051703161007431
       },
       {
         "row": 20,
@@ -11571,8 +11571,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 1.0,
-        "whitespace_fraction": 0.0
+        "covered_fraction": 0.9071731960849574,
+        "whitespace_fraction": 0.09282680391504261
       },
       {
         "row": 20,
@@ -11585,8 +11585,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 1.0,
-        "whitespace_fraction": 0.0
+        "covered_fraction": 0.9403435939223147,
+        "whitespace_fraction": 0.0596564060776853
       },
       {
         "row": 20,
@@ -11599,8 +11599,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.32636298872731845,
-        "whitespace_fraction": 0.6736370112726815
+        "covered_fraction": 0.05257981113837408,
+        "whitespace_fraction": 0.9474201888616259
       },
       {
         "row": 20,
@@ -12103,8 +12103,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.2751239222929367,
-        "whitespace_fraction": 0.7248760777070633
+        "covered_fraction": 0.1566441771780581,
+        "whitespace_fraction": 0.8433558228219419
       },
       {
         "row": 21,
@@ -12117,8 +12117,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.9087136929460581,
-        "whitespace_fraction": 0.09128630705394192
+        "covered_fraction": 0.5816482503947586,
+        "whitespace_fraction": 0.41835174960524135
       },
       {
         "row": 21,
@@ -12131,8 +12131,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 0.9087136929460581,
-        "whitespace_fraction": 0.09128630705394192
+        "covered_fraction": 0.6872472804378983,
+        "whitespace_fraction": 0.3127527195621017
       },
       {
         "row": 21,
@@ -12145,8 +12145,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 0.9087136929460581,
-        "whitespace_fraction": 0.09128630705394192
+        "covered_fraction": 0.7018460226523812,
+        "whitespace_fraction": 0.29815397734761884
       },
       {
         "row": 21,
@@ -12159,8 +12159,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.3074730007026625,
-        "whitespace_fraction": 0.6925269992973375
+        "covered_fraction": 0.039417539575408236,
+        "whitespace_fraction": 0.9605824604245917
       },
       {
         "row": 21,
@@ -12663,8 +12663,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.17717762337325638,
-        "whitespace_fraction": 0.8228223766267436
+        "covered_fraction": 0.1566441771780581,
+        "whitespace_fraction": 0.8433558228219419
       },
       {
         "row": 22,
@@ -12677,8 +12677,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.0975103734439834,
-        "whitespace_fraction": 0.9024896265560166
+        "covered_fraction": 0.0,
+        "whitespace_fraction": 1.0
       },
       {
         "row": 22,
@@ -12691,8 +12691,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 0.0975103734439834,
-        "whitespace_fraction": 0.9024896265560166
+        "covered_fraction": 0.0,
+        "whitespace_fraction": 1.0
       },
       {
         "row": 22,
@@ -12705,8 +12705,8 @@
           "width": 23.862000000000002,
           "height": 24.1
         },
-        "covered_fraction": 0.0975103734439834,
-        "whitespace_fraction": 0.9024896265560166
+        "covered_fraction": 0.0,
+        "whitespace_fraction": 1.0
       },
       {
         "row": 22,
@@ -12719,8 +12719,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.04081354439754038,
-        "whitespace_fraction": 0.9591864556024596
+        "covered_fraction": 0.0,
+        "whitespace_fraction": 1.0
       },
       {
         "row": 22,
@@ -14050,8 +14050,8 @@
         "width": 945.5,
         "height": 593.5
       },
-      "area_um2": 197519.32080000002,
-      "fill_fraction": 0.35198756990613544
+      "area_um2": 199023.7568,
+      "fill_fraction": 0.35466853685951766
     },
     {
       "bbox_um": {
@@ -14074,8 +14074,8 @@
         "width": 129.13,
         "height": 282.2
       },
-      "area_um2": 16403.826,
-      "fill_fraction": 0.45015387555478814
+      "area_um2": 16403.466,
+      "fill_fraction": 0.4501439964329784
     },
     {
       "bbox_um": {
@@ -14138,7 +14138,7 @@
       "fill_fraction": 0.48118632530714606
     }
   ],
-  "empty_region_count": 4935,
+  "empty_region_count": 4969,
   "cells": [
     {
       "name": "por_comparator_bias_okb_inv",
@@ -14179,8 +14179,8 @@
         "height": 286.2
       },
       "bbox_area_um2": 125098.02,
-      "drawn_area_um2": 31430.84,
-      "utilization": 0.25124970003522035
+      "drawn_area_um2": 29526.648,
+      "utilization": 0.2360281002049433
     },
     {
       "name": "temp_por_top_por_comparator",
@@ -14221,8 +14221,8 @@
         "height": 213.005
       },
       "bbox_area_um2": 121253.09625,
-      "drawn_area_um2": 30989.6124,
-      "utilization": 0.25557790570646977
+      "drawn_area_um2": 28699.3942,
+      "utilization": 0.2366899905040569
     }
   ],
   "row_utilization": null,
@@ -14236,11 +14236,11 @@
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.14",
+    "klayout_version": "0.30.12",
     "pdk": null,
     "deck": null,
     "input": {
-      "content_hash": "sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9",
+      "content_hash": "sha256:685d1341cc72fd9a260eedef96e6e2ab96b5b2a2bb9b4241445de40b081edc23",
       "role": "layout"
     }
   }

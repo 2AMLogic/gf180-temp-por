@@ -1,0 +1,133 @@
+# DR-035: Every vertical PNP is one PDK `pnp_10p00x10p00` cell — its own well, base ring and collector ring under one `DRC_BJT`
+
+- **Status**: proposed
+- **Date**: 2026-12-25
+- **Decided by**: Loom Builder, on the measurements in "Context" below,
+  dispatched onto [#856](https://github.com/2AMLogic/gf180-temp-por/issues/856).
+- **Relates to**: #93 and #90 (the two PNP arrays as first drawn), #519 and
+  #733 (the interior tap stripes this record retires), #845 / PR #858 (the
+  PDK-native DRC run that found the defect), #458 (`temp_core`'s pending
+  redraw, which touches the same array).
+
+## Context
+
+All 38 vertical PNPs in `design/netlist/` are `pnp_10p00x10p00`. The PDK
+draws that device as one cell
+(`libs.tech/klayout/tech/pymacros/cells/bjt/pnp_10p00x10p00.gds`): a 10 µm
+p+ emitter, an n+ base ring 0.32 µm away, the device's own Nwell out to that
+ring's implant, a p+ collector ring on the substrate outside the well, and a
+`DRC_BJT` box over all of it. `layout/build_cells.py` drew only the
+emitters: nineteen of them (ten in `bias_core`, nine in `temp_core`) in two
+shared Nwells, each with a 13 µm mark around its emitter and no substrate
+p+ under any mark. The rest of the shared well — its n+ tap ring and, since
+#519/#733, two interior tap stripes per array — existed to keep the emitters
+inside the DRM's 20 µm body-tie distance, not to be the device.
+
+The PDK's own DRC deck ([#845](https://github.com/2AMLogic/gf180-temp-por/issues/845),
+`make native-drc`) reports this as 19 `BJT.2` markers: "Min. DRC_BJT overlap
+of PCOM in Psub is 0 µm" — every `DRC_BJT` polygon must cover p+ diffusion
+outside every Nwell, and none did. Measured from each mark's edge to the
+nearest substrate p+ (`klayout.db`): 15.7 to 45.7 µm in `bias_core`, 21.0
+to 35.0 µm in `temp_core`.
+
+The model is the other half. `pnp_10p00x10p00` is one Gummel–Poon card
+(`rb=27.88`, `rc=10`, `cjc=4.69e-14`) named after that cell; tying the card
+to the cell is an inference from the shared name, since the card does not
+itself state a drawn structure. On the shared-well drawing a device's base
+contact was the array's ring or a stripe, 14 µm or more from the emitter,
+and its collector contact the block's seam ring; whatever `rb` and `rc`
+describe, it was not that.
+
+## Decision
+
+`layout/build_cells.py` draws every vertical PNP — the nineteen devices and
+`temp_core`'s sixteen dummy units — as the PDK draws `pnp_10p00x10p00`, at
+the PDK cell's own dimensions and with no margin added to any of them
+(`_pnp_shell`, `PNP_*`):
+
+1. **One well per device.** Each unit draws its own Nwell (±5.9 µm about the
+   emitter centre), its n+ base ring inside it (5.32–5.74 µm) and its p+
+   collector ring outside it (6.06–6.48 µm), implants at the DRM's 0.16 µm.
+   The two arrays' shared wells, tap rings and interior tap stripes are
+   gone.
+2. **One `DRC_BJT` box per device**, the PDK cell's (±6.64 µm, the collector
+   implant's outer edge): it covers that unit's emitter, base ring, well
+   and collector ring and nothing else. `lvs_reference.BIPOLAR_BASE_MARGIN_UM`
+   is 1.64 µm, the emitter half plus which is the mark's edge. A dummy unit
+   carries no mark, so the extraction still reads nine and ten devices, not
+   twenty-five and ten.
+3. **Silicon identical unit to unit; Metal1 by escape.** Every ring is
+   closed on all four sides. Where a `bias_core` emitter has to leave on
+   Metal1 it is the Metal1 moat over the two rings that opens toward the
+   escape, never a diffusion, so the 1:8 ratio's units keep the same
+   surroundings.
+4. **Every ring on VSS.** Every PNP in this block is diode-connected (base
+   and collector both `VSS`, which is the substrate), so one Metal1 moat
+   covers each unit's base and collector rings, a strap joins every
+   neighbouring pair of units, and each array has one tie to its `VSS` rail
+   or track. The base tie LVS already resolved (`BJT_WELL_RESOLVED_CELLS`)
+   now resolves through the device's own ring.
+5. **Nothing else moves.** The arrays keep their pitch, slots and emitter
+   positions, and the empty frame the shared wells occupied stays as the
+   envelope the MiM caps and resistor banks are placed from
+   (`PNP_FRAME_MARGIN_UM`): `temp_por_top.gds`'s bounding box, every
+   sub-cell's bounding box and every floorplan lease are unchanged.
+
+## Alternatives considered
+
+- **Decline the redraw and record the difference** (the route #856 left
+  open) — declined. The defect is real, the fix is local, and the thing a
+  declining record would have had to disclose — a base contact far from the
+  emitter and no collector ring, against a model named after a cell that has
+  both — is exactly what the model's user would want removed rather than
+  documented.
+- **Keep the shared well and extend each mark to a ring outside the array**
+  — declined. `BJT.3` keeps a mark 0.1 µm off COMP it does not cover, so a
+  tail cannot pass the base ring, the interior stripes or a dummy emitter
+  without cutting them, and the centre unit of `temp_core`'s 3×3 is boxed in
+  by all three. The marks would have stopped being device footprints.
+- **Split the wells but keep the interior stripes** — declined. The stripes
+  existed because a shared well's ring could not reach an inner emitter;
+  with a base ring 0.32 µm from every emitter they have no job, and in a
+  5 µm or 4 µm gap there is no longer room for both.
+- **Close up the empty frame** (`bias_core` shrinks by roughly 13 µm in
+  each direction) — deferred. It moves the cell's bounding box, hence the
+  floorplan leases and the recorded footprint, which is a change about
+  area, not about the device; #856 is about the device.
+
+## Consequences
+
+- `make native-drc` reports no `BJT.2` marker (19 → 0), no new `BJT.*` or
+  `LVS_BJT.*` marker, and no other rule count changed: 2548 markers in 23
+  rules before, 2529 in 22 after
+  ([`layout/native-drc-triage.md`](../../layout/native-drc-triage.md)).
+- The extracted base is the device's own well: `AB=139.24P PB=47.2U`
+  (11.8 µm squared, the PDK cell's Nwell) where the emitter-only marks gave
+  `169P`/`52U`. LVS does not compare either, so no compare moved.
+- `DF.13_LV` is met by construction: `klt tap-distance` measures each PNP
+  unit at 5.321 µm (an emitter's centre to its own ring) where the two
+  shared wells measured 14.001 µm and 12.001 µm. The per-point build gate
+  (`_assert_tap_coverage`) and the DRM's rule now agree on every well.
+- Drawn area falls: `klt stats` sums 397 192.1 µm² of polygons across
+  layers, 4 612.9 µm² less, inside the same footprint. The `area` row's
+  evidence is re-stamped; its value and budget are not touched.
+- The substrate between units is real substrate again: 35 small Nwell
+  islands (41 in the top cell, from 8), each with its own tap. The ERC
+  supply spec gains two tie classes for them (`pnp_dummy_tubs`,
+  `pnp_collector_rings`) and its `pnp_base_tubs` tap becomes a boolean (the
+  n+ ring) instead of nine hand-kept boxes.
+- **No post-layout simulation is re-run for this change.** The post-layout
+  netlists and the eight `sim/*/testbench-postlayout/` fragments are
+  rebuilt from the new extraction; `layout/reports/temp_por_top/pex.json`
+  is left as it was, as #518 and DR-033 left it, so `signoff/check.py`'s
+  item-7 freshness gate fails until the PEX grid is re-run on the batch
+  fleet — filed as #861. Every post-layout `sim/` record therefore
+  describes the previous extraction; they stay valid for the netlists they
+  name, per `sim/`'s append-only rule.
+- The interconnect parasitics the extraction carries on `NC`, `NA`, `EC`
+  and `ER` move with the redrawn rings (more Metal1 around each emitter),
+  so a post-layout re-run should be read as its own record, not as a
+  confirmation of the pre-#856 numbers.
+- #458's `temp_core` redraw will find a different array: 25 self-contained
+  unit cells on a 14 µm pitch that can be moved as units, not a shared well
+  with stripes threaded through it.

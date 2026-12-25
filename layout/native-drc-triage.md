@@ -1,15 +1,17 @@
 # The PDK's native DRC deck on `temp_por_top`
 
 Triage for [#845](https://github.com/2AMLogic/gf180-temp-por/issues/845).
-**The native deck does not pass this block.** 23 rules fire with 2548 markers:
-13 show real layout defects, 8 are die-level density rules and 2 are deck
-artifacts. `klt drc`'s curated deck reports the same bytes `clean`.
+**The native deck does not pass this block.** 22 rules fire with 2529 markers:
+12 show real layout defects, 8 are die-level density rules and 2 are deck
+artifacts. `klt drc`'s curated deck reports the same bytes `clean`. One
+finding has been fixed since the first run: `BJT.2` (#856), which leaves
+`BJT.*` with nothing to report.
 
 ## What was run
 
 | | |
 |---|---|
-| Layout | `layout/cells/temp_por_top.gds`, sha256 `fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9` |
+| Layout | `layout/cells/temp_por_top.gds`, sha256 `685d1341cc72fd9a260eedef96e6e2ab96b5b2a2bb9b4241445de40b081edc23` |
 | Deck | `gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc`, open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (DR-032) |
 | Engine | KLayout application 0.30.12, driven by `klt` 0.8.0 (`--engine klayout`) |
 | Deck options | `variant=gf180mcuD decks=all threads=2` (deck defaults otherwise: `run_mode=deep`, 5LM, 11K top metal, MiM option B) |
@@ -55,7 +57,7 @@ Locations are one representative marker, in um, **local to the named cell**
 | `CO.7` | 2 | `por_comparator_bias_okb_inv` (0.36, 0.34)-(0.50, 0.66) | COMP contact 0.14 um from gate poly, rule 0.15 um | #853 |
 | `MIMTM.10` | 8 | `bias_core` (277.92, 77.57)-(278.18, 77.83) | Via3 lands on the MiM bottom plate under FuseTop | #854 |
 | `MT.1` | 6 | `bias_core` (278.19, 64.55)-(278.66, 64.80) | Metal5 (top metal) neck 0.354 um, rule 0.44 um | #855 |
-| `BJT.2` | 19 | `bias_core` (274.1, 11.5)-(287.1, 24.5) | DRC_BJT boxes hold no p+ collector diffusion; the PDK device has a ring under one box | #856 |
+| ~~`BJT.2`~~ | ~~19~~ → 0 | `bias_core` (274.1, 11.5)-(287.1, 24.5) | DRC_BJT boxes held no p+ collector diffusion; the PDK device has a ring under one box. Fixed in #856: every PNP is now one PDK cell, its mark over its own collector ring ([DR-035](../spec/decision-records/DR-035-pnp-one-pdk-cell-per-device.md)) | #856 |
 
 ### Density rules that apply to a whole die
 
@@ -94,8 +96,11 @@ unmodeled and 32 skipped rules: of those, only `MSLOT.6` is checked by neither
 deck. Those lists are not the whole gap:
 
 - **Rules the curated 0.8.0 deck neither runs nor lists.** `HRES.*`, `PRES.*`,
-  `LRES.*`, `CO.7`, `MIMTM.10` and `BJT.2` are examples, and they hold most of
-  the defects above. Newer `klt` builds list many more ids as unmodeled.
+  `LRES.*`, `CO.7`, `MIMTM.10` and `BJT.*` are examples, and they hold most of
+  the defects above. Newer `klt` builds list many more ids as unmodeled. The
+  curated deck still runs only `BJT.3` (`bjt.separation.comp.1`): it was
+  clean on the emitter-only marks that failed the native `BJT.2`, and is
+  clean on the PDK-cell marks too.
 - **High-sheet heads with no Pplus.** None of the 14 contacts on the 7
   high-sheet bodies has Pplus (`HRES.7` asks 0.2 um overlap). Neither deck
   reports it: the native deck selects a high-sheet resistor by its Pplus, so
