@@ -834,31 +834,31 @@ RPCAS_t8 PCAS__t8 PCAS 778.32993242
 * device instance PCAS r0 *1 0,0 
 CPCAS PCAS vsubs 5.3717376e-14
 * device instance PG_t0 r0 *1 0,0 
-RPG_t0 PG__t0 PG 320.902780337
+RPG_t0 PG__t0 PG 320.813200274
 * device instance PG_t1 r0 *1 0,0 
-RPG_t1 PG__t1 PG 639.83876962
+RPG_t1 PG__t1 PG 639.660158524
 * device instance PG_t2 r0 *1 0,0 
-RPG_t2 PG__t2 PG 80.3339491296
+RPG_t2 PG__t2 PG 80.3115238947
 * device instance PG_t3 r0 *1 0,0 
-RPG_t3 PG__t3 PG 604.482472023
+RPG_t3 PG__t3 PG 604.313730643
 * device instance PG_t4 r0 *1 0,0 
-RPG_t4 PG__t4 PG 702.344769559
+RPG_t4 PG__t4 PG 702.148709903
 * device instance PG_t5 r0 *1 0,0 
-RPG_t5 PG__t5 PG 400.951193503
+RPG_t5 PG__t5 PG 400.839267912
 * device instance PG_t6 r0 *1 0,0 
-RPG_t6 PG__t6 PG 145.296402766
+RPG_t6 PG__t6 PG 145.255843251
 * device instance PG_t7 r0 *1 0,0 
-RPG_t7 PG__t7 PG 225.111466153
+RPG_t7 PG__t7 PG 225.04862625
 * device instance PG_t8 r0 *1 0,0 
-RPG_t8 PG__t8 PG 305.609967178
+RPG_t8 PG__t8 PG 305.524656106
 * device instance PG_t9 r0 *1 0,0 
-RPG_t9 PG__t9 PG 575.477002909
+RPG_t9 PG__t9 PG 575.31635841
 * device instance PG_t10 r0 *1 0,0 
-RPG_t10 PG__t10 PG 413.60731277
+RPG_t10 PG__t10 PG 413.491854222
 * device instance PG_t11 r0 *1 0,0 
-RPG_t11 PG__t11 PG 494.513214053
+RPG_t11 PG__t11 PG 494.375170609
 * device instance PG r0 *1 0,0 
-CPG PG vsubs 6.8121083e-14
+CPG PG vsubs 6.7861861e-14
 * device instance PTAT_t0 r0 *1 0,0 
 RPTAT_t0 PTAT__t0 PTAT 153.427176564
 * device instance PTAT_t1 r0 *1 0,0 

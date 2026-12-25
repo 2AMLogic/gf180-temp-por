@@ -36,15 +36,17 @@ EXTRACTED = REPO_ROOT / "layout" / "postlayout" / "por_output_chain.spice"
 #: The committed extraction's lumped ground C on the deglitch filter's own
 #: nodes, as of the klt 0.8.0 re-extraction (#400). ``NDG`` moved twice
 #: since: 5.2682676e-14 on klt 0.6.0, 5.3184408e-14 on 0.8.0 with the track
-#: drawn the full row width, and 2.7862091e-14 once #777 drew it only as far
-#: as its own risers reach and landed ``XCDG``'s escape beside the deglitch
-#: devices. A re-extraction that moves one of them must move this fixture
-#: too -- and the probe's committed decks and ``results.md`` with it: those
-#: carry the values of the extraction they were last run against.
-COMMITTED_SHUNTS = {"NDG": 2.7862091e-14, "NDGP": 3.4117005e-14, "NDGN": 3.4262384e-14}
+#: drawn the full row width, 2.7862091e-14 once #777 drew it only as far as
+#: its own risers reach and landed ``XCDG``'s escape beside the deglitch
+#: devices, and 2.765518e-14 after #854 gave ``XCDG``'s bottom plate a
+#: ``Via4`` tab in place of its ``Via3`` (0.7 % lower). A re-extraction that
+#: moves one of them must move this fixture too; the probe's committed decks
+#: and ``results.md`` keep the values of the extraction they were last run
+#: against, 27.86 fF for ``NDG``.
+COMMITTED_SHUNTS = {"NDG": 2.765518e-14, "NDGP": 3.4117005e-14, "NDGN": 3.4262384e-14}
 
 #: The fF spelling ``variants()`` gives each of ``COMMITTED_SHUNTS``.
-COMMITTED_FF = {"NDG": "27.86", "NDGP": "34.12", "NDGN": "34.26"}
+COMMITTED_FF = {"NDG": "27.66", "NDGP": "34.12", "NDGN": "34.26"}
 
 #: Nothing like the committed extraction, so a literal left behind shows up.
 SYNTHETIC_SHUNTS = {"NDG": 1e-13, "NDGP": 2.5e-14, "NDGN": 7.5e-15}

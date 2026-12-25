@@ -621,7 +621,7 @@ rest of its net, which is both a larger delay and a more faithful one.
 ### `bias_core` — the shared bias/reference core, whole (#68, completed by #90)
 
 `design/bias_core.sch`'s **50 devices** — all of them — drawn from
-`design/netlist/bias_core.spice`. 437.1 × 286.2 µm, 3838 polygons.
+`design/netlist/bias_core.spice`. 437.1 × 286.2 µm, 3862 polygons.
 
 **What a clean run here covers.** #68 drew the 34 MOS devices and left the
 other 16 out, deliberately: the curated deck recognised `nfet`/`pfet` only, so
@@ -703,8 +703,9 @@ Consequences to carry forward, stated so nobody has to re-derive them:
   could put a plate on a schematic net
   ([klayout-tools#314](https://github.com/2AMLogic/klayout-tools/issues/314) —
   **closed, fixed upstream** in the pinned `klt 0.2.0`). `XCC`'s two plates
-  are now routed (`Metal4`→…→`Metal1` for the bottom plate, `FuseTop`→`Via4`→
-  `Metal5`→`Via4`→a second `Metal4` island→…→`Metal1` for the top) onto
+  are now routed (each plate through `Via4`→`Metal5`→`Via4`→a second `Metal4`
+  island→…→`Metal1`, the bottom plate's `Via4` on a `Metal4` tab below the top
+  plate, #854) onto
   `PG`/`NZ`, and `XCOK`'s onto `VDD`/`NOKX` — the two cards' own golden nodes
   (#264). The drawn device class is still the deck's `m4m5` stack where the
   schematic says `m3m4`
@@ -1040,12 +1041,12 @@ generically:
 [klayout-tools#314](https://github.com/2AMLogic/klayout-tools/issues/314) —
 **closed and fixed upstream**: the deck's `CapacitorDevice` now declares
 `top_plate_via` (`Via4`) / `top_plate_via_metal` (`Metal5`), so a routed plate
-lands on the connectivity graph. #264 draws that routing: `XCDG`'s bottom
-plate (`Metal4`→`Via3`→`Metal3`→`Via2`→`Metal2`→`Via1`→`Metal1`) reaches
-`NDG`, and both cards' top plates (`FuseTop`→`Via4`→`Metal5`→`Via4`→a second
+lands on the connectivity graph. #264 draws that routing, re-drawn for
+`MIMTM.10` by #854: `XCDG`'s bottom plate reaches `NDG` from a `Metal4` tab
+and a `Via4`, both cards' top plates (`FuseTop`→`Via4`→`Metal5`→`Via4`→a second
 `Metal4` island→…→`Metal1`, strapped together on `Metal5` since the two cards
-share `VSS`) reach `VSS`; `XCTIM`'s four bottom plates strap onto `TIM` on
-`Metal3`. `lvs_reference.py`'s `cap_plate_nets` therefore returns each card's
+share `VSS`) reach `VSS`; `XCTIM`'s two bottom plates, one `Metal4` plate per
+column (`MIMTM.11`), strap onto `TIM` on `Metal5`. `lvs_reference.py`'s `cap_plate_nets` therefore returns each card's
 own golden nodes directly rather than a synthesized per-instance net pair.
 
 A second, smaller substitution: the schematics instantiate the PDK's
@@ -1157,7 +1158,11 @@ occupied — above the VDD rail, inside the guard ring — and the block comes o
 spacing and bottom-plate enclosure are drawn to the DRM's own `MIMTM.1` (1.2 µm)
 and `MIMTM.3` (0.6 µm) with margin, and `klt`'s `mim.space.1` /
 `mim.enclosing.fusetop.1` are the two rules that check them — the whole of the
-deck's MiM rule set. Stacking stays unanswered: the deck carries no inter-layer
+deck's MiM rule set. The deck carries no `MIMTM.10`: no `Via3` may touch a
+bottom plate, which "can only be connected through the higher via". Since #854
+every bottom plate takes a `Via4` on a `Metal4` tab below its top plate, and
+`build_cells._assert_mim_bottom_plates` holds the rule at build time on the
+whole plate polygon, tabs included. Stacking stays unanswered: the deck carries no inter-layer
 rule that could say whether MiM over the device row is legal.
 
 The 200/0 annotation rectangle this cell used to carry for that area is **gone**
@@ -1559,8 +1564,8 @@ recorded at `layout/reports/temp_por_top/stats.json`):
 ```
 top_cell: temp_por_top
 bbox_um: (-44.25, -394.25) - (910.25, 208.25)  954.5 x 602.5
-area_um2: 402062.0571
-density: 0.6991334901503905
+area_um2: 405231.1943
+density: 0.7046442064994599
 ```
 
 These three measures of block area exclude pads. The target-spec row uses
@@ -1570,7 +1575,7 @@ the top cell's bounding box.
 | --- | ---: | --- |
 | **This cell's bounding-box footprint (the row's measurement convention)** | **954.5 × 602.5 µm = 575 086.25 µm² (0.57508625 mm²)** — 1334.5 × 794.5 µm = 1.060 mm² before the #755 compaction | `stats.json`'s `bbox_um` |
 | Sum of the four sub-cells' own bounding boxes (`bias_core` 437.1 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.005 µm) | 344 196 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward, and `bias_core`'s 1.7 µm when #733 opened room for the `XMPIB` tie post |
-| Drawn-polygon area summed across layers | 402 062.1 µm² ≈ 0.402062 mm² | `stats.json`'s `total.area_um2` |
+| Drawn-polygon area summed across layers | 405 231.2 µm² ≈ 0.405231 mm² | `stats.json`'s `total.area_um2` |
 | Per-contributor split of the footprint | sub-cells 344 196 µm² (59.9 %), guard ring + seam moat 15 347 µm² (2.7 %), rails 6 594 µm² (1.1 %), top-level routing 3 257 µm² (0.6 %), whitespace 205 693 µm² (35.8 %) | `layout/reports/area-breakdown.md` |
 
 The footprint is 1.67× the sum of the sub-cells' own boxes; the gap is
@@ -1667,9 +1672,10 @@ filed upstream per this repo's friction protocol.
   `top_plate_via` (`Via4`) and `top_plate_via_metal` (`Metal5`), so a routed
   plate reaches the connectivity graph and a MiM cap can be compared on its
   nets as well as its area. **#264 routes them**: `bias_core`'s `XCC`/`XCOK`
-  and `por_output_chain`'s `XCDG`/`XCTIM` are now wired — bottom plate on
-  `Metal4`→`Via3`→`Metal3`→`Via2`→`Metal2`→`Via1`→`Metal1`, top plate on
-  `FuseTop`→`Via4`→`Metal5`→`Via4`→a second `Metal4` island→…→`Metal1` — onto
+  and `por_output_chain`'s `XCDG`/`XCTIM` are now wired — top plate on
+  `FuseTop`→`Via4`→`Metal5`→`Via4`→a second `Metal4` island→…→`Metal1`, bottom
+  plate the same way since #854 put its `Via4` on a `Metal4` tab (`MIMTM.10`)
+  where #264 had a `Via3` — onto
   the schematic nodes their golden cards name, and **#259 draws and routes
   `temp_core`'s `XCC` the same way**, so today's compare here answers for
   plate connectivity as well as plate area for every MiM card in the block.
@@ -2181,7 +2187,7 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9`,
+  sha256:d4d7377b4c6021564376bdf031e77aee328720da67e5c850335b97c4a7081145`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
   sha256:7d95fad80fa55ffb6c8902fe6b719b8ba163baeaca9ca3e12229a1d21eb7123c`,

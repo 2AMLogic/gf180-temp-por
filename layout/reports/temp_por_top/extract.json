@@ -5520,7 +5520,7 @@
       "name": "CTAT",
       "pin": true,
       "device_count": 2,
-      "net_id": 92,
+      "net_id": 93,
       "pin_index": 0,
       "label_positions_um": [
         {
@@ -5539,7 +5539,7 @@
       "name": "ENB",
       "pin": false,
       "device_count": 8,
-      "net_id": 83,
+      "net_id": 82,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5606,7 +5606,7 @@
       "name": "M1D",
       "pin": false,
       "device_count": 4,
-      "net_id": 90,
+      "net_id": 89,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5620,7 +5620,7 @@
       "name": "M2D",
       "pin": false,
       "device_count": 4,
-      "net_id": 87,
+      "net_id": 91,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5634,7 +5634,7 @@
       "name": "M3D",
       "pin": false,
       "device_count": 4,
-      "net_id": 89,
+      "net_id": 88,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5648,7 +5648,7 @@
       "name": "N1",
       "pin": false,
       "device_count": 8,
-      "net_id": 88,
+      "net_id": 87,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5704,7 +5704,7 @@
       "name": "NBG",
       "pin": false,
       "device_count": 5,
-      "net_id": 82,
+      "net_id": 83,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5816,7 +5816,7 @@
       "name": "PG",
       "pin": false,
       "device_count": 12,
-      "net_id": 91,
+      "net_id": 90,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5849,7 +5849,7 @@
       "name": "PTAT",
       "pin": true,
       "device_count": 4,
-      "net_id": 93,
+      "net_id": 92,
       "pin_index": 2,
       "label_positions_um": [
         {
@@ -8612,7 +8612,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.14",
+    "klayout_version": "0.30.12",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -8631,10 +8631,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9",
+      "content_hash": "sha256:d4d7377b4c6021564376bdf031e77aee328720da67e5c850335b97c4a7081145",
       "role": "layout"
     },
-    "gds_sha256": "fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9"
+    "gds_sha256": "d4d7377b4c6021564376bdf031e77aee328720da67e5c850335b97c4a7081145"
   },
   "parasitics": null,
   "spef_path": null,
@@ -8646,14 +8646,14 @@
   },
   "timing": {
     "stages": {
-      "read_layout": 0.003,
-      "device_extraction": 0.696,
+      "read_layout": 0.004,
+      "device_extraction": 1.825,
       "diagnostics": 0.0,
-      "netlist_write": 0.004,
+      "netlist_write": 0.007,
       "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.002
+      "netlist_normalized_hash": 0.005
     },
-    "total_seconds": 0.839,
-    "unattributed_seconds": 0.133
+    "total_seconds": 2.122,
+    "unattributed_seconds": 0.28
   }
 }

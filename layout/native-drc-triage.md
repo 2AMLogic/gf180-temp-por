@@ -1,15 +1,15 @@
 # The PDK's native DRC deck on `temp_por_top`
 
 Triage for [#845](https://github.com/2AMLogic/gf180-temp-por/issues/845).
-**The native deck does not pass this block.** 23 rules fire with 2548 markers:
-13 show real layout defects, 8 are die-level density rules and 2 are deck
+**The native deck does not pass this block.** 22 rules fire with 2540 markers:
+12 show real layout defects, 8 are die-level density rules and 2 are deck
 artifacts. `klt drc`'s curated deck reports the same bytes `clean`.
 
 ## What was run
 
 | | |
 |---|---|
-| Layout | `layout/cells/temp_por_top.gds`, sha256 `fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9` |
+| Layout | `layout/cells/temp_por_top.gds`, sha256 `d4d7377b4c6021564376bdf031e77aee328720da67e5c850335b97c4a7081145` |
 | Deck | `gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc`, open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (DR-032) |
 | Engine | KLayout application 0.30.12, driven by `klt` 0.8.0 (`--engine klayout`) |
 | Deck options | `variant=gf180mcuD decks=all threads=2` (deck defaults otherwise: `run_mode=deep`, 5LM, 11K top metal, MiM option B) |
@@ -53,7 +53,6 @@ Locations are one representative marker, in um, **local to the named cell**
 | `PRES.9a` | 50 | `temp_core` (305.70, 63.00)-(308.30, 122.74) | SAB is 0.2 um longer than RES_MK at each end; the two must coincide | #851 |
 | `CO.6a` | 110 | `temp_core` (0.14, 33.25)-(0.36, 33.29) | 0.32 um Metal1 line end overlaps its contact by 0.04 um, rule 0.06 um | #852 |
 | `CO.7` | 2 | `por_comparator_bias_okb_inv` (0.36, 0.34)-(0.50, 0.66) | COMP contact 0.14 um from gate poly, rule 0.15 um | #853 |
-| `MIMTM.10` | 8 | `bias_core` (277.92, 77.57)-(278.18, 77.83) | Via3 lands on the MiM bottom plate under FuseTop | #854 |
 | `MT.1` | 6 | `bias_core` (278.19, 64.55)-(278.66, 64.80) | Metal5 (top metal) neck 0.354 um, rule 0.44 um | #855 |
 | `BJT.2` | 19 | `bias_core` (274.1, 11.5)-(287.1, 24.5) | DRC_BJT boxes hold no p+ collector diffusion; the PDK device has a ring under one box | #856 |
 
@@ -96,6 +95,10 @@ deck. Those lists are not the whole gap:
 - **Rules the curated 0.8.0 deck neither runs nor lists.** `HRES.*`, `PRES.*`,
   `LRES.*`, `CO.7`, `MIMTM.10` and `BJT.2` are examples, and they hold most of
   the defects above. Newer `klt` builds list many more ids as unmodeled.
+  `MIMTM.10` is the one of these with a guard of this repo's own: the
+  generator refuses a `Via3` on any MiM bottom plate, tabs included
+  (`build_cells._assert_mim_bottom_plates`), which is wider than the deck's
+  own check.
 - **High-sheet heads with no Pplus.** None of the 14 contacts on the 7
   high-sheet bodies has Pplus (`HRES.7` asks 0.2 um overlap). Neither deck
   reports it: the native deck selects a high-sheet resistor by its Pplus, so
@@ -117,3 +120,10 @@ curated report. Real defects were found, so the proposal is:
 #849 comes first: it can change the value of four bias resistors, so
 simulation evidence that depends on them may not describe the drawn devices.
 Rerun the target after the `temp_core` redraw (#458).
+
+## Resolved since the first triage
+
+| Rule | Markers | Change |
+|---|---|---|
+| `MIMTM.10` | 8 | #854. Every MiM bottom plate now connects through `Via4` on a `Metal4` tab below FuseTop, as the rule text allows; no `Via3` touches a bottom plate. No other rule's count moved, including `MT.1` |
+

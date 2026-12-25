@@ -137,6 +137,14 @@ MIM_L_MK = (117, 10)
 #: the first ``Via4`` -- sitting, by the DRM's own ``MIMTM.2``, on top of the
 #: bottom plate it is meant to be insulated from -- out of the deck's generic
 #: via connectivity, so it does not short the two plates.
+#:
+#: The bottom plate leaves through the same via (#854). DRM rule ``MIMTM.10``
+#: forbids any ``Via3`` touching the bottom plate's ``Metal4`` and lets it
+#: connect "only through the higher via (Vian-1)", so a drawn bottom plate
+#: carries a ``Via4`` on a ``Metal4`` tab below ``FuseTop``
+#: (:func:`_mim_bottom_tab`), and that exclusion leaves it alone: ``klt``
+#: bounds it by the top plate's own footprint, so a ``Via4`` off ``FuseTop`` is
+#: ordinary connectivity.
 VIA3 = (40, 0)
 VIA4 = (41, 0)
 METAL5 = (81, 0)
@@ -786,6 +794,27 @@ MIM_ENCLOSURE_UM = 0.7
 #: metal, 1.2 um. Drawn with the same margin; ``klt``'s ``mim.space.1`` checks
 #: it (as a general Metal4-to-Metal4 space, which over-flags rather than under-).
 MIM_SPACE_UM = 1.4
+#: gf180mcu DRM "10.4.2 MIM Capacitor", Option B, footnote 1: ``MIMTM.1`` and
+#: ``MIMTM.2`` scope to a "virtual bottom plate", the top plate oversized by
+#: this much and clipped to the bottom-plate metal. A tab hanging further than
+#: this off a bottom plate does not enlarge it.
+MIM_VIRTUAL_OVERSIZE_UM = 1.06
+#: DRM rule ``MIMTM.10``: no ``Via3`` may touch a MiM bottom plate's ``Metal4``,
+#: which "can only be connected through the higher via (Vian-1)". A bottom
+#: plate therefore leaves through a ``Via4`` on a ``Metal4`` tab
+#: (:func:`_mim_bottom_tab`). The via sits below the virtual bottom plate
+#: altogether: inside it, ``MIMTM.5`` asks 0.4 um from the top plate and
+#: ``MIMTM.2`` 0.4 um of enclosure, and the pinned deck's transcription of
+#: the latter would leave the via no room at all.
+MIM_BOT_VIA_BELOW_UM = MIM_VIRTUAL_OVERSIZE_UM + VIA_SIDE_UM
+#: How far inside the tab the via stays on every side that is not the plate
+#: (``metal4.enclosing.via4``, 0.01 um; drawn to ``MIMTM.2``'s 0.4 um), how
+#: far the tab's top edge sits below the top plate's (so it overlaps the
+#: bottom plate's 0.7 um enclosure by 0.4 um), and the tab's width: the via
+#: plus its clearance on each side.
+MIM_BOT_VIA_CLEAR_UM = 0.5
+MIM_TAB_TOP_UM = 0.3
+MIM_TAB_UM = VIA_SIDE_UM + 2 * MIM_BOT_VIA_CLEAR_UM
 
 
 def _mim_cap(b: CellBuilder, x0: float, y0: float, w: float, h: float) -> None:
@@ -804,6 +833,70 @@ def _mim_cap(b: CellBuilder, x0: float, y0: float, w: float, h: float) -> None:
     b.box(MIM_L_MK, x0, y0, x0 + w, y0 + h)
     edge = MIM_ENCLOSURE_UM
     b.box(METAL4, x0 - edge, y0 - edge, x0 + w + edge, y0 + h + edge)
+
+
+def _mim_tab_via_y(fuse_y0: float) -> float:
+    """The y of a bottom-plate tab's ``Via4``, :data:`MIM_BOT_VIA_BELOW_UM`
+    below the top plate's own lower edge."""
+    return fuse_y0 - MIM_BOT_VIA_BELOW_UM
+
+
+def _mim_bottom_tab(b: CellBuilder, plate: tuple, tab_x: float) -> tuple[float, float]:
+    """A drawn MiM bottom plate's one contact (DRM ``MIMTM.10``, #854): a
+    ``Metal4`` tab hanging from the plate's lower edge at ``tab_x``, carrying
+    the ``Via4`` that connects it. Returns the via's ``(x, y)``.
+
+    ``plate`` is the plate's :func:`_mim_block` entry, whose ``x, y, w, h``
+    describe the **top** plate. The tab overlaps the bottom plate's own
+    enclosure, so it is one ``Metal4`` polygon with the plate, and it stays
+    wholly under the top plate, so the via clears ``FuseTop`` by the same
+    margin on every side.
+    """
+    name, x, y, w, _h = plate
+    half = MIM_TAB_UM / 2.0
+    if not (x <= tab_x - half and tab_x + half <= x + w):
+        raise ValueError(
+            f"a {name} bottom-plate tab at x={tab_x} is not under its top plate"
+        )
+    via_y = _mim_tab_via_y(y)
+    b.box(
+        METAL4,
+        tab_x - half,
+        via_y - VIA_SIDE_UM / 2.0 - MIM_BOT_VIA_CLEAR_UM,
+        tab_x + half,
+        y - MIM_TAB_TOP_UM,
+    )
+    _cap_via(b, VIA4, METAL4, METAL5, tab_x, via_y)
+    return (tab_x, via_y)
+
+
+def _mim_share_bottom_plates(b: CellBuilder, plates: list[tuple]) -> None:
+    """Join the bottom plates of every multi-row array in ``plates`` into one
+    ``Metal4`` plate per column.
+
+    DRM rule ``MIMTM.11`` lets units on a common node share a bottom plate, and
+    the units of a column already share one node (they are one card). Each
+    column's ``Metal4`` is drawn as one rectangle spanning it. The rows' gap is
+    narrower than the tab plus ``MIMTM.1`` clearance a second row's own ``Via4``
+    would need, and a bridge narrower than the plate would leave edges the
+    native deck's ``MIMTM.1`` measures against the plate it joins. The top
+    plates, which set the capacitance, do not move.
+    """
+    columns: dict[tuple, list[tuple]] = {}
+    for plate in plates:
+        _name, x, _y, w, _h = plate
+        columns.setdefault((x, w), []).append(plate)
+    for (x, w), units in columns.items():
+        if len(units) < 2:
+            continue
+        b.box(
+            METAL4,
+            x - MIM_ENCLOSURE_UM,
+            min(unit[2] for unit in units) - MIM_ENCLOSURE_UM,
+            x + w + MIM_ENCLOSURE_UM,
+            max(unit[2] + unit[4] for unit in units) + MIM_ENCLOSURE_UM,
+        )
+
 
 
 def _mim_block(
@@ -856,17 +949,23 @@ def _mim_block(
 
 # --------------------------------------------------------------------------- #
 # MiM plate routing (#264): every drawn unit's two plates, connected to the
-# schematic nodes their golden card names -- shared by bias_core and
-# por_output_chain, the only two cells that draw a MiM cap.
+# schematic nodes their golden card names -- shared by bias_core,
+# por_output_chain and temp_core, the three cells that draw a MiM cap.
 #
-# Topology (see :data:`VIA4`'s docstring for why the top plate needs a second
-# Metal4 island rather than just landing beside the bottom plate)::
+# Both plates leave through ``Via4``. The top plate has no other way off
+# ``FuseTop`` (:data:`VIA4`'s docstring) and the bottom plate is forbidden its
+# lower one (DRM ``MIMTM.10``, #854):
 #
-#     bottom plate:  Metal4 (the plate itself) -> Via3 -> Metal3 -> Via2 ->
-#                     Metal2 -> Via1 -> the target net's own Metal1
+#     bottom plate:  Metal4 (the plate itself) -> a Metal4 tab -> Via4 ->
+#                     Metal5 -> Via4 -> a second Metal4 island -> Via3 ->
+#                     Metal3 -> Via2 -> Metal2 -> Via1 -> the net's Metal1
 #     top plate:      FuseTop -> Via4 -> Metal5 -> Via4 -> a second Metal4
 #                     island -> Via3 -> Metal3 -> Via2 -> Metal2 -> Via1 ->
-#                     the target net's own Metal1
+#                     the net's Metal1
+#
+# So every plate has an escape island of its own, and two plates of one cap
+# put two nets on Metal5 beside each other: each caller keeps a bottom
+# plate's tab and strap on the far side of the top plate's own Metal5.
 #
 # Every route below ends the same way once it reaches Metal3: one vertical
 # leg down to the anchor's own y, then one horizontal leg on Metal2 over to
@@ -883,26 +982,38 @@ def _mim_block(
 #: ``metalN.enclosing.viaN`` (0.01 um, not live yet) is cleared too without
 #: needing to know that check exists.
 CAP_ROUTE_W_UM = 0.5
-#: Side of the free-standing Metal4 "escape island" a MiM top plate's route
+#: Side of the free-standing Metal4 "escape island" a MiM plate's route
 #: lands its second Via4 on (see :data:`VIA4`'s docstring), square. Every
 #: caller below keeps it :data:`MIM_SPACE_UM` clear of every bottom plate --
 #: `mim.space.1`, live in the pinned deck today -- by choosing where the
 #: island sits, not by the island's own size.
 CAP_ROUTE_PAD_UM = 0.9
 #: How far apart, in um, two different via layers land when they would
-#: otherwise coincide exactly: a plate's own Via3 (bottom-plate landing) and
-#: Via4 (top-plate escape) when they share one plate's centre, and the escape
-#: island's Via3 (down to Metal3) and Via4 (up to Metal5) sharing the
-#: island's. Small enough that the offset via stays inside even the smallest
-#: drawn plate (XCOK's 6x6 um card, :data:`CAP_ROUTE_PAD_UM`'s island) with
-#: room to spare.
+#: otherwise coincide exactly: an escape island's Via3 (down to Metal3) and
+#: Via4 (up to Metal5), which share the island's centre. Small enough that
+#: the offset via stays inside even the smallest escape island
+#: (:data:`CAP_ROUTE_PAD_UM`'s square) with room to spare.
 CAP_ROUTE_VIA_OFFSET_UM = 0.5
-#: How far above a cell's VDD rail the escape lane for every top-plate route
-#: in it sits (bias_core and por_output_chain both draw their MiM block only
-#: a few um above VDD, per each cell's own docstring diagram) -- clear of the
-#: rail (no rule ties Metal4 to Metal1) and, by construction, clear of the
-#: MiM block's own bottom plates by more than :data:`MIM_SPACE_UM`.
+#: How far above a cell's VDD rail the escape lane for the plate routes in
+#: it sits (bias_core and por_output_chain both draw their MiM block only
+#: a few um above VDD, per each cell's own docstring diagram) -- clear of
+#: the rail (no rule ties Metal4 to Metal1). :func:`_cap_escape_y` lowers
+#: it where a bottom-plate tab would otherwise come too near an island.
 CAP_ESCAPE_CLEAR_UM = 1.0
+#: How far, in um, a bottom plate's tab sits from its own top plate's Via4,
+#: on the far side of the top route's Metal5: the top route's wire is
+#: :data:`CAP_ROUTE_W_UM` wide and ``MT.2a`` asks 0.46 um of top-metal space.
+CAP_TAB_FROM_TOP_VIA_UM = 1.25
+#: How far, in um, an escape island steps aside from the tab it follows
+#: where the escape lane sits too close under the plate for the island to
+#: sit below the tab (bias_core).
+CAP_ISLAND_BESIDE_TAB_UM = 1.5
+#: Clearance, in um, between a top plate's Metal5 sheet and a bottom plate's
+#: strap in the escape lane below it -- another net, so ``MT.2a`` applies.
+CAP_STRAP_CLEAR_UM = 0.75
+#: ``metal4.space.1`` (``M4.2a``), um: the closest two different-net Metal4
+#: shapes may come (:func:`_assert_island_clear_of_tab`).
+METAL4_SPACE_UM = 0.28
 #: How far above a Poly2 track's own contact a MiM route's new Metal1 anchor
 #: point sits -- a short stub, exactly like a device's own riser, just not
 #: owned by any device (see :func:`_cap_track_anchor`).
@@ -1036,22 +1147,82 @@ def _cap_island_descend(
     _cap_descend(b, (ix, ay), anchor_xy)
 
 
+def _cap_escape_y(rail_y1: float, plates: list[tuple]) -> float:
+    """The y of the escape lane above a cell's VDD rail: :data:`CAP_ESCAPE_CLEAR_UM`
+    above the rail, lowered where a bottom-plate tab would come too near an
+    island. An island's top edge stays :data:`MIM_SPACE_UM` under the lowest
+    plate's virtual bottom plate, which a tab extends
+    :data:`MIM_VIRTUAL_OVERSIZE_UM` below its top plate (``MIMTM.1``).
+    """
+    fuse_y0 = min(y for _n, _x, y, _w, _h in plates)
+    under_tabs = (
+        fuse_y0 - MIM_VIRTUAL_OVERSIZE_UM - MIM_SPACE_UM - CAP_ROUTE_PAD_UM / 2.0
+    )
+    return min(rail_y1 + CAP_ESCAPE_CLEAR_UM, _snap(under_tabs))
+
+
+def _cap_strap(b: CellBuilder, spec, points: list[tuple[float, float]]) -> None:
+    """One filled rectangle on ``spec`` bounding every point in ``points``,
+    each grown by half :data:`CAP_ROUTE_W_UM`.
+
+    For two points that share an x or a y it is exactly the straight wire
+    between them; for more it is a sheet with no inner corner, so nothing it
+    draws on the top metal grows a neck (``MT.1``).
+    """
+    half = CAP_ROUTE_W_UM / 2.0
+    xs = [x for x, _y in points]
+    ys = [y for _x, y in points]
+    b.box(spec, min(xs) - half, min(ys) - half, max(xs) + half, max(ys) + half)
+
+
+def _assert_island_clear_of_tab(
+    plate: tuple, tab_x: float, island_xy: tuple[float, float]
+) -> None:
+    """An escape island must not reach the bottom-plate tab it follows.
+
+    Where the escape lane sits close under a plate the tab hangs into it, and
+    the island then has to step aside in x. ``metal4.space.1`` (0.28 um) is
+    all a deck would ask of the pair, but only because they are one net once
+    the strap is drawn; this holds the drawn gap to :data:`METAL4_SPACE_UM`.
+    """
+    _n, _x, fuse_y0, _w, _h = plate
+    half_tab, half_pad = MIM_TAB_UM / 2.0, CAP_ROUTE_PAD_UM / 2.0
+    ix, iy = island_xy
+    tab_y = _mim_tab_via_y(fuse_y0) - VIA_SIDE_UM / 2.0 - MIM_BOT_VIA_CLEAR_UM
+    tab = (tab_x - half_tab, tab_y, tab_x + half_tab, fuse_y0 - MIM_TAB_TOP_UM)
+    island = (ix - half_pad, iy - half_pad, ix + half_pad, iy + half_pad)
+    dx = max(tab[0] - island[2], island[0] - tab[2])
+    dy = max(tab[1] - island[3], island[1] - tab[3])
+    if max(dx, dy) < METAL4_SPACE_UM:
+        raise ValueError(
+            f"a MiM escape island at {island_xy} reaches the bottom-plate "
+            f"tab at x={tab_x} (gap {max(dx, dy):.3f} um)"
+        )
+
+
 def _cap_bottom_route(
-    b: CellBuilder, plate_xy: tuple[float, float], anchor_xy: tuple[float, float],
+    b: CellBuilder,
+    plate: tuple,
+    tab_x: float,
+    island_xy: tuple[float, float],
+    anchor_xy: tuple[float, float],
 ) -> None:
     """Route one drawn MiM bottom plate (``Metal4``, already drawn by
-    :func:`_mim_cap`) up to ``anchor_xy`` through Via3 -> Metal3 -> Via2 ->
-    Metal2 -> Via1 (:func:`_cap_descend`). No new Metal4 is drawn beyond a
-    landing pad: ``plate_xy`` lands directly on the bottom plate itself, so
-    this is an *ordinary* via the deck's generic per-layer connectivity wires
-    up on its own -- unlike the top plate's, below, which needs the deck's
-    special-cased handling (:data:`VIA4`'s docstring).
+    :func:`_mim_cap`) up to ``anchor_xy`` (#854).
+
+    DRM rule ``MIMTM.10`` lets a bottom plate connect through ``Via4`` only,
+    so the route starts at the tab :func:`_mim_bottom_tab` hangs off the
+    plate at ``tab_x``: Metal4 tab -> Via4 -> Metal5 -> the escape island at
+    ``island_xy``, from where :func:`_cap_island_descend` takes it down
+    Via3 -> Metal3 -> Via2 -> Metal2 -> Via1, exactly as a top plate's route
+    ends. The caller keeps the island :data:`MIM_SPACE_UM` clear of every
+    bottom plate and on the far side of the top plate's own Metal5.
     """
-    px, py = plate_xy
-    ax, ay = anchor_xy
-    _cap_via(b, VIA3, METAL3, METAL4, px, py)
-    _cap_wire(b, METAL3, px, py, px, ay)
-    _cap_descend(b, (px, ay), anchor_xy)
+    tab_xy = _mim_bottom_tab(b, plate, tab_x)
+    _assert_island_clear_of_tab(plate, tab_x, island_xy)
+    ix, iy = island_xy
+    _cap_strap(b, METAL5, [tab_xy, (ix, iy + CAP_ROUTE_VIA_OFFSET_UM / 2.0)])
+    _cap_island_descend(b, island_xy, anchor_xy)
 
 
 def _cap_top_route(
@@ -1061,9 +1232,9 @@ def _cap_top_route(
     island_xy: tuple[float, float],
 ) -> None:
     """Route one drawn MiM top plate (``FuseTop``) up to ``anchor_xy`` the
-    same way :func:`_cap_bottom_route` finishes, but starting with the extra
-    hop only a top plate needs: Via4 (landing directly on the plate) ->
-    Metal5 -> a second Via4, onto the Metal4 "escape island" at ``island_xy``
+    same way :func:`_cap_bottom_route` finishes, but starting with the hop
+    only a top plate needs: Via4 (landing directly on the plate) ->
+    Metal5 -> a second Via4, onto the Metal4 "escape island" at ``island_xy"
     (the caller's job to keep :data:`MIM_SPACE_UM` clear of every bottom
     plate), which :func:`_cap_island_descend` draws and then takes down:
     Via3 -> Metal3 -> Via2 -> Metal2 -> Via1 exactly as the bottom plate does.
@@ -1079,46 +1250,27 @@ def _cap_top_route(
 
 def _cap_strap_bottom_route(
     b: CellBuilder,
-    plate_xys: list[tuple[float, float]],
+    tabs: list[tuple[tuple, float]],
+    island_xy: tuple[float, float],
     anchor_xy: tuple[float, float],
 ) -> None:
     """Like :func:`_cap_bottom_route`, but for several drawn plates of one
-    ``m>1`` MiM card that share a node (``XCTIM``'s four): one Via3 per
-    plate, tied by a Metal3 "comb" -- one vertical leg per distinct plate x --
-    whose legs are joined by a Via2/Metal2 tie at the lowest shared y, not a
-    Metal3 one, before the descent to ``anchor_xy`` continues on Metal3 from
-    the leftmost leg.
+    ``m>1`` MiM card that share a node (``XCTIM``'s two columns): one tab per
+    entry of ``tabs``, each a plate and the x of its tab, all landing inside
+    one Metal5 strap sized to bound every tab's Via4 and the escape island's.
+    Neither cell this is used from routes anything else on Metal5 below its
+    top plates, so one filled rectangle is exactly as much strap as a comb
+    would be, with none of a comb's own bookkeeping.
 
-    A same-layer Metal3 tie would run the width of the whole comb (here,
-    ``XCTIM``'s two plate columns are ~31 um apart) with no guard against
-    whatever a top-level assembly's own Metal3 happens to occupy in between:
-    ``temp_por_top`` runs its domain-seam VSS tie down a full-height Metal3
-    column at a fixed x inside this cell's own footprint, and
-    ``_TopRoutes.check`` (``temp_por_top``'s own short/short-circuit guard)
-    cannot see a sub-cell's geometry to catch the crossing -- it surfaced only
-    as an LVS mismatch at ``temp_por_top`` (#264), not as a DRC or ``check()``
-    failure at either level. Metal2 has no full-height top-level occupant
-    anywhere near this cell's y-range (only small pin-escape pads, at ys well
-    outside a MiM block's own span), so a tie on Metal2 is not just a fix for
-    the one collision found -- it removes the whole class of "this cell's
-    y-range is compatible with a top-level Metal3 riser at any x" risk that a
-    Metal3 tie carries.
+    The strap is the top metal, above every column the block-level assembly
+    draws, so the crossing a Metal3 tie carried (#264) cannot arise here.
     """
-    xs = sorted({px for px, _py in plate_xys})
-    ys = [py for _px, py in plate_xys]
-    y_lo, y_hi = min(ys), max(ys)
-    _ax, ay = anchor_xy
-    trunk_x = xs[0]
-    for px, py in plate_xys:
-        _cap_via(b, VIA3, METAL3, METAL4, px, py)
-    for x in xs:
-        _cap_wire(b, METAL3, x, y_lo, x, y_hi)
-    if len(xs) > 1:
-        for x in xs:
-            _cap_via(b, VIA2, METAL2, METAL3, x, y_lo)
-        _cap_wire(b, METAL2, xs[0], y_lo, xs[-1], y_lo)
-    _cap_wire(b, METAL3, trunk_x, y_lo, trunk_x, ay)
-    _cap_descend(b, (trunk_x, ay), anchor_xy)
+    tab_xys = [_mim_bottom_tab(b, plate, tab_x) for plate, tab_x in tabs]
+    ix, iy = island_xy
+    for plate, tab_x in tabs:
+        _assert_island_clear_of_tab(plate, tab_x, island_xy)
+    _cap_strap(b, METAL5, tab_xys + [(ix, iy + CAP_ROUTE_VIA_OFFSET_UM / 2.0)])
+    _cap_island_descend(b, island_xy, anchor_xy)
 
 
 def _cap_strap_top_route(
@@ -1126,26 +1278,32 @@ def _cap_strap_top_route(
     plate_xys: list[tuple[float, float]],
     anchor_xy: tuple[float, float],
     island_xy: tuple[float, float],
+    sheet_y0: float,
 ) -> None:
     """Like :func:`_cap_top_route`, but for several drawn plates -- possibly
     spanning more than one ``m>1`` card, as ``por_output_chain``'s ``XCTIM``
     (4 units) and ``XCDG`` (1) both do here, since both cards' top plates
     share the ``VSS`` node -- that share their top-plate node: one Via4 per
-    plate, landing inside one Metal5 sheet sized to bound every plate's own
-    Via4 and the escape island's. Neither cell this is used from routes
-    anything else on Metal5, so one filled rectangle is exactly as much strap
-    as a comb would be, with none of a comb's own bookkeeping.
+    plate, landing inside one Metal5 sheet that bounds every plate's own Via4
+    and reaches down to ``sheet_y0``. From there one wire at the island's x
+    carries the sheet down to the escape island's Via4.
+
+    ``sheet_y0`` is the caller's to set above every bottom-plate strap in the
+    escape lane, which is another net: a filled rectangle bounding the island
+    as well (:func:`_cap_strap_bottom_route`) would cover them. No cell this is
+    used from routes anything else on Metal5 above its bottom straps, so the
+    sheet is one filled rectangle, exactly as much strap as a comb would be,
+    with none of a comb's own bookkeeping.
     """
     half = CAP_ROUTE_W_UM / 2.0
     half_off = CAP_ROUTE_VIA_OFFSET_UM / 2.0
     ix, iy = island_xy
-    via4_xy = (ix, iy + half_off)
-    points = list(plate_xys) + [via4_xy]
-    xs = [x for x, _y in points]
-    ys = [y for _x, y in points]
-    b.box(METAL5, min(xs) - half, min(ys) - half, max(xs) + half, max(ys) + half)
+    xs = [x for x, _y in plate_xys]
+    ys = [y for _x, y in plate_xys]
+    b.box(METAL5, min(xs) - half, sheet_y0 - half, max(xs) + half, max(ys) + half)
     for px, py in plate_xys:
         _cap_via(b, VIA4, FUSETOP, METAL5, px, py)
+    _cap_wire(b, METAL5, ix, sheet_y0, ix, iy + half_off)
     _cap_island_descend(b, island_xy, anchor_xy)
 
 
@@ -2298,25 +2456,39 @@ def bias_core(b: CellBuilder) -> None:
     # Both drawn caps' plates, connected to the schematic nodes their golden
     # cards name (design/netlist/bias_core.spice): ``klt`` registers a
     # capacitor's ``P1``/bottom plate as its ``nodes[0]`` and its ``P2``/top
-    # plate as ``nodes[1]``, so XCC is bottom=PG top=NZ and XCOK is
+    # plate as its ``nodes[1]``, so XCC is bottom=PG top=NZ and XCOK is
     # bottom=VDD top=NOKX. PG and NOKX are row tracks with no reach into the
     # passive block; NZ already does (it is one of the block's own tracks);
-    # VDD now does too, having just been extended above. Every top plate
-    # escapes through its own fresh Metal4 island in the gap between the VDD
-    # rail and the MiM block's own bottom plates (see
-    # :data:`CAP_ESCAPE_CLEAR_UM`).
+    # VDD now does too, having just been extended above. Every plate escapes
+    # through its own fresh Metal4 island in the gap between the VDD rail
+    # and the MiM block's own bottom plates (see :data:`CAP_ESCAPE_CLEAR_UM`).
+    #
+    # Each cap's two routes share that gap, so they split it (#854). The top
+    # plate's route crosses the cell to its own track's anchor and keeps the
+    # column it always had (XCC's to the left, XCOK's to the right); the
+    # bottom plate's tab and strap take the other side of the top route's
+    # Metal5. Here the lane is too close under the plate for an island to sit
+    # below its tab, so each bottom-plate island also steps aside from it.
     mim = {
         name: (x + width / 2.0, y + height / 2.0)
         for name, x, y, width, height in mim_plates
     }
+    plate_of = {plate[0]: plate for plate in mim_plates}
     off = CAP_ROUTE_VIA_OFFSET_UM / 2.0
-    escape_y = vdd_y1 + CAP_ESCAPE_CLEAR_UM
+    escape_y = _cap_escape_y(vdd_y1, mim_plates)
 
     xcc_cx, xcc_cy = mim["XCC"]
+    xcc_tab_x = xcc_cx + off + CAP_TAB_FROM_TOP_VIA_UM
     pg_anchor = _cap_track_anchor(
         b, track_y, "PG", row_x1 + 0.6, track_y["PG"] + CAP_ANCHOR_STUB_UM
     )
-    _cap_bottom_route(b, (xcc_cx - off, xcc_cy), pg_anchor)
+    _cap_bottom_route(
+        b,
+        plate_of["XCC"],
+        xcc_tab_x,
+        (xcc_tab_x + CAP_ISLAND_BESIDE_TAB_UM, escape_y),
+        pg_anchor,
+    )
     nz_anchor = _cap_track_anchor(
         b,
         passive_track_y,
@@ -2327,8 +2499,13 @@ def bias_core(b: CellBuilder) -> None:
     _cap_top_route(b, (xcc_cx + off, xcc_cy), nz_anchor, (xcc_cx - 6.0, escape_y))
 
     xcok_cx, xcok_cy = mim["XCOK"]
+    xcok_tab_x = xcok_cx + off - CAP_TAB_FROM_TOP_VIA_UM
     _cap_bottom_route(
-        b, (xcok_cx - off, xcok_cy), (xcok_cx - 3.0, (vdd_y0 + vdd_y1) / 2.0)
+        b,
+        plate_of["XCOK"],
+        xcok_tab_x,
+        (xcok_tab_x - CAP_ISLAND_BESIDE_TAB_UM, escape_y),
+        (xcok_cx - 3.0, (vdd_y0 + vdd_y1) / 2.0),
     )
     nokx_anchor = _cap_track_anchor(
         b, track_y, "NOKX", row_x1 + 0.6, track_y["NOKX"] + CAP_ANCHOR_STUB_UM
@@ -2634,6 +2811,11 @@ def por_output_chain(b: CellBuilder) -> None:
     # --- MiM caps: drawn, not reserved (#92) -------------------------------
     for _name, x, y, w, h in mim_plates:
         _mim_cap(b, x, y, w, h)
+    # ``XCTIM``'s two rows share a bottom plate per column (DRM ``MIMTM.11``):
+    # the gap between the rows is narrower than a second row's own tab plus
+    # its ``MIMTM.1`` clearance, so each column connects once, from its lower
+    # unit.
+    _mim_share_bottom_plates(b, [p for p in mim_plates if p[0] == "XCTIM"])
 
     # --- MiM plate routing (#264) -------------------------------------------
     # Both cards' plates, connected to the schematic nodes their golden cards
@@ -2642,7 +2824,7 @@ def por_output_chain(b: CellBuilder) -> None:
     # plate as its ``nodes[1]``, so ``XCDG`` is bottom=NDG top=VSS and
     # ``XCTIM`` is bottom=TIM top=VSS -- the two cards share their top-plate
     # node, so all five drawn units' top plates strap onto one route
-    # (:func:`_cap_strap_top_route`). ``XCTIM``'s own four bottom plates
+    # (:func:`_cap_strap_top_route`). ``XCTIM``'s two shared bottom plates
     # strap the same way onto ``TIM`` (:func:`_cap_strap_bottom_route`);
     # ``XCDG``'s one bottom plate is a single-unit route
     # (:func:`_cap_bottom_route`) straight onto ``NDG``. A new anchor dropped
@@ -2657,19 +2839,33 @@ def por_output_chain(b: CellBuilder) -> None:
     # the row's edge (#777). ``VSS`` needs none of this: a point on the
     # rail's own already-continuous Metal1 is never a short, wherever it
     # lands.
+    #
+    # Three nets share the block's escape lane now that every plate leaves
+    # through Metal5 (#854). The ``TIM`` strap and the ``NDG`` column take the
+    # lane; the ``VSS`` sheet stays above them, :data:`CAP_STRAP_CLEAR_UM`
+    # clear of the ``TIM`` strap, and reaches its island down one column of
+    # its own.
+    plate_of = {plate[0]: plate for plate in mim_plates}
     xctim = [
         (x + w / 2.0, y + h / 2.0) for name, x, y, w, h in mim_plates if name == "XCTIM"
     ]
-    xcdg_x, xcdg_y, xcdg_w, xcdg_h = next(
-        (x, y, w, h) for name, x, y, w, h in mim_plates if name == "XCDG"
-    )
-    xcdg_c = (xcdg_x + xcdg_w / 2.0, xcdg_y + xcdg_h / 2.0)
+    xctim_plates = [plate for plate in mim_plates if plate[0] == "XCTIM"]
+    xcdg_plate = plate_of["XCDG"]
+    xcdg_c = (xcdg_plate[1] + xcdg_plate[3] / 2.0, xcdg_plate[2] + xcdg_plate[4] / 2.0)
     off = CAP_ROUTE_VIA_OFFSET_UM / 2.0
+    escape_y = _cap_escape_y(vdd_y1, mim_plates)
 
+    tim_row_y0 = min(plate[2] for plate in xctim_plates)
+    tim_tabs = [
+        (plate, plate[1] + plate[3] / 2.0 - off)
+        for plate in xctim_plates
+        if plate[2] == tim_row_y0
+    ]
+    tim_island_xy = (tim_tabs[0][1], escape_y)
     tim_anchor = _cap_track_anchor(
         b, track_y, "TIM", row_x1 + 0.6, track_y["TIM"] + CAP_ANCHOR_STUB_UM
     )
-    _cap_strap_bottom_route(b, [(cx - off, cy) for cx, cy in xctim], tim_anchor)
+    _cap_strap_bottom_route(b, tim_tabs, tim_island_xy, tim_anchor)
 
     # `XCDG`'s plate sits right above the deglitch devices, so its bottom
     # route lands between the two leftmost `NDG` risers -- XMDGPI's drain and
@@ -2692,24 +2888,20 @@ def por_output_chain(b: CellBuilder) -> None:
     )
     # Landing a route width inside the plate's left edge, so the Metal3 drop
     # comes down within a micron of the anchor and the Metal2 jog is short.
-    xcdg_landing_x = xcdg_x + CAP_ROUTE_PAD_UM
-    landing_half = CAP_ROUTE_W_UM / 2.0
-    if not (
-        xcdg_x < xcdg_landing_x - landing_half
-        and xcdg_landing_x + landing_half < xcdg_x + xcdg_w
-    ):
-        raise ValueError("XCDG landing is not inside its own plate")
-    _cap_bottom_route(b, (xcdg_landing_x, xcdg_c[1]), ndg_anchor)
+    xcdg_landing_x = xcdg_plate[1] + CAP_ROUTE_PAD_UM
+    _cap_bottom_route(
+        b, xcdg_plate, xcdg_landing_x, (xcdg_landing_x, escape_y), ndg_anchor
+    )
 
-    # The escape island's x sits under XCTIM's second column -- clear (in x)
-    # of XCDG's own bottom plate, though only the island's y (below every
-    # bottom plate in the block) is what `mim.space.1` actually needs.
-    island_xy = (xctim[1][0] + 3.0, vdd_y1 + CAP_ESCAPE_CLEAR_UM)
+    # The escape islands sit in the lane under the block, clear of every
+    # bottom plate and tab by more than `mim.space.1` asks: `TIM`'s under its
+    # own left tab, `NDG`'s under its tab, and `VSS`'s under `XCTIM`'s second
+    # column, past the right end of the `TIM` strap.
+    island_xy = (xctim[1][0] + 3.0, escape_y)
     vss_anchor = (island_xy[0], (vss_y0 + vss_y1) / 2.0)
-    vss_plate_xys = [(cx + off, cy) for cx, cy in xctim] + [
-        (xcdg_c[0] + off, xcdg_c[1])
-    ]
-    _cap_strap_top_route(b, vss_plate_xys, vss_anchor, island_xy)
+    vss_plate_xys = [(cx + off, cy) for cx, cy in xctim] + [(xcdg_c[0] + off, xcdg_c[1])]
+    sheet_y0 = _mim_tab_via_y(tim_row_y0) + CAP_ROUTE_W_UM + CAP_STRAP_CLEAR_UM
+    _cap_strap_top_route(b, vss_plate_xys, vss_anchor, island_xy, sheet_y0)
 
     # --- pins --------------------------------------------------------------
     b.label("VDD", row_x1, (vdd_y0 + vdd_y1) / 2.0)
@@ -4001,12 +4193,15 @@ _MIM_Y0 = _FIELD_Y0
 #: ``m=1``, so one plate; :func:`_mim_block` asserts that against the golden
 #: netlist's own ``m=`` rather than trusting this table.
 TEMP_CORE_MIM_ARRAYS = {"XCC": (1, 1)}
-#: Centre of the ``Metal4`` escape island the top plate's second ``Via4`` lands
-#: on (:func:`_cap_top_route`), below the plate rather than beside it: this
+#: The ``Metal4`` escape islands the plate routes' second ``Via4``s land on
+#: (:func:`_cap_island_descend`), below the plate rather than beside it: this
 #: cell draws one plate, so the free band under it is the nearest place that is
-#: :data:`MIM_SPACE_UM` clear of the bottom plate, and putting the island there
-#: gives the two routes' Metal3 legs their own x's on the way down.
+#: :data:`MIM_SPACE_UM` clear of the bottom plate, and putting the islands
+#: there gives the two routes' Metal3 legs their own x's on the way down. The
+#: top plate's island is at this x, right of the top route's own Metal5; the
+#: bottom plate's sits under its own tab, at the tab's x.
 _MIM_ISLAND_XY = (210.0, 59.5)
+_MIM_ISLAND_Y = _MIM_ISLAND_XY[1]
 
 
 def _m2_h(b: CellBuilder, x0: float, x1: float, y: float) -> None:
@@ -4127,7 +4322,12 @@ def _temp_core_mim_cap(b: CellBuilder, channel: _Channel) -> None:
     cx, cy = x + width / 2.0, y + height / 2.0
     off = CAP_ROUTE_VIA_OFFSET_UM / 2.0
     bottom_net, top_net = caps["XCC"]["nodes"]
-    _cap_bottom_route(b, (cx - off, cy), channel.anchor(bottom_net, cx - off))
+    # The top route's Metal5 leaves the top plate's Via4 on the right, so the
+    # bottom plate's tab goes left of it, with its island straight below.
+    tab_x = cx + off - CAP_TAB_FROM_TOP_VIA_UM
+    _cap_bottom_route(
+        b, plates[0], tab_x, (tab_x, _MIM_ISLAND_Y), channel.anchor(bottom_net, tab_x)
+    )
     _cap_top_route(
         b,
         (cx + off, cy),
@@ -5541,6 +5741,54 @@ def _assert_tap_coverage(b: CellBuilder, cell: str) -> None:
             )
 
 
+
+def _mim_bottom_plate_offenders(cell, layer):
+    """Every ``Via3`` that touches a drawn MiM bottom plate, as a merged
+    ``klayout`` region: the stand-in for DRM rule ``MIMTM.10`` (#854).
+
+    ``cell`` is the cell to read through its instances and ``layer`` maps a
+    ``(layer, datatype)`` pair to its index in that layout. A bottom plate is
+    any ``Metal4`` polygon that touches ``FuseTop``, taken as the whole
+    polygon, so a ``Metal4`` extension hanging off the plate outside
+    ``FuseTop`` counts with it. The PDK's own check looks for the via only
+    under ``FuseTop``: one moved onto such an extension clears that deck and
+    still lands on the bottom plate's metal, which is the defect.
+    """
+    import klayout.db as kdb
+
+    def region(spec):
+        return kdb.Region(cell.begin_shapes_rec(layer(spec))).merged()
+
+    fuse = region(FUSETOP)
+    if fuse.is_empty():
+        return kdb.Region()
+    plates = region(METAL4).interacting(fuse)
+    # One database unit of growth makes a via that only shares an edge with
+    # the plate count as touching it, which is what the rule's word says.
+    return region(VIA3).sized(1) & plates
+
+
+def _assert_mim_bottom_plates(b: CellBuilder, cell: str) -> None:
+    """Build-time stand-in for DRM rule ``MIMTM.10`` (#854): no ``Via3`` may
+    touch a MiM bottom plate's ``Metal4``, which "can only be connected
+    through the higher via (Vian-1)".
+
+    The pinned deck neither runs nor lists the rule, and the PDK's own deck
+    looks for the via only under ``FuseTop``. Neither sees a ``Via3`` on a
+    ``Metal4`` extension of a bottom plate outside the top plate, which is
+    still the defect. So this reads the whole plate polygon, for every cell,
+    and the stream is not written while any such via exists.
+    """
+    offenders = _mim_bottom_plate_offenders(b.cell, b._layer)
+    if offenders.is_empty():
+        return
+    first = next(offenders.each()).bbox().to_dtype(b.layout.dbu)
+    raise AssertionError(
+        f"{cell}: {offenders.count()} Via3 shape(s) touch a MiM bottom plate "
+        f"(MIMTM.10); the first is at {first}"
+    )
+
+
 CELLS = {
     "bias_core": bias_core,
     "por_comparator": por_comparator,
@@ -5556,6 +5804,7 @@ def build(name: str, out_dir: Path) -> Path:
     CELLS[name](builder)
     _assert_implant_types(builder, name)
     _assert_tap_coverage(builder, name)
+    _assert_mim_bottom_plates(builder, name)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{name}.gds"
     builder.write(path)
