@@ -2,7 +2,7 @@
 * Do not edit. Sources:
 *   sim/por-output-chain-ibias-sharing/testbench/stimulus.spice
 *   layout/postlayout/bias_core.spice  (sha256 2764a941ed4da24107291996d9fdddde80c30709edb93600cdf215b8d60bead8)
-*   layout/postlayout/temp_core.spice  (sha256 6d280659c21c8b2154ea7a27fc8d74f94e1a7833ec9a6e936c83728925025df5)
+*   layout/postlayout/temp_core.spice  (sha256 1e63fcd49856af81242fbc33bf00c91a35399eb7778248eead28f5d7af711485)
 *   layout/postlayout/por_comparator.spice  (sha256 ae2debcc92bdaf82efd98d4c4ff1c56b14cd8384ecdc5d129261292cdb3922c1)
 *   layout/postlayout/por_output_chain.spice  (sha256 7184b52b21e7afbcc199d8d2ae3d52c9a0db3992d6eecdaad25d4c4a4fe700f4)
 * Regenerate with:
@@ -505,7 +505,7 @@ Rvsubs_dctie VSS 0 1e+12
 *   One star per net: <net> is the hub, <net>__t<k> each device
 *   terminal on it, R<net>_t<k> the arm between them.
 *   klt 0.8.0, deck gf180mcu,
-*   GDS sha256 bb959a85a179b168...
+*   GDS sha256 8c68592bd00c67a9...
 * Net names are the schematic's, restored through klt lvs's own net
 *   correspondence -- match, 69/69 nets, every one paired.
 *
