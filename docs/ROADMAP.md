@@ -33,7 +33,7 @@ of this file (2026-11-16).
 | 4 | LVS clean | met | `layout/reports/temp_por_top/lvs.json`, `status: match`; three `device.geometry_not_compared` warnings disclosed in `signoff/README.md` |
 | 5 | Corner verification | unmet, `partial_coverage` | 81-point records exist as Markdown only; 15 rows are declared gaps with no `klt sim` envelope (#383, #388, #389) |
 | 6 | Monte Carlo | unmet, `check_failed` | both `klt yield` reports fail: temperature rows miss yield (#415), POR rows under-sampled at N=500 (#416); no negative control (#417) |
-| 7 | Post-layout | unmet, `check_failed` | `klt pex` report has 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
+| 7 | Post-layout | unmet, `check_failed` | The PEX run on the prior GDS (`fec5706f…`) has 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
 | 8 | Characterization report | met | `spec/target-spec.md`, 29 rows; two temperature rows recorded not met (DR-029) |
 | 9 | Testbenches shipped | met | 24 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
@@ -77,12 +77,12 @@ In progress today. Each is held on a named run or receipt, not on design work.
    measurements, ladder classifications and derived bounds. Post-layout
    equivalence remains open until #324 supplies a matching baseline.
    Completing #336 gates #331, #388, #389 and #417.
-2. **#551, re-run the `temp_por_top` PEX grid on the committed GDS.** PR #807
-   carries the regenerated report and an input-freshness guard for item 7;
-   item 7 stays unmet under it, with the same eight `por-brownout` corners
-   errored. The batch receipts were recovered from the job store
-   ([receipt](../layout/reports/temp_por_top/pex-receipts.md), #808); the PR
-   awaits review.
+2. **Re-run the `temp_por_top` PEX grid after the layout redraws.** PR #807
+   added the item 7 freshness check and the report for `fec5706f…`. Its
+   [batch receipts](../layout/reports/temp_por_top/pex-receipts.md) cover that
+   GDS. The resistor redraw in #864 needs a fresh PEX grid on `7e5ca12d…`
+   before merge. #861 tracks the separate #862 redraw. Whichever lands second
+   must measure the combined layout.
 3. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
    full-grid PVT records for the revised (two-pole filter) schematic:
    designer check, startup, loop stability and top-level reset release.

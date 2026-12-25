@@ -3948,9 +3948,7 @@ _R_HEAD = 1.0
 _R_DUMMY_LEGS = 2  # unmarked, uncontacted edge legs at each end of the bank
 
 #: The marks of one segment, drawn to the DRM's p+ poly-resistor rules
-#: (``PRES.*``, which the native deck runs on all 50 bodies; #851). Each
-#: number is that rule's own floor, and each floor is also the ceiling some
-#: neighbouring rule leaves -- there is no margin to buy at this pitch.
+#: (``PRES.*``, which the native deck runs on all 50 bodies; #851).
 #:
 #: ``PRES.5`` asks 0.3 um of Pplus beyond the Poly2 on every side, heads
 #: included. ``PP.2`` (0.4 um minimum Pplus space) caps it there: neighbouring
@@ -4083,11 +4081,10 @@ def _r_segment(b: CellBuilder, x: float, y: float, width: float, length: float) 
     by Poly2 in ``x`` and by RES_MK in ``y``, so none of this moves the
     extracted ``L``/``W``.
     """
-    # SB.2 budget: neighbouring segments' SABs face each other across the
-    # _R_PITCH - width gap, each overhanging toward the other. Keep the
-    # deck's sab.space.1 minimum between them -- fail here, at generator
-    # time, rather than as a DRC violation.
-    assert _R_PITCH - width - 2 * _R_SAB_OVERLAP_UM >= SAB_SPACE_MIN_UM
+    # Both implants and SABs extend into the gap on each side.
+    gap = _R_PITCH - width
+    assert gap - 2 * _R_PPLUS_OVERLAP_UM >= IMPLANT_MIN_SPACE_UM, "PP.2 Pplus spacing"
+    assert gap - 2 * _R_SAB_OVERLAP_UM >= SAB_SPACE_MIN_UM
     # PRES.7: the SAB ends with the body; a head contact is centred in the
     # half-head nearest it.
     assert _R_HEAD / 2.0 - CONTACT_SIDE_UM / 2.0 >= _R_SAB_CONTACT_SPACE_MIN_UM

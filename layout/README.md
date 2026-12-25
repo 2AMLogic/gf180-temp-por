@@ -1306,10 +1306,10 @@ SAB running 0.2 µm past `RES_MK` at each end where `PRES.9a` wants the two to
 coincide — so the salicide-blocked poly was 0.4 µm longer than the body the
 extractor measured. `_r_segment` now draws Pplus 0.3 µm beyond the Poly2 on
 every side, SAB 0.28 µm beyond it in width, and SAB and `RES_MK` ending
-together at the body's own ends, which leaves 0.39 µm to a head contact. Each
-number is its rule's floor and the neighbouring rule's ceiling at this pitch:
-neighbouring implants sit at exactly `PP.2`'s 0.4 µm and neighbouring SABs
-0.44 µm apart against `SB.2`'s 0.42, both asserted at generator time. The
+together at the body's own ends, which leaves 0.39 µm to a head contact.
+At the 3 µm pitch, neighbouring implants sit exactly at the `PP.2` minimum
+of 0.4 µm. Neighbouring SABs sit 0.44 µm apart, leaving 0.02 µm above the
+`SB.2` minimum. The generator checks both gaps before drawing the leg. The
 recognised body (`Poly2 & RES_MK & Pplus & SAB`) is still the leg rectangle,
 so the extracted netlist did not change by a byte; what moved is the cell's
 top edge, 0.1 µm higher with the Pplus past the tallest body, and the drawn

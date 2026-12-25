@@ -215,8 +215,7 @@ class RSegmentMarksTest(MarkChecks, unittest.TestCase):
     and other sizes that fit the pitch."""
 
     #: (width, length): the golden width at every golden length, plus sizes
-    #: the bank does not draw today. A wider leg is not among them: the
-    #: generator's own SB.2 assert fires above 2.02 um at this pitch.
+    #: the bank does not draw today. PP.2 limits the width to 2 um at this pitch.
     SIZES = (
         [(golden_width(), length) for length in sorted(set(golden_lengths()))]
         + [(1.0, 0.8), (1.6, 3.2), (2.0, 0.8), (1.0, 61.735)]
@@ -253,6 +252,11 @@ class RSegmentMarksTest(MarkChecks, unittest.TestCase):
 
     def test_pres5_pplus_beyond_the_poly2_on_every_side(self):
         self.each(lambda leg, body: self.assert_pplus_overlap(leg["poly"], leg["pplus"], body))
+
+    def test_rejects_width_one_grid_step_over_the_pplus_spacing_limit(self):
+        # 2.005 um leaves 0.395 um between implants and a legal 0.435 um between SABs.
+        with self.assertRaisesRegex(AssertionError, r"PP\.2"):
+            bc._r_segment(RecordingBuilder(), 0, 0, 2.005, 3.2)
 
     def test_pres6_sab_beyond_the_body_in_width(self):
         self.each(lambda leg, body: self.assert_sab_width(leg["poly"], leg["sab"], body))
