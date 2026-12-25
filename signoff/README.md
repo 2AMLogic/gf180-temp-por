@@ -260,7 +260,8 @@ themselves are generated, not written: `check.py` fails on a hand-edited
 summary or provenance. `check.py --regen` rebuilds the inventories,
 envelopes and manifest pins together, and **refuses to write anything when
 the audit fails**, so a `pass` is never recorded over a claim the tree does
-not support.
+not support. It also refuses unless the grader is the one
+`signoff/toolchain.json` pins (see "Running it").
 
 The audits behind each `pass`:
 
@@ -552,7 +553,8 @@ python3 signoff/check.py
 
 # Rebuild the item 1/2/9/10 inventories + envelopes + manifest pins and rewrite
 # tier-report.json, after evidence or the checklist legitimately moves.
-# Refuses (writes nothing) if the inventory audit fails.
+# Refuses (writes nothing) unless the grader is the pinned one, or if the
+# inventory audit fails.
 python3 signoff/check.py --regen
 ```
 
@@ -587,9 +589,9 @@ python3 signoff/check.py --klt EXE           # or point at any grader executable
 ```
 
 With it, `check.py` prints `ok   grader is the pinned klt 0.9.1`. Without it,
-an unpinned grader only produces the `warn grader is ...` line, which does not
-change the exit code and does not make the gate unusable. What the mismatch
-does and does not affect:
+the read-only gate runs on the unpinned grader and only produces the
+`warn grader is ...` line, which does not change its exit code and does not
+make it unusable. What the mismatch does and does not affect:
 
 - **A drift-only failure is real and re-anchorable on any host.** Citation-hash
   drift is computed from file digests, not by the grader. Measured with an
@@ -597,10 +599,13 @@ does and does not affect:
   renders differed at 9 leaf paths, none a verdict (six `build.*` fields, two
   tiers-doc prose fields, `source_doc_content_hash`), with 0 stale citation
   hashes and an equal verdict projection.
-- **`--regen` is pin-sensitive.** On an unpinned grader it rewrites those same
-  `build.*` fields, the tiers-doc prose and `source_doc_content_hash`,
-  stamping the verdict of record with an unreleased build
-  (`is_release: false`). Regenerate with `--klt-pin --regen`.
+- **`--regen` refuses an unpinned grader.** A report it wrote would carry
+  those same `build.*` fields, the tiers-doc prose and
+  `source_doc_content_hash`, stamping the verdict of record with an
+  unreleased build (`is_release: false`) — and because the drift check
+  compares a projection that leaves out `build`, nothing else would catch
+  it. So `--regen` writes nothing, exits non-zero and prints
+  `python3 signoff/check.py --klt-pin --regen`. Regenerate with that.
 
 No PDK, no xschem, no ngspice — `klt signoff --manifest` only reads committed
 JSON envelopes, so this runs in the headless `checks` CI job on every push and
