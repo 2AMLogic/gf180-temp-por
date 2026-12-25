@@ -415,8 +415,8 @@ def leaf_body_ties(cell: str, rename=None) -> dict[str, str]:
         if device["kind"] == "bipolar" and name in spec.get("bipolars", [])
     ]
     if substrate:
-        # ``vsubs`` is the deck's global and build_assembly never renames it,
-        # so its key is unrenamed while its value follows the instance.
+        # ``vsubs`` is the deck's global and no reference card names it, so
+        # its key is left unrenamed while its value follows the instance.
         ties[ref.SUBSTRATE_NET] = out(_unique(substrate, "the substrate net", cell))
 
     for well, names in spec.get("wells", {}).items():
@@ -662,11 +662,11 @@ def net_map(cell: str, correspondence: dict[str, str]) -> dict[str, str]:
     if ref.SUBSTRATE_NET not in mapping and substrate_key in ties:
         # The parasitic model's own ground-reference node, declared
         # ``.GLOBAL vsubs`` and carrying the return of every net's lumped
-        # capacitance. It is not always one of the *compared* nets: a cell
-        # whose drawn taps resolve the substrate into the ground rail
-        # (lvs_reference.BODY_TIES_RESOLVED_CELLS) has no separate substrate
-        # net for klt lvs to pair, so the correspondence does not mention it
-        # at all -- and without this the model's ground reference would be an
+        # capacitance. It is not one of the *compared* nets: every cell's
+        # drawn taps resolve the substrate into the ground rail (since
+        # #532), so there is no separate substrate net for klt lvs to pair
+        # and the correspondence does not mention it at all -- and without
+        # this the model's ground reference would be an
         # unmapped node and every lumped cap in the cell would return
         # nowhere. The body tie is the schematic's own answer for where the
         # substrate sits, read out of the golden netlist either way, so this
