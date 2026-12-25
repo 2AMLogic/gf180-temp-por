@@ -251,6 +251,42 @@ def spec_row_ids(root: Path = REPO_ROOT) -> list[str]:
     return sorted(set(re.findall(r'<a id="([a-z0-9-]+)"></a>`', _read(root, SPEC))))
 
 
+def _ci_commands(root: Path) -> list[str]:
+    """The shell lines the CI workflow's `run:` keys execute.
+
+    Step names, YAML comments and whole-line shell comments are not commands.
+    `ci.yml` carries no digest, so every claim about what CI runs is matched
+    against these lines, never against the file's text. Step `if:` conditions
+    and shell control flow are not evaluated.
+    """
+    lines = _read(root, CI_WORKFLOW).splitlines()
+    commands: list[str] = []
+    i = 0
+    while i < len(lines):
+        match = re.match(r"([ \t]*(?:- +)?)([\w-]+):(?:[ \t]+(.*))?$", lines[i])
+        i += 1
+        if not match:
+            continue
+        indent, key, value = len(match[1]), match[2], (match[3] or "").strip()
+        block = []
+        if re.match(r"[|>][0-9+-]*(\s+#.*)?$", value):
+            # Consume every block scalar, so its text is never read as keys.
+            while i < len(lines) and (
+                not lines[i].strip() or len(lines[i]) - len(lines[i].lstrip()) > indent
+            ):
+                block.append(lines[i].strip())
+                i += 1
+        if key != "run":
+            continue
+        if not value.startswith(("|", ">")):
+            commands.append(value)
+        elif value.startswith("|"):
+            commands.extend("\n".join(block).replace("\\\n", " ").splitlines())
+        else:  # folded: the lines join into one command line
+            commands.append(" ".join(block))
+    return [c.strip() for c in commands if c.strip() and not c.strip().startswith("#")]
+
+
 def build_design_inventory(root: Path = REPO_ROOT) -> dict:
     schematics = _glob(root, "design/*.sch")
     netlists = _glob(root, "design/netlist/*.spice")
@@ -267,7 +303,7 @@ def build_design_inventory(root: Path = REPO_ROOT) -> dict:
     gate = "python3 design/netlist.py --check"
     if '"--check"' not in _read(root, "design/netlist.py"):
         raise AuditError("design/netlist.py has no --check mode; the gate named is not real")
-    if gate not in _read(root, CI_WORKFLOW):
+    if gate not in _ci_commands(root):
         raise AuditError(f"{CI_WORKFLOW} does not run {gate!r}")
     return {
         "inventory": "design-sources",
@@ -283,10 +319,17 @@ def build_design_inventory(root: Path = REPO_ROOT) -> dict:
 
 
 def _ci_pdk_pin(root: Path) -> str:
-    match = re.search(r"ciel enable --pdk gf180mcu ([0-9a-f]{40})", _read(root, CI_WORKFLOW))
-    if not match:
-        raise AuditError(f"{CI_WORKFLOW}: no `ciel enable --pdk gf180mcu <commit>` pin")
-    return match.group(1)
+    pins = {
+        match[1]
+        for command in _ci_commands(root)
+        if (match := re.match(r"ciel enable --pdk gf180mcu ([0-9a-f]{40})(?:\s|$)", command))
+    }
+    if len(pins) != 1:
+        raise AuditError(
+            f"{CI_WORKFLOW}: expected one `ciel enable --pdk gf180mcu <commit>` pin, "
+            f"found {sorted(pins)}"
+        )
+    return pins.pop()
 
 
 def _experiment_pvt(root: Path, slug: str) -> dict:
@@ -360,7 +403,12 @@ def build_testbench_inventory(root: Path = REPO_ROOT) -> dict:
         needle = command
         for placeholder, value in _COLD_START_NEEDLE.items():
             needle = needle.replace(placeholder, value)
-        if needle not in _read(root, source):
+        documented = (
+            needle in _ci_commands(root)
+            if source == CI_WORKFLOW
+            else needle in _read(root, source)
+        )
+        if not documented:
             raise AuditError(f"{source} does not document {needle!r}")
         cold_start.append({"command": command, "documented_in": source})
 
@@ -397,7 +445,7 @@ def build_hygiene_inventory(root: Path = REPO_ROOT) -> dict:
             raise AuditError(f"README.md: no {needle!r} (what the block is / spec / how to reproduce / license)")
     if not spec_row_ids(root):
         raise AuditError(f"{SPEC}: no anchored spec rows")
-    if "signoff/check.py" not in _read(root, CI_WORKFLOW):
+    if "python3 signoff/check.py" not in _ci_commands(root):
         raise AuditError(f"{CI_WORKFLOW}: does not run signoff/check.py")
     return {
         "inventory": "repo-hygiene",

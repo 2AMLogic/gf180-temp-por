@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import shutil
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import NamedTuple
@@ -18,6 +19,7 @@ SIM_DIR = REPO_ROOT / "sim"
 WORK_DIR = SIM_DIR / ".work"
 
 EXIT_OK = cliutil.EXIT_OK
+EXIT_CHECK_FAILED = cliutil.EXIT_CHECK_FAILED
 EXIT_ENVIRONMENT = cliutil.EXIT_ENVIRONMENT
 
 
@@ -127,6 +129,14 @@ def build_parser() -> argparse.ArgumentParser:
         "the fleet grades every corner instead of returning ungraded numbers. "
         "Validate what it wrote with `klt sim <request> --dry-run`. The request "
         "shape is always the batch backend's, whatever --backend says",
+    )
+    parser.add_argument(
+        "--envelope",
+        action="store_true",
+        help="run the full PVT grid as ONE `klt sim` request on the batch fleet "
+        "and keep the limit-graded report under sim/<experiment>/records/"
+        "<record-id>-envelope/. With --emit-request DIR, only build that request "
+        "into DIR (the dry run)",
     )
     klt_batch.add_backend_argument(parser)
     cliutil.add_common_run_args(parser, "quiet", "version")
@@ -336,6 +346,75 @@ def cmd_emit_request(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_envelope(args: argparse.Namespace) -> int:
+    """``--envelope``: one limit-graded ``klt sim`` report for the whole grid,
+    committed as evidence (#388). With ``--emit-request DIR``, stage only."""
+    tb = tb_mod.load(cliutil.resolve_tb_path(args.testbench, SIM_DIR))
+    dry = args.emit_request is not None
+
+    def refuse(msg: str) -> int:
+        print(f"error: {msg}", file=sys.stderr)
+        return EXIT_ENVIRONMENT
+
+    if not dry and args.backend == klt_batch.BACKEND_LOCAL:
+        return refuse("--envelope runs on the batch fleet only")
+    if not dry and args.no_write:
+        return refuse("--envelope writes evidence; use --emit-request DIR for a dry run")
+    try:
+        pdk = find_pdk()
+    except PdkNotFound as exc:
+        return refuse(str(exc))
+    grid = resolve_grid(tb, args)
+    conformance = report.matrix_conformance(tb, grid.points)
+    if not dry and not conformance["full"]:
+        return refuse("an envelope needs the full PVT matrix -- "
+                      + "; ".join(conformance["missing"]))
+
+    if dry:
+        root = Path(args.emit_request).expanduser().resolve() / "requests"
+        name = "envelope"
+    else:
+        root = tb.directory.parent / report.RECORDS_DIR
+        name = report.allocate_record_id(REPO_ROOT, root) + "-envelope"
+    stage = root / name
+    if stage.exists():
+        return refuse(f"{stage} already exists; evidence is append-only")
+
+    cfg = klt_batch.BatchConfig(pdk=pdk, stage_root=root, klt=args.klt, evidence_dir=None)
+    with tempfile.TemporaryDirectory(prefix="envelope-") as work:
+        kept = False
+        try:
+            staged = runner.stage_batch_envelope(
+                tb, pdk, grid.points, Path(work) / "decks", cfg, name, timeout_s=args.timeout)
+            print(f"request   : {staged.path}  ({staged.unit_count} units)")
+            if dry:
+                kept = True
+                print("Nothing was submitted and no evidence was recorded.")
+                return EXIT_OK
+            result = klt_batch.submit_envelope(staged, cfg, Path(work) / "klt")
+            kept = True
+        except klt_batch.BatchError as exc:
+            return refuse(str(exc))
+        finally:
+            # A request without its report is not evidence.
+            if not kept:
+                shutil.rmtree(stage, ignore_errors=True)
+
+    print(f"report    : {staged.report_path}")
+    rows = {s.name: s.spec_row for s in staged.units[0].specs if s.spec_row}
+    for m in result.get("measurements", []):
+        if m.get("name") in rows:
+            worst = m.get("worst_case") or {}
+            print(f"  {rows[m['name']]:<20} {m.get('status')}  binding {worst.get('corner_id')}  "
+                  f"value {worst.get('value')}  margin {worst.get('margin')}")
+    failed = [c.get("corner_id") for c in result["corners"] if c.get("status") != "pass"]
+    if failed:
+        print(f"FAIL      : {len(failed)} of {staged.unit_count} corners miss a limit "
+              "(a finding against the spec; the report is kept)")
+        return EXIT_CHECK_FAILED
+    return EXIT_OK
+
+
 def run(args: argparse.Namespace) -> int:
     tb_path = cliutil.resolve_tb_path(args.testbench, SIM_DIR)
     tb = tb_mod.load(tb_path)
@@ -528,6 +607,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.testbench:
         parser.print_help()
         return EXIT_ENVIRONMENT
+    if args.envelope:
+        return cliutil.run_and_report(cmd_envelope, args)
     if args.emit_request is not None:
         return cliutil.run_and_report(cmd_emit_request, args)
     return cliutil.run_and_report(run, args)

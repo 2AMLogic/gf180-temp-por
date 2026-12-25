@@ -46,7 +46,7 @@ artifact, and there is no partition boundary to declare.
 | 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.12, 136/136 nets, 239/239 devices, 5/5 pins, no mismatch in any category (`mismatch_count: 3` counts three `device.geometry_not_compared` warnings, disclosed below), `body_verification.status: verified`. **A freshness caveat is disclosed below.** |
 | 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | The 81-point PVT matrix exists under `sim/*/records/`, but as this repo's own Markdown evidence records — there is no `klt sim` JSON envelope to cite. The manifest already declares `spec_rows."5"` (every `measured`/`derived` row in `evidence/inventory-testbenches.json`, each a gap naming the issue that will cover it: [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388), [#389](https://github.com/2AMLogic/gf180-temp-por/issues/389)); The 0.9.1 grader surfaces the declared gaps as `partial_coverage` (0.8.0 held `no_evidence`); the pin move changed this label only, no evidence moved. |
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. See "Item 6" below for why both row sets fail. |
-| 7 | Post-layout verification | **`unmet` / `check_failed`** | `layout/reports/temp_por_top/pex.json`, a `klt pex` report (`--measure-command` mode) on `layout/cells/temp_por_top.gds` against `design/netlist/temp_por_top.spice`: four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 9153 `delta[]` rows, **48 errored** (all `por-brownout`: the schematic leg yields no value for `treassert`, `trel2`, `trel2_last`, `t_reassert_us`, `t_pulse_regen_ms` and `release_chatter_us` at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`); the three cell-level rows `por-reset-pulse`, `por-reset-valid-floor` and `temp-trim-strategy` are covered by two further `klt pex` reports, `layout/reports/por_output_chain/pex.json` (162 corner decks, 1944 `delta[]` rows, 0 errored, status `pass`) and `layout/reports/temp_core/pex.json` (216 corner decks, 4320 rows, 0 errored, status `pass`), each graded `met` when cited alone but **not cited by the manifest**, because `klt signoff` accepts exactly one `klt pex` citation for item 7 (a list grades `invalid_evidence`); the one remaining declared gap (`spec_rows."7"`) is `temp-accuracy-trimmed` (derived, not a `.meas`; [#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). **`body_bias.status` is `unbiased`** (64 PMOS bodies); see the item 7 section below. |
+| 7 | Post-layout verification | **`unmet` / `check_failed`** | `layout/reports/temp_por_top/pex.json`, a `klt pex` report (`--measure-command` mode) on `layout/cells/temp_por_top.gds` against `design/netlist/temp_por_top.spice`: four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 13959 `delta[]` rows, **72 errored** (all `por-brownout`: the schematic leg yields no value for the `s1.treassert`, `s1.trel2` and `s1.trel2_last` cards and for every row derived from them, at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`); the three cell-level rows `por-reset-pulse`, `por-reset-valid-floor` and `temp-trim-strategy` are covered by two further `klt pex` reports, `layout/reports/por_output_chain/pex.json` (162 corner decks, 1944 `delta[]` rows, 0 errored, status `pass`) and `layout/reports/temp_core/pex.json` (216 corner decks, 4320 rows, 0 errored, status `pass`), each graded `met` when cited alone but **not cited by the manifest**, because `klt signoff` accepts exactly one `klt pex` citation for item 7 (a list grades `invalid_evidence`); the one remaining declared gap (`spec_rows."7"`) is `temp-accuracy-trimmed` (derived, not a `.meas`; [#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). **`body_bias.status` is `biased`** (0 unbiased devices: the well taps are drawn); see the item 7 section below. |
 | 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:14a33fbb…`. **Disclosed exceptions below.** |
 | 9 | Testbenches shipped | **`met`** | `evidence/t1-item-9-testbenches.json`, bound to `evidence/inventory-testbenches.json`: all 29 spec rows classified, every measured row mapped to the committed `testbench/` and `testbench-postlayout/` files of 24 `sim/` experiments (each deck, `tb.json` and script hashed, the one testbench `README.md` listed by path, with the testbench's own PVT settings from its `tb.json`), the cold-start invocations from `sim/harness/README.md`, and the PDK pin from `.github/workflows/ci.yml`. **Binding limits below.** |
 | 10 | Repo hygiene | **`met`** | `evidence/t1-item-10-repo-hygiene.json`, bound to `evidence/inventory-repo-hygiene.json`: `LICENSE` and `spec/target-spec.md`, each hashed, and `README.md` and `.github/workflows/ci.yml`, listed by path, with four stated assertions re-checked on every run. **Binding limits below.** |
@@ -103,6 +103,11 @@ resistor/MiM-marker layers; that is the record in `git history`):
 
 `status: clean` means "no violation of the rules this deck actually ran".
 It does not mean the geometry on those unchecked layers, or under those skipped rules, is correct.
+
+**The PDK's own deck does not pass this GDS** (#845). Real defects are open as
+#849-#856. [`layout/native-drc-triage.md`](../layout/native-drc-triage.md)
+classifies every rule that fires; item 3 here still grades the curated report
+only.
 
 **One of those gaps is covered by a measurement of this repo's own.** The
 gaps above say "unchecked, therefore unknown", and the deck's own
@@ -263,7 +268,7 @@ A member is recorded one of two ways
 | Recorded as | Members | What fails the gate |
 |---|---|---|
 | **Hashed** (`path` + `sha256`) | Schematics, netlists, testbench decks, `tb.json` files, testbench scripts, `sim/pdk.json`, `LICENSE`, `spec/target-spec.md` | Any byte change, until `--regen`. |
-| **Path-only** (`path`, no digest) | `README.md`, `.github/workflows/ci.yml`, `sim/harness/README.md`, `sim/por-brownout-slew/testbench/README.md` | Deleting the file, or removing text the inventory quotes from it: a cold-start command, a required `README.md` heading or the spec link, the CI step that runs `signoff/check.py`, the PDK pin (stored as an extracted value, so moving it fails too). |
+| **Path-only** (`path`, no digest) | `README.md`, `.github/workflows/ci.yml`, `sim/harness/README.md`, `sim/por-brownout-slew/testbench/README.md` | Deleting the file, or removing text the inventory quotes from it: a cold-start command, a required `README.md` heading or the spec link, the `ci.yml` `run:` line that invokes a named command (`signoff/check.py`, `design/netlist.py --check`, `sim/selftest.sh --require-pdk`; a step name or comment does not count, and step `if:` conditions are not evaluated), the PDK pin (stored as an extracted value, so moving it fails too). |
 
 The four path-only members are documentation whose wording changes often.
 What the inventories claim about them is their presence and the text quoted
@@ -334,26 +339,31 @@ cell-level reports, whose benches instantiate the cell rather than the top). The
 the report's `body_bias` on the citation and does not grade on it, so the
 claim states it:
 
-- **`body_bias.status: "unbiased"`**, `unbiased_device_count: 64`, on six
-  deck-synthesized well nets (`$50`, `$51`, `$53`, `$65`, `$100`, `$101`):
-  every PMOS body in the extraction sits on an Nwell island the gf180mcu
-  deck found no tie for. This is the post-layout extraction's own view and
-  is separate from item 4: `klt lvs` no longer reports
-  `device.body_unverified` (item 4 carries no such entry), because #532 drew
-  the taps; the `pex.json` figure is unchanged by that work. It is a property
-  of the extraction deck, not evidence that the drawn wells are untied.
+- **`body_bias.status: "biased"`**, `unbiased_device_count: 0`: on
+  the committed GDS the deck finds a tie for every well. Each of the 64 PMOS
+  bodies sits on a deck-synthesized tie net off `VDD` (58) or `xtemp.NT`
+  (6). All 71 NMOS bodies and all 19 bipolar bases tie to `VSS`. The previous
+  report was taken on GDS `sha256:a119a12b…` before #532 drew the taps and
+  graded `unbiased` with `unbiased_device_count: 64` on six deck-synthesized
+  well nets: that figure tracked the drawn layout, not the deck, and moved
+  with the layout. The two reports are not the same measurement of the same
+  netlist -- here nothing is tied after extraction, there six wells were.
 
-The comparison would be physically wrong if those wells floated, so the
-extracted leg is **patched before it is simulated**; `sim/pex/measure.py`
-prints each patch on stderr and keeps `extracted-patched.spice`:
+The extracted leg is still **patched before it is simulated**;
+`sim/pex/measure.py` prints each patch on stderr and keeps
+`extracted-patched.spice`:
 
 1. Each of the 19 extracted `Q… bjt` cards becomes `XQ… pnp_10p00x10p00` (the
    deck has one generic bipolar class), after checking `AE=100P`.
-2. The six unbiased well nets get a 0 V source to the net the schematic puts
-   that well on (`layout/postlayout.py:body_ties()`, found through a
-   `klt lvs 0.8.0` net correspondence): five go to `VDD`, `xtemp.NW2` to
-   `xtemp.NT`; the bipolar base well `xbias.NWQ` goes to `VSS`.
-3. The `.SUBCKT` header lists the same pins in the schematic's order.
+2. The `.SUBCKT` header lists the same pins in the schematic's order.
+3. No well source is added on this GDS. `layout/postlayout.py:body_ties()`
+   names the net the schematic puts each well on, and a well the
+   `klt lvs 0.8.0` correspondence shows as a net of its own gets a 0 V source
+   to that net. On the committed layout the compare has merged every well
+   into its target -- `xbias.NW1`, `xcmp.NW1`, `xcmp.NW2`, `xpor.NW1` and
+   `xtemp.NW1` into `VDD`; `xbias.NWQ` and `xtemp.NWQ` into `VSS`;
+   `xtemp.NW2` into `xtemp.NT` -- which is the drawn taps doing the tying, so
+   `measure.py` reports each merge and adds nothing.
 
 `klt pex` therefore reports `body_bias` for the *unpatched* extraction, and
 the numbers were measured on the patched one.
@@ -366,12 +376,21 @@ off a floating node and couples nets to each other: with it, VREF's 127.5 fF
 to `vsubs` removed the comparator's hysteresis entirely. Dropping that single
 capacitor, or tying the substrate, restores 190 mV).
 
-Errored rows (reported, not relaxed): 48 of 9153 `delta[]` rows are `status: error`, all
-`por-brownout` at `V2.97` (seven corners at `-40C`/`27C` with a slow or fast
-process split, plus `V3.30 ss -40C`). `sim/pex/measure.py` passes a `.meas` that
-yields no value on as `value: null`; on these rows the schematic leg never
-re-asserts reset while the extracted leg does (e.g. `treassert` 20 us), so the
-report grades `error` and item 7 grades `unmet`/`check_failed`. This is the
+Errored rows (reported, not relaxed): 72 of 13959 `delta[]` rows are `status: error`,
+all `por-brownout` at 8 corners (`V2.97` at `-40C`/`27C` with a slow or fast
+process split, plus `V3.30 ss -40C` -- the same eight corners as the report
+this replaces). `sim/pex/measure.py` passes a `.meas` that yields no value on
+as `value: null`, and a derived row left ungraded because such a measurement
+is its input the same way; on these rows the schematic leg never re-asserts
+reset while the extracted leg does (e.g. `treassert` 20 us), so the report
+grades `error` and item 7 grades `unmet`/`check_failed`. Each of the three
+cards errors at a corner, and so do its step-level vector (`s1.raw_m_…`) and
+its top-level row: nine rows a corner where the report this replaces carried
+six. The row count grew for the same reason in every slug: the harness now
+stages each bench as a one-step `analysis_steps` request, so a `.meas` card is
+reported under its step as `s1.<name>` and every derived row is reported twice
+more, as the step's `s1.raw_m_<name>` vector and as its own top-level row.
+That is a change in how the harness reports, not in the circuit. This is the
 result of the run; no threshold or bench was changed. The cause is measured
 ([#405](https://github.com/2AMLogic/gf180-temp-por/issues/405),
 `sim/por-brownout/control/schematic-nonreassert.md`): the deck's 1 us dip edge
@@ -381,19 +400,30 @@ schematic never re-asserts while the extracted leg does. The same eight corners
 already error in the schematic-only records. It is not a `.meas` window
 problem, and `set wnflag=1` changes nothing. The grade stands.
 
-Measured result: thresholds agree within 0.24 % (`vpor_rise_v`, `vpor_fall_v`),
-`v_hys_mv` within 4.3 % (190.3 mV extracted against 183.6 mV on the schematic
+Measured result: thresholds agree within 0.35 % (`vpor_rise_v`, `vpor_fall_v`),
+`v_hys_mv` within 4.3 % (190.0 mV extracted against 183.6 mV on the schematic
 at the typical corner, in line with the repo's own post-layout record), and the
 large relative deltas are on near-zero rows (`vref_settle_drift_mv`,
 `por_raw_hi_droop_mv`, `v_hys_rate_guard_delta_mv`), where the absolute values
 are millivolts or less.
 
-Toolchain split: the batch fleet runs `klt 0.7.0` and refuses any other
-`klt sim` client (`batch_runner_version_mismatch`), so the legs' `klt sim`
-runs at 0.7.0 while `klt pex` and `klt lvs` run at 0.8.0 (the grader's pin).
-0.7.0's `klt sim` silently drops `corners.params`, so the supply is one literal
-`.param vdd_val` per request rather than an axis; `measure.py` fails if a
-report's corner count differs from the request's.
+The committed `pex.json` records 351 corners on each leg, extraction with
+`klt 0.8.0` and KLayout 0.30.14, and the extraction PDK build. The staged
+grid contains 39 requests per leg. The simulation client pin is
+`SIM_KLT_VERSION=0.10.0` in `run_pex.sh`. The original per-request reports are
+gone; [`pex-receipts.md`](../layout/reports/temp_por_top/pex-receipts.md),
+recovered from the batch job store, lists a job ID for each of the 78 requests
+(351 of 351 corners per leg), with runner and client `klt 0.10.0` and runner
+model library SHA-256 `f6f4a96e…`. It has two limits: the client's
+`runner_compatibility` verdict is unreported, and where a request has more than
+one job with identical results the store cannot show which one `pex.json` used.
+
+Each request supplies one literal `.param vdd_val`. `build_requests.py` refuses
+a swept supply axis, and `measure.py` checks the returned corner count. With
+DR-032 the extraction moved to the packaged `open_pdks f6eeac7d…` build. The
+previous report recorded KLayout 0.30.12 and `open_pdks c6d73a35…` with a
+`mismatch` against the packaged build. The earlier report gave 0.24 % and 4.3 % for the two figures
+above; the two builds are not otherwise compared number-for-number here.
 
 ## Item 11 — graded `met` on released-tool evidence (`klt 0.7.0`)
 

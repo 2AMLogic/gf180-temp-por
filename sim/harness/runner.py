@@ -1510,6 +1510,24 @@ def stage_batch_grid(
     return klt_batch.stage_requests(units, batch)
 
 
+def stage_batch_envelope(
+    tb: Testbench,
+    pdk: Pdk,
+    points: list,
+    workdir: Path,
+    batch: "klt_batch.BatchConfig",
+    name: str,
+    timeout_s: int = DEFAULT_TIMEOUT_S,
+) -> "klt_batch.StagedRequest":
+    """:func:`stage_batch_grid`, as ONE request over the whole grid (#388)."""
+    workdir.mkdir(parents=True, exist_ok=True)
+    units, _, _ = _batch_units(
+        tb, pdk, points, workdir, compose_deck, ("vdd_val",), timeout_s, workdir,
+        batch_measurement_specs(tb), strict=True,
+    )
+    return klt_batch.stage_envelope(units, batch, name)
+
+
 def _result_sink(
     points: list, on_result: Callable[[PointResult], None] | None
 ) -> tuple[list[PointResult | None], Callable[[int, PointResult], None]]:

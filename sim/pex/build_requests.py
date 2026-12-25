@@ -32,10 +32,13 @@ MECHANICAL EDITS (all visible in the staged files)
    fails the run if either axis (or a sparse-grid `exclude`) ever reaches a
    staged request.
 3. The harness's derived `let`/`print` rows (`m_<name>`, e.g. `v_hys_mv`) are
-   re-expressed as `.meas tran <name> param='<expr>'` cards, because a klt
-   `expr` measurement cannot read a `.meas` result. On an `op` analysis (the
-   temp_core bench) klt refuses `.meas`, and a whole-vector reduction such as
-   `maximum(v(vdd))` is not a `.meas` parameter, so those stay `expr` measurements.
+   reported under their `tb.json` name. In a request with one `analysis` they
+   are re-expressed as `.meas tran <name> param='<expr>'` cards, because there
+   a klt `expr` measurement cannot read a `.meas` result; in the stepped form
+   (`analysis_steps`) the harness has already bound each one to its step's
+   `raw_<name>` vector and the row is left as staged. On an `op` analysis klt
+   refuses `.meas`, and a whole-vector reduction such as `maximum(v(vdd))` is
+   not a `.meas` parameter, so those stay `expr` measurements.
 
 The grid goes out as `klt sim` requests (one per temperature), never as a
 hand-rolled ngspice loop.
@@ -92,6 +95,36 @@ def refuse_swept_axis(slug: str, request: dict) -> None:
         )
 
 
+def rewrite_derived_rows(request: dict) -> None:
+    """Report each derived `let`/`print` row under its `tb.json` name, in the
+    form its staged shape lets `klt sim` evaluate.
+
+    The derived rows arrive as top-level `expr` measurements named with the
+    deck's `m_` prefix, which comes off here. What happens to the expression
+    depends on the shape `klt_batch._build_request` staged:
+
+    - `analysis_steps` (the deck's `.control` block reads a `.meas` result, or
+      has more than one analysis): the step's own `raw_<name>` `expr` already
+      reads each `.meas` result in control mode, and the top-level row is just
+      `s1.raw_<name>`. It stays an `expr` exactly as staged -- a `.meas param`
+      card cannot reach a step's plot.
+    - one `analysis`: here an `expr` cannot read a `.meas` result, so a scalar
+      `let` becomes a `.meas tran <name> param='<expr>'` card. An `op`
+      analysis has no sweep for a `.meas` card to search (klt refuses it),
+      and a `.meas param=` cannot evaluate a whole-vector reduction
+      (`maximum(v(vdd))`): those stay `expr` measurements.
+    """
+    stepped = "analysis_steps" in request
+    kind = (request.get("analysis") or {}).get("kind")
+    for m in request["measurements"]:
+        if "expr" not in m:
+            continue
+        m["name"] = m["name"].removeprefix("m_")
+        if stepped or kind == "op" or VECTOR_FN.search(m["expr"]):
+            continue
+        m["spice"] = f".meas tran {m['name']} param='{m.pop('expr')}'"
+
+
 def stage(slug: str, outdir: Path, temps: list[float] | None, dut: str) -> list[Path]:
     pdk = find_pdk()
     tb = testbench.load(REPO / "sim" / slug / "testbench")
@@ -122,15 +155,7 @@ def stage(slug: str, outdir: Path, temps: list[float] | None, dut: str) -> list[
         req_path, request = klt_batch._stage(members, pdk, cfg, name)
         request["backend"] = "batch"
         refuse_swept_axis(slug, request)
-        for m in request["measurements"]:
-            if "expr" in m:
-                m["name"] = m["name"].removeprefix("m_")
-                # an `op` analysis has no sweep for a `.meas` card to search
-                # (klt refuses it), and a `.meas param=` cannot evaluate a
-                # whole-vector reduction (`maximum(v(vdd))`): those derived
-                # rows stay `expr` measurements
-                if request["analysis"]["kind"] != "op" and not VECTOR_FN.search(m["expr"]):
-                    m["spice"] = f".meas tran {m['name']} param='{m.pop('expr')}'"
+        rewrite_derived_rows(request)
         req_path.write_text(json.dumps(request, indent=2) + "\n")
         # `klt pex` re-points the DUT `.include` in the request's own netlist,
         # so inline the stimulus stub (which holds that include) into body.spice

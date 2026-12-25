@@ -109,102 +109,58 @@
       }
     ]
   },
-  "analysis": {
-    "kind": "tran",
-    "args": "10u 55m"
-  },
   "measurements": [
     {
-      "name": "vpor_rise",
-      "spice": ".meas tran vpor_rise find v(vdd) when v(xdut.por_raw)=1.5 rise=1"
-    },
-    {
-      "name": "vpor_fall",
-      "spice": ".meas tran vpor_fall find v(vdd) when v(xdut.por_raw)=1.5 fall=1"
-    },
-    {
-      "name": "t_rise2_s",
-      "spice": ".meas tran t_rise2_s when v(xdut.por_raw)=1.5 rise=2"
-    },
-    {
-      "name": "t_fall2_s",
-      "spice": ".meas tran t_fall2_s when v(xdut.por_raw)=1.5 fall=2"
-    },
-    {
-      "name": "vpor_rise_guard",
-      "spice": ".meas tran vpor_rise_guard find v(vdd) when v(xdut.por_raw)=1.5 rise=2"
-    },
-    {
-      "name": "vpor_fall_guard",
-      "spice": ".meas tran vpor_fall_guard find v(vdd) when v(xdut.por_raw)=1.5 fall=2"
-    },
-    {
-      "name": "vref_settle_early",
-      "spice": ".meas tran vref_settle_early find v(xdut.vref) at=8.0m"
-    },
-    {
-      "name": "vref_settle_late",
-      "spice": ".meas tran vref_settle_late find v(xdut.vref) at=10.9m"
-    },
-    {
-      "name": "por_raw_top",
-      "spice": ".meas tran por_raw_top find v(xdut.por_raw) at=10.9m"
-    },
-    {
-      "name": "vdd_top",
-      "spice": ".meas tran vdd_top find v(vdd) at=10.9m"
-    },
-    {
       "name": "vpor_rise_v",
-      "spice": ".meas tran vpor_rise_v param='vpor_rise'"
+      "expr": "s1.raw_m_vpor_rise_v"
     },
     {
       "name": "vpor_fall_v",
-      "spice": ".meas tran vpor_fall_v param='vpor_fall'"
+      "expr": "s1.raw_m_vpor_fall_v"
     },
     {
       "name": "v_hys_mv",
-      "spice": ".meas tran v_hys_mv param='(vpor_rise-vpor_fall)*1e3'"
+      "expr": "s1.raw_m_v_hys_mv"
     },
     {
       "name": "rise_chatter_guard_ms",
-      "spice": ".meas tran rise_chatter_guard_ms param='t_rise2_s*1e3'"
+      "expr": "s1.raw_m_rise_chatter_guard_ms"
     },
     {
       "name": "fall_chatter_guard_ms",
-      "spice": ".meas tran fall_chatter_guard_ms param='t_fall2_s*1e3'"
+      "expr": "s1.raw_m_fall_chatter_guard_ms"
     },
     {
       "name": "vpor_rise_guard_v",
-      "spice": ".meas tran vpor_rise_guard_v param='vpor_rise_guard'"
+      "expr": "s1.raw_m_vpor_rise_guard_v"
     },
     {
       "name": "vpor_fall_guard_v",
-      "spice": ".meas tran vpor_fall_guard_v param='vpor_fall_guard'"
+      "expr": "s1.raw_m_vpor_fall_guard_v"
     },
     {
       "name": "v_hys_guard_mv",
-      "spice": ".meas tran v_hys_guard_mv param='(vpor_rise_guard-vpor_fall_guard)*1e3'"
+      "expr": "s1.raw_m_v_hys_guard_mv"
     },
     {
       "name": "v_hys_rate_guard_delta_mv",
-      "spice": ".meas tran v_hys_rate_guard_delta_mv param='((vpor_rise-vpor_fall)-(vpor_rise_guard-vpor_fall_guard))*1e3'"
+      "expr": "s1.raw_m_v_hys_rate_guard_delta_mv"
     },
     {
       "name": "vref_settle_early_v",
-      "spice": ".meas tran vref_settle_early_v param='vref_settle_early'"
+      "expr": "s1.raw_m_vref_settle_early_v"
     },
     {
       "name": "vref_settle_late_v",
-      "spice": ".meas tran vref_settle_late_v param='vref_settle_late'"
+      "expr": "s1.raw_m_vref_settle_late_v"
     },
     {
       "name": "vref_settle_drift_mv",
-      "spice": ".meas tran vref_settle_drift_mv param='(vref_settle_late-vref_settle_early)*1e3'"
+      "expr": "s1.raw_m_vref_settle_drift_mv"
     },
     {
       "name": "por_raw_hi_droop_mv",
-      "spice": ".meas tran por_raw_hi_droop_mv param='(vdd_top-por_raw_top)*1e3'"
+      "expr": "s1.raw_m_por_raw_hi_droop_mv"
     }
   ],
   "options": {
@@ -216,6 +172,109 @@
       "set noaskquit"
     ]
   },
+  "analysis_steps": [
+    {
+      "name": "s1",
+      "analysis": {
+        "kind": "tran",
+        "args": "10u 55m"
+      },
+      "measurements": [
+        {
+          "name": "vpor_rise",
+          "spice": ".meas tran vpor_rise find v(vdd) when v(xdut.por_raw)=1.5 rise=1"
+        },
+        {
+          "name": "vpor_fall",
+          "spice": ".meas tran vpor_fall find v(vdd) when v(xdut.por_raw)=1.5 fall=1"
+        },
+        {
+          "name": "t_rise2_s",
+          "spice": ".meas tran t_rise2_s when v(xdut.por_raw)=1.5 rise=2"
+        },
+        {
+          "name": "t_fall2_s",
+          "spice": ".meas tran t_fall2_s when v(xdut.por_raw)=1.5 fall=2"
+        },
+        {
+          "name": "vpor_rise_guard",
+          "spice": ".meas tran vpor_rise_guard find v(vdd) when v(xdut.por_raw)=1.5 rise=2"
+        },
+        {
+          "name": "vpor_fall_guard",
+          "spice": ".meas tran vpor_fall_guard find v(vdd) when v(xdut.por_raw)=1.5 fall=2"
+        },
+        {
+          "name": "vref_settle_early",
+          "spice": ".meas tran vref_settle_early find v(xdut.vref) at=8.0m"
+        },
+        {
+          "name": "vref_settle_late",
+          "spice": ".meas tran vref_settle_late find v(xdut.vref) at=10.9m"
+        },
+        {
+          "name": "por_raw_top",
+          "spice": ".meas tran por_raw_top find v(xdut.por_raw) at=10.9m"
+        },
+        {
+          "name": "vdd_top",
+          "spice": ".meas tran vdd_top find v(vdd) at=10.9m"
+        },
+        {
+          "name": "raw_m_vpor_rise_v",
+          "expr": "vpor_rise"
+        },
+        {
+          "name": "raw_m_vpor_fall_v",
+          "expr": "vpor_fall"
+        },
+        {
+          "name": "raw_m_v_hys_mv",
+          "expr": "(vpor_rise-vpor_fall)*1e3"
+        },
+        {
+          "name": "raw_m_rise_chatter_guard_ms",
+          "expr": "t_rise2_s*1e3"
+        },
+        {
+          "name": "raw_m_fall_chatter_guard_ms",
+          "expr": "t_fall2_s*1e3"
+        },
+        {
+          "name": "raw_m_vpor_rise_guard_v",
+          "expr": "vpor_rise_guard"
+        },
+        {
+          "name": "raw_m_vpor_fall_guard_v",
+          "expr": "vpor_fall_guard"
+        },
+        {
+          "name": "raw_m_v_hys_guard_mv",
+          "expr": "(vpor_rise_guard-vpor_fall_guard)*1e3"
+        },
+        {
+          "name": "raw_m_v_hys_rate_guard_delta_mv",
+          "expr": "((vpor_rise-vpor_fall)-(vpor_rise_guard-vpor_fall_guard))*1e3"
+        },
+        {
+          "name": "raw_m_vref_settle_early_v",
+          "expr": "vref_settle_early"
+        },
+        {
+          "name": "raw_m_vref_settle_late_v",
+          "expr": "vref_settle_late"
+        },
+        {
+          "name": "raw_m_vref_settle_drift_mv",
+          "expr": "(vref_settle_late-vref_settle_early)*1e3"
+        },
+        {
+          "name": "raw_m_por_raw_hi_droop_mv",
+          "expr": "(vdd_top-por_raw_top)*1e3"
+        }
+      ]
+    }
+  ],
   "models": {
     "pdk": "gf180mcuD",
     "lib": "libs.tech/ngspice/sm141064.ngspice"

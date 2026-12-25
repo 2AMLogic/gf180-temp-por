@@ -18,6 +18,12 @@ netlist in as `dut.spice` of the staged `klt sim` requests
 The measurement document it prints is the `klt sim` responses' corners,
 corner ids prefixed with the slug.
 
+An attempt the fleet refuses midway (`batch_no_capacity`) is not re-paid:
+with `PEX_REPORT_CACHE` naming a directory (`run_pex.sh` sets one under its
+scratch), each validated report is keyed on the staged files, the resolved
+PDK model library and its dependencies, the backend and the client version.
+A cache hit rechecks the report and prints the original job IDs on stderr.
+
 THE EXTRACTED LEG IS PATCHED -- these are the whole of the edits, and they are
 needed because klt's gf180mcu deck extracts devices that the PDK models do not
 accept as written:
@@ -34,7 +40,10 @@ accept as written:
    the extraction. Each gets a 0 V source to the net the schematic puts that
    well on -- `layout/postlayout.py:body_ties()`, derived from the golden
    reference -- with the layout net found through a `klt lvs` net
-   correspondence. The tie list is printed to stderr.
+   correspondence. A well the compare has merged into its target has no net
+   of its own to tie: the merge says the drawn taps tie it (every well of the
+   committed GDS since #532), so it is reported and skipped. The tie list is
+   printed to stderr.
 
 `klt pex` still reports `body_bias.status` for the *unpatched* extraction; the
 ties here are what make the comparison simulable, not a claim that the drawn
@@ -50,20 +59,28 @@ against a `klt lvs` correspondence goes through on both sides
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "layout"))
+sys.path.insert(0, str(REPO / "sim"))
+
+NO_VALUE = frozenset({"measurement", "derived_input_unavailable"})
 
 import lvs_reference  # noqa: E402  (layout/lvs_reference.py)
 import postlayout  # noqa: E402  (layout/postlayout.py)
+from harness import klt_batch  # noqa: E402
+from harness.pdk import PdkNotFound, find_pdk  # noqa: E402
 
 
 def die(msg: str) -> "NoReturn":  # noqa: F821
@@ -153,11 +170,14 @@ def patch_extracted(text: str, klt: str, cell: str) -> tuple[str, list[str]]:
         elif re.match(r"^\.ends\b", head, re.I) and seen_header and not tie_lines:
             for key, target in sorted(ties.items()):
                 if postlayout.correspondence_key(key) not in ref_to_layout:
-                    # No layout net of its own: the LVS merged this well into
-                    # its target net (xtemp's bipolar bases sit on VSS). The
-                    # base-net check below proves it for every bipolar.
-                    if target not in ("VDD", "VSS"):
-                        die(f"{key} has no layout net and target {target} is not a rail")
+                    # No layout net of its own: the compare (required `match`
+                    # above) merged this well into its target net, so the drawn
+                    # taps tie it and no source is needed -- whichever net that
+                    # is (xtemp.NW2 sits on xtemp.NT, not a rail). The target
+                    # must itself be a net the layout has.
+                    if (postlayout.correspondence_key(target) not in ("VDD", "VSS")
+                            and postlayout.correspondence_key(target) not in ref_to_layout):
+                        die(f"{key} has no layout net and target {target} is not a layout net")
                     report.append(f"{key}: no net of its own in the layout (merged into {target})")
                     continue
                 well = layout_net(key)
@@ -179,7 +199,235 @@ def patch_extracted(text: str, klt: str, cell: str) -> tuple[str, list[str]]:
     return "\n".join(out) + "\n", report
 
 
+def harness_errors(corner: dict) -> list[dict]:
+    """Error diagnostics that are not a measurement yielding no value.
+
+    A `.meas` that never crosses (`measurement`) and a derived row left
+    ungraded because such a measurement is its input
+    (`derived_input_unavailable`) are results of the deck under test, which
+    klt pex compares across the two legs; every other error is the harness.
+    """
+    return [d for d in corner.get("diagnostics") or []
+            if d.get("severity") == "error" and d.get("code") not in NO_VALUE]
+
+
+def submit(cmd: list[str], backend: str | None, name: str) -> dict:
+    """Run one staged `klt sim` request and return its report."""
+    # the spot quota is shared with CI: on a capacity refusal wait and
+    # retry (bounded; never fall back to a local grid)
+    deadline = time.monotonic() + float(os.environ.get("PEX_WAIT_FOR_CAPACITY", "3600"))
+    delay = 30.0
+    while True:
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        out_text = proc.stdout + proc.stderr
+        if backend == "batch" and ("batch_no_capacity" in out_text
+                                   or "batch_concurrency_cap" in out_text):
+            if time.monotonic() + delay < deadline:
+                print(f"{name}: fleet at capacity; retrying in {delay:.0f}s", file=sys.stderr)
+                time.sleep(delay)
+                delay = min(delay * 2, 300.0)
+                continue
+        break
+    try:
+        doc = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        die(f"klt sim on {name} gave no JSON (rc={proc.returncode}): {proc.stderr[-600:]}")
+    if "error" in doc and "corners" not in doc:
+        die(f"klt sim on {name}: {json.dumps(doc['error'])[:600]}")
+    if backend == "batch" and not (doc.get("environment") or {}).get("remote"):
+        die(f"{name}: report carries no environment.remote -- not executed on the fleet")
+    return doc
+
+
+def report_cache() -> Path | None:
+    """Directory keeping this host's earlier attempts' fleet reports
+    (`PEX_REPORT_CACHE`), or None to submit every request."""
+    d = os.environ.get("PEX_REPORT_CACHE")
+    return Path(d) if d else None
+
+
+def client_version(klt: str) -> str:
+    proc = subprocess.run([klt, "--version"], capture_output=True, text=True)
+    return (proc.stdout.strip() or proc.stderr.strip() or "unknown").removeprefix("klt ").splitlines()[0]
+
+
+def model_library_digest(entry: Path) -> str | None:
+    """Fingerprint the installed library and every file its sections can load."""
+    digest = hashlib.sha256()
+    seen: set[Path] = set()
+    try:
+        root = entry.parent.resolve(strict=True)
+        pending = [root / entry.name]
+        while pending:
+            reference = pending.pop()
+            path = reference.resolve(strict=True)
+            if path.parent != reference.parent.resolve(strict=True):
+                raise ValueError(f"library file redirects to another directory: {reference}")
+            if path in seen:
+                continue
+            name = path.relative_to(root)
+            data = path.read_bytes()
+            seen.add(path)
+            digest.update(str(name).encode() + b"\0" + hashlib.sha256(data).digest())
+            for card in logical_cards(data.decode()):
+                line = card[0].strip()
+                directive = line.split(maxsplit=1)[0].lower() if line else ""
+                if directive not in (".include", ".inc", ".lib"):
+                    continue
+                if len(card) != 1 or "\\" in line:
+                    raise ValueError(f"unsupported library directive in {path}: {line}")
+                fields = shlex.split(line)
+                if directive == ".lib" and len(fields) == 2 and re.fullmatch(r"[\w.-]+", fields[1]):
+                    continue  # Section declaration. External .lib cards also name a file.
+                want = 3 if directive == ".lib" else 2
+                if len(fields) != want:
+                    raise ValueError(f"unsupported library directive in {path}: {line}")
+                target = fields[1]
+                if not target or any(char in target for char in "$~"):
+                    raise ValueError(f"unresolved library path in {path}: {line}")
+                pending.append(path.parent / target)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"{entry}: skipping fleet report cache: {exc}", file=sys.stderr)
+        return None
+    return digest.hexdigest()
+
+
+def report_key(work: Path, backend: str, version: str, model_digest: str) -> str:
+    """Bind the staged files to the runner configuration and the local model bytes."""
+    h = hashlib.sha256()
+    staged = sorted(p for p in work.rglob("*") if p.is_file()
+                    and p.name != "report.json" and "klt" not in p.relative_to(work).parts)
+    for f in staged:
+        h.update(str(f.relative_to(work)).encode())
+        h.update(b"\0")
+        h.update(f.read_bytes())
+        h.update(b"\0")
+    h.update(f"{backend}|{version}|{model_digest}".encode())
+    return h.hexdigest()
+
+
+def fleet_config(req: dict, work: Path) -> klt_batch.BatchConfig | None:
+    """Resolve the library named by a staged PDK-backed batch request."""
+    models = req.get("models")
+    if req.get("backend") != "batch" or not models:
+        return None
+    try:
+        pdk = find_pdk(models["pdk"])
+    except PdkNotFound as exc:
+        die(str(exc))
+    if pdk.variant != models["pdk"] or pdk.path / models["lib"] != pdk.model_lib:
+        die(f"{work.name}: staged models {models} differ from {pdk.model_lib}")
+    return klt_batch.BatchConfig(pdk=pdk, stage_root=work)
+
+
+def version_matches(doc: dict, version: str) -> bool:
+    remote = (doc.get("environment") or {}).get("remote") or {}
+    return (remote.get("runner_compatibility", "match") == "match"
+            and all(job.get("runner_compatibility") == "match"
+                    and job.get("client_klt_version") == version
+                    and job.get("runner_klt_version") == version
+                    for job in klt_batch._remote_jobs(remote)))
+
+
+def expected_corner_ids(req: dict) -> set[str]:
+    """Staging puts the supply in body.spice, so klt uses the novdd label."""
+    axes = req["corners"]
+    temperatures = [str(int(t)) if float(t).is_integer() else str(t)
+                    for t in axes["temperature_c"]]
+    return {f"{process['name']}/novdd/{temp}C"
+            for process in axes["process"] for temp in temperatures}
+
+
+def expected_measurements(req: dict) -> set[str]:
+    names = {m["name"] for m in req.get("measurements", [])}
+    for step in req.get("analysis_steps", []):
+        names.update(f"{step['name']}.{m['name']}" for m in step.get("measurements", []))
+    return names
+
+
+def measurement_rows(doc: dict, slug: str, request: str, req: dict,
+                     cfg: klt_batch.BatchConfig | None) -> list[dict]:
+    """Validate a whole report before any of its rows or its cache entry are accepted."""
+    if cfg is not None:
+        klt_batch._fleet_gate(doc, cfg)
+    corners = doc.get("corners")
+    expected_ids = expected_corner_ids(req)
+    want = len(expected_ids)
+    if not isinstance(corners, list) or doc.get("corner_count") != want or len(corners) != want:
+        actual = len(corners) if isinstance(corners, list) else None
+        raise ValueError(f"{request}: expected {want} corners, report has "
+                         f"{doc.get('corner_count')}/{actual} -- an axis was dropped")
+    seen = set()
+    expected_names = expected_measurements(req)
+    rows = []
+    for c in corners:
+        corner_id = c["corner_id"]
+        if corner_id not in expected_ids:
+            raise ValueError(f"{slug}/{request}: unexpected corner {corner_id!r}")
+        if corner_id in seen:
+            raise ValueError(f"{slug}/{request}: duplicate corner {corner_id!r}")
+        seen.add(corner_id)
+        errs = harness_errors(c)
+        if errs:
+            raise ValueError(f"{slug}/{request} {corner_id}: {errs[0].get('code')}: "
+                             f"{str(errs[0].get('message'))[:400]}")
+        measurements = c.get("measurements")
+        if not isinstance(measurements, list) or not measurements:
+            raise ValueError(f"{slug}/{request} {corner_id}: missing measurements")
+        names = {m["name"] for m in measurements}
+        if names != expected_names:
+            raise ValueError(f"{slug}/{request} {corner_id}: "
+                             f"missing measurements {sorted(expected_names - names)}, "
+                             f"unexpected measurements {sorted(names - expected_names)}")
+        if len(names) != len(measurements):
+            raise ValueError(f"{slug}/{request} {corner_id}: duplicate measurement names")
+        validated = []
+        for m in measurements:
+            value = m.get("value")
+            status = m.get("status")
+            where = f"{slug}/{request} {corner_id} {m['name']}"
+            # Mirror klt 0.8.0's PEX measurement-document row contract:
+            # JSON numbers must be finite, null represents no crossing, and
+            # a missing status is inferred by the downstream parser.
+            try:
+                if value is not None and klt_batch._finite(value) is None:
+                    raise ValueError(f"{where}: value must be a finite number or null")
+            except OverflowError as exc:
+                raise ValueError(f"{where}: value must be a finite number or null") from exc
+            if status not in (None, "pass", "fail", "error"):
+                raise ValueError(f"{where}: invalid measurement status {status!r}")
+            validated.append({"name": m["name"], "value": value, "status": status})
+        rows.append({
+            "corner_id": f"{slug}/{request.split('_')[1]}/{corner_id}",
+            "measurements": validated,
+        })
+    return rows
+
+
+def cached_result(path: Path, version: str, slug: str, request: str, req: dict,
+                  cfg: klt_batch.BatchConfig) -> tuple[dict, list[dict]] | None:
+    try:
+        doc = json.loads(path.read_text())
+        if version_matches(doc, version):
+            return doc, measurement_rows(doc, slug, request, req, cfg)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, klt_batch.BatchResultError) as exc:
+        print(f"{slug}/{request}: ignoring unusable cached report: {exc}", file=sys.stderr)
+    return None
+
+
+def save_report(path: Path, doc: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        staged = Path(tmp) / path.name
+        staged.write_text(json.dumps(doc))
+        staged.replace(path)
+
+
 def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt: str) -> list[dict]:
+    cache = report_cache()
+    version = client_version(klt) if cache is not None else ""
     corners: list[dict] = []
     for req_dir in sorted(p for p in (slug_dir / "req").iterdir() if p.is_dir()):
         w = work / req_dir.name
@@ -192,52 +440,40 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
             req["backend"] = backend
         (w / "request.json").write_text(json.dumps(req, indent=2) + "\n")
         cmd = [klt, "sim", str(w / "request.json"), "-o", str(w / "klt"), "--format", "json"]
-        if backend:
-            cmd += ["--backend", backend]
-        # the spot quota is shared with CI: on a capacity refusal wait and
-        # retry (bounded; never fall back to a local grid)
-        deadline = time.monotonic() + float(os.environ.get("PEX_WAIT_FOR_CAPACITY", "1200"))
-        delay = 30.0
-        while True:
-            proc = subprocess.run(cmd, capture_output=True, text=True)
-            out_text = proc.stdout + proc.stderr
-            if backend == "batch" and ("batch_no_capacity" in out_text
-                                       or "batch_concurrency_cap" in out_text):
-                if time.monotonic() + delay < deadline:
-                    print(f"{w.name}: fleet at capacity; retrying in {delay:.0f}s", file=sys.stderr)
-                    time.sleep(delay)
-                    delay = min(delay * 2, 300.0)
-                    continue
-            break
-        try:
-            doc = json.loads(proc.stdout)
-        except json.JSONDecodeError:
-            die(f"klt sim on {w.name} gave no JSON (rc={proc.returncode}): {proc.stderr[-600:]}")
-        if "error" in doc and "corners" not in doc:
-            die(f"klt sim on {w.name}: {json.dumps(doc['error'])[:600]}")
-        if backend == "batch" and not (doc.get("environment") or {}).get("remote"):
-            die(f"{w.name}: report carries no environment.remote -- not executed on the fleet")
-        want = len(req["corners"]["process"]) * len(req["corners"]["temperature_c"])
-        if doc.get("corner_count") != want or len(doc["corners"]) != want:
-            die(f"{w.name}: expected {want} corners, report has "
-                f"{doc.get('corner_count')}/{len(doc['corners'])} -- an axis was dropped")
+        request_backend = req.get("backend")
+        if request_backend:
+            cmd += ["--backend", request_backend]
+        if request_backend == "batch":
+            # let the client wait out a fleet capacity refusal (#467); the
+            # bounded retry below still covers a wait that expires refused
+            cmd += ["--wait-for-capacity", "600"]
+        cfg = fleet_config(req, w)
+        cache_path = None
+        hit = None
+        if cache is not None and cfg is not None and version != "unknown":
+            digest = model_library_digest(cfg.pdk.model_lib)
+            if digest is not None:
+                key = report_key(w, req["backend"], version, digest)
+                cache_path = cache / f"{key}.json"
+                hit = cached_result(cache_path, version, slug_dir.name, w.name, req, cfg)
+        if hit is not None:
+            doc, rows = hit
+            jobs = klt_batch._remote_jobs(doc["environment"]["remote"])
+            ids = ", ".join(job["job_id"] for job in jobs)
+            print(f"{w.name}: reusing the fleet report of an earlier attempt (jobs {ids})",
+                  file=sys.stderr)
+        else:
+            doc = submit(cmd, request_backend, w.name)
         (w / "report.json").write_text(json.dumps(doc, indent=1) + "\n")
-        for c in doc["corners"]:
-            # a `.meas` that yields no value (e.g. a threshold never crossed) is
-            # a result, not a harness failure: it is passed on as value=null,
-            # status=error so klt pex can compare it across the two legs
-            errs = [d for d in c.get("diagnostics") or []
-                    if d.get("severity") == "error" and d.get("code") != "measurement"]
-            if c.get("status") == "error" and errs:
-                die(f"{slug_dir.name}/{w.name} {c['corner_id']}: {errs[0].get('code')}: "
-                    f"{str(errs[0].get('message'))[:400]}")
-            corners.append({
-                "corner_id": f"{slug_dir.name}/{w.name.split('_')[1]}/{c['corner_id']}",
-                "measurements": [
-                    {"name": m["name"], "value": m.get("value"), "status": m.get("status")}
-                    for m in c.get("measurements", [])
-                ],
-            })
+        if hit is None:
+            try:
+                rows = measurement_rows(doc, slug_dir.name, w.name, req, cfg)
+            except (ValueError, KeyError, TypeError, AttributeError, klt_batch.BatchResultError) as exc:
+                die(str(exc))
+            if (cache_path is not None and version_matches(doc, version)
+                    and model_library_digest(cfg.pdk.model_lib) == digest):
+                save_report(cache_path, doc)
+        corners.extend(rows)
     return corners
 
 

@@ -111,6 +111,115 @@ class ErcFreshnessTest(unittest.TestCase):
         self.assertIn("unreadable", err)
 
 
+PEX_REPORT = "layout/reports/temp_por_top/pex.json"
+
+
+class PexInputFreshnessTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        for rel in (GDS, PEX_REPORT, MANIFEST):
+            dst = self.tmp / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO_ROOT / rel, dst)
+        # Re-pin the fixture to the copied GDS's actual digest so the cases
+        # below exercise the guard's logic and not whatever state the committed
+        # pair is in: a regenerated GDS awaiting its PEX re-run makes the
+        # committed pair stale, and only `test_committed_tree_passes` should
+        # speak to the tree.
+        digest = check.sha256_file(self.tmp / GDS)
+        self.edit_json(
+            PEX_REPORT,
+            lambda d: d["provenance"]["input"].update(content_hash=digest),
+        )
+        self.edit_json(
+            MANIFEST,
+            lambda d: d["evidence"]["7"].update(content_hash=digest),
+        )
+
+    def run_check(self) -> tuple[bool, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            ok = check.check_pex_input_freshness(self.tmp)
+        return ok, err.getvalue()
+
+    def edit_json(self, rel, fn):
+        path = self.tmp / rel
+        data = json.loads(path.read_text())
+        fn(data)
+        path.write_text(json.dumps(data))
+
+    def test_unchanged_passes(self):
+        self.assertEqual(self.run_check()[0], True)
+
+    def test_committed_tree_passes(self):
+        self.assertTrue(check.check_pex_input_freshness())
+
+    def test_gds_change_fails(self):
+        with (self.tmp / GDS).open("ab") as f:
+            f.write(b"\0")
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("GDS", err)
+
+    def test_report_input_hash_mutation_fails(self):
+        self.edit_json(
+            PEX_REPORT,
+            lambda d: d["provenance"]["input"].update(
+                content_hash="sha256:" + "0" * 64
+            ),
+        )
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("provenance.input.content_hash", err)
+
+    def test_manifest_pin_stale_fails(self):
+        # The manifest's evidence["7"].content_hash names the GDS revision the
+        # PEX report ran against; if it drifts from the report's own recorded
+        # input hash, the manifest is citing a revision nobody measured.
+        self.edit_json(
+            MANIFEST,
+            lambda d: d["evidence"]["7"].update(
+                content_hash="sha256:" + "1" * 64
+            ),
+        )
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn('evidence["7"]', err)
+
+    def test_missing_report_fails(self):
+        (self.tmp / PEX_REPORT).unlink()
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("unreadable", err)
+
+    def test_missing_gds_fails(self):
+        (self.tmp / GDS).unlink()
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("missing or unreadable", err)
+
+    def test_missing_recorded_hash_fails(self):
+        self.edit_json(
+            PEX_REPORT, lambda d: d["provenance"]["input"].pop("content_hash")
+        )
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("provenance.input.content_hash", err)
+
+    def test_missing_layout_path_fails(self):
+        self.edit_json(PEX_REPORT, lambda d: d.pop("layout"))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("layout", err)
+
+    def test_unreadable_manifest_fails(self):
+        (self.tmp / MANIFEST).write_text("{not json")
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("unreadable manifest", err)
+
+
 import inventories  # noqa: E402
 
 COPY_PATHS = [
@@ -263,6 +372,46 @@ class AnchoredEvidenceTest(unittest.TestCase):
         pin = inventories._ci_pdk_pin(self.tmp)
         ci.write_text(ci.read_text().replace(pin, "0" * 40))
         self.assert_fails("inventory-testbenches.json", "inventory metadata")
+
+    def test_commented_out_pdk_pin_does_not_stand_in_for_the_real_one(self):
+        ci = self.tmp / ".github/workflows/ci.yml"
+        pin = inventories._ci_pdk_pin(self.tmp)
+        real = f"          ciel enable --pdk gf180mcu {pin}\n"
+        ci.write_text(
+            ci.read_text().replace(
+                real, f"          # {real.strip()}\n{real.replace(pin, '0' * 40)}"
+            )
+        )
+        self.assertEqual(inventories._ci_pdk_pin(self.tmp), "0" * 40)
+
+    def test_disabled_ci_command_with_the_text_left_behind_fails(self):
+        # The step name and a trailing comment still mention each command.
+        ci = self.tmp / ".github/workflows/ci.yml"
+        original = ci.read_text()
+        for command, item in (
+            ("python3 signoff/check.py", "item 10"),
+            ("bash sim/selftest.sh --require-pdk", "item 9"),
+            ("python3 design/netlist.py --check", "item 1"),
+        ):
+            run = f"        run: {command}\n"
+            self.assertEqual(original.count(run), 1, command)
+            for disabled in (
+                f"        run: echo skipped  # was: {command}\n",
+                f"        # run: {command}\n        run: 'true'\n",
+                f"        run: |\n          # {command}\n          true\n",
+            ):
+                with self.subTest(command=command, disabled=disabled):
+                    ci.write_text(original.replace(run, disabled))
+                    self.assert_fails(item, command)
+
+    def test_ci_command_in_a_block_scalar_passes(self):
+        ci = self.tmp / ".github/workflows/ci.yml"
+        run = "        run: python3 signoff/check.py\n"
+        ci.write_text(
+            ci.read_text().replace(run, "        run: |\n          python3 signoff/check.py\n")
+        )
+        ok, err = self.run_check()
+        self.assertTrue(ok, err)
 
     def test_license_replaced_fails(self):
         (self.tmp / "LICENSE").write_text("proprietary\n")

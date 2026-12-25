@@ -159,7 +159,7 @@ import subprocess
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable, Sequence
 from urllib.parse import quote
@@ -1448,6 +1448,97 @@ def _group_name(members: list[BatchUnit]) -> str:
     return name + (f"+{len(members) - 1}" if len(members) > 1 else "")
 
 
+#: The ``.param`` line carrying the grid temperature in a composed deck's
+#: body; ``corners.temperature_param`` rebinds it per corner.
+_TEMP_PARAM = "temp_c"
+_TEMP_PARAM_RE = re.compile(rf"(?m)^\.param {_TEMP_PARAM}=(\S+)$")
+
+
+def stage_envelope(units: list[BatchUnit], cfg: BatchConfig, name: str) -> StagedRequest:
+    """Stage ONE request covering a whole PVT grid, temperatures included
+    (#388), as ``cfg.stage_root/name/{request.json,body.spice}``.
+
+    :func:`stage_requests` cuts a grid into one request per temperature, so no
+    single report rolls up the grid. Here the temperatures share a request --
+    ``corners.temperature_c`` lists them and ``corners.temperature_param``
+    rebinds the deck's ``.param temp_c`` -- so klt's
+    ``measurements[].worst_case`` is the binding corner of the whole grid.
+
+    Raises :class:`BatchIncompatible` unless the units differ only in process,
+    lifted parameters and temperature, and form the full cross product: one
+    request cannot express anything else, and nothing is dropped to fit.
+    """
+    if not units:
+        raise BatchIncompatible("no units to stage")
+    _refuse_duplicate_keys([u.key for u in units])
+    shapes = set()
+    for u in units:
+        found = _TEMP_PARAM_RE.findall(u.body)
+        if len(found) != 1 or not _same(float(found[0]), u.temp_c):
+            raise BatchIncompatible(
+                f"{u.key}: the body does not carry exactly one '.param {_TEMP_PARAM}=' "
+                "line matching the unit's temperature")
+        shapes.add(_unit_group_key(replace(
+            u, body=_TEMP_PARAM_RE.sub(f".param {_TEMP_PARAM}=", u.body), temp_c=0.0)))
+    if len(shapes) != 1:
+        raise BatchIncompatible(
+            "units differ in more than process, supply and temperature; "
+            "one request cannot express them")
+    points = {(u.process_name, u.lifted) for u in units}
+    temps = sorted({u.temp_c for u in units})
+    cells = {(u.process_name, u.lifted, u.temp_c) for u in units}
+    if not len(units) == len(cells) == len(points) * len(temps):
+        raise BatchIncompatible("units are not a full process x supply x temperature grid")
+
+    path, request = _stage(units, cfg.pdk, cfg, name)
+    request["corners"]["temperature_c"] = temps
+    request["corners"]["temperature_param"] = _TEMP_PARAM
+    path.write_text(json.dumps(request, indent=2) + "\n")
+    return StagedRequest(name, path, request, tuple(units), tuple(range(len(units))))
+
+
+def check_envelope(report: dict, staged: StagedRequest, cfg: BatchConfig) -> None:
+    """Refuse a report that is not a complete fleet result for ``staged``.
+
+    A corner that ran and missed a limit (``fail``) is a result and passes
+    this check. A corner that is missing, duplicated, errored or lacks a
+    finite value for any requested measurement is not one.
+    """
+    _fleet_gate(report, cfg)
+    corners = report.get("corners")
+    if not isinstance(corners, list) or not all(isinstance(c, dict) for c in corners):
+        raise BatchResultError("report is not a corner report")
+    if len(corners) != len(staged.units):
+        raise BatchResultError(
+            f"report has {len(corners)} corners, the request {len(staged.units)}")
+    for u in staged.units:
+        hits = _match(corners, u)
+        if len(hits) != 1:
+            raise BatchResultError(f"{u.key}: {len(hits)} matching corners in the report")
+        _, _, diags, meas, _ = _corner_fields(hits[0])
+        status = hits[0].get("status")
+        if status not in ("pass", "fail"):
+            why = "; ".join(str(d.get("message", "")) for d in diags)
+            raise BatchResultError(f"{u.key}: corner status {status!r}: {why[:400]}")
+        values = {m["name"]: _finite(m.get("value")) for m in meas}
+        absent = [n for n, _, _ in u.measurements if values.get(n) is None]
+        if absent:
+            raise BatchResultError(f"{u.key}: no finite value for {', '.join(absent)}")
+
+
+def submit_envelope(staged: StagedRequest, cfg: BatchConfig, workdir: Path) -> dict:
+    """Submit a :func:`stage_envelope` request and, once the report passes
+    :func:`check_envelope`, keep it as ``report.json`` beside the request.
+    Raises :class:`BatchError` otherwise; there is no local fallback."""
+    poll = cfg.poll_timeout_s or _corner_bound(staged)
+    report = invoke_klt(staged.path, workdir, cfg,
+                        poll + cfg.wait_for_capacity_s + cfg.client_slack_s,
+                        extra_args=("--portable-paths",))
+    check_envelope(report, staged, cfg)
+    staged.report_path.write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
+    return report
+
+
 def _refuse_duplicate_keys(keys: Sequence[str]) -> None:
     """A result keyed by a name two units share could not be attributed
     back (and a deck-list request's ids are its unit directory names)."""
@@ -1696,7 +1787,8 @@ def _stage_deck_group(units: list[DeckUnit], cfg: BatchConfig, indices: list[int
 # --------------------------------------------------------------------------
 
 
-def invoke_klt(req: Path, outdir: Path, cfg: BatchConfig, timeout_s: float) -> dict:
+def invoke_klt(req: Path, outdir: Path, cfg: BatchConfig, timeout_s: float,
+               *, extra_args: tuple[str, ...] = ()) -> dict:
     """Run ``klt sim`` on ``req`` with the batch backend forced; return the
     parsed report.
 
@@ -1721,7 +1813,7 @@ def invoke_klt(req: Path, outdir: Path, cfg: BatchConfig, timeout_s: float) -> d
         )
     cmd = [exe, "sim", str(req), "-o", str(outdir), "--format", "json",
            "--wait-for-capacity", str(cfg.wait_for_capacity_s),
-           "--backend", BACKEND_BATCH]
+           "--backend", BACKEND_BATCH, *extra_args]
     deadline = time.monotonic() + cfg.max_cap_wait_s
     delay = 60.0
     while True:
@@ -1853,9 +1945,21 @@ def _remote_jobs(remote: dict) -> list[dict]:
     out to several jobs carries one entry per member under ``remote.fleet``
     (klt 0.9.2). Both shapes are gated and recorded the same way.
     """
-    fleet = remote.get("fleet")
-    members = [m for m in fleet if isinstance(m, dict)] if isinstance(fleet, list) else []
-    return members or [remote]
+    jobs = remote.get("fleet", [remote])
+    if not isinstance(jobs, list) or not jobs or any(
+        not isinstance(job, dict) or not isinstance(job.get("job_id"), str)
+        or not job["job_id"].strip() for job in jobs
+    ):
+        raise BatchResultError(
+            "report has no valid fleet job identity: this run was not executed on the "
+            "batch fleet, or a shard has no job_id"
+        )
+    ids = [job["job_id"] for job in jobs]
+    if len(set(ids)) != len(ids):
+        raise BatchResultError("report contains duplicate fleet job IDs")
+    if "job_ids" in remote and remote["job_ids"] != ids:
+        raise BatchResultError("report's environment.remote.job_ids differ from its fleet members")
+    return jobs
 
 
 def _klt_comparison(value) -> tuple[str | None, str]:
@@ -1871,7 +1975,7 @@ def _klt_comparison(value) -> tuple[str | None, str]:
     return (status if isinstance(status, str) else None), str(reason)[:300]
 
 
-def _models_lib_rows(remote: dict, job_id: str, cfg: BatchConfig) -> list[dict]:
+def _models_lib_rows(jobs: list[dict], cfg: BatchConfig) -> list[dict]:
     """Gate a report's fleet jobs on the PDK the runner actually read, and
     return one provenance row per job.
 
@@ -1889,8 +1993,8 @@ def _models_lib_rows(remote: dict, job_id: str, cfg: BatchConfig) -> list[dict]:
         f"instead of {cfg.pdk.path} (found via {cfg.pdk.source})"
     )
     rows: list[dict] = []
-    for job_rec in _remote_jobs(remote):
-        job = str(job_rec.get("job_id") or job_id)
+    for job_rec in jobs:
+        job = job_rec["job_id"]
         runner_hash = _hex64(job_rec.get("runner_models_lib_sha256"))
         klt_status, klt_reason = _klt_comparison(job_rec.get("models_lib_comparison"))
         if klt_status == "mismatch":
@@ -1987,12 +2091,11 @@ def _fleet_gate(report: dict, cfg: BatchConfig) -> tuple[str, list[dict]]:
     what its runner read -- the seam every batch path passes through, corner
     and deck-list alike.
 
-    Fail closed: a report that was not executed on the fleet (no
-    ``environment.remote.job_id``) is rejected, and so is one whose runner
-    ``klt`` is not the submitting client's build (:class:`BatchRunnerMismatch`)
-    or whose runner read a model library other than the one this host
-    resolved (:class:`BatchPdkMismatch`) -- either condemns the whole run.
-    Returns ``(job_id, provenance rows)``.
+    Fail closed on a missing fleet identity, an incompatible runner or a
+    different model library. Split reports carry one identity and model
+    comparison per shard in ``environment.remote.fleet``; the aggregate
+    ``job_ids`` and compatibility roll-ups are checked against those members.
+    Returns ``(job_id, provenance rows)``, with all IDs joined for split jobs.
     """
     if not isinstance(report, dict) or "error" in report:
         raise BatchResultError("retained report is not a simulation report object")
@@ -2000,25 +2103,29 @@ def _fleet_gate(report: dict, cfg: BatchConfig) -> tuple[str, list[dict]]:
     if not isinstance(environment, dict):
         raise BatchResultError("report 'environment' is not an object")
     remote = environment.get("remote")
-    if not isinstance(remote, dict) or not isinstance(remote.get("job_id"), str) or not remote["job_id"].strip():
+    if not isinstance(remote, dict):
         raise BatchResultError(
-            "report has no environment.remote.job_id: this run was not executed on the "
+            "report has no environment.remote: this run was not executed on the "
             "batch fleet, so it is rejected (no local result is accepted in batch mode)"
         )
-    job_id = remote["job_id"]
-    compat = remote.get("runner_compatibility")
-    if compat is not None and compat != "match":
-        raise BatchRunnerMismatch(
-            f"fleet job {job_id}: runner_compatibility={compat!r} "
-            f"(runner klt {remote.get('runner_klt_version')!r}, client klt "
-            f"{remote.get('client_klt_version')!r}); its result is not accepted -- "
-            "submit with a klt client that matches the fleet runner (--klt), or "
-            "update the runner image"
-        )
-    # What the runner's PDK image actually provided, before anything of its
-    # run is judged: an accepted result must have been simulated against the
-    # model library the record is about to name (#468).
-    return job_id, _models_lib_rows(remote, job_id, cfg)
+    jobs = _remote_jobs(remote)
+    job_id = remote.get("job_id") or ", ".join(job["job_id"] for job in jobs)
+    # Older single-job reports may omit compatibility. Split reports must
+    # establish it for every shard; older reports with a top-level job ID
+    # already carried the overall compatibility.
+    for record in [remote, *jobs] if "fleet" in remote else jobs:
+        compat = record.get("runner_compatibility")
+        required = record is not remote and not remote.get("job_id")
+        if (compat is not None or required) and compat != "match":
+            raise BatchRunnerMismatch(
+                f"fleet job {record.get('job_id') or job_id}: runner_compatibility={compat!r} "
+                f"(runner klt {record.get('runner_klt_version')!r}, client klt "
+                f"{record.get('client_klt_version')!r}); its result is not accepted -- "
+                "submit with a klt client that matches the fleet runner (--klt), or "
+                "update the runner image"
+            )
+    # Validate every member's model comparison before any unit is judged.
+    return job_id, _models_lib_rows(jobs, cfg)
 
 
 def _collect_group(
