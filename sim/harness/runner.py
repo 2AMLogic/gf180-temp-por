@@ -783,9 +783,7 @@ def run_decks(
     partial measurement map -- carrying what did come back (``results``) and
     what did not (``failed``, ``failed_jobs``), so the caller can resubmit
     the failed decks alone. The fleet gate is ``klt_batch.run_units``'s own:
-    a runner or PDK mismatch halts every later request on ``batch``. In
-    batch-set mode each call carries at most ``min(workers, batch.max_in_flight)``
-    requests. Their reports are checked before the next call.
+    a runner or PDK mismatch halts every later request on ``batch``.
 
     Shared home for the per-experiment "run a list of named decks in a thread
     pool and key the measurements by deck name" loop that used to be
@@ -841,8 +839,8 @@ def _run_control_batch(
 ) -> list[klt_batch.UnitOutcome]:
     """Translate the control decks, run them and publish their per-deck evidence.
 
-    Single-deck callers keep their explicit timeout and original batch-set
-    settings. Packed calls bound each request and the number in flight.
+    Single-deck callers keep their explicit timeout. Packed calls also bound
+    each request by the fleet's whole-job ceiling.
     """
     deck_dir = control_dir / "decks"
     log_dir = control_dir / "logs"
@@ -865,7 +863,6 @@ def _run_control_batch(
         outcomes = klt_batch.run_units(
             units, batch, tolerate_absent=True, jobs=workers,
             max_job_seconds=klt_batch.DEFAULT_MAX_JOB_SECONDS if packed else None,
-            limit_batch_set_to_jobs=packed,
             # A group copy such as klt-a+1.report.json could overwrite the
             # per-deck report of a previously accepted deck during a subset retry.
             copy_group_evidence=batch.evidence_dir is None or batch.evidence_dir.resolve() != log_dir.resolve(),

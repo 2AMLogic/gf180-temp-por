@@ -1121,7 +1121,7 @@ class RunDecksBatchTests(unittest.TestCase):
         self.assertIs(call.args[1], self.cfg)
         self.assertEqual(call.kwargs, {"tolerate_absent": True, "jobs": 2,
                                        "max_job_seconds": klt_batch.DEFAULT_MAX_JOB_SECONDS,
-                                       "limit_batch_set_to_jobs": True, "copy_group_evidence": True})
+                                       "copy_group_evidence": True})
         # each deck's own text is written, then translated from the deck directory
         self.assertEqual((self.control / "decks" / "d_a.spice").read_text(), "* a\n.end\n")
         self.assertEqual([text for text, _ in translated.values()], [text for _, text in self.JOBS])
