@@ -1163,11 +1163,12 @@ class BatchConfig:
     log: Callable[[str], None] = print
     #: Where to also copy request.json / report.json (evidence), if anywhere.
     evidence_dir: Path | None = None
-    #: Submit every request of a run through ONE ``klt sim --batch-set`` call
-    #: (#440) instead of one blocking ``klt sim`` per request. ``max_in_flight``
-    #: and ``capacity_retries`` are forwarded as ``--max-in-flight`` /
-    #: ``--capacity-retries`` on that path only (klt documents both as
-    #: ``--batch-set``-specific).
+    #: Deck-list requests (:func:`run_decks`) only; corner requests
+    #: (:func:`run_units`) ignore it. Submit every request of a run through ONE
+    #: ``klt sim --batch-set`` call (#440) instead of one blocking ``klt sim``
+    #: per request. ``max_in_flight`` and ``capacity_retries`` are forwarded as
+    #: ``--max-in-flight`` / ``--capacity-retries`` on that path only (klt
+    #: documents both as ``--batch-set``-specific).
     batch_set: bool = False
     max_in_flight: int = 4
     #: Forwarded as ``--wait-for-capacity`` on BOTH paths (#467): how long klt
@@ -1869,8 +1870,7 @@ def _failure_text(report, stderr: str, limit: int = 800) -> str:
     return (message + " " + tail).strip()
 
 
-def invoke_klt_set(reqs: list[Path], outdir: Path, cfg: BatchConfig, timeout_s: float,
-                   *, max_in_flight: int | None = None) -> dict:
+def invoke_klt_set(reqs: list[Path], outdir: Path, cfg: BatchConfig, timeout_s: float) -> dict:
     """Run ONE ``klt sim --batch-set`` over ``reqs``; return the aggregate
     envelope. Exit codes 0/3/4 carry an envelope on stdout (4 = some member
     errored or was refused: reported per member, not raised); anything else,
@@ -1880,9 +1880,8 @@ def invoke_klt_set(reqs: list[Path], outdir: Path, cfg: BatchConfig, timeout_s: 
         raise KltMissing(
             f"'{cfg.klt}' not found on PATH; batch mode never falls back to a local ngspice run"
         )
-    limit = cfg.max_in_flight if max_in_flight is None else max_in_flight
     cmd = [exe, "sim", "--batch-set", *map(str, reqs),
-           "--max-in-flight", str(limit),
+           "--max-in-flight", str(cfg.max_in_flight),
            "--wait-for-capacity", str(cfg.wait_for_capacity_s),
            "--capacity-retries", str(cfg.capacity_retries),
            "-o", str(outdir), "--format", "json", "--backend", BACKEND_BATCH]
@@ -2562,7 +2561,7 @@ def _submit(
     jobs: int,
     on_outcome: Callable[[UnitOutcome], None] | None,
     evidence_dir: Path | None,
-    limit_batch_set_to_jobs: bool = False,
+    batch_set: bool = False,
 ) -> list[UnitOutcome]:
     """Stage, submit, judge and deliver ``batches`` (index lists into
     ``units``) -- the submission half :func:`run_units` and
@@ -2570,10 +2569,8 @@ def _submit(
     cannot be submitted differently.
 
     Each group goes out as one request: one blocking ``klt sim`` apiece
-    (``jobs`` bound how many are in flight), or every request of the run
-    through ONE ``klt sim --batch-set`` (#440) when ``cfg.batch_set`` is
-    set. With ``limit_batch_set_to_jobs``, check each set before submitting
-    the next, with at most ``min(jobs, cfg.max_in_flight)`` requests in a set.
+    (``jobs`` bound how many are in flight), or, with ``batch_set``, every
+    request of the run through ONE ``klt sim --batch-set`` (#440).
     A refused request or malformed report is an error outcome for that
     request's units only -- never a dropped or ``ok`` one -- and a run-wide
     fatal rejection (:class:`BatchRunFatal`) halts every later request on
@@ -2643,7 +2640,7 @@ def _submit(
         cite(staged, outs, kept)
         deliver(indices, outs)
 
-    def do_set(batches: list[list[int]], max_in_flight: int) -> None:
+    def do_set(batches: list[list[int]]) -> None:
         """Submit these requests together through ``klt sim --batch-set`` (#440).
         A member klt refused, or whose report is missing/malformed, is an error
         outcome for that member's units only -- never dropped, never ok."""
@@ -2653,14 +2650,11 @@ def _submit(
             return
         staged: list[StagedRequest] = [kind.stage(b, True) for b in batches]
         longest = max(kind.bound(s) for s in staged)
-        waves = -(-len(staged) // max(1, max_in_flight))
+        waves = -(-len(staged) // max(1, cfg.max_in_flight))
         total = (cfg.poll_timeout_s or longest) * waves + cfg.wait_for_capacity_s * waves
         outdir = cfg.stage_root / "klt-set"
-        if limit_batch_set_to_jobs:
-            outdir = outdir / staged[0].name   # keep each set's manifest
         try:
-            env = invoke_klt_set([s.path for s in staged], outdir, cfg, total + cfg.client_slack_s,
-                                 max_in_flight=max_in_flight)
+            env = invoke_klt_set([s.path for s in staged], outdir, cfg, total + cfg.client_slack_s)
         except KltMissing:
             raise
         except BatchError as exc:
@@ -2700,15 +2694,8 @@ def _submit(
             cite(s, outs, kept)
             deliver(s.indices, outs)
 
-    if cfg.batch_set:
-        limit = cfg.max_in_flight
-        set_size = len(batches)
-        if limit_batch_set_to_jobs:
-            limit = min(limit, max(1, jobs))
-            set_size = limit
-        set_size = max(1, set_size)
-        for start in range(0, len(batches), set_size):
-            do_set(batches[start:start + set_size], limit)
+    if batch_set and batches:
+        do_set(batches)
     elif jobs <= 1 or len(batches) == 1:
         for b in batches:
             do_group(b)
@@ -2727,7 +2714,6 @@ def run_units(
     jobs: int = 1,
     on_outcome: Callable[[UnitOutcome], None] | None = None,
     max_job_seconds: int | None = None,
-    limit_batch_set_to_jobs: bool = False,
     copy_group_evidence: bool = True,
 ) -> list[UnitOutcome]:
     """Submit ``units`` through ``klt sim --backend batch``; one outcome each,
@@ -2754,9 +2740,8 @@ def run_units(
     only warns). A timeout that fits no unit raises :class:`BatchError`
     before anything is staged.
 
-    With ``limit_batch_set_to_jobs=True``, batch-set mode submits at most
-    ``min(jobs, cfg.max_in_flight)`` requests per call and checks their
-    reports for fatal rejections before submitting the next set.
+    Each request is one blocking ``klt sim``, at most ``jobs`` in flight;
+    ``cfg.batch_set`` does not apply here.
     A caller writing its own evidence into ``cfg.evidence_dir`` can disable
     the extra per-group copies there with ``copy_group_evidence=False``.
     The staged request and report remain available on each outcome.
@@ -2775,7 +2760,7 @@ def run_units(
                 list(staged.units), report, tolerate_absent, cfg),
             bound=_corner_bound,
         ),
-        jobs=jobs, on_outcome=on_outcome, limit_batch_set_to_jobs=limit_batch_set_to_jobs,
+        jobs=jobs, on_outcome=on_outcome,
         evidence_dir=cfg.evidence_dir if copy_group_evidence else None,
     )
 
@@ -2813,13 +2798,5 @@ def run_decks(
             collect=lambda staged, report: _collect_decks(list(staged.units), report, cfg),
             bound=_deck_bound,
         ),
-        jobs=jobs, on_outcome=on_outcome, evidence_dir=cfg.evidence_dir,
+        jobs=jobs, on_outcome=on_outcome, evidence_dir=cfg.evidence_dir, batch_set=cfg.batch_set,
     )
-
-
-def run_single(unit: BatchUnit, cfg: BatchConfig, *, tolerate_absent: bool) -> UnitOutcome:
-    """One unit; raises :class:`BatchError` unless it came back ``ok``."""
-    (out,) = run_units([unit], cfg, tolerate_absent=tolerate_absent)
-    if not out.ok:
-        raise BatchResultError(f"{unit.key}: {out.message}")
-    return out
