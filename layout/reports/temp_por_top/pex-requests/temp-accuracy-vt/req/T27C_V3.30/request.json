@@ -109,106 +109,58 @@
       }
     ]
   },
-  "analysis": {
-    "kind": "tran",
-    "args": "10u 32m"
-  },
   "measurements": [
     {
-      "name": "iq_pre",
-      "spice": ".meas tran iq_pre avg i(vsup) from=1.5m to=1.9m"
-    },
-    {
-      "name": "iq_post",
-      "spice": ".meas tran iq_post avg i(vsup) from=28m to=30m"
-    },
-    {
-      "name": "trel",
-      "spice": ".meas tran trel when v(resetn)=1.0 rise=1"
-    },
-    {
-      "name": "vrst_post",
-      "spice": ".meas tran vrst_post find v(resetn) at=30m"
-    },
-    {
-      "name": "vdd_post",
-      "spice": ".meas tran vdd_post find v(vdd) at=30m"
-    },
-    {
-      "name": "vptat_post",
-      "spice": ".meas tran vptat_post find v(ptat) at=30m"
-    },
-    {
-      "name": "vctat_post",
-      "spice": ".meas tran vctat_post find v(ctat) at=30m"
-    },
-    {
-      "name": "vtk_post",
-      "spice": ".meas tran vtk_post find v(tk) at=30m"
-    },
-    {
-      "name": "vrstr_post",
-      "spice": ".meas tran vrstr_post find v(resetnr) at=30m"
-    },
-    {
-      "name": "vptatr_post",
-      "spice": ".meas tran vptatr_post find v(ptatr) at=30m"
-    },
-    {
-      "name": "vctatr_post",
-      "spice": ".meas tran vctatr_post find v(ctatr) at=30m"
-    },
-    {
       "name": "vptat_v",
-      "spice": ".meas tran vptat_v param='vptat_post'"
+      "expr": "s1.raw_m_vptat_v"
     },
     {
       "name": "vctat_v",
-      "spice": ".meas tran vctat_v param='vctat_post'"
+      "expr": "s1.raw_m_vctat_v"
     },
     {
       "name": "ptat_k_mvk",
-      "spice": ".meas tran ptat_k_mvk param='vptat_post/vtk_post*1e3'"
+      "expr": "s1.raw_m_ptat_k_mvk"
     },
     {
       "name": "terr_untrim_c",
-      "spice": ".meas tran terr_untrim_c param='vptat_post/4.308842e-3 - vtk_post'"
+      "expr": "s1.raw_m_terr_untrim_c"
     },
     {
       "name": "terr_supply_c",
-      "spice": ".meas tran terr_supply_c param='(vptat_post-vptatr_post)/4.308842e-3'"
+      "expr": "s1.raw_m_terr_supply_c"
     },
     {
       "name": "vctat_supply_mv",
-      "spice": ".meas tran vctat_supply_mv param='(vctat_post-vctatr_post)*1e3'"
+      "expr": "s1.raw_m_vctat_supply_mv"
     },
     {
       "name": "vout_margin_v",
-      "spice": ".meas tran vout_margin_v param='min(min(vptat_post-0.2,vctat_post-0.2),min(vdd_post-0.2-vptat_post,vdd_post-0.2-vctat_post))'"
+      "expr": "s1.raw_m_vout_margin_v"
     },
     {
       "name": "resetn_released_v",
-      "spice": ".meas tran resetn_released_v param='vrst_post'"
+      "expr": "s1.raw_m_resetn_released_v"
     },
     {
       "name": "resetn_ref_released_v",
-      "spice": ".meas tran resetn_ref_released_v param='vrstr_post'"
+      "expr": "s1.raw_m_resetn_ref_released_v"
     },
     {
       "name": "t_release_ms",
-      "spice": ".meas tran t_release_ms param='trel*1e3'"
+      "expr": "s1.raw_m_t_release_ms"
     },
     {
       "name": "iq_por_ua",
-      "spice": ".meas tran iq_por_ua param='-iq_pre*1e6'"
+      "expr": "s1.raw_m_iq_por_ua"
     },
     {
       "name": "iq_total_ua",
-      "spice": ".meas tran iq_total_ua param='-iq_post*1e6'"
+      "expr": "s1.raw_m_iq_total_ua"
     },
     {
       "name": "temp_iq_ua",
-      "spice": ".meas tran temp_iq_ua param='(iq_pre-iq_post)*1e6'"
+      "expr": "s1.raw_m_temp_iq_ua"
     }
   ],
   "options": {
@@ -220,6 +172,113 @@
       "set noaskquit"
     ]
   },
+  "analysis_steps": [
+    {
+      "name": "s1",
+      "analysis": {
+        "kind": "tran",
+        "args": "10u 32m"
+      },
+      "measurements": [
+        {
+          "name": "iq_pre",
+          "spice": ".meas tran iq_pre avg i(vsup) from=1.5m to=1.9m"
+        },
+        {
+          "name": "iq_post",
+          "spice": ".meas tran iq_post avg i(vsup) from=28m to=30m"
+        },
+        {
+          "name": "trel",
+          "spice": ".meas tran trel when v(resetn)=1.0 rise=1"
+        },
+        {
+          "name": "vrst_post",
+          "spice": ".meas tran vrst_post find v(resetn) at=30m"
+        },
+        {
+          "name": "vdd_post",
+          "spice": ".meas tran vdd_post find v(vdd) at=30m"
+        },
+        {
+          "name": "vptat_post",
+          "spice": ".meas tran vptat_post find v(ptat) at=30m"
+        },
+        {
+          "name": "vctat_post",
+          "spice": ".meas tran vctat_post find v(ctat) at=30m"
+        },
+        {
+          "name": "vtk_post",
+          "spice": ".meas tran vtk_post find v(tk) at=30m"
+        },
+        {
+          "name": "vrstr_post",
+          "spice": ".meas tran vrstr_post find v(resetnr) at=30m"
+        },
+        {
+          "name": "vptatr_post",
+          "spice": ".meas tran vptatr_post find v(ptatr) at=30m"
+        },
+        {
+          "name": "vctatr_post",
+          "spice": ".meas tran vctatr_post find v(ctatr) at=30m"
+        },
+        {
+          "name": "raw_m_vptat_v",
+          "expr": "vptat_post"
+        },
+        {
+          "name": "raw_m_vctat_v",
+          "expr": "vctat_post"
+        },
+        {
+          "name": "raw_m_ptat_k_mvk",
+          "expr": "vptat_post/vtk_post*1e3"
+        },
+        {
+          "name": "raw_m_terr_untrim_c",
+          "expr": "vptat_post/4.308842e-3 - vtk_post"
+        },
+        {
+          "name": "raw_m_terr_supply_c",
+          "expr": "(vptat_post-vptatr_post)/4.308842e-3"
+        },
+        {
+          "name": "raw_m_vctat_supply_mv",
+          "expr": "(vctat_post-vctatr_post)*1e3"
+        },
+        {
+          "name": "raw_m_vout_margin_v",
+          "expr": "min(min(vptat_post-0.2,vctat_post-0.2),min(vdd_post-0.2-vptat_post,vdd_post-0.2-vctat_post))"
+        },
+        {
+          "name": "raw_m_resetn_released_v",
+          "expr": "vrst_post"
+        },
+        {
+          "name": "raw_m_resetn_ref_released_v",
+          "expr": "vrstr_post"
+        },
+        {
+          "name": "raw_m_t_release_ms",
+          "expr": "trel*1e3"
+        },
+        {
+          "name": "raw_m_iq_por_ua",
+          "expr": "-iq_pre*1e6"
+        },
+        {
+          "name": "raw_m_iq_total_ua",
+          "expr": "-iq_post*1e6"
+        },
+        {
+          "name": "raw_m_temp_iq_ua",
+          "expr": "(iq_pre-iq_post)*1e6"
+        }
+      ]
+    }
+  ],
   "models": {
     "pdk": "gf180mcuD",
     "lib": "libs.tech/ngspice/sm141064.ngspice"

@@ -274,7 +274,7 @@ class McDeckResultTests(McBatchFixture):
                 ({"units": "none"}, "'units' is not a list"),
                 ({"units": [{"id": 7}]}, "without a string id"),
                 ({"outdir": None}, "'outdir' is not a path"),
-                ({"environment": {}}, "no environment.remote.job_id"),
+                ({"environment": {}}, "no environment.remote:"),
         ):
             with self.subTest(patch=patch):
                 self.patch_env("FAKE_KLT_REPORT_PATCH", patch)
