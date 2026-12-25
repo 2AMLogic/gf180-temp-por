@@ -41,8 +41,8 @@ artifact, and there is no partition boundary to declare.
 | # | Item | Verdict | What actually backs it |
 |---|---|---|---|
 | 1 | Design sources | **`met`** | `evidence/t1-item-1-design-sources.json`, a generic envelope bound (`artifact_binding.input_verified: true`) to `evidence/inventory-design-sources.json`: the 5 xschem schematics under `design/` and the 5 derived `design/netlist/*.spice`, each with its sha256, plus the regeneration gate `design/netlist.py --check`. **Binding limits below.** |
-| 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:fec5706f…`, the hash items 3, 4 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
-| 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:fec5706f…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below, together with the Nwell tap distance (`DF.13_LV`) measured in the same GDS — passing since [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733).** |
+| 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:48bf5092…`, the hash items 3, 4 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
+| 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:48bf5092…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below, together with the Nwell tap distance (`DF.13_LV`) measured in the same GDS — passing since [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733).** |
 | 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.12, 136/136 nets, 239/239 devices, 5/5 pins, no mismatch in any category (`mismatch_count: 3` counts three `device.geometry_not_compared` warnings, disclosed below), `body_verification.status: verified`. **A freshness caveat is disclosed below.** |
 | 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | The 81-point PVT matrix exists under `sim/*/records/`, but as this repo's own Markdown evidence records — there is no `klt sim` JSON envelope to cite. The manifest already declares `spec_rows."5"` (every `measured`/`derived` row in `evidence/inventory-testbenches.json`, each a gap naming the issue that will cover it: [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388), [#389](https://github.com/2AMLogic/gf180-temp-por/issues/389)); The 0.9.1 grader surfaces the declared gaps as `partial_coverage` (0.8.0 held `no_evidence`); the pin move changed this label only, no evidence moved. |
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. See "Item 6" below for why both row sets fail. |
@@ -50,7 +50,7 @@ artifact, and there is no partition boundary to declare.
 | 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:14a33fbb…`. **Disclosed exceptions below.** |
 | 9 | Testbenches shipped | **`met`** | `evidence/t1-item-9-testbenches.json`, bound to `evidence/inventory-testbenches.json`: all 29 spec rows classified, every measured row mapped to the committed `testbench/` and `testbench-postlayout/` files of 24 `sim/` experiments (each deck, `tb.json` and script hashed, the one testbench `README.md` listed by path, with the testbench's own PVT settings from its `tb.json`), the cold-start invocations from `sim/harness/README.md`, and the PDK pin from `.github/workflows/ci.yml`. **Binding limits below.** |
 | 10 | Repo hygiene | **`met`** | `evidence/t1-item-10-repo-hygiene.json`, bound to `evidence/inventory-repo-hygiene.json`: `LICENSE` and `spec/target-spec.md`, each hashed, and `README.md` and `.github/workflows/ci.yml`, listed by path, with four stated assertions re-checked on every run. **Binding limits below.** |
-| 11 | Power delivery (structural) | **`met`** | `layout/reports/temp_por_top/erc_supply.json` (a `klt erc` supply-spec run) plus `layout/reports/temp_por_top/lvs.json`, whose `net_correspondence` carries both supplies ([#300](https://github.com/2AMLogic/gf180-temp-por/issues/300), `ties[]` added by [#310](https://github.com/2AMLogic/gf180-temp-por/issues/310)). The report has `erc_finding_count: 0` — zero `erc.supply_short`, zero `erc.unconnected_net`, and zero `erc.missing_tie`, with all four declared `ties[]` entries graded `checked` (none `skipped`/degenerate) — pinned to `sha256:fec5706f…` (the committed GDS) and `sha256:7d95fad8…` (the committed spec). The grader reports all four ties as caller-asserted (`ties_checked_by_assertion`), three of them resting on an asserted well (`ties_checked_by_well_assertion`) — this is provenance, not a weaker bar; see `layout/README.md`'s "Item 11" section. **Produced with the released `klt 0.8.0`** (the layout pin since #400; PR #351's operator ruling had first declined to grade item 11 on an unreleased-build run and moved the report onto the released `klt 0.7.0` — see below), with the spec's own declared coverage disclosed below. |
+| 11 | Power delivery (structural) | **`met`** | `layout/reports/temp_por_top/erc_supply.json` (a `klt erc` supply-spec run) plus `layout/reports/temp_por_top/lvs.json`, whose `net_correspondence` carries both supplies ([#300](https://github.com/2AMLogic/gf180-temp-por/issues/300), `ties[]` added by [#310](https://github.com/2AMLogic/gf180-temp-por/issues/310)). The report has `erc_finding_count: 0` — zero `erc.supply_short`, zero `erc.unconnected_net`, and zero `erc.missing_tie`, with all four declared `ties[]` entries graded `checked` (none `skipped`/degenerate) — pinned to `sha256:48bf5092…` (the committed GDS) and `sha256:7d95fad8…` (the committed spec). The grader reports all four ties as caller-asserted (`ties_checked_by_assertion`), three of them resting on an asserted well (`ties_checked_by_well_assertion`) — this is provenance, not a weaker bar; see `layout/README.md`'s "Item 11" section. **Produced with the released `klt 0.8.0`** (the layout pin since #400; PR #351's operator ruling had first declined to grade item 11 on an unreleased-build run and moved the report onto the released `klt 0.7.0` — see below), with the spec's own declared coverage disclosed below. |
 
 **This report grades fewer items `met` than #145's 10/10, and both are
 honest reads of different questions.** #145 asked "does this repo contain the
@@ -189,7 +189,7 @@ ceiling for any of them.
   the grader's staleness gate does not read
   ([klayout-tools#1969](https://github.com/2AMLogic/klayout-tools/issues/1969)).
   The committed `lvs.json` was produced by `klt 0.8.0`, whose
-  `provenance.input.content_hash` is `fec5706f…` — byte-identical to the
+  `provenance.input.content_hash` is `48bf5092…` — byte-identical to the
   committed `layout/cells/temp_por_top.gds` — and the grader now
   quotes it in item 4's citation. Against this `klt 0.8.0` report the grader
   also reports `input_verified: true`, so it re-hashes the GDS itself (it
@@ -418,6 +418,18 @@ recovered from the batch job store, lists a job ID for each of the 78 requests
 model library SHA-256 `f6f4a96e…`. It has two limits: the client's
 `runner_compatibility` verdict is unreported, and where a request has more than
 one job with identical results the store cannot show which one `pex.json` used.
+
+**The report is stale against the committed GDS since
+[#850](https://github.com/2AMLogic/gf180-temp-por/issues/850).** `pex.json` was
+taken on `layout/cells/temp_por_top.gds` at `sha256:fec5706f…`; #850 re-folded
+`por_comparator`'s divider and the committed cell now hashes to
+`sha256:48bf5092…`. `check_pex_input_freshness` fails on that, so `make check`
+is red until the grid is re-run with `bash sim/pex/run_pex.sh`, tracked in
+[#861](https://github.com/2AMLogic/gf180-temp-por/issues/861) with the other
+pending layout changes: each re-run is a fleet campaign, and #849 moves the
+same cell again. Item 7's grade does not move — it was `unmet` /
+`check_failed` — and every figure above describes the earlier revision. The
+manifest's item-7 pin is left at the digest the report records.
 
 Each request supplies one literal `.param vdd_val`. `build_requests.py` refuses
 a swept supply axis, and `measure.py` checks the returned corner count. With

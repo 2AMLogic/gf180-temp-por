@@ -1,15 +1,15 @@
 # The PDK's native DRC deck on `temp_por_top`
 
 Triage for [#845](https://github.com/2AMLogic/gf180-temp-por/issues/845).
-**The native deck does not pass this block.** 23 rules fire with 2548 markers:
-13 show real layout defects, 8 are die-level density rules and 2 are deck
+**The native deck does not pass this block.** 23 rules fire with 2503 markers:
+12 show real layout defects, 8 are die-level density rules and 3 are deck
 artifacts. `klt drc`'s curated deck reports the same bytes `clean`.
 
 ## What was run
 
 | | |
 |---|---|
-| Layout | `layout/cells/temp_por_top.gds`, sha256 `fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9` |
+| Layout | `layout/cells/temp_por_top.gds`, sha256 `48bf50922a41c1727fc3e037688079a5e9100a45ae26fd91546f34bc204ff6c2` |
 | Deck | `gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc`, open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (DR-032) |
 | Engine | KLayout application 0.30.12, driven by `klt` 0.8.0 (`--engine klayout`) |
 | Deck options | `variant=gf180mcuD decks=all threads=2` (deck defaults otherwise: `run_mode=deep`, 5LM, 11K top metal, MiM option B) |
@@ -46,7 +46,6 @@ Locations are one representative marker, in um, **local to the named cell**
 | `HRES.4` | 4 | `bias_core` (87.78, 64.30)-(92.78, 79.05) | RESISTOR (62/0) ends flush with the poly; rule 0.4 um past it | #849 |
 | `HRES.9` | 48 | `bias_core` (87.53, 68.17)-(87.78, 77.18) | SAB overhang 0.25 um, rule 0.28 um | #849 |
 | `HRES.10` | 24 | `bias_core` (87.78, 68.30)-(89.78, 77.05) | Pplus covers the whole high-sheet body; rule allows only a 0.1 um overlap of SAB at the heads | #849 |
-| `HRES.12b` | 15 of 673 | `por_comparator`, large body at top-cell (531, -223)-(683, -69.1) | 15795 um2 mark is 6 um from the next; rule 20 um. The other 658 markers are a deck artifact (below) | #850 |
 | `PRES.5` | 50 | `temp_core` (305.80, 61.80)-(308.20, 123.94) | Pplus overlap 0.2 um, rule 0.3 um | #851 |
 | `PRES.6` | 100 | `temp_core` (305.75, 62.67)-(306.00, 123.06) | SAB overlap 0.25 um, rule 0.28 um | #851 |
 | `PRES.7` | 100 | `temp_core` (306.78, 62.61)-(307.22, 62.80) | SAB 0.19 um from the head contact, rule 0.22 um | #851 |
@@ -78,14 +77,17 @@ assembly, which is out of scope for a block.
 
 | Rule | Markers | Cell and location | Reason |
 |---|---|---|---|
-| `PRES.9b` | 673 | `por_comparator` (83.0, -3.5)-(84.0, 148.4) | Applies to every RES_MK, not only p+ resistors. The body here is high-sheet |
-| `LRES.9b` | 673 | same | As above, for n+ resistors. There is no n+ poly resistor in the block |
+| `HRES.12b` | 658 | `por_comparator` (83.0, -3.5)-(84.0, 148.4) | The 20 um is measured from `XRTOP`'s long legs to **all** RES_MK edges, its own next leg included. Every pair is one leg against the next 1 um away inside the one mark over 15000 um2 |
+| `PRES.9b` | 658 | same | Applies to every RES_MK, not only p+ resistors. The body here is high-sheet |
+| `LRES.9b` | 658 | same | As above, for n+ resistors. There is no n+ poly resistor in the block |
 
 `HRES.12b`, `PRES.9b` and `LRES.9b` are the same three lines of code on the
-unfiltered `res_mk` layer, hence three counts of 673. The check is
-`separation` from the large mark's edges to **all** RES_MK edges, its own
-included, so 658 of the pairs are one serpentine leg against the next. The
-other 15 are against a different body and are the finding in #850.
+unfiltered `res_mk` layer, hence three counts of 658. All three were 673
+before [#850](https://github.com/2AMLogic/gf180-temp-por/issues/850): the
+other 15 paired `XRTOP`'s right-hand legs with `XRBOT`, then 6 um away. The
+generator now holds the two strings 20 um apart, the rule's own spacing, and
+reports no marker between `XRTOP` and another polygon. The 658 that remain
+pair a serpentine with itself; no spacing of separate marks removes them.
 
 ## What neither list covers
 
@@ -111,8 +113,8 @@ curated report. Real defects were found, so the proposal is:
 
 1. Keep the citation, and read `met` as "the curated deck passes", as
    `signoff/README.md` now says beside it.
-2. After #849-#856 are resolved, rerun `make native-drc` and decide whether
-   item 3 should cite the native report, with the density rules waived.
+2. After #849 and #851-#856 are resolved, rerun `make native-drc` and decide
+   whether item 3 should cite the native report, with the density rules waived.
 
 #849 comes first: it can change the value of four bias resistors, so
 simulation evidence that depends on them may not describe the drawn devices.

@@ -137,10 +137,11 @@ Direction, each with the question to answer first.
   question can be put?
 - **DRC coverage.** The curated deck skips 32 rules and does not model 97
   upstream rule ids (`signoff/README.md`, item 3). The PDK's own deck was run
-  for #845 and **does not pass the block**: 13 rules show real defects
-  (#849-#856, the high-sheet resistors first), 8 are die-level density and 2
-  are deck artifacts. Of the 97 and 32, only `MSLOT.6` is checked by neither
-  deck ([triage](../layout/native-drc-triage.md)). Open: should item 3 cite
+  for #845 and **does not pass the block**: 12 rules show real defects
+  (#849 and #851-#856, the high-sheet resistors first; #850 is fixed), 8 are
+  die-level density and 3 are deck artifacts. Of the 97 and 32, only
+  `MSLOT.6` is checked by neither deck
+  ([triage](../layout/native-drc-triage.md)). Open: should item 3 cite
   the native report once those are fixed?
 - **5.0 V rail.** `docs/chipalooza/challenge-3-proposal.md` marks its rows
   not yet characterized at 5.0 V; DR-001 fixes the 3.3 V flavor.

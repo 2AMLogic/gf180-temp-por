@@ -866,6 +866,18 @@ Consequences to carry forward:
   cell's footprint grew from #69's 313 × 230 µm placeholder-rectangle
   bounding box to 445 × 165 µm as a direct result of drawing real (rather
   than reserved) geometry.
+- `XRTOP`'s mark is 15 795 µm², over the 15 000 µm² at which the PDK's
+  `HRES.12b` asks 20 µm to the next `RES_MK`
+  ([`native-drc-triage.md`](native-drc-triage.md)). Since #850 `XRBOT` sits
+  20 µm from it — the gap was 6 µm, and the native deck reported 15 markers
+  between the two bodies — and `XRHYS` folds taller (11 legs, 32 × 69.7 µm
+  against 17 legs, 50 × 44.7 µm) to close the 354 µm the three strings always
+  spanned (`_divider_fold`), so the cell's extent, and the top-level
+  placement and leases that hang off it, did not move. The 658 `HRES.12b`
+  markers that remain pair `XRTOP`'s legs with each other. The extracted
+  `r`, `L` and `W` of all three segments are unchanged.
+  `layout/tests/test_build_cells.py`'s `DividerFoldTest` holds the spacing,
+  the span and the length identity.
 - Routing `SNS`/`SNSB` out to the divider crosses Metal2, not Poly2: a
   Poly2 track spanning the whole divider width would physically cross
   every leg-to-leg gap of all three folded strings, filling each gap with
@@ -2181,7 +2193,7 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9`,
+  sha256:48bf50922a41c1727fc3e037688079a5e9100a45ae26fd91546f34bc204ff6c2`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
   sha256:7d95fad80fa55ffb6c8902fe6b719b8ba163baeaca9ca3e12229a1d21eb7123c`,

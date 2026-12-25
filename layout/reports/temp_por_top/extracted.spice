@@ -481,8 +481,8 @@ X$235 \$6 \$51 VSS ppolyf_u_1k r=4375 L=8.75U W=2U
 X$236 \$13 \$51 VSS ppolyf_u_1k r=4375 L=8.75U W=2U
 * device instance $237 r0 *1 607,-146.05 ppolyf_u_1k
 X$237 \$58 VDD VSS ppolyf_u_1k r=3948720 L=7897.44U W=2U
-* device instance $238 r0 *1 759,-151.46 ppolyf_u_1k
+* device instance $238 r0 *1 773,-151.46 ppolyf_u_1k
 X$238 \$60 \$58 VSS ppolyf_u_1k r=3384615 L=6769.23U W=2U
-* device instance $239 r0 *1 860,-200.63 ppolyf_u_1k
+* device instance $239 r0 *1 869,-188.155 ppolyf_u_1k
 X$239 VSS \$60 VSS ppolyf_u_1k r=387500 L=775U W=2U
 .ENDS temp_por_top
