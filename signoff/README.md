@@ -189,7 +189,7 @@ ceiling for any of them.
   the grader's staleness gate does not read
   ([klayout-tools#1969](https://github.com/2AMLogic/klayout-tools/issues/1969)).
   The committed `lvs.json` was produced by `klt 0.8.0`, whose
-  `provenance.input.content_hash` is `fec5706f…` — byte-identical to the
+  `provenance.input.content_hash` is `bfb6fb5d…` — byte-identical to the
   committed `layout/cells/temp_por_top.gds` — and the grader now
   quotes it in item 4's citation. Against this `klt 0.8.0` report the grader
   also reports `input_verified: true`, so it re-hashes the GDS itself (it

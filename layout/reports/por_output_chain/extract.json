@@ -1010,7 +1010,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.14",
+    "klayout_version": "0.30.12",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -1045,13 +1045,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.025,
+      "device_extraction": 0.053,
       "diagnostics": 0.0,
       "netlist_write": 0.001,
       "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.0
+      "netlist_normalized_hash": 0.001
     },
-    "total_seconds": 0.099,
-    "unattributed_seconds": 0.073
+    "total_seconds": 0.19,
+    "unattributed_seconds": 0.134
   }
 }

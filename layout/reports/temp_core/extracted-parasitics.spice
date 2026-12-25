@@ -794,11 +794,11 @@ RNT_t17 NT__t17 NT 2516.56898928
 * device instance NT r0 *1 0,0 
 CNT NT vsubs 8.5988494e-14
 * device instance NZ_t0 r0 *1 0,0 
-RNZ_t0 NZ__t0 NZ 53.731
+RNZ_t0 NZ__t0 NZ 53.72555
 * device instance NZ_t1 r0 *1 0,0 
-RNZ_t1 NZ__t1 NZ 53.731
+RNZ_t1 NZ__t1 NZ 53.72555
 * device instance NZ r0 *1 0,0 
-CNZ NZ vsubs 3.4560113e-14
+CNZ NZ vsubs 3.4560475e-14
 * device instance PB_t0 r0 *1 0,0 
 RPB_t0 PB__t0 PB 1586.66771476
 * device instance PB_t1 r0 *1 0,0 

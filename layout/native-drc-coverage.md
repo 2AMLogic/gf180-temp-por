@@ -121,7 +121,7 @@ Each has a native counterpart that was declared, and each gating layer
 below is absent from the stream. That makes both decks vacuous, except
 for the three `metaltop` rules: the curated deck looks for a separate
 `53/0` layer, while the native deck treats Metal5 as the top metal and
-so does check it (`MT.1` has markers).
+so does check it (`MT.1`: 0 markers).
 
 | Curated id | Native counterpart | Curated gating layer | Drawn | Native markers |
 |---|---|---|---|---|
@@ -151,7 +151,7 @@ so does check it (`MT.1` has markers).
 | `metaltop.ongrid.1` | metal5_OFFGRID | 53/0 | no | 0 |
 | `metaltop.separation.guard_ring_mk.1` | GR.2 | 167/5 | no | 0 |
 | `metaltop.space.1` | MT.2a | 53/0 | no | 0 |
-| `metaltop.width.1` | MT.1 | 53/0 | no | 6 |
+| `metaltop.width.1` | MT.1 | 53/0 | no | 0 |
 | `nwell.separation.guard_ring_mk.1` | GR.2 | 167/5 | no | 0 |
 | `pad.enclosing.metal5.1` | pad_OFFGRID | 37/0 | no | 0 |
 | `pad.ongrid.1` | pad_OFFGRID | 37/0 | no | 0 |

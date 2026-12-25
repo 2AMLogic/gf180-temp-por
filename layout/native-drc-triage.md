@@ -1,15 +1,17 @@
 # The PDK's native DRC deck on `temp_por_top`
 
 Triage for [#845](https://github.com/2AMLogic/gf180-temp-por/issues/845).
-**The native deck does not pass this block.** 23 rules fire with 2548 markers:
-13 show real layout defects, 8 are die-level density rules and 2 are deck
-artifacts. `klt drc`'s curated deck reports the same bytes `clean`.
+**The native deck does not pass this block.** 22 rules fire with 2542 markers:
+12 show real layout defects, 8 are die-level density rules and 2 are deck
+artifacts. `klt drc`'s curated deck reports the same bytes `clean`. One
+finding has been fixed since the first run: `MT.1` (#855), which leaves that
+rule with nothing to report.
 
 ## What was run
 
 | | |
 |---|---|
-| Layout | `layout/cells/temp_por_top.gds`, sha256 `fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9` |
+| Layout | `layout/cells/temp_por_top.gds`, sha256 `bfb6fb5d253f9676be5e429d586e044cc5034a00c1d55e4e61ea352d16d6a13b` |
 | Deck | `gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc`, open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (DR-032) |
 | Engine | KLayout application 0.30.12, driven by `klt` 0.8.0 (`--engine klayout`) |
 | Deck options | `variant=gf180mcuD decks=all threads=2` (deck defaults otherwise: `run_mode=deep`, 5LM, 11K top metal, MiM option B) |
@@ -54,7 +56,7 @@ Locations are one representative marker, in um, **local to the named cell**
 | `CO.6a` | 110 | `temp_core` (0.14, 33.25)-(0.36, 33.29) | 0.32 um Metal1 line end overlaps its contact by 0.04 um, rule 0.06 um | #852 |
 | `CO.7` | 2 | `por_comparator_bias_okb_inv` (0.36, 0.34)-(0.50, 0.66) | COMP contact 0.14 um from gate poly, rule 0.15 um | #853 |
 | `MIMTM.10` | 8 | `bias_core` (277.92, 77.57)-(278.18, 77.83) | Via3 lands on the MiM bottom plate under FuseTop | #854 |
-| `MT.1` | 6 | `bias_core` (278.19, 64.55)-(278.66, 64.80) | Metal5 (top metal) neck 0.354 um, rule 0.44 um | #855 |
+| ~~`MT.1`~~ | ~~6~~ → 0 | `bias_core` (278.19, 64.55)-(278.66, 64.80) | Metal5 (top metal) had a 0.354 um neck, rule 0.44 um. Fixed in #855: each L-bend was two legs stopping at each other's centreline, and now carries a square that fills the outside of the bend | #855 |
 | `BJT.2` | 19 | `bias_core` (274.1, 11.5)-(287.1, 24.5) | DRC_BJT boxes hold no p+ collector diffusion; the PDK device has a ring under one box | #856 |
 
 ### Density rules that apply to a whole die
@@ -102,6 +104,11 @@ deck. Those lists are not the whole gap:
   the three `por_comparator` bodies skip `HRES.1`-`HRES.10` entirely. Included
   in #849; tool gap filed as
   [klayout-tools#11185](https://github.com/2AMLogic/klayout-tools/issues/11185).
+- **Metal5 is measured as an ordinary metal.** The curated deck holds `81/0`
+  to 0.28 um and skips its `metaltop.*` rules for want of a `53/0` layer, so
+  the 0.354 um necks behind `MT.1` passed it.
+  `layout/tests/test_cap_wire.py` now repeats the native measurement,
+  `width_check(0.44)`, on the committed cells in `make test`.
 - A declared category says the rule ran, not that it found anything to measure.
 
 ## Proposal for T1 item 3
