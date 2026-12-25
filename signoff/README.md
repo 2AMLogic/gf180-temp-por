@@ -104,6 +104,11 @@ resistor/MiM-marker layers; that is the record in `git history`):
 `status: clean` means "no violation of the rules this deck actually ran".
 It does not mean the geometry on those unchecked layers, or under those skipped rules, is correct.
 
+**The PDK's own deck does not pass this GDS** (#845). Real defects are open as
+#849-#856. [`layout/native-drc-triage.md`](../layout/native-drc-triage.md)
+classifies every rule that fires; item 3 here still grades the curated report
+only.
+
 **One of those gaps is covered by a measurement of this repo's own.** The
 gaps above say "unchecked, therefore unknown", and the deck's own
 `comp.tap_distance.*` rules pass without measuring the DRM's rule. The
