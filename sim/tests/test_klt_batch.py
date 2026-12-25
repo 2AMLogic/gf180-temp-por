@@ -2439,6 +2439,84 @@ class SpecLimitRequestTests(BatchTestCase):
         self.assertNoLocalNgspice()
 
 
+class EnvelopeTests(BatchTestCase):
+    """``run_corners.py <exp> --envelope`` (#388): the whole grid, one request."""
+
+    def setUp(self):
+        super().setUp()
+        self.out = self.root / "emit"
+        self.tb = self.root / "tb" / "testbench"
+        self.tb.mkdir(parents=True)
+        (self.tb / "x.spice").write_text("v1 out 0 dc {vdd_val}\nr1 out 0 1k\n")
+        (self.tb / "tb.json").write_text(json.dumps({
+            "name": "x", "netlist": "x.spice", "corners": ["tt", "ss"],
+            "temperatures_c": [-40, 125], "analyses": ["tran 1e-6 1e-3"],
+            "measure": {"vout": "v(out)", "iq": "-i(v1)", "ratio": "v(out)/3.3"},
+            "checks": CHECKS,
+        }))
+        self.records = self.root / "tb" / "records"
+
+    def envelope(self, *extra, full=True):
+        args = cli.build_parser().parse_args([str(self.tb), "--envelope", *extra])
+        matrix = {"full": full, "missing": [] if full else ["temps"]}
+        with mock.patch.object(cli, "find_pdk", return_value=self.pdk), \
+                mock.patch.object(cli.report, "matrix_conformance", return_value=matrix), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            code = cli.cmd_envelope(args)
+        self.assertNoLocalNgspice()
+        return code, err.getvalue()
+
+    def test_dry_run_builds_one_graded_request_and_submits_nothing(self):
+        code, _ = self.envelope("--emit-request", str(self.out))
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertEqual(self.calls(), [])
+        path, = self.out.glob("requests/*/request.json")
+        request = json.loads(path.read_text())
+        corners = request["corners"]
+        self.assertEqual(corners["temperature_c"], [-40.0, 125.0])
+        self.assertEqual(corners["temperature_param"], "temp_c")
+        self.assertEqual(
+            len(corners["process"]) * len(corners["params"]["vdd_val"])
+            * len(corners["temperature_c"]), 2 * 3 * 2)
+        self.assertNotIn("exclude", request)
+        self.assertEqual(specs_of(request)["m_vout"],
+                         ({"min": 1.0, "max": 2.0}, "por-vth-rise"))
+
+    def test_a_submitted_envelope_is_kept_even_when_a_limit_is_missed(self):
+        # The fake runner reports status "pass"; a "fail" corner is a result too.
+        os.environ["FAKE_KLT_CORNER_PATCH"] = json.dumps({"status": "fail"})
+        code, _ = self.envelope()
+        self.assertEqual(code, cli.EXIT_CHECK_FAILED)
+        kept, = self.records.iterdir()
+        self.assertEqual(sorted(p.name for p in kept.iterdir()),
+                         ["body.spice", "report.json", "request.json"])
+
+    def test_a_refused_or_broken_submit_leaves_no_evidence(self):
+        for mode in ("failed_corner", "drop_corner", "dup_corner", "no_remote", "mismatch"):
+            with self.subTest(mode=mode):
+                self.mode(mode)
+                code, err = self.envelope()
+                self.assertEqual(code, cli.EXIT_ENVIRONMENT, err)
+                self.assertEqual(list(self.records.glob("*")), [])
+
+    def test_a_subset_grid_is_not_recorded(self):
+        code, _ = self.envelope(full=False)
+        self.assertEqual(code, cli.EXIT_ENVIRONMENT)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_sparse_or_uneven_grid_is_incompatible_not_truncated(self):
+        def unit(key, temp):
+            deck = FILE_SCOPE_DECK.replace(".temp 27.0", f".param temp_c={temp}\n.temp {temp}")
+            return klt_batch.translate_deck(
+                self.deck(deck.replace(".param vdd_val=3.3", f".param vdd_val={key}")),
+                key=f"{key}_{temp}", log_path=self.control / f"{key}_{temp}.log",
+                pdk=self.pdk, deck_dir=self.control / "decks", lift_params=("vdd_val",))
+        units = [unit("3.0", -40.0), unit("3.6", -40.0), unit("3.0", 125.0)]
+        with self.assertRaises(klt_batch.BatchIncompatible):
+            klt_batch.stage_envelope(units, self.cfg(), "e")
+
+
 class EmitRequestCliTests(BatchTestCase):
     """``run_corners.py <exp> --emit-request DIR`` (#496)."""
 

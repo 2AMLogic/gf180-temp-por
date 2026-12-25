@@ -159,7 +159,7 @@ import subprocess
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable, Sequence
 from urllib.parse import quote
@@ -1448,6 +1448,97 @@ def _group_name(members: list[BatchUnit]) -> str:
     return name + (f"+{len(members) - 1}" if len(members) > 1 else "")
 
 
+#: The ``.param`` line carrying the grid temperature in a composed deck's
+#: body; ``corners.temperature_param`` rebinds it per corner.
+_TEMP_PARAM = "temp_c"
+_TEMP_PARAM_RE = re.compile(rf"(?m)^\.param {_TEMP_PARAM}=(\S+)$")
+
+
+def stage_envelope(units: list[BatchUnit], cfg: BatchConfig, name: str) -> StagedRequest:
+    """Stage ONE request covering a whole PVT grid, temperatures included
+    (#388), as ``cfg.stage_root/name/{request.json,body.spice}``.
+
+    :func:`stage_requests` cuts a grid into one request per temperature, so no
+    single report rolls up the grid. Here the temperatures share a request --
+    ``corners.temperature_c`` lists them and ``corners.temperature_param``
+    rebinds the deck's ``.param temp_c`` -- so klt's
+    ``measurements[].worst_case`` is the binding corner of the whole grid.
+
+    Raises :class:`BatchIncompatible` unless the units differ only in process,
+    lifted parameters and temperature, and form the full cross product: one
+    request cannot express anything else, and nothing is dropped to fit.
+    """
+    if not units:
+        raise BatchIncompatible("no units to stage")
+    _refuse_duplicate_keys([u.key for u in units])
+    shapes = set()
+    for u in units:
+        found = _TEMP_PARAM_RE.findall(u.body)
+        if len(found) != 1 or not _same(float(found[0]), u.temp_c):
+            raise BatchIncompatible(
+                f"{u.key}: the body does not carry exactly one '.param {_TEMP_PARAM}=' "
+                "line matching the unit's temperature")
+        shapes.add(_unit_group_key(replace(
+            u, body=_TEMP_PARAM_RE.sub(f".param {_TEMP_PARAM}=", u.body), temp_c=0.0)))
+    if len(shapes) != 1:
+        raise BatchIncompatible(
+            "units differ in more than process, supply and temperature; "
+            "one request cannot express them")
+    points = {(u.process_name, u.lifted) for u in units}
+    temps = sorted({u.temp_c for u in units})
+    cells = {(u.process_name, u.lifted, u.temp_c) for u in units}
+    if not len(units) == len(cells) == len(points) * len(temps):
+        raise BatchIncompatible("units are not a full process x supply x temperature grid")
+
+    path, request = _stage(units, cfg.pdk, cfg, name)
+    request["corners"]["temperature_c"] = temps
+    request["corners"]["temperature_param"] = _TEMP_PARAM
+    path.write_text(json.dumps(request, indent=2) + "\n")
+    return StagedRequest(name, path, request, tuple(units), tuple(range(len(units))))
+
+
+def check_envelope(report: dict, staged: StagedRequest, cfg: BatchConfig) -> None:
+    """Refuse a report that is not a complete fleet result for ``staged``.
+
+    A corner that ran and missed a limit (``fail``) is a result and passes
+    this check. A corner that is missing, duplicated, errored or lacks a
+    finite value for any requested measurement is not one.
+    """
+    _fleet_gate(report, cfg)
+    corners = report.get("corners")
+    if not isinstance(corners, list) or not all(isinstance(c, dict) for c in corners):
+        raise BatchResultError("report is not a corner report")
+    if len(corners) != len(staged.units):
+        raise BatchResultError(
+            f"report has {len(corners)} corners, the request {len(staged.units)}")
+    for u in staged.units:
+        hits = _match(corners, u)
+        if len(hits) != 1:
+            raise BatchResultError(f"{u.key}: {len(hits)} matching corners in the report")
+        _, _, diags, meas, _ = _corner_fields(hits[0])
+        status = hits[0].get("status")
+        if status not in ("pass", "fail"):
+            why = "; ".join(str(d.get("message", "")) for d in diags)
+            raise BatchResultError(f"{u.key}: corner status {status!r}: {why[:400]}")
+        values = {m["name"]: _finite(m.get("value")) for m in meas}
+        absent = [n for n, _, _ in u.measurements if values.get(n) is None]
+        if absent:
+            raise BatchResultError(f"{u.key}: no finite value for {', '.join(absent)}")
+
+
+def submit_envelope(staged: StagedRequest, cfg: BatchConfig, workdir: Path) -> dict:
+    """Submit a :func:`stage_envelope` request and, once the report passes
+    :func:`check_envelope`, keep it as ``report.json`` beside the request.
+    Raises :class:`BatchError` otherwise; there is no local fallback."""
+    poll = cfg.poll_timeout_s or _corner_bound(staged)
+    report = invoke_klt(staged.path, workdir, cfg,
+                        poll + cfg.wait_for_capacity_s + cfg.client_slack_s,
+                        extra_args=("--portable-paths",))
+    check_envelope(report, staged, cfg)
+    staged.report_path.write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
+    return report
+
+
 def _refuse_duplicate_keys(keys: Sequence[str]) -> None:
     """A result keyed by a name two units share could not be attributed
     back (and a deck-list request's ids are its unit directory names)."""
@@ -1696,7 +1787,8 @@ def _stage_deck_group(units: list[DeckUnit], cfg: BatchConfig, indices: list[int
 # --------------------------------------------------------------------------
 
 
-def invoke_klt(req: Path, outdir: Path, cfg: BatchConfig, timeout_s: float) -> dict:
+def invoke_klt(req: Path, outdir: Path, cfg: BatchConfig, timeout_s: float,
+               *, extra_args: tuple[str, ...] = ()) -> dict:
     """Run ``klt sim`` on ``req`` with the batch backend forced; return the
     parsed report.
 
@@ -1721,7 +1813,7 @@ def invoke_klt(req: Path, outdir: Path, cfg: BatchConfig, timeout_s: float) -> d
         )
     cmd = [exe, "sim", str(req), "-o", str(outdir), "--format", "json",
            "--wait-for-capacity", str(cfg.wait_for_capacity_s),
-           "--backend", BACKEND_BATCH]
+           "--backend", BACKEND_BATCH, *extra_args]
     deadline = time.monotonic() + cfg.max_cap_wait_s
     delay = 60.0
     while True:

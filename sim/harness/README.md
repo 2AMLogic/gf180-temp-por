@@ -715,8 +715,42 @@ out-of-bounds samples from the yield denominator entirely: a yield that reads
 100% by construction. The harness's own `checks` (`report.evaluate_checks`)
 remain the only grading of a fleet run; whether the fleet's grade should join
 them, and what a graded `fail` should then be recorded as, is the submit
-half's open decision (#388). The bounds stay on `--emit-request`: a request
-file states what the fleet would be asked to grade.
+half's open decision. The bounds stay on `--emit-request`: a request file
+states what the fleet would be asked to grade. (`--envelope`, below, is the
+one path that submits them.)
+
+### A committed, limit-graded report (`--envelope`)
+
+`python3 sim/run_corners.py <testbench> --envelope` runs the full PVT grid as
+**one** `klt sim` request on the batch fleet and keeps what came back under
+`sim/<testbench>/records/<record-id>-envelope/`:
+
+| File | Content |
+|------|---------|
+| `request.json` | the submitted request, with every ratified limit and `spec_row` |
+| `body.spice` | the deck body the request names |
+| `report.json` | klt's report: per-corner values, `status` and `margin`, and per measurement `worst_case` (the binding corner) |
+
+```bash
+# dry run: build the request, submit nothing
+python3 sim/run_corners.py por-vth --envelope --emit-request /tmp/por-vth-env
+# submit (add --klt / --klt-pin as for any batch run)
+python3 sim/run_corners.py por-vth --envelope
+```
+
+* One request rather than one per temperature, so `worst_case` covers the whole
+  grid: `corners.temperature_c` lists the temperatures and
+  `corners.temperature_param` rebinds the deck's `.param temp_c`. A grid that is
+  not a full process x supply x temperature product, or whose decks differ in
+  anything else, is refused.
+* klt grades this report against the limits. The harness's own `checks` are not
+  re-evaluated, and no `.md` record is written.
+* A corner that misses a limit is a result: the report is kept and the command
+  exits 1. A refused submit, a runner or PDK mismatch, or a missing, errored or
+  valueless corner keeps nothing and exits 3. There is no local fallback.
+* Only the full mandated PVT matrix is recorded.
+* The per-job ceiling warning klt prints is a serial worst case
+  (`timeout x units`), not a runtime estimate.
 
 Reuse `klt_batch.translate_deck()` / `run_units()` for other `run_deck*`
 callers rather than re-implementing request staging, and
