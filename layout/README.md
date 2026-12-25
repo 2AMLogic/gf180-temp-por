@@ -1579,8 +1579,8 @@ recorded at `layout/reports/temp_por_top/stats.json`):
 ```
 top_cell: temp_por_top
 bbox_um: (-44.25, -394.25) - (910.25, 208.25)  954.5 x 602.5
-area_um2: 402062.0571
-density: 0.6991334901503905
+area_um2: 397192.0895
+density: 0.6906652515166203
 ```
 
 These three measures of block area exclude pads. The target-spec row uses
@@ -1590,7 +1590,7 @@ the top cell's bounding box.
 | --- | ---: | --- |
 | **This cell's bounding-box footprint (the row's measurement convention)** | **954.5 × 602.5 µm = 575 086.25 µm² (0.57508625 mm²)** — 1334.5 × 794.5 µm = 1.060 mm² before the #755 compaction | `stats.json`'s `bbox_um` |
 | Sum of the four sub-cells' own bounding boxes (`bias_core` 437.1 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.005 µm) | 344 196 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward, and `bias_core`'s 1.7 µm when #733 opened room for the `XMPIB` tie post |
-| Drawn-polygon area summed across layers | 402 062.1 µm² ≈ 0.402062 mm² | `stats.json`'s `total.area_um2` |
+| Drawn-polygon area summed across layers | 397 192.1 µm² ≈ 0.397192 mm² | `stats.json`'s `total.area_um2` |
 | Per-contributor split of the footprint | sub-cells 344 196 µm² (59.9 %), guard ring + seam moat 15 347 µm² (2.7 %), rails 6 594 µm² (1.1 %), top-level routing 3 257 µm² (0.6 %), whitespace 205 693 µm² (35.8 %) | `layout/reports/area-breakdown.md` |
 
 The footprint is 1.67× the sum of the sub-cells' own boxes; the gap is

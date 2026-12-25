@@ -239,6 +239,17 @@ COPY_PATHS = [
     "signoff/evidence",
 ]
 
+TESTBENCH_README = "sim/por-brownout-slew/testbench/README.md"
+# The four documentation members the item 9 and 10 inventories list by path
+# only. Spelled out here, not read from inventories.py, so widening the set
+# there is a visible test change.
+DOC_MEMBERS = {
+    "README.md",
+    ".github/workflows/ci.yml",
+    "sim/harness/README.md",
+    TESTBENCH_README,
+}
+
 
 def populate(tmp: Path) -> None:
     """A disposable copy of every file the anchored-evidence audit reads."""
@@ -355,14 +366,133 @@ class AnchoredEvidenceTest(unittest.TestCase):
         ci.write_text(ci.read_text().replace("ciel enable --pdk gf180mcu", "ciel enable"))
         self.assert_fails("ciel")
 
-    def test_hygiene_member_edit_fails(self):
-        with (self.tmp / "README.md").open("a") as f:
-            f.write("\nmore\n")
-        self.assert_fails("README.md", "changed since it was inventoried")
+    def test_pdk_pin_moved_fails(self):
+        # ci.yml carries no digest, so the extracted pin is the only guard.
+        ci = self.tmp / ".github/workflows/ci.yml"
+        pin = inventories._ci_pdk_pin(self.tmp)
+        ci.write_text(ci.read_text().replace(pin, "0" * 40))
+        self.assert_fails("inventory-testbenches.json", "inventory metadata")
+
+    def test_commented_out_pdk_pin_does_not_stand_in_for_the_real_one(self):
+        ci = self.tmp / ".github/workflows/ci.yml"
+        pin = inventories._ci_pdk_pin(self.tmp)
+        real = f"          ciel enable --pdk gf180mcu {pin}\n"
+        ci.write_text(
+            ci.read_text().replace(
+                real, f"          # {real.strip()}\n{real.replace(pin, '0' * 40)}"
+            )
+        )
+        self.assertEqual(inventories._ci_pdk_pin(self.tmp), "0" * 40)
+
+    def test_disabled_ci_command_with_the_text_left_behind_fails(self):
+        # The step name and a trailing comment still mention each command.
+        ci = self.tmp / ".github/workflows/ci.yml"
+        original = ci.read_text()
+        for command, item in (
+            ("python3 signoff/check.py", "item 10"),
+            ("bash sim/selftest.sh --require-pdk", "item 9"),
+            ("python3 design/netlist.py --check", "item 1"),
+        ):
+            run = f"        run: {command}\n"
+            self.assertEqual(original.count(run), 1, command)
+            for disabled in (
+                f"        run: echo skipped  # was: {command}\n",
+                f"        # run: {command}\n        run: 'true'\n",
+                f"        run: |\n          # {command}\n          true\n",
+            ):
+                with self.subTest(command=command, disabled=disabled):
+                    ci.write_text(original.replace(run, disabled))
+                    self.assert_fails(item, command)
+
+    def test_ci_command_in_a_block_scalar_passes(self):
+        ci = self.tmp / ".github/workflows/ci.yml"
+        run = "        run: python3 signoff/check.py\n"
+        ci.write_text(
+            ci.read_text().replace(run, "        run: |\n          python3 signoff/check.py\n")
+        )
+        ok, err = self.run_check()
+        self.assertTrue(ok, err)
 
     def test_license_replaced_fails(self):
         (self.tmp / "LICENSE").write_text("proprietary\n")
         self.assert_fails("Apache")
+
+    # --- path-only documentation members: asserted by text, not by digest ---
+    def append(self, rel, text):
+        with (self.tmp / rel).open("a") as f:
+            f.write(text)
+
+    def replace(self, rel, old, new):
+        path = self.tmp / rel
+        text = path.read_text()
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new))
+
+    def test_path_only_members_are_exactly_the_four_documentation_files(self):
+        self.assertEqual(inventories.PATH_ONLY_MEMBERS, DOC_MEMBERS)
+        listed = set()
+        for item, rel in inventories.ITEM_ARTIFACTS.items():
+            if item in inventories.INVENTORY_BUILDERS:
+                listed |= set(inventories.path_only_members(json.loads((REPO_ROOT / rel).read_text())))
+        self.assertEqual(listed, DOC_MEMBERS)
+
+    def test_prose_edit_to_a_path_only_member_passes(self):
+        for rel in sorted(DOC_MEMBERS):
+            with self.subTest(member=rel):
+                self.append(rel, "\n# a wording edit\n")
+                ok, err = self.run_check()
+                self.assertTrue(ok, err)
+
+    def test_prose_edit_to_a_path_only_member_needs_no_regen(self):
+        written = [inventories.ITEM_ARTIFACTS[i] for i in inventories.INVENTORY_BUILDERS]
+        written += list(inventories.ITEM_ENVELOPES.values()) + [MANIFEST]
+        before = {rel: (self.tmp / rel).read_bytes() for rel in written}
+        for rel in DOC_MEMBERS:
+            self.append(rel, "\n# a wording edit\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(check.regen_anchored_evidence(self.tmp))
+        self.assertEqual({rel: (self.tmp / rel).read_bytes() for rel in written}, before)
+
+    def test_readme_heading_removed_fails(self):
+        self.replace("README.md", "## Simulation", "## Running it")
+        self.assert_fails("README.md", "## Simulation")
+
+    def test_readme_spec_link_removed_fails(self):
+        self.replace("README.md", "spec/target-spec.md", "the spec")
+        self.assert_fails("README.md", "spec/target-spec.md")
+
+    def test_ci_not_running_signoff_check_fails(self):
+        self.replace(".github/workflows/ci.yml", "signoff/check.py", "signoff/gate.py")
+        self.assert_fails("does not run signoff/check.py")
+
+    def test_harness_readme_cold_start_command_removed_fails(self):
+        self.replace("sim/harness/README.md", "python3 sim/run_mc.py", "python3 sim/mc.py")
+        self.assert_fails("sim/harness/README.md", "does not document", "sim/run_mc.py")
+
+    def test_ci_cold_start_command_removed_fails(self):
+        self.replace(".github/workflows/ci.yml", "sim/selftest.sh --require-pdk", "sim/selftest.sh")
+        self.assert_fails(".github/workflows/ci.yml", "does not document")
+
+    def test_path_only_member_delete_fails_naming_it(self):
+        (self.tmp / TESTBENCH_README).unlink()
+        self.assert_fails(TESTBENCH_README, "no longer in the tree")
+
+    def test_hashed_neighbour_of_a_path_only_member_edit_fails(self):
+        rel = "sim/por-brownout-slew/testbench/gen_rung.py"
+        self.append(rel, "# edit\n")
+        self.assert_fails(rel, "changed since it was inventoried")
+
+    def test_hashed_hygiene_member_edit_fails(self):
+        for rel in ("spec/target-spec.md", "LICENSE"):
+            with self.subTest(member=rel):
+                original = (self.tmp / rel).read_bytes()
+                self.append(rel, "\n")
+                self.assert_fails(rel, "changed since it was inventoried")
+                (self.tmp / rel).write_bytes(original)
+
+    def test_new_markdown_in_a_testbench_dir_is_hashed_not_path_only(self):
+        (self.tmp / "sim/por-vth/testbench/README.md").write_text("# notes\n")
+        self.assert_fails("sim/por-vth/testbench/README.md", "absent from the inventory")
 
     # --- item 2: bound directly to the GDS ---
     def test_gds_change_fails(self):
@@ -428,6 +558,43 @@ class AnchoredEvidenceTest(unittest.TestCase):
         self.assert_fails("differs from the envelope derived from the tree")
 
 
+class DiffInventoryTest(unittest.TestCase):
+    """diff_inventory on path-only members: named, and never a digest compare."""
+
+    HASHED = {"path": "a.spice", "sha256": "sha256:aa"}
+    DOC = {"path": "README.md"}
+
+    def diff(self, committed, rebuilt):
+        return inventories.diff_inventory({"files": committed}, {"files": rebuilt})
+
+    def test_unchanged_is_clean(self):
+        self.assertEqual(self.diff([self.HASHED, self.DOC], [self.HASHED, self.DOC]), [])
+
+    def test_removed_path_only_member_is_named(self):
+        self.assertEqual(
+            self.diff([self.HASHED, self.DOC], [self.HASHED]),
+            ["README.md: listed in the inventory but no longer in the tree"],
+        )
+
+    def test_added_path_only_member_is_named(self):
+        self.assertEqual(
+            self.diff([self.HASHED], [self.HASHED, self.DOC]),
+            ["README.md: in the tree but absent from the inventory"],
+        )
+
+    def test_digest_recorded_for_a_path_only_member_is_reported(self):
+        # An inventory written before the member became path-only (or after
+        # it stopped being one) is stale, and says so without calling the
+        # file changed.
+        stale = {"path": "README.md", "sha256": "sha256:bb"}
+        for committed, rebuilt in (([stale], [self.DOC]), ([self.DOC], [stale])):
+            problems = self.diff(committed, rebuilt)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("README.md", problems[0])
+            self.assertIn("digest", problems[0])
+            self.assertNotIn("changed since it was inventoried", problems[0])
+
+
 class RegenTest(unittest.TestCase):
     def test_regen_is_idempotent_and_refuses_failed_audit(self):
         tmp = Path(tempfile.mkdtemp())
@@ -489,7 +656,8 @@ class CitationHashDriftTest(unittest.TestCase):
 
 
 class GraderSelectionTest(unittest.TestCase):
-    """--klt / --klt-pin: the grader is selectable and the warning stays a warning."""
+    """--klt / --klt-pin: the grader is selectable, the read-only gate's
+    warning stays a warning, and --regen refuses every grader but the pin."""
 
     def stub(self, version_line: str) -> str:
         tmp = Path(tempfile.mkdtemp())
@@ -505,6 +673,17 @@ class GraderSelectionTest(unittest.TestCase):
             ret = check.check_toolchain_pin(klt)
         return ret, out.getvalue(), err.getvalue()
 
+    def run_main(self, argv, **patches):
+        """check.main(argv) with stderr captured and `patches` applied to check."""
+        err = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            for name, value in patches.items():
+                stack.enter_context(mock.patch.object(check, name, value))
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            stack.enter_context(contextlib.redirect_stderr(err))
+            ret = check.main(argv)
+        return ret, err.getvalue()
+
     def test_stub_executable_is_used_not_bare_klt(self):
         ret, _, err = self.run_pin_check(self.stub("klt 9.9.9"))
         self.assertIsNone(ret)
@@ -514,7 +693,7 @@ class GraderSelectionTest(unittest.TestCase):
         _, _, err = self.run_pin_check(self.stub("klt 9.9.9"))
         self.assertTrue(err.startswith("warn"))
         self.assertIn("NOT affected", err)
-        self.assertIn("--regen IS pin-sensitive", err)
+        self.assertIn("--regen refuses this grader", err)
         self.assertIn("--klt-pin", err)
 
     def test_match_is_ok_and_silent_on_stderr(self):
@@ -659,6 +838,87 @@ class GraderSelectionTest(unittest.TestCase):
             json.loads(check.TOOLCHAIN.read_text())["klt"]["install"],
             self.FALLBACK_INSTALL,
         )
+
+    # --- --regen writes nothing unless the grader is the pin (#831) ---
+
+    def run_regen_gate(self, klt):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            ok = check.check_regen_grader(klt)
+        return ok, err.getvalue()
+
+    def test_regen_gate_refuses_off_pin_grader_and_names_remedy(self):
+        ok, err = self.run_regen_gate(self.stub("klt 9.9.9"))
+        self.assertFalse(ok)
+        self.assertIn("FAIL --regen needs the pinned grader", err)
+        self.assertIn("'klt 9.9.9'", err)
+        self.assertIn("python3 signoff/check.py --klt-pin --regen", err)
+
+    def test_regen_gate_accepts_the_pinned_grader_silently(self):
+        pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
+        ok, err = self.run_regen_gate(self.stub(pinned))
+        self.assertTrue(ok)
+        self.assertEqual(err, "")
+
+    def test_regen_gate_refuses_when_the_pin_is_unreadable(self):
+        for label, text in (
+            ("missing file", None),
+            ("malformed JSON", "{not json"),
+            ("lacks klt.version", json.dumps({"klt": {}})),
+            *self.WRONG_SHAPE_PAYLOADS,
+        ):
+            with self.subTest(case=label):
+                with mock.patch.object(check, "TOOLCHAIN", self.toolchain(text)):
+                    ok, err = self.run_regen_gate(self.stub("klt 9.9.9"))
+                self.assertFalse(ok)
+                self.assertIn("no readable klt version pin", err)
+                self.assertIn("Nothing was written", err)
+
+    def test_main_regen_refuses_off_pin_before_anything_is_written(self):
+        # Every writer main() can reach is mocked, so a broken gate fails
+        # this test instead of rewriting the working tree's evidence.
+        regen = mock.Mock(return_value=True)
+        grader = mock.Mock(return_value=({}, True))
+        report = mock.MagicMock()
+        ret, err = self.run_main(
+            ["--klt", self.stub("klt 9.9.9"), "--regen"],
+            regen_anchored_evidence=regen,
+            run_grader=grader,
+            REPORT=report,
+        )
+        self.assertEqual(ret, 1)
+        self.assertFalse(regen.called)
+        self.assertFalse(grader.called)
+        report.write_text.assert_not_called()
+        self.assertIn("FAIL --regen needs the pinned grader", err)
+        self.assertIn("python3 signoff/check.py --klt-pin --regen", err)
+
+    def test_main_regen_reaches_the_write_with_the_pinned_grader(self):
+        pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
+        stub = self.stub(pinned)
+        regen = mock.Mock(return_value=True)
+        grader = mock.Mock(return_value=({"tier": "T1"}, True))
+        report = mock.MagicMock()
+        ret, err = self.run_main(
+            ["--klt", stub, "--regen"],
+            regen_anchored_evidence=regen,
+            run_grader=grader,
+            REPORT=report,
+        )
+        self.assertEqual(ret, 0)
+        self.assertEqual(err, "")
+        self.assertTrue(regen.called)
+        self.assertEqual(grader.call_args.args, (stub,))
+        report.write_text.assert_called_once()
+
+    def test_read_only_gate_warns_on_off_pin_grader_without_failing(self):
+        committed = json.loads(check.REPORT.read_text())
+        ret, err = self.run_main(
+            ["--klt", self.stub("klt 9.9.9")], run_grader=lambda klt: (committed, True)
+        )
+        self.assertEqual(ret, 0)
+        self.assertIn("warn grader is 'klt 9.9.9'", err)
+        self.assertNotIn("FAIL", err)
 
 
 class ProseCountTest(unittest.TestCase):

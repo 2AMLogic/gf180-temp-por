@@ -2,7 +2,7 @@
 """Re-grade this block against the klayout-tools T1 checklist, and fail on rot.
 
     python3 signoff/check.py            # the gate CI runs
-    python3 signoff/check.py --regen    # rebuild inventories + rewrite tier-report.json
+    python3 signoff/check.py --regen    # pinned grader only: rebuild + rewrite
 
 `signoff/block-manifest.json` is this block's machine-readable T1 claim and
 `signoff/tier-report.json` is the verdict `klt signoff --manifest` rendered
@@ -51,7 +51,10 @@ all of them (see signoff/README.md, "What the grader cannot check"):
    inventory is complete or whether a file it describes has since changed.
    `signoff/inventories.py` rebuilds each inventory from the live tree and
    `check_anchored_evidence` fails on any changed, missing or newly added
-   member, and on a manifest/envelope/artifact disagreement.
+   member, and on a manifest/envelope/artifact disagreement. Four
+   documentation members (two READMEs under `sim/`, the root README and
+   `ci.yml`) are listed by path and held to text assertions, not to a
+   digest, so a wording edit to one of them is not a change here.
 7. **Quoted LVS counts in the prose match the committed reports.**
    Hand-copied `N devices|nets|pins` aggregates in the live-evidence
    documents drift silently whenever a report is regenerated with new
@@ -1013,15 +1016,27 @@ def klt_install_hint() -> str:
     return "uv tool install --force 'klayout-tools[yield]==0.9.1'"
 
 
+def grader_version(klt: str = "klt") -> str:
+    """What ``klt --version`` prints: the grader's build identity."""
+    proc = subprocess.run([klt, "--version"], capture_output=True, text=True)
+    return proc.stdout.strip() or proc.stderr.strip()
+
+
+def pinned_grader_version() -> str | None:
+    """The ``klt --version`` line signoff/toolchain.json pins, or None if unreadable."""
+    try:
+        return json.loads(TOOLCHAIN.read_text())["klt"]["version"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def check_toolchain_pin(klt: str = "klt") -> None:
     """Warn -- never fail -- when the grader in use is not the pinned one."""
-    try:
-        pinned = json.loads(TOOLCHAIN.read_text())["klt"]["version"]
-    except (OSError, ValueError, KeyError, TypeError):
+    pinned = pinned_grader_version()
+    if pinned is None:
         print(f"warn {TOOLCHAIN.name}: no readable klt version pin", file=sys.stderr)
         return
-    proc = subprocess.run([klt, "--version"], capture_output=True, text=True)
-    actual = proc.stdout.strip() or proc.stderr.strip()
+    actual = grader_version(klt)
     if actual != pinned:
         print(
             f"warn grader is {actual!r}, signoff/toolchain.json pins {pinned!r}.\n"
@@ -1033,8 +1048,8 @@ def check_toolchain_pin(klt: str = "klt") -> None:
             "         a drift failure below is real and can be re-anchored on "
             "this host.\n"
             "       - only a *verdict* difference is pin-sensitive.\n"
-            "       - --regen IS pin-sensitive: it rewrites tier-report.json "
-            "with this grader's build\n"
+            "       - --regen refuses this grader rather than rewrite "
+            "tier-report.json with its build\n"
             "         identity. Run it with the pinned grader instead (installs "
             "nothing host-wide):\n"
             "           python3 signoff/check.py --klt-pin --regen",
@@ -1042,6 +1057,34 @@ def check_toolchain_pin(klt: str = "klt") -> None:
         )
     else:
         print(f"ok   grader is the pinned {actual}")
+
+
+def check_regen_grader(klt: str = "klt") -> bool:
+    """`--regen` writes nothing unless the grader is the pinned one.
+
+    The read-only gate tolerates any grader, but `--regen` stamps the verdict
+    of record with the grader's `build` identity, and `projection()` leaves
+    that block out of the drift comparison -- so a report written by an
+    off-pin grader passes both this gate and CI. Refusing here is what keeps
+    an off-pin `--regen` from putting an unreleased build's stamp in
+    tier-report.json.
+    """
+    pinned = pinned_grader_version()
+    if pinned is None:
+        fail(
+            "--regen needs the pinned grader, but signoff/toolchain.json has no "
+            "readable klt version pin to check it against. Nothing was written."
+        )
+        return False
+    actual = grader_version(klt)
+    if actual == pinned:
+        return True
+    fail(
+        f"--regen needs the pinned grader: {actual!r} is not {pinned!r}, the "
+        "build signoff/toolchain.json pins. Nothing was written.\n"
+        "     Run: python3 signoff/check.py --klt-pin --regen"
+    )
+    return False
 
 
 def run_grader(klt: str = "klt") -> tuple[dict, bool]:
@@ -1221,7 +1264,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help=(
             "rebuild the item 1/2/9/10 inventories and rewrite signoff/tier-report.json from the current tree instead of "
-            "comparing against it"
+            "comparing against it (refuses unless the grader is the pinned one)"
         ),
     )
     pin = parser.add_mutually_exclusive_group()
@@ -1263,6 +1306,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     check_toolchain_pin(klt)
+
+    if args.regen and not check_regen_grader(klt):
+        return 1
 
     if args.regen and not regen_anchored_evidence():
         return 1

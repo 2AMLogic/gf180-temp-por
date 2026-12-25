@@ -73,6 +73,24 @@ the PDK cell's own dimensions and with no margin added to any of them
    (`PNP_FRAME_MARGIN_UM`): `temp_por_top.gds`'s bounding box, every
    sub-cell's bounding box and every floorplan lease are unchanged.
 
+### What the drawn unit does not reproduce
+
+The unit matches the PDK cell on Nwell (21/0), COMP (22/0), Pplus (31/0),
+Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
+
+- **`LVS_BJT` (118/5)** — the PDK cell draws it over the emitter; this build
+  draws none. The PDK's own LVS runset derives the vertical PNP emitter as
+  `pcomp.and(nwell).and(lvs_bjt)` (`bjt_derivations.lvs`), so that runset
+  would extract no `pnp_10p00x10p00` from this layout. The `klt lvs` match
+  recorded here recognises the devices off `DRC_BJT` and says nothing about
+  the PDK runset.
+- **Contacts (33/0)** — the PDK cell fills 594 (400 on the emitter, 194 on
+  the rings). A `temp_core` unit draws 173 (81 and 92); a `bias_core` unit
+  draws 96 (25 and 71). Emitter and ring contact resistance is therefore
+  higher than the PDK cell's; no run here quantifies the effect.
+- **Metal1 (34/0) and pin labels (34/10)** — routing is this block's own,
+  and the cell's labels are not drawn.
+
 ## Alternatives considered
 
 - **Decline the redraw and record the difference** (the route #856 left
@@ -80,7 +98,10 @@ the PDK cell's own dimensions and with no margin added to any of them
   declining record would have had to disclose — a base contact far from the
   emitter and no collector ring, against a model named after a cell that has
   both — is exactly what the model's user would want removed rather than
-  documented.
+  documented. `BJT.2` is also a rule of the PDK's DRC deck: recording the
+  difference would leave the layout failing it, 19 markers that would each
+  need a waiver. The missing `LVS_BJT` above is not of that kind (it raises
+  no marker in `make native-drc`), so it is disclosed rather than redrawn.
 - **Keep the shared well and extend each mark to a ring outside the array**
   — declined. `BJT.3` keeps a mark 0.1 µm off COMP it does not cover, so a
   tail cannot pass the base ring, the interior stripes or a dummy emitter
@@ -123,7 +144,11 @@ the PDK cell's own dimensions and with no margin added to any of them
   item-7 freshness gate fails until the PEX grid is re-run on the batch
   fleet — filed as #861. Every post-layout `sim/` record therefore
   describes the previous extraction; they stay valid for the netlists they
-  name, per `sim/`'s append-only rule.
+  were run on, per `sim/`'s append-only rule. The
+  `sim/*/testbench-postlayout/*.spice` paths those records name are
+  overwritten here, so the netlist a record ran on is no longer at that path
+  in the tree: recover it from git history, starting from the commit the
+  record ID ends with (e.g. `f608aa5`).
 - The interconnect parasitics the extraction carries on `NC`, `NA`, `EC`
   and `ER` move with the redrawn rings (more Metal1 around each emitter),
   so a post-layout re-run should be read as its own record, not as a
