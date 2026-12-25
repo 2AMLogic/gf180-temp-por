@@ -17,7 +17,7 @@ edit by hand. Findings are classified in
 
 | Unmodeled id | Disposition | Native category | Markers | Mapping / reason |
 |---|---|---|---|---|
-| `CO.6a` | run natively | CO.6a | 110 | same id |
+| `CO.6a` | run natively | CO.6a | 0 | same id |
 | `CO.6b` | run natively | CO.6b | 0 | same id |
 | `DF.15a_MV` | not applicable | - | - | no Dualgate (55/0) drawn |
 | `DF.15b_MV` | not applicable | - | - | no Dualgate (55/0) drawn |

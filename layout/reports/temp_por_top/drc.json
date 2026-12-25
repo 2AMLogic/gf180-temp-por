@@ -539,7 +539,7 @@
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.14",
+    "klayout_version": "0.30.12",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -547,10 +547,10 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9",
+      "content_hash": "sha256:48202676df63dea0a1b4eb2f6a2d1fd7a04313ac074536e4d77b7e1510cabfd9",
       "role": "layout"
     },
-    "klayout_version_mismatch": true,
-    "gds_sha256": "fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9"
+    "klayout_version_mismatch": false,
+    "gds_sha256": "48202676df63dea0a1b4eb2f6a2d1fd7a04313ac074536e4d77b7e1510cabfd9"
   }
 }
