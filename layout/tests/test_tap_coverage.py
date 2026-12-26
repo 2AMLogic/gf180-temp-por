@@ -21,6 +21,7 @@ klt.
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import unittest
@@ -31,6 +32,7 @@ LAYOUT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LAYOUT_DIR))
 
 import build_cells as bc  # noqa: E402  (klayout is imported lazily, per-cell)
+import native_drc  # noqa: E402
 
 try:
     import klayout.db as kdb  # noqa: E402
@@ -428,6 +430,51 @@ class BiasCoreTapWiringTest(unittest.TestCase):
             with self.assertRaises(AssertionError) as raised:
                 self.build()
         self.assertIn("DF.13_LV", str(raised.exception))
+
+
+@unittest.skipUnless(kdb is not None, "klayout python module not available")
+class PnpReferenceGeometryTest(unittest.TestCase):
+    def test_marked_units_match_the_pinned_pdk_cell(self):
+        direct = os.environ.get("GF180_PDK_PATH")
+        pdk_root = Path(os.environ.get("PDK_ROOT") or Path.home() / ".ciel")
+        pdk = Path(direct) if direct else pdk_root / "gf180mcuD"
+        sources = pdk / "SOURCES"
+        if not sources.is_file() or sources.read_text().strip() != (
+            f"open_pdks {native_drc.OPEN_PDKS_REV}"
+        ):
+            self.skipTest("pinned open_pdks build is not installed")
+
+        pnp_gds = pdk / "libs.tech/klayout/tech/pymacros/cells/bjt/pnp_10p00x10p00.gds"
+        self.assertEqual(
+            native_drc.sha256(pnp_gds),
+            "sha256:7bd08a2c0ca61a59108bc26c1ebc1d00d3fb339e3d00d19262eb08bb62fd3733",
+        )
+
+        reference = kdb.Layout()
+        reference.read(str(pnp_gds))
+        block = kdb.Layout()
+        block.read(str(LAYOUT_DIR / "cells/temp_por_top.gds"))
+        self.assertEqual(block.dbu, reference.dbu)
+
+        def region(layout, spec):
+            cell = layout.top_cell()
+            return kdb.Region(cell.begin_shapes_rec(layout.layer(*spec))).merged()
+
+        marks = region(block, bc.DRC_BJT)
+        self.assertEqual(marks.count(), 19)
+        reference_mark = region(reference, bc.DRC_BJT)
+        self.assertEqual(reference_mark.count(), 1)
+        reference_center = reference_mark.bbox().center()
+        for layer in (bc.NWELL, bc.COMP, bc.PPLUS, bc.NPLUS, bc.DRC_BJT):
+            expected = region(reference, layer)
+            self.assertFalse(expected.is_empty())
+            actual = region(block, layer)
+            for mark in marks.each():
+                center = mark.bbox().center()
+                with self.subTest(layer=layer, center=str(center)):
+                    offset = center - reference_center
+                    unit = actual & kdb.Region(mark)
+                    self.assertTrue((unit ^ expected.transformed(kdb.Trans(offset))).is_empty())
 
 
 if __name__ == "__main__":

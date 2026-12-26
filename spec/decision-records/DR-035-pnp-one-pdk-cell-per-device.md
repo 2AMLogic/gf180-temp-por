@@ -40,10 +40,18 @@ describe, it was not that.
 
 ## Decision
 
-`layout/build_cells.py` draws every vertical PNP — the nineteen devices and
-`temp_core`'s sixteen dummy units — as the PDK draws `pnp_10p00x10p00`, at
-the PDK cell's own dimensions and with no margin added to any of them
-(`_pnp_shell`, `PNP_*`):
+`layout/build_cells.py` draws 35 units — nineteen vertical PNP devices and
+`temp_core`'s sixteen dummy units — using the well, diffusion, implant and
+`DRC_BJT` dimensions of `pnp_10p00x10p00` (`_pnp_shell`, `PNP_*`). The
+PDK's native LVS deck requires the separate `LVS_BJT` marker, which this
+drawing omits. The details are below.
+
+The reference is the gf180mcuD GDS at DR-032's open_pdks revision
+`f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` with SHA-256
+`7bd08a2c0ca61a59108bc26c1ebc1d00d3fb339e3d00d19262eb08bb62fd3733`.
+`PnpReferenceGeometryTest` checks the reference file and compares its
+geometry to each of the 19 marked units in the committed top cell when the
+pinned PDK is installed.
 
 1. **One well per device.** Each unit draws its own Nwell (±5.9 µm about the
    emitter centre), its n+ base ring inside it (5.32–5.74 µm) and its p+
@@ -111,6 +119,11 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
   existed because a shared well's ring could not reach an inner emitter;
   with a base ring 0.32 µm from every emitter they have no job, and in a
   5 µm or 4 µm gap there is no longer room for both.
+- **Generate the array with `klt gen bjt_array`** — declined for the current
+  gf180mcu generator. It creates one shared base well and an optional
+  array-level collector ring. The individual `DRC_BJT` marks cover the
+  emitter pads, leaving the collector outside them and failing native
+  `BJT.2`.
 - **Close up the empty frame** (`bias_core` shrinks by roughly 13 µm in
   each direction) — deferred. It moves the cell's bounding box, hence the
   floorplan leases and the recorded footprint, which is a change about
@@ -136,7 +149,9 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
   islands (41 in the top cell, from 8), each with its own tap. The ERC
   supply spec gains two tie classes for them (`pnp_dummy_tubs`,
   `pnp_collector_rings`) and its `pnp_base_tubs` tap becomes a boolean (the
-  n+ ring) instead of nine hand-kept boxes.
+  n+ ring) instead of nine hand-kept boxes. `pnp_collector_rings` declares
+  140 boxes in top-cell coordinates, four bands per collector ring. The
+  boxes must be updated if the arrays move or the ring dimensions change.
 - **No post-layout simulation is re-run for this change.** The post-layout
   netlists and the eight `sim/*/testbench-postlayout/` fragments are
   rebuilt from the new extraction; `layout/reports/temp_por_top/pex.json`
