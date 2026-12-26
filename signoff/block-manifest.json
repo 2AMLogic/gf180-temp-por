@@ -30,7 +30,7 @@
     },
     "9": {
       "file": "signoff/evidence/t1-item-9-testbenches.json",
-      "content_hash": "sha256:3888a5d015194557ce82ae1a54f2862f6bb31b584e850e01d4dd01b93723f5ad"
+      "content_hash": "sha256:3a35c21edafd4a2357ab7509a527fcaf4f33f62d99d4b4f0e8efb82c30717471"
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",
@@ -56,69 +56,89 @@
           "por-hysteresis"
         ]
       }
+    ],
+    "5": [
+      {
+        "file": "sim/por-vth/records/20261225-132634-9a4235b-envelope/report.json",
+        "content_hash": "sha256:5be46944dcf00951766a5554a3cf475ea207d344596bda21e67be99c9439966e",
+        "rows": [
+          "por-hysteresis",
+          "por-vth-fall",
+          "por-vth-rise"
+        ]
+      },
+      {
+        "file": "sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/report.json",
+        "content_hash": "sha256:bdeb98b40daa2d58404123f3db36b25e70c882bc55927edb0223ce44b1b7d22c",
+        "rows": [
+          "por-ramp-rate"
+        ]
+      },
+      {
+        "file": "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
+        "content_hash": "sha256:b731459e168203d4f552e2c718727e24fc131f58912cab5e0acee92072baa4d9",
+        "rows": [
+          "temp-accuracy-trimmed"
+        ]
+      }
     ]
   },
   "spec_rows": {
     "5": [
       {
         "id": "iq-total",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
       },
       {
         "id": "por-brownout",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope: the 2.30 mV/us rung of sim/por-brownout-slew/ is the spec's own assembly-level evidence for a dip meeting all three clauses, but its re-assertion check cannot carry the leading row reference without breaking the rung-shift attribution control's recorded run inputs (sim/por-brownout-slew/control/run_rung_shift_attribution.py --report-only), and sim/por-brownout/ itself fails clause (c) at every corner (DR-011) -- tracked in #878"
       },
       {
-        "id": "por-hysteresis",
-        "gap": "no klt sim envelope yet; the por-vth pilot that will cover this row is #388"
+        "id": "por-hysteresis"
       },
       {
         "id": "por-iq",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
       },
       {
-        "id": "por-ramp-rate",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "por-ramp-rate"
       },
       {
         "id": "por-reset-pulse",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
       },
       {
         "id": "por-reset-valid-floor",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
       },
       {
-        "id": "por-vth-fall",
-        "gap": "no klt sim envelope yet; the por-vth pilot that will cover this row is #388"
+        "id": "por-vth-fall"
       },
       {
-        "id": "por-vth-rise",
-        "gap": "no klt sim envelope yet; the por-vth pilot that will cover this row is #388"
+        "id": "por-vth-rise"
       },
       {
-        "id": "temp-accuracy-trimmed",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "temp-accuracy-trimmed"
       },
       {
         "id": "temp-accuracy-untrimmed",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
       },
       {
         "id": "temp-iq",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
       },
       {
         "id": "temp-supply-sensitivity",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
       },
       {
         "id": "temp-trim-strategy",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope: the row states a trim mechanism and its measured LSB and range but no pass/fail limit, and sim/temp-core-designer-check/'s rtrim_lsb_pct / rtrim_range_pct bounds are design-intent windows rather than a ratified target, so there is no limit for an envelope to grade -- tracked in #879"
       },
       {
         "id": "temp-vt-transfer",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
       }
     ],
     "6": [

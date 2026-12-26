@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""``sim/temp-accuracy-vt/build_trimmed_model_run.py`` -- the `model-run`
+envelope producer for ``temp-accuracy-trimmed``.
+
+The envelope is graded by ``klt signoff`` like a ``klt sim`` report: every
+``corners[]`` entry must carry its own ``pass``, and the one measurement must
+be tagged with the row and bounded by the ratified limit. These tests pin the
+corner-id translation, the per-point agreement with ``analyze_derived``'s
+model over a synthetic envelope report, and the fail path.
+
+    python3 -m unittest discover -s sim/tests -t sim/tests -v
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SIM_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SIM_DIR))
+sys.path.insert(0, str(SIM_DIR / "temp-accuracy-vt"))
+
+import analyze_derived  # noqa: E402
+from harness import corners  # noqa: E402
+
+_SPEC = importlib.util.spec_from_file_location(
+    "build_trimmed_model_run", SIM_DIR / "temp-accuracy-vt" / "build_trimmed_model_run.py"
+)
+bm = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(bm)
+
+RECORD_ID = "20990101-000000-abcdef12"
+
+
+def klt_corner_id(process: str, temp: int, vdd: float) -> str:
+    sections = "+".join(corners.CORNERS[process].sections)
+    return f"{sections}/novdd/{temp}C/params:temp_c={temp},vdd_val={vdd:g}"
+
+
+def synthetic_report(vptat_of) -> dict:
+    """A passing envelope report whose per-corner ``vptat_v`` is ``vptat_of(process, temp, vdd)``."""
+    pts = []
+    for process in corners.CORNER_SETS["full"]:
+        for temp in (-40, 25, 27, 125):
+            for vdd in (2.97, 3.3, 3.63):
+                cid = klt_corner_id(process, temp, vdd)
+                pts.append({
+                    "corner_id": cid,
+                    "measurements": [
+                        {"name": "s1.raw_m_vptat_v", "value": vptat_of(process, temp, vdd)},
+                        {"name": "s1.raw_m_vctat_v", "value": 0.65},
+                    ],
+                })
+    return {
+        "status": "pass",
+        "corner_count": len(pts),
+        "corners": pts,
+        "measurements": [{"name": "s1.raw_m_vptat_v", "status": "pass"}],
+        "environment": {"remote": {"job_id": "klt-sim-000000000000"}},
+    }
+
+
+class CornerIdTests(unittest.TestCase):
+    def test_every_bundle_maps_to_the_harness_corner_id(self):
+        for process in corners.CORNER_SETS["full"]:
+            for temp in (-40, 25, 125):
+                for vdd, spelled in ((2.97, "2.97"), (3.3, "3.30"), (3.63, "3.63")):
+                    with self.subTest(process=process, temp=temp, vdd=vdd):
+                        self.assertEqual(
+                            bm.harness_corner_id(klt_corner_id(process, temp, vdd)),
+                            f"{process}_{temp}c_{spelled}v",
+                        )
+
+    def test_an_unknown_shape_is_refused(self):
+        self.assertIsNone(bm.harness_corner_id("tt/novdd/27C"))
+        self.assertIsNone(bm.harness_corner_id("typical+nope/novdd/27C/params:temp_c=27,vdd_val=3.3"))
+
+
+class BuildTests(unittest.TestCase):
+    def build(self, report: dict):
+        tmp = Path(tempfile.mkdtemp())
+        records = tmp / "records"
+        (records / f"{RECORD_ID}-envelope").mkdir(parents=True)
+        (records / f"{RECORD_ID}-envelope" / "report.json").write_text(json.dumps(report))
+        with mock.patch.object(bm, "RECORDS_DIR", records), \
+             mock.patch.object(bm, "REPO_ROOT", tmp):
+            return bm.build(RECORD_ID), records / f"{RECORD_ID}-envelope" / "report.json"
+
+    def test_the_envelope_agrees_with_analyze_derived_point_by_point(self):
+        def vptat_of(process, temp, vdd):
+            # A PTAT that is 0.4 % fast at 125 C and 0.1 % slow at -40 C, per corner.
+            k = 4.308842e-3 * (1.0 + 0.01 * corners.CORNER_SETS["full"].index(process))
+            return k * (temp + 273.15) * (1.0 + (0.004 if temp == 125 else -0.001 if temp == -40 else 0.0))
+
+        report = synthetic_report(vptat_of)
+        envelope, _ = self.build(report)
+        points = bm.envelope_points(report)
+        rows = {
+            r["corner_id"]: r
+            for r in analyze_derived.derive_trimmed(points, analyze_derived.parse_corner_ids(points))
+        }
+        self.assertEqual(envelope["kind"], "model-run")
+        self.assertEqual(envelope["spec_row"], "temp-accuracy-trimmed")
+        self.assertEqual(envelope["corner_count"], 81)
+        self.assertEqual(len(envelope["corners"]), len(rows))
+        for corner in envelope["corners"]:
+            row = rows[corner["corner_id"]]
+            self.assertEqual(corner["value"], row["trimmed_error_c"])
+            self.assertEqual(corner["curvature_c"], row["curvature_c"])
+            self.assertEqual(corner["quant_c"], row["quant_c"])
+            self.assertEqual(corner["status"], "pass" if row["status"] == "PASS" else "fail")
+
+    def test_the_measurement_is_the_row_bounded_by_the_ratified_limit(self):
+        envelope, _ = self.build(synthetic_report(lambda p, t, v: 4.308842e-3 * (t + 273.15)))
+        (m,) = envelope["measurements"]
+        self.assertEqual(m["spec_row"], "temp-accuracy-trimmed")
+        self.assertEqual(m["limits"], {"min": -analyze_derived.TARGET_TRIMMED_C,
+                                       "max": analyze_derived.TARGET_TRIMMED_C})
+        self.assertEqual(m["status"], "pass")
+        self.assertEqual(envelope["status"], "pass")
+        self.assertTrue(all(c["status"] == "pass" for c in envelope["corners"]))
+        worst_abs = max(abs(c["value"]) for c in envelope["corners"])
+        self.assertAlmostEqual(m["worst_case"]["margin"], analyze_derived.TARGET_TRIMMED_C - worst_abs)
+        self.assertLessEqual(m["min"]["value"], m["max"]["value"])
+
+    def test_a_point_outside_the_bound_fails_the_run_and_the_measurement(self):
+        def vptat_of(process, temp, vdd):
+            v = 4.308842e-3 * (temp + 273.15)
+            return v * 1.01 if (process == "ff" and temp == 125 and vdd == 3.63) else v
+
+        envelope, _ = self.build(synthetic_report(vptat_of))
+        self.assertEqual(envelope["status"], "fail")
+        self.assertEqual(envelope["measurements"][0]["status"], "fail")
+        failing = [c for c in envelope["corners"] if c["status"] != "pass"]
+        self.assertEqual([c["corner_id"] for c in failing], ["ff_125c_3.63v"])
+
+    def test_a_missing_value_or_a_non_passing_source_is_refused(self):
+        report = synthetic_report(lambda p, t, v: 1.0)
+        report["corners"][0]["measurements"] = []
+        with self.assertRaises(SystemExit):
+            self.build(report)
+        report = synthetic_report(lambda p, t, v: 1.0)
+        report["status"] = "fail"
+        with self.assertRaises(SystemExit):
+            self.build(report)
+
+    def test_a_record_with_committed_logs_is_the_fallback_source(self):
+        vptat_of = lambda p, t, v: 4.308842e-3 * (t + 273.15)  # noqa: E731
+        tmp = Path(tempfile.mkdtemp())
+        records = tmp / "records"
+        records.mkdir()
+        derived = records / f"{RECORD_ID}-derived.md"
+        derived.write_text("# derived record\n")
+        log_dir = tmp / "corners" / RECORD_ID
+        log_dir.mkdir(parents=True)
+        with mock.patch.object(bm, "RECORDS_DIR", records), \
+             mock.patch.object(bm, "REPO_ROOT", tmp), \
+             mock.patch.object(analyze_derived, "CORNERS_DIR", tmp / "corners"), \
+             mock.patch.object(bm, "log_points", return_value=bm.envelope_points(synthetic_report(vptat_of))) as lp:
+            envelope = bm.build(RECORD_ID)
+        lp.assert_called_once_with(RECORD_ID)
+        self.assertEqual(envelope["source_kind"], "committed raw logs")
+        self.assertEqual(envelope["provenance"]["input"]["content_hash"], bm._sha256(derived))
+        self.assertEqual(envelope["status"], "pass")
+
+    def test_a_record_with_neither_source_is_refused(self):
+        tmp = Path(tempfile.mkdtemp())
+        with mock.patch.object(bm, "RECORDS_DIR", tmp / "records"), \
+             mock.patch.object(bm, "REPO_ROOT", tmp):
+            (tmp / "records").mkdir()
+            with self.assertRaises(SystemExit):
+                bm.build(RECORD_ID)
+
+    def test_the_envelope_cites_the_source_report_by_hash(self):
+        envelope, report_path = self.build(synthetic_report(lambda p, t, v: 4.308842e-3 * (t + 273.15)))
+        source = envelope["source"]
+        self.assertEqual(envelope["provenance"]["input"]["path"], {"path": source, "scope": "repo"})
+        self.assertEqual(envelope["provenance"]["input"]["content_hash"], bm._sha256(report_path))
+        self.assertEqual(report_path.name, "report.json")
+        self.assertIn("analyze_derived.py", envelope["method"])
+
+
+if __name__ == "__main__":
+    unittest.main()

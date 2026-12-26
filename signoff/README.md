@@ -44,7 +44,7 @@ artifact, and there is no partition boundary to declare.
 | 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:fec5706f…`, the hash items 3, 4 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
 | 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:fec5706f…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below, together with the Nwell tap distance (`DF.13_LV`) measured in the same GDS — passing since [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733).** |
 | 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.12, 136/136 nets, 239/239 devices, 5/5 pins, no mismatch in any category (`mismatch_count: 3` counts three `device.geometry_not_compared` warnings, disclosed below), `body_verification.status: verified`. **A freshness caveat is disclosed below.** |
-| 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | The 81-point PVT matrix exists under `sim/*/records/`, but as this repo's own Markdown evidence records — there is no `klt sim` JSON envelope to cite. The manifest already declares `spec_rows."5"` (every `measured`/`derived` row in `evidence/inventory-testbenches.json`, each a gap naming the issue that will cover it: [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388), [#389](https://github.com/2AMLogic/gf180-temp-por/issues/389)); The 0.9.1 grader surfaces the declared gaps as `partial_coverage` (0.8.0 held `no_evidence`); the pin move changed this label only, no evidence moved. |
+| 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | 2 committed `klt sim` envelopes and one `model-run` envelope, cited under `evidence."5"` with the rows their own `spec_row` tags name, covering 5 of the fifteen rows `spec_rows."5"` declares; the rest are declared gaps, each naming its follow-up issue. **Envelopes, rows and gaps are listed in the Item 5 section below.** |
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. See "Item 6" below for why both row sets fail. |
 | 7 | Post-layout verification | **`unmet` / `check_failed`** | `layout/reports/temp_por_top/pex.json`, a `klt pex` report (`--measure-command` mode) on `layout/cells/temp_por_top.gds` against `design/netlist/temp_por_top.spice`: four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 13959 `delta[]` rows, **72 errored** (all `por-brownout`: the schematic leg yields no value for the `s1.treassert`, `s1.trel2` and `s1.trel2_last` cards and for every row derived from them, at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`); the three cell-level rows `por-reset-pulse`, `por-reset-valid-floor` and `temp-trim-strategy` are covered by two further `klt pex` reports, `layout/reports/por_output_chain/pex.json` (162 corner decks, 1944 `delta[]` rows, 0 errored, status `pass`) and `layout/reports/temp_core/pex.json` (216 corner decks, 4320 rows, 0 errored, status `pass`), each graded `met` when cited alone but **not cited by the manifest**, because `klt signoff` accepts exactly one `klt pex` citation for item 7 (a list grades `invalid_evidence`); the one remaining declared gap (`spec_rows."7"`) is `temp-accuracy-trimmed` (derived, not a `.meas`; [#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). **`body_bias.status` is `biased`** (0 unbiased devices: the well taps are drawn); see the item 7 section below. |
 | 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:14a33fbb…`. **Disclosed exceptions below.** |
@@ -638,6 +638,94 @@ PR.
 **`--regen` is not a way to make a failure go away.** It rewrites the verdict
 of record. If it changes a `met` row to `unmet`, the claim genuinely got
 weaker and the table above has to be corrected in the same commit.
+
+## Item 5 — `klt sim` envelopes per ratified row
+
+`spec_rows."5"` declares the fifteen rows that
+`evidence/inventory-testbenches.json` classifies `measured` or `derived`.
+`evidence."5"` cites one passing `klt sim` envelope per row set, each with the
+`rows` its own measurements name, and `klt signoff` re-derives that list from
+the envelope's `spec_row` tags: a row is covered only by a tagged measurement
+that carries limits and passes at every corner. The manifest pins each
+report's `provenance.input.content_hash`, the deck the run simulated, and the
+grader re-hashes the committed `body.spice` against it.
+
+Every envelope is one request over the whole grid, taken with
+`python3 sim/run_corners.py <testbench> --envelope` on the batch backend and
+committed under `sim/<experiment>/records/<record-id>-envelope/` as
+`request.json`, `body.spice` and klt's `report.json`, with a README that
+records the command, the fleet job and the binding corner of each tagged
+measurement. All are schematic netlists.
+
+| Envelope | Grid | Rows covered |
+|---|---|---|
+| `sim/por-vth/records/20261225-132634-9a4235b-envelope/` (the [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388) pilot) | 9 × 3 × 3 | `por-vth-rise`, `por-vth-fall`, `por-hysteresis` |
+| `sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/` | 9 × 3 × 3 | `por-ramp-rate` |
+| `signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json` | 81 | `temp-accuracy-trimmed` |
+
+`temp-accuracy-trimmed` is a `model-run` envelope, the form item 5 accepts for
+a row no single `klt sim` unit can express: the trimmed error relates each
+point's PTAT reading to the same corner's 25 °C reading, and one ngspice run
+has one temperature. `sim/temp-accuracy-vt/build_trimmed_model_run.py` applies
+`analyze_derived.py`'s own 25 °C gain-trim model (the one copy, shared with
+the Monte Carlo path) to the committed raw logs of record
+`20260801-121458-660d016` and writes one `corners[]` entry per non-25 °C
+point; `klt signoff` requires every one to pass. It reproduces the figures the
+spec quotes: −0.346…+0.847 °C, binding at `ff_-40c_3.63v` and
+`res_ff_125c_3.63v`, 81/81 inside ±1.5 °C.
+
+What the envelopes do and do not say:
+
+- **The corner share only.** `temp-accuracy-untrimmed` and
+  `temp-accuracy-trimmed` are `[3σ]` rows; whatever item 5 cites for them
+  bounds the systematic/corner term against the ratified target and says
+  nothing about local mismatch, which is item 6's Monte Carlo evidence and
+  reads far outside the target (DR-029). A passing citation here does not make
+  either row met.
+- **`por-iq` and `iq-total` bounds.** `por-iq` is graded against the spec
+  table's current target, <3.0 µA (DR-018's re-cost from the withdrawn
+  1.0 µA); the two decks that measure it carried the withdrawn 1.0 µA until
+  #389. `iq-total` is an independently ratified ceiling since DR-018, and
+  `temp-accuracy-vt` now bounds its direct released-state measurement at
+  <21 µA, a reading the manifest had reported unchecked.
+- **Retained failures no envelope cites.** `sim/por-brownout/` (0/81: its
+  1 µs dip edge is outside clause (c), DR-011), `sim/por-brownout-spurious/`
+  (0/81, DR-013) and `sim/por-glitch/` (0/81, DR-014) stand as Markdown
+  records. A failing envelope cannot be a coverage citation -- it would grade
+  the whole item `check_failed` -- and none of them measures a ratified bound
+  the row claims.
+
+**Declared gaps: decks that translate, envelopes not yet taken
+([#880](https://github.com/2AMLogic/gf180-temp-por/issues/880)).** Each of these manifests is ready -- the request
+validates under `klt sim --dry-run`, the row tags and bounds are committed,
+and against the local schematic records every check passes -- but every batch
+submit was refused on the fleet's shared vCPU budget during the run that
+produced the envelopes above, and nothing was run locally:
+
+| Testbench | Rows | Grid |
+|---|---|---|
+| `sim/temp-accuracy-vt/` | `temp-vt-transfer`, `temp-accuracy-untrimmed`, `temp-supply-sensitivity`, `temp-iq`, `por-iq`, `iq-total` | 9 × 3 × 4 (the 81 points plus the 25 °C trim-reference plane) |
+| `sim/temp-core-designer-check/` | `temp-vt-transfer`, `temp-accuracy-untrimmed`, `temp-supply-sensitivity`, `temp-iq` | 9 × 3 × 8 temperatures, cell level |
+| `sim/por-output-chain-pulse/` | `por-reset-pulse` | 9 × 3 × 3 |
+| `sim/por-output-chain-floor/` | `por-reset-valid-floor` | 9 × 3 × 3 |
+| `sim/temp-por-top-release/` | `por-iq` | 9 × 3 × 3 |
+
+`temp-accuracy-vt`'s manifest is the one to take first: it carries six of the
+rows above on its own.
+
+**Declared gap: `por-brownout`
+([#878](https://github.com/2AMLogic/gf180-temp-por/issues/878)).** The spec's own assembly-level evidence for a dip
+meeting all three clauses is the 2.30 mV/µs rung of `sim/por-brownout-slew/`
+(81/81), but its re-assertion check cannot be tagged with the row without
+editing the rung's manifest, which is a recorded run input of the rung-shift
+attribution control (`run_rung_shift_attribution.py --report-only` refuses a
+changed input). Re-binding that control is the follow-up's work.
+
+**Declared gap: `temp-trim-strategy`
+([#879](https://github.com/2AMLogic/gf180-temp-por/issues/879)).** The row states a trim mechanism and its measured LSB
+and range but no pass/fail limit; `temp-core-designer-check`'s windows for
+them are design intent, not a ratified target. It needs an operator decision:
+ratify a tolerance, or reclassify the row as a definition.
 
 ## Item 6 — statistical rows, graded against the ratified `[3σ]` basis
 
