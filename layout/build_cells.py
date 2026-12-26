@@ -885,9 +885,9 @@ def _mim_block(
 #: The pinned deck holds Metal5 to 0.28 um because it models only the 6K
 #: MetalTop, on a `53/0` layer this stack does not draw. Metal5 *is* the top
 #: metal here (11K), and the PDK's own deck holds it to 0.44 um width and
-#: 0.46 um space (`MT.1`, `MT.2a`; `make native-drc`). 0.5 clears both, by
-#: 0.06 and 0.04 um, and only as a straight run or a filled L
-#: (:func:`_cap_wire`, #855).
+#: 0.46 um spacing (`MT.1`, `MT.2a`; `make native-drc`). A 0.5 um straight
+#: run or filled L (:func:`_cap_wire`, #855) has 0.06 um of width margin.
+#: Spacing depends on the gap between metal edges.
 CAP_ROUTE_W_UM = 0.5
 #: Side of the free-standing Metal4 "escape island" a MiM top plate's route
 #: lands its second Via4 on (see :data:`VIA4`'s docstring), square. Every
