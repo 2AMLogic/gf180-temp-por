@@ -1090,12 +1090,19 @@ class GraderSelectionTest(unittest.TestCase):
     warning stays a warning, and --regen refuses every grader but the pin."""
 
     def stub(self, version_line: str) -> str:
+        """A stand-in grader that prints ``version_line``, logging every launch
+        beside itself so ``launches`` can count how often it was run."""
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
-        exe = tmp / "klt"
-        exe.write_text(f'#!/bin/sh\necho "{version_line}"\n')
+        exe, log = tmp / "klt", tmp / "launches"
+        exe.write_text(f'#!/bin/sh\necho run >> "{log}"\necho "{version_line}"\n')
         exe.chmod(0o755)
         return str(exe)
+
+    def launches(self, exe: str) -> int:
+        """How many times the stub at ``exe`` has been run."""
+        log = Path(exe).parent / "launches"
+        return len(log.read_text().splitlines()) if log.exists() else 0
 
     def run_pin_check(self, klt):
         out, err = io.StringIO(), io.StringIO()
@@ -1115,8 +1122,11 @@ class GraderSelectionTest(unittest.TestCase):
         return ret, err.getvalue()
 
     def test_stub_executable_is_used_not_bare_klt(self):
-        ret, _, err = self.run_pin_check(self.stub("klt 9.9.9"))
-        self.assertIsNone(ret)
+        (pinned, actual), _, err = self.run_pin_check(self.stub("klt 9.9.9"))
+        self.assertEqual(actual, "klt 9.9.9")
+        self.assertEqual(
+            pinned, json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
+        )
         self.assertIn("'klt 9.9.9'", err)
 
     def test_mismatch_warns_classifies_and_names_remedy(self):
@@ -1129,7 +1139,7 @@ class GraderSelectionTest(unittest.TestCase):
     def test_match_is_ok_and_silent_on_stderr(self):
         pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
         ret, out, err = self.run_pin_check(self.stub(pinned))
-        self.assertIsNone(ret)
+        self.assertEqual(ret, (pinned, pinned))
         self.assertIn("ok   grader is the pinned", out)
         self.assertEqual(err, "")
 
@@ -1237,10 +1247,13 @@ class GraderSelectionTest(unittest.TestCase):
     def test_wrong_shape_toolchain_warns_instead_of_traceback(self):
         for label, text in self.WRONG_SHAPE_PAYLOADS:
             with self.subTest(case=label):
+                stub = self.stub("klt 9.9.9")
                 with mock.patch.object(check, "TOOLCHAIN", self.toolchain(text)):
-                    _, out, err = self.run_pin_check(self.stub("klt 9.9.9"))
+                    ret, _, err = self.run_pin_check(stub)
+                self.assertEqual(ret, (None, None))
                 self.assertTrue(err.startswith("warn"))
                 self.assertIn("no readable klt version pin", err)
+                self.assertEqual(self.launches(stub), 0)
 
     def test_pin_version_raises_on_wrong_shape_so_the_cli_can_format_it(self):
         # Deliberate: a version pin has no last-known literal to fall back to,
@@ -1307,14 +1320,17 @@ class GraderSelectionTest(unittest.TestCase):
     def test_main_regen_refuses_off_pin_before_anything_is_written(self):
         # Every writer main() can reach is mocked, so a broken gate fails
         # this test instead of rewriting the working tree's evidence.
+        stub = self.stub("klt 9.9.9")
         regen = mock.Mock(return_value=True)
         grader = mock.Mock(return_value=({}, True))
         report = mock.MagicMock()
+        pin_reads = mock.Mock(wraps=check.pinned_grader_version)
         ret, err = self.run_main(
-            ["--klt", self.stub("klt 9.9.9"), "--regen"],
+            ["--klt", stub, "--regen"],
             regen_anchored_evidence=regen,
             run_grader=grader,
             REPORT=report,
+            pinned_grader_version=pin_reads,
         )
         self.assertEqual(ret, 1)
         self.assertFalse(regen.called)
@@ -1322,6 +1338,32 @@ class GraderSelectionTest(unittest.TestCase):
         report.write_text.assert_not_called()
         self.assertIn("FAIL --regen needs the pinned grader", err)
         self.assertIn("python3 signoff/check.py --klt-pin --regen", err)
+        self.assertEqual(pin_reads.call_count, 1)
+        self.assertEqual(self.launches(stub), 1)
+
+    def test_main_regen_with_unreadable_pin_refuses_without_probing_the_grader(self):
+        stub = self.stub("klt 9.9.9")
+        regen = mock.Mock(return_value=True)
+        grader = mock.Mock(return_value=({}, True))
+        report = mock.MagicMock()
+        pin_reads = mock.Mock(wraps=check.pinned_grader_version)
+        with mock.patch.object(check, "TOOLCHAIN", self.toolchain(None)):
+            ret, err = self.run_main(
+                ["--klt", stub, "--regen"],
+                regen_anchored_evidence=regen,
+                run_grader=grader,
+                REPORT=report,
+                pinned_grader_version=pin_reads,
+            )
+        self.assertEqual(ret, 1)
+        self.assertIn("warn toolchain.json: no readable klt version pin", err)
+        self.assertIn("FAIL --regen needs the pinned grader", err)
+        self.assertIn("Nothing was written", err)
+        self.assertFalse(regen.called)
+        self.assertFalse(grader.called)
+        report.write_text.assert_not_called()
+        self.assertEqual(pin_reads.call_count, 1)
+        self.assertEqual(self.launches(stub), 0)
 
     def test_main_regen_reaches_the_write_with_the_pinned_grader(self):
         pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
@@ -1329,26 +1371,32 @@ class GraderSelectionTest(unittest.TestCase):
         regen = mock.Mock(return_value=True)
         grader = mock.Mock(return_value=({"tier": "T1"}, True))
         report = mock.MagicMock()
+        pin_reads = mock.Mock(wraps=check.pinned_grader_version)
         ret, err = self.run_main(
             ["--klt", stub, "--regen"],
             regen_anchored_evidence=regen,
             run_grader=grader,
             REPORT=report,
+            pinned_grader_version=pin_reads,
         )
         self.assertEqual(ret, 0)
         self.assertEqual(err, "")
         self.assertTrue(regen.called)
         self.assertEqual(grader.call_args.args, (stub,))
         report.write_text.assert_called_once()
+        self.assertEqual(pin_reads.call_count, 1)
+        self.assertEqual(self.launches(stub), 1)
 
     def test_read_only_gate_warns_on_off_pin_grader_without_failing(self):
         committed = json.loads(check.REPORT.read_text())
+        stub = self.stub("klt 9.9.9")
         ret, err = self.run_main(
-            ["--klt", self.stub("klt 9.9.9")], run_grader=lambda klt: (committed, True)
+            ["--klt", stub], run_grader=lambda klt: (committed, True)
         )
         self.assertEqual(ret, 0)
         self.assertIn("warn grader is 'klt 9.9.9'", err)
         self.assertNotIn("FAIL", err)
+        self.assertEqual(self.launches(stub), 1)
 
 
 class ProseCountTest(unittest.TestCase):

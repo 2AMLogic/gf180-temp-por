@@ -1334,13 +1334,29 @@ def pinned_grader_version() -> str | None:
         return None
 
 
-def check_toolchain_pin(klt: str = "klt") -> None:
-    """Warn -- never fail -- when the grader in use is not the pinned one."""
+def grader_pin_state(klt: str = "klt") -> tuple[str | None, str | None]:
+    """``(pinned, actual)`` grader build identities, from one pin read, one probe.
+
+    ``pinned`` is None when signoff/toolchain.json has no readable klt version
+    pin -- and then ``klt --version`` is not run, so ``actual`` is None too.
+    """
     pinned = pinned_grader_version()
     if pinned is None:
+        return None, None
+    return pinned, grader_version(klt)
+
+
+def check_toolchain_pin(klt: str = "klt") -> tuple[str | None, str | None]:
+    """Warn -- never fail -- when the grader in use is not the pinned one.
+
+    Returns the ``(pinned, actual)`` pair it observed -- ``(None, None)`` when
+    the pin is unreadable -- so ``--regen`` can rule on this same probe rather
+    than read the pin and launch the version command a second time.
+    """
+    pinned, actual = grader_pin_state(klt)
+    if pinned is None:
         print(f"warn {TOOLCHAIN.name}: no readable klt version pin", file=sys.stderr)
-        return
-    actual = grader_version(klt)
+        return None, None
     if actual != pinned:
         print(
             f"warn grader is {actual!r}, signoff/toolchain.json pins {pinned!r}.\n"
@@ -1361,9 +1377,12 @@ def check_toolchain_pin(klt: str = "klt") -> None:
         )
     else:
         print(f"ok   grader is the pinned {actual}")
+    return pinned, actual
 
 
-def check_regen_grader(klt: str = "klt") -> bool:
+def check_regen_grader(
+    klt: str = "klt", observed: tuple[str | None, str | None] | None = None
+) -> bool:
     """`--regen` writes nothing unless the grader is the pinned one.
 
     The read-only gate tolerates any grader, but `--regen` stamps the verdict
@@ -1372,15 +1391,17 @@ def check_regen_grader(klt: str = "klt") -> bool:
     off-pin grader passes both this gate and CI. Refusing here is what keeps
     an off-pin `--regen` from putting an unreleased build's stamp in
     tier-report.json.
+
+    ``observed`` is the pair ``check_toolchain_pin`` returned, so the gate
+    rules on the probe already made; left None, it makes its own.
     """
-    pinned = pinned_grader_version()
+    pinned, actual = observed if observed is not None else grader_pin_state(klt)
     if pinned is None:
         fail(
             "--regen needs the pinned grader, but signoff/toolchain.json has no "
             "readable klt version pin to check it against. Nothing was written."
         )
         return False
-    actual = grader_version(klt)
     if actual == pinned:
         return True
     fail(
@@ -1616,9 +1637,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    check_toolchain_pin(klt)
+    observed = check_toolchain_pin(klt)
 
-    if args.regen and not check_regen_grader(klt):
+    if args.regen and not check_regen_grader(klt, observed):
         return 1
 
     if args.regen and not regen_anchored_evidence():
