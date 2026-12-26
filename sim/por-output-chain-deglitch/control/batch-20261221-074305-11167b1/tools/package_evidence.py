@@ -9,7 +9,7 @@ dwell sweep control).
 
 `stage` builds the committed evidence directory
 ``sim/por-output-chain-deglitch/control/batch-<record-id>/`` from the
-comparison outputs, events and driver scripts, and lays the raw bytes out
+comparison outputs, events and tool scripts, and lays the raw bytes out
 under the DR-030 staging area (``sim/.work/evidence-stage/<slug>/<id>/``):
 per deck the deck as submitted, the raw ngspice log and the corner deck the
 runner executed; per fleet job its request, report and batch receipt.
@@ -41,10 +41,9 @@ CTRL_REL = Path("sim/por-output-chain-deglitch/control")
 SLUG = "por-output-chain-deglitch-dwell"
 COMPARISON_FILES = ("measurements.csv", "jobs.csv", "decks.csv", "summary.json",
                     "tables.md", "printed_table_diffs.json")
-TOOLS = ("grid_driver.py", "resume_driver.py", "dwell_evidence.py", "compare_dwell.py", "package_evidence.py",
+TOOLS = ("dwell_evidence.py", "compare_dwell.py", "package_evidence.py",
          "render_report.py", "cross_check_runs.py", "probe_grouping.py", "dryrun_grouping.py",
-         "run_smoke.sh", "run_smoke_resume.sh", "run_full.sh", "run_full_resume.sh",
-         "run_full_resume2.sh", "fleet_obs.sh")
+         "fleet_obs.sh")
 BATCH = 150
 
 
