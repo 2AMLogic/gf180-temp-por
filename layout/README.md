@@ -836,7 +836,7 @@ Recorded result (`layout/reports/bias_core/`):
 | negative control `topology` | detected (exit 3; `device.unmatched` 1, `topology` 6) |
 | negative control `device-param` | detected (exit 3; `device.property` 5, `topology` 6) |
 | negative control `passive-param` | detected (exit 3; `device.property` 11, `topology` 9) |
-| `klt tap-distance` (klt 0.9.1, per point, 20 µm limit) | **pass** — every point of p+ diffusion outside Poly2 in each Nwell is within 20 µm of an n+ tap in the same well. The maximum is 17.201 µm for the PMOS source/drain diffusion (2 taps) and 5.321 µm for the PNP emitters, each in a well of its own since #856 (it was 14.001 µm on the shared well). Island 1 of the [top-cell report](../signoff/evidence/tap-distance/temp_por_top.tap-distance.json) gives the same maximum as the standalone `bias_core.gds` measurement. |
+| `klt tap-distance` (klt 0.9.1, per point, 20 µm limit) | **pass** — every point of p+ diffusion outside Poly2 in each Nwell is within 20 µm of an n+ tap in the same well. The PMOS source/drain diffusion has two taps and reaches 17.201 µm (island 8), the maximum in both the [top-cell report](../signoff/evidence/tap-distance/temp_por_top.tap-distance.json) and standalone `bias_core.gds`. The PNP emitters reach 5.321 µm, each in its own well since #856 (14.001 µm in the former shared well). |
 
 ### `por_comparator` — the POR threshold comparator (#69, sense divider #91)
 

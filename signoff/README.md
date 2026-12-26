@@ -127,12 +127,11 @@ klt tap-distance layout/cells/temp_por_top.gds \
 
 It exits `0` with `status: pass` and 0 violations. Across all 41 Nwell
 islands, the greatest distance from a point of p+ diffusion outside Poly2 to
-an n+ tap in the same well is 17.201 µm, within the 20 µm `DF.13_LV` limit.
-That is `bias_core`'s PMOS-row Nwell as instanced in the top cell — island
-1 — and it is the one that failed this same measurement before
-[#733](https://github.com/2AMLogic/gf180-temp-por/issues/733) drew what it
-was missing: a tie post beside the cell's deepest PMOS finger. The other 35
-islands are the vertical PNPs, one well each since
+an n+ tap in the same well is 17.201 µm (island 8), within the 20 µm
+`DF.13_LV` limit. This is the `bias_core` PMOS-row Nwell. It failed this
+measurement before [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733)
+added a tie post beside the cell's deepest PMOS finger. Of the 41 islands,
+35 belong to the vertical PNPs, one well each since
 [#856](https://github.com/2AMLogic/gf180-temp-por/issues/856) gave all 19
 active PNPs and 16 dummies the `pnp_10p00x10p00` well and ring geometry. Each
 measures 5.321 µm from emitter centre to base ring. The two shared array

@@ -111,8 +111,9 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
 - **Keep the old geometry and document it** (the route #856 left open).
   Every active mark would still lack substrate p+ and need a `BJT.2`
   waiver. Drawing a well and collector ring per unit clears all 19
-  violations at the existing array pitches. Native DRC accepts the layout
-  without `LVS_BJT`. The consequence for native LVS is documented above.
+  violations at the existing array pitches. With `LVS_BJT` omitted, the
+  native DRC deck reports zero `BJT.*` and `LVS_BJT.*` markers. The
+  consequence for native LVS is documented above.
 - **Keep the shared well and extend each mark to a ring outside the array**
   — declined. `BJT.3` keeps a mark 0.1 µm off COMP it does not cover, so a
   tail cannot pass the base ring, the interior stripes or a dummy emitter
