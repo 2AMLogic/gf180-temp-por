@@ -983,7 +983,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="per-deck timeout on the fleet, seconds")
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args(argv)
-    if args.rebind_manifest:
+    if args.rebind_manifest is not None:
+        # An empty "$REV" must not fall through to a fresh, publishing run.
+        if not args.rebind_manifest.strip():
+            parser.error("--rebind-manifest needs a non-empty revision")
         args.report_only = True
 
     try:
@@ -1073,17 +1076,20 @@ def campaign(args, stage: Path, toolchain, versions: list[Version]) -> int:
         if args.rebind_manifest:
             if (staged / RESULTS_NAME).read_bytes() != (CONTROL_DIR / RESULTS_NAME).read_bytes():
                 raise SystemExit("the report moves under the re-bound manifest; re-run the control instead")
-            receipt.write_text(json.dumps(saved, indent=2, sort_keys=True) + "\n")
+        # The receipt is staged whole and renamed into place, never truncated.
+        publishes_receipt = args.rebind_manifest or not args.report_only
+        if publishes_receipt:
+            new_receipt = saved if args.rebind_manifest else {
+                "inputs": inputs, "files": hashes, "jobs": jobs,
+            }
+            (staged / RUN_NAME).write_text(json.dumps(new_receipt, indent=2, sort_keys=True) + "\n")
         if not args.report_only:
-            (staged / RUN_NAME).write_text(json.dumps(
-                {"inputs": inputs, "files": hashes, "jobs": jobs}, indent=2, sort_keys=True,
-            ) + "\n")
             for rel in hashes:
                 dest = CONTROL_DIR / rel
                 dest.parent.mkdir(exist_ok=True)
                 (staged / rel).replace(dest)
         (staged / RESULTS_NAME).replace(CONTROL_DIR / RESULTS_NAME)
-        if not args.report_only:
+        if publishes_receipt:
             (staged / RUN_NAME).replace(receipt)
         print(f"wrote {CONTROL_DIR / RESULTS_NAME}")
     return 0

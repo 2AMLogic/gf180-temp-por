@@ -26,8 +26,10 @@ bound (<= 0.1 x VDD, `por-reset-valid-floor`) inside the dip at the ratified
 falling slew. The maximum binds at `fs_-40c_3.63v`; the minimum is
 -7.922784e-07 at `ss_-40c_2.97v`, the corner the row names for re-assertion.
 Every reading is within 8e-7 of zero, five orders of magnitude under the
-bound: `RESETn` sits at the dip rail's floor for the whole window at every
-corner.
+bound: `RESETn` reached valid-low at least once during the dip at every corner.
+A window minimum does not show that it stayed there. The window runs from
+20 ms, where the rail begins to fall (`RESETn` is released at 19.9 ms), to
+the end of the dwell.
 
 The deck's four other limited measurements pass as well and carry no row
 tag: `m_resetn_pre_dip_v` (>= 2.8 V, minimum 2.96999 V at `ff_125c_2.97v`),
@@ -55,9 +57,10 @@ The same netlist and testbench, run locally (ngspice 46, open_pdks
 
 The record's binding corner for the tagged check, `fs_-40c_3.63v` at
 -3.619282e-07, is reproduced to 1.1e-9, and its minimum at `ss_-40c_2.97v`
-(-7.717227e-07) to 2.1e-8. The ratio readings are of order 1e-7 to 1e-3, so
-the last column counts digits of noise: the largest difference on any limited
-measurement is 4.49e-4, against a margin of at least 0.05. The fleet's
+(-7.717227e-07) to 2.1e-8. The ratio readings are of order 1e-7 to 1e-3, so the last column counts
+digits of noise. The largest difference on any limited measurement is 1.42e-5
+(`bias_ok_ratio_min_in_dip`), against a margin of at least 0.05; the 4.49e-4
+in the table is on `por_raw_ratio_min_in_dip`, which has no limit. The fleet's
 ngspice build and PDK build differ from the ones that produced the record.
 
 ## Scope

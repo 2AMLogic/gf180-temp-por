@@ -836,6 +836,44 @@ class ReportRegenerationTests(unittest.TestCase):
                 self.assertEqual(receipt.read_bytes(), before)
                 deck.write_text(deck_text)
 
+    def test_rung_shift_rebind_rejects_an_empty_revision(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        for rev in ("", "  "):
+            with self.subTest(rev=rev), \
+                    unittest.mock.patch.object(rsa, "campaign") as campaign, \
+                    unittest.mock.patch.object(rsa.cliutil, "locate_backend_toolchain") as locate, \
+                    contextlib.redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit) as caught:
+                rsa.main(["--rebind-manifest", rev])
+            self.assertEqual(caught.exception.code, 2)
+            campaign.assert_not_called()
+            locate.assert_not_called()
+
+    def test_rung_shift_rebind_interrupted_at_publication_keeps_the_receipt(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        rel = rsa.band.MANIFEST.relative_to(REPO_ROOT).as_posix()
+        consumed = self._consumed_manifest(rsa)
+        receipt = self.out / rsa.RUN_NAME
+        saved = json.loads(receipt.read_text())
+        saved["inputs"][rel] = hashlib.sha256(consumed).hexdigest()
+        receipt.write_text(json.dumps(saved))
+        before = receipt.read_bytes()
+        replace = Path.replace
+
+        def interrupted(src, dest):
+            if Path(dest) == receipt:
+                raise KeyboardInterrupt
+            return replace(src, dest)
+
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
+                unittest.mock.patch.object(rsa, "manifest_at", return_value=consumed), \
+                unittest.mock.patch.object(Path, "replace", interrupted), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                self.assertRaises(KeyboardInterrupt):
+            rsa.main(["--rebind-manifest", "HEAD~1"])
+        self.assertEqual(receipt.read_bytes(), before)
+
     def test_rung_shift_report_rejects_missing_or_mixed_deck_provenance(self):
         rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
         ss, ff = rsa.BINDING_POINTS

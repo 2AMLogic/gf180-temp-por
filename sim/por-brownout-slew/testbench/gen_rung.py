@@ -72,6 +72,10 @@ TESTBENCH_DIR = Path(__file__).resolve().parent
 T_DIP_MS = 20.0  # dip start -- matches sim/por-brownout/, 3 ms margin over
 # sim/temp-por-top-release/'s slowest release (16.95 ms, ss/-40C/3.63V)
 DIP_V = 1.0
+#: spec/target-spec.md#por-brownout clause (c), dVDD/dt|fall,max (mV/us). A
+#: faster rung is characterization only: it is measured against the same limit
+#: but must not tag the row, since its dip is outside the guarantee.
+QUALIFYING_SLEW_MAX_MVUS = 2.30
 T_DWELL_MS = 0.05  # 50 us, sim/por-brownout/'s own qualifying dwell
 NOMINAL_SUPPLY_V = 3.3
 SUPPLY_TOLERANCE = 0.10
@@ -330,6 +334,14 @@ def render_manifest(slew_mvus: float, label: str) -> dict:
         "resetn_floor_in_dip_mv": f"({select('vrst_floor')})*1e3",
     }
 
+    # klt_batch.spec_row_of reads only a LEADING reference, so this prefix is
+    # what makes an envelope count toward the row.
+    row_tag = (
+        "spec/target-spec.md#por-brownout clause (c) -- "
+        if slew_mvus <= QUALIFYING_SLEW_MAX_MVUS
+        else ""
+    )
+
     checks = {
         "resetn_pre_dip_v": {
             "min": 2.8,
@@ -348,8 +360,8 @@ def render_manifest(slew_mvus: float, label: str) -> dict:
         },
         "resetn_ratio_min_in_dip": {
             "max": 0.1,
-            "description": "spec/target-spec.md#por-brownout clause (c) -- "
-            "THE #60 CLAIM ITSELF: RESETn/VDD must reach the spec's "
+            "description": row_tag
+            + "THE #60 CLAIM ITSELF: RESETn/VDD must reach the spec's "
             "own valid-low ratio bound (<=0.1xVDD, spec/target-spec.md#por-reset-"
             "valid-floor) DURING the dip (measured over each supply corner's own "
             "exact literal window, selected by a settled-VDD branch -- see "

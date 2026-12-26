@@ -254,7 +254,10 @@ the check asks `RESETn` to reach valid-low inside it. The check's
 by the **leading** reference of each check's description
 (`klt_batch.spec_row_of`, `sim/harness/README.md`), so a row named only
 later in the prose is not claimed. The other four checks keep their limits
-and carry no tag. That prefix is the whole change to the rung's manifests:
+and carry no tag. `gen_rung.py` writes the prefix only for a rung at or below
+2.30 mV/µs: a faster one (the 3.40 mV/µs example above) keeps the same check
+for characterization but cannot count toward the row. That prefix is the
+whole change to the rung's committed manifests:
 the stimulus, the limits and the spec are as they were, and
 `sim/tests/test_gen_rung.py` still finds both committed manifests equal to
 the generator's output. The envelope it makes possible is
