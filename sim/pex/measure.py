@@ -10,6 +10,14 @@
 `por_output_chain`): the DUT subcircuit, its pin order and the LVS request come
 from that cell, and nothing else changes. The default is `temp_por_top`.
 
+`--print-pins` prints `--cell`'s schematic pin order as the `--pins` value
+above, comma-separated, and exits before any measurement setup:
+
+    python3 sim/pex/measure.py --cell temp_por_top --print-pins
+
+`sim/pex/run_pex.sh` takes `klt pex --pins` from here, so the extraction and
+the extracted leg's header (patch 1 below) read one port list: the schematic's.
+
 `klt pex` runs this twice (schematic leg, extracted leg), appending the
 netlist under measurement as the last argument. For each slug it swaps that
 netlist in as `dut.spice` of the staged `klt sim` requests
@@ -103,9 +111,12 @@ def schematic_pins(cell: str) -> list[str]:
     """Pin order of `.subckt <cell>` in the schematic (the stimulus is positional)."""
     text = (REPO / "design" / "netlist" / f"{cell}.spice").read_text()
     try:
-        return lvs_reference.subckt_ports(text, cell)
+        ports = lvs_reference.subckt_ports(text, cell)
     except lvs_reference.ReferenceError as exc:
         die(f"no `.subckt {cell}` in design/netlist/{cell}.spice ({exc})")
+    if not ports:
+        die(f"`.subckt {cell}` in design/netlist/{cell}.spice has no ports")
+    return ports
 
 
 def lvs_correspondence(klt: str, cell: str) -> dict[str, str]:
@@ -479,19 +490,35 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage-root", type=Path, required=True)
+    ap.add_argument("--stage-root", type=Path)
     ap.add_argument("--cell", default="temp_por_top", help="DUT subcircuit under measurement")
+    ap.add_argument("--print-pins", action="store_true",
+                    help="print --cell's schematic pin order as the `klt pex --pins` value "
+                         "(comma-separated) and exit")
     ap.add_argument("--klt", default=os.environ.get("KLT", "klt"),
                     help="klt used for `klt sim` (must match the batch fleet runner's build)")
     ap.add_argument("--lvs-klt", help="klt used for `klt lvs` (default: --klt)")
-    ap.add_argument("slugs", nargs="+")
-    ap.add_argument("netlist", type=Path)
-    a = ap.parse_args()
+    # The last positional is the netlist klt appends to the measure command.
+    ap.add_argument("positionals", nargs="*", metavar="slug ... netlist")
+    # Intermixed parsing accepts options between positionals, but its two
+    # passes can lose `--`. Keep everything following the terminator literal.
+    argv = sys.argv[1:]
+    terminator = argv.index("--") if "--" in argv else len(argv)
+    a = ap.parse_intermixed_args(argv[:terminator])
+    positionals = a.positionals + argv[terminator + 1:]
+    if a.print_pins:
+        print(",".join(schematic_pins(a.cell)))
+        return 0
+    if a.stage_root is None:
+        ap.error("the following arguments are required: --stage-root")
+    if len(positionals) < 2:
+        ap.error("at least one slug and the netlist are required")
+    *slugs, netlist = positionals
 
     side = os.environ.get("KLT_PEX_SIDE")
     art = Path(os.environ.get("KLT_PEX_ARTIFACTS_DIR", "."))
     backend = os.environ.get("KLT_SIM_BACKEND") or None
-    text = a.netlist.read_text()
+    text = Path(netlist).read_text()
     if side == "extracted":
         text, report = patch_extracted(text, a.lvs_klt or a.klt, a.cell)
         (art / "extracted-patched.spice").write_text(text)
@@ -500,7 +527,7 @@ def main() -> int:
         die(f"KLT_PEX_SIDE={side!r}")
 
     corners: list[dict] = []
-    for slug in a.slugs:
+    for slug in slugs:
         corners += run_leg(a.stage_root.resolve() / slug, art / slug, text, backend, a.klt)
     json.dump({"corners": corners}, sys.stdout)
     return 0

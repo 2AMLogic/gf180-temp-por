@@ -26,15 +26,13 @@ SIM_KLT_VERSION="${SIM_KLT_VERSION:-0.10.0}"
 BACKEND="${PEX_BACKEND:-batch}"
 SLUGS=("$@")
 case "$CELL" in
-  temp_por_top)     DEFAULT_SLUGS=(por-vth por-brownout por-ramp-rate temp-accuracy-vt)
-                    PINS=VDD,VSS,PTAT,CTAT,RESETn ;;
-  temp_core)        DEFAULT_SLUGS=(temp-core-designer-check)
-                    PINS=VDD,VSS,IBIAS,EN,PTAT,CTAT ;;
-  por_output_chain) DEFAULT_SLUGS=(por-output-chain-pulse por-output-chain-floor)
-                    PINS=VDD,VSS,IBIAS,POR_RAW,RESETn ;;
+  temp_por_top)     DEFAULT_SLUGS=(por-vth por-brownout por-ramp-rate temp-accuracy-vt) ;;
+  temp_core)        DEFAULT_SLUGS=(temp-core-designer-check) ;;
+  por_output_chain) DEFAULT_SLUGS=(por-output-chain-pulse por-output-chain-floor) ;;
   *) echo "run_pex.sh: unknown cell $CELL" >&2; exit 2 ;;
 esac
 [ ${#SLUGS[@]} -gt 0 ] || SLUGS=("${DEFAULT_SLUGS[@]}")
+PINS="$(python3 sim/pex/measure.py --cell "$CELL" --print-pins)"
 STAGE=layout/reports/$CELL/pex-requests
 OUT=layout/reports/$CELL/pex.json
 SCRATCH="${PEX_SCRATCH:-/tmp/pex-$CELL}"
