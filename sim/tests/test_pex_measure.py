@@ -273,6 +273,30 @@ class PrintPins(unittest.TestCase):
         self.assertEqual(seen, [("slug", "* schematic leg\n")])
         self.assertEqual(json.loads(out.getvalue()), {"corners": []})
 
+    def test_measurement_options_can_precede_the_appended_netlist(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / "stage"
+            for slug in ("por-vth", "por-brownout"):
+                (stage / slug / "req").mkdir(parents=True)
+            for name in ("dut.spice", "--print-pins"):
+                (root / name).write_text("* schematic leg\n")
+            env = dict(os.environ, KLT_PEX_SIDE="schematic", PEX_REPORT_CACHE="")
+            for args in (
+                    ("por-vth", "--cell", TOP, "dut.spice"),
+                    ("por-vth", "por-brownout", "--cell", TOP, "dut.spice"),
+                    ("por-vth", "--cell", TOP, "por-brownout", "dut.spice"),
+                    ("--", "por-vth", "--print-pins"),
+                    ("por-vth", "--cell", TOP, "--", "--print-pins")):
+                with self.subTest(args=args):
+                    proc = subprocess.run(
+                        [sys.executable, str(REPO / "sim" / "pex" / "measure.py"),
+                         "--stage-root", str(stage), *args],
+                        cwd=root, env=env, capture_output=True, text=True,
+                    )
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    self.assertEqual(json.loads(proc.stdout), {"corners": []})
+
 
 class RunPexLauncher(unittest.TestCase):
     """`sim/pex/run_pex.sh` passes `klt pex --pins` read from the schematic.
@@ -382,14 +406,27 @@ class RunPexLauncher(unittest.TestCase):
             f".subckt {TOP} VDD VSS\n+ PTAT CTAT RESETn VSENSE\n.ends\n")
         self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP], pins)
 
+    def test_commented_headers_pass_only_the_schematic_ports(self):
+        for header in (
+                f".subckt {TOP} VDD VSS PTAT CTAT RESETn; supply first",
+                f".subckt {TOP} VDD VSS ; supply first\n"
+                "+ PTAT CTAT RESETn params: trim = 1 ; defaults"):
+            with self.subTest(header=header):
+                (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
+                    f"{header}\n.ends\n")
+                self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP])
+
     def test_a_portless_subcircuit_stops_before_staging_or_klt_pex(self):
-        (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
-            f".subckt {TOP} trim=1\n.ends\n")
-        proc = self.launch()
-        self.assertEqual(proc.returncode, 2)
-        self.assertIn("has no ports", proc.stderr)
-        self.assertFalse(self.stage_log.exists())
-        self.assertFalse(self.klt_log.exists())
+        for suffix in (" trim=1", " params: trim=1", "\n+ PARAMS: trim = 1",
+                       " ; no ports", ""):
+            with self.subTest(suffix=suffix):
+                (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
+                    f".subckt {TOP}{suffix}\n.ends\n")
+                proc = self.launch()
+                self.assertEqual(proc.returncode, 2)
+                self.assertIn("has no ports", proc.stderr)
+                self.assertFalse(self.stage_log.exists())
+                self.assertFalse(self.klt_log.exists())
 
     def test_a_missing_subcircuit_stops_before_staging_or_klt_pex(self):
         committed = self.tmp / "layout" / "reports" / TOP / "pex.json"

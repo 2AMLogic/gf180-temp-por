@@ -498,18 +498,22 @@ def main() -> int:
     ap.add_argument("--klt", default=os.environ.get("KLT", "klt"),
                     help="klt used for `klt sim` (must match the batch fleet runner's build)")
     ap.add_argument("--lvs-klt", help="klt used for `klt lvs` (default: --klt)")
-    # one positional list, split below: what is required depends on the parsed
-    # mode, and a `--print-pins` after `--` is a filename, not the flag
+    # The last positional is the netlist klt appends to the measure command.
     ap.add_argument("positionals", nargs="*", metavar="slug ... netlist")
-    a = ap.parse_args()
+    # Intermixed parsing accepts options between positionals, but its two
+    # passes can lose `--`. Keep everything following the terminator literal.
+    argv = sys.argv[1:]
+    terminator = argv.index("--") if "--" in argv else len(argv)
+    a = ap.parse_intermixed_args(argv[:terminator])
+    positionals = a.positionals + argv[terminator + 1:]
     if a.print_pins:
         print(",".join(schematic_pins(a.cell)))
         return 0
     if a.stage_root is None:
         ap.error("the following arguments are required: --stage-root")
-    if len(a.positionals) < 2:
+    if len(positionals) < 2:
         ap.error("at least one slug and the netlist are required")
-    *slugs, netlist = a.positionals
+    *slugs, netlist = positionals
 
     side = os.environ.get("KLT_PEX_SIDE")
     art = Path(os.environ.get("KLT_PEX_ARTIFACTS_DIR", "."))

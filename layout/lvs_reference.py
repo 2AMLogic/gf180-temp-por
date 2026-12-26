@@ -919,7 +919,7 @@ def _display_path(path: Path) -> Path:
         return path
 
 
-SUBCKT_RE = re.compile(r"^\.subckt\s+(\S+)\s+(.*)$", re.IGNORECASE)
+SUBCKT_RE = re.compile(r"^\.subckt\s+(\S+)(?:\s+(.*))?$", re.IGNORECASE)
 ENDS_RE = re.compile(r"^\.ends\b", re.IGNORECASE)
 UNIT_RE = re.compile(r"^([0-9.eE+-]+)\s*([a-zA-Z]*)$")
 
@@ -1165,13 +1165,21 @@ def emitter_area_um2(model: str) -> float:
 def subckt_ports(text: str, name: str) -> list[str]:
     """The formal port list of ``.subckt <name> ...`` in ``text``.
 
-    ``key=value`` default parameters on the header are not ports and are
-    dropped, the same way :func:`_parse_cards` drops them on an ``X`` card.
+    The port list ends at ``params:`` or the first parameter assignment.
+    Drop inline comments on physical lines before joining continuations, so
+    a comment on one line cannot hide ports on the next.
     """
+    # ngspice accepts ; and // anywhere, and $ at a token boundary (a $
+    # embedded in a net name is literal). Only the schematic header is read
+    # here; logical_lines also serves KLayout's extracted netlists.
+    text = re.sub(r"(?:;|//|(?<!\S)\$)[^\n]*", "", text)
     for line in logical_lines(text):
         match = SUBCKT_RE.match(line)
         if match and match.group(1) == name:
-            return [t for t in match.group(2).split() if "=" not in t]
+            header = match.group(2) or ""
+            ports = re.split(r"(?:^|\s)(?:params:|\S+\s*=)", header,
+                             maxsplit=1, flags=re.IGNORECASE)[0]
+            return ports.split()
     raise ReferenceError(f"subcircuit {name!r} not found")
 
 
