@@ -3,11 +3,11 @@
 *
 * FROM THE LAYOUT: every device and its dimensions, the whole
 *   topology, and first-order interconnect R/C on 69/69 nets
-*   (sigma 1747.1 fF, of which 2.948 fF is net-to-net coupling).
+*   (sigma 1746.8 fF, of which 2.948 fF is net-to-net coupling).
 *   One star per net: <net> is the hub, <net>__t<k> each device
 *   terminal on it, R<net>_t<k> the arm between them.
 *   klt 0.8.0, deck gf180mcu,
-*   GDS sha256 bb959a85a179b168...
+*   GDS sha256 1d354982983f1643...
 * Net names are the schematic's, restored through klt lvs's own net
 *   correspondence -- match, 69/69 nets, every one paired.
 *
@@ -387,19 +387,19 @@ RPCAS_t6 PCAS__t6 PCAS 373.683935039
 RPCAS_t7 PCAS__t7 PCAS 498.171572437
 RPCAS_t8 PCAS__t8 PCAS 778.32993242
 CPCAS PCAS VSS 5.3717376e-14
-RPG_t0 PG__t0 PG 320.902780337
-RPG_t1 PG__t1 PG 639.83876962
-RPG_t2 PG__t2 PG 80.3339491296
-RPG_t3 PG__t3 PG 604.482472023
-RPG_t4 PG__t4 PG 702.344769559
-RPG_t5 PG__t5 PG 400.951193503
-RPG_t6 PG__t6 PG 145.296402766
-RPG_t7 PG__t7 PG 225.111466153
-RPG_t8 PG__t8 PG 305.609967178
-RPG_t9 PG__t9 PG 575.477002909
-RPG_t10 PG__t10 PG 413.60731277
-RPG_t11 PG__t11 PG 494.513214053
-CPG PG VSS 6.8121083e-14
+RPG_t0 PG__t0 PG 320.813200274
+RPG_t1 PG__t1 PG 639.660158524
+RPG_t2 PG__t2 PG 80.3115238947
+RPG_t3 PG__t3 PG 604.313730643
+RPG_t4 PG__t4 PG 702.148709903
+RPG_t5 PG__t5 PG 400.839267912
+RPG_t6 PG__t6 PG 145.255843251
+RPG_t7 PG__t7 PG 225.04862625
+RPG_t8 PG__t8 PG 305.524656106
+RPG_t9 PG__t9 PG 575.31635841
+RPG_t10 PG__t10 PG 413.491854222
+RPG_t11 PG__t11 PG 494.375170609
+CPG PG VSS 6.7861861e-14
 RPTAT_t0 PTAT__t0 PTAT 153.427176564
 RPTAT_t1 PTAT__t1 PTAT 358.174598143
 RPTAT_t2 PTAT__t2 PTAT 203.478943613
