@@ -375,7 +375,7 @@
       "files": [
         {
           "path": "sim/por-brownout-slew/testbench-postlayout/tb.json",
-          "sha256": "sha256:711ba66fa135108f5b6885f961009fd25507d7ee1049935502ea5b55193b0763"
+          "sha256": "sha256:f14ea0cbedd07234f7c8b537b5b9e6017a686d3ced019e2035d3a650f2d87361"
         },
         {
           "path": "sim/por-brownout-slew/testbench-postlayout/tb_por_brownout_slew_postlayout.spice",
@@ -386,7 +386,7 @@
         },
         {
           "path": "sim/por-brownout-slew/testbench/gen_rung.py",
-          "sha256": "sha256:b9fa22b68ba8ccfee7fd2eccd25124408c2610cd59c14dc80e05218081e6cbd3"
+          "sha256": "sha256:163eb105ef1e651e6dd0b9074c3ed1a36b53049130bc257abb8a254c9c01af25"
         },
         {
           "path": "sim/por-brownout-slew/testbench/stimulus.spice",
@@ -394,7 +394,7 @@
         },
         {
           "path": "sim/por-brownout-slew/testbench/tb.json",
-          "sha256": "sha256:8f676b224462fc6390237b0870892afa3e2505d2d95be281f5880330ca09e941"
+          "sha256": "sha256:c2c67c8d007e08585d9644c58f0bb1f9ce089f8cd4385b04554224e43381db37"
         },
         {
           "path": "sim/por-brownout-slew/testbench/tb_por_brownout_slew.spice",

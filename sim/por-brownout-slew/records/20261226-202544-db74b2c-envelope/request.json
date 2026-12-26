@@ -1,0 +1,307 @@
+{
+  "netlist": "body.spice",
+  "engine": "ngspice",
+  "backend": "batch",
+  "netlist_source": "schematic",
+  "corners": {
+    "temperature_c": [
+      -40.0,
+      27.0,
+      125.0
+    ],
+    "process": [
+      {
+        "name": "typical+res_typical+bjt_typical+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "typical",
+          "res_typical",
+          "bjt_typical",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "ff+res_ff+bjt_ff+diode_ff+moscap_ff+mimcap_ff",
+        "sections": [
+          "ff",
+          "res_ff",
+          "bjt_ff",
+          "diode_ff",
+          "moscap_ff",
+          "mimcap_ff"
+        ]
+      },
+      {
+        "name": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss",
+        "sections": [
+          "ss",
+          "res_ss",
+          "bjt_ss",
+          "diode_ss",
+          "moscap_ss",
+          "mimcap_ss"
+        ]
+      },
+      {
+        "name": "fs+res_typical+bjt_typical+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "fs",
+          "res_typical",
+          "bjt_typical",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "sf+res_typical+bjt_typical+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "sf",
+          "res_typical",
+          "bjt_typical",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "typical+res_ff+bjt_typical+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "typical",
+          "res_ff",
+          "bjt_typical",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "typical+res_ss+bjt_typical+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "typical",
+          "res_ss",
+          "bjt_typical",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "typical+res_typical+bjt_ff+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "typical",
+          "res_typical",
+          "bjt_ff",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "typical+res_typical+bjt_ss+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "typical",
+          "res_typical",
+          "bjt_ss",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      }
+    ],
+    "params": {
+      "vdd_val": [
+        2.97,
+        3.3,
+        3.63
+      ]
+    },
+    "temperature_param": "temp_c"
+  },
+  "measurements": [
+    {
+      "name": "m_resetn_pre_dip_v",
+      "expr": "s1.raw_m_resetn_pre_dip_v",
+      "limits": {
+        "min": 2.8
+      }
+    },
+    {
+      "name": "m_vdd_dip_v",
+      "expr": "s1.raw_m_vdd_dip_v",
+      "limits": {
+        "max": 1.05
+      }
+    },
+    {
+      "name": "m_bias_ok_ratio_min_in_dip",
+      "expr": "s1.raw_m_bias_ok_ratio_min_in_dip",
+      "limits": {
+        "max": 0.5
+      }
+    },
+    {
+      "name": "m_resetn_ratio_min_in_dip",
+      "expr": "s1.raw_m_resetn_ratio_min_in_dip",
+      "limits": {
+        "max": 0.1
+      },
+      "spec_row": "por-brownout"
+    },
+    {
+      "name": "m_por_raw_ratio_min_in_dip",
+      "expr": "s1.raw_m_por_raw_ratio_min_in_dip"
+    },
+    {
+      "name": "m_resetn_ratio_min_overall",
+      "expr": "s1.raw_m_resetn_ratio_min_overall",
+      "limits": {
+        "max": 0.15
+      }
+    },
+    {
+      "name": "m_resetn_floor_in_dip_mv",
+      "expr": "s1.raw_m_resetn_floor_in_dip_mv"
+    }
+  ],
+  "options": {
+    "timeout_s": 300,
+    "keep_artifacts": true,
+    "ngspice_init": [
+      "set num_threads=1",
+      "set numdgt=10",
+      "set noaskquit"
+    ]
+  },
+  "analysis_steps": [
+    {
+      "name": "s1",
+      "analysis": {
+        "kind": "tran",
+        "args": "20u 22.397m"
+      },
+      "measurements": [
+        {
+          "name": "vrst_pre",
+          "spice": ".meas tran vrst_pre find v(resetn) at=19.9m"
+        },
+        {
+          "name": "bok_r",
+          "expr": "v(xdut.bias_ok)/(v(vdd)+0.001)",
+          "intermediate": true
+        },
+        {
+          "name": "rst_r",
+          "expr": "v(resetn)/(v(vdd)+0.001)",
+          "intermediate": true
+        },
+        {
+          "name": "praw_r",
+          "expr": "v(xdut.por_raw)/(v(vdd)+0.001)",
+          "intermediate": true
+        },
+        {
+          "name": "rst_r_min_overall",
+          "spice": ".meas tran rst_r_min_overall min rst_r from=20m to=22.397m"
+        },
+        {
+          "name": "vdd_settled",
+          "spice": ".meas tran vdd_settled find v(vdd) at=19.9m"
+        },
+        {
+          "name": "bok_r_min_hi",
+          "spice": ".meas tran bok_r_min_hi min bok_r from=20m to=21.1935m"
+        },
+        {
+          "name": "rst_r_min_hi",
+          "spice": ".meas tran rst_r_min_hi min rst_r from=20m to=21.1935m"
+        },
+        {
+          "name": "praw_r_min_hi",
+          "spice": ".meas tran praw_r_min_hi min praw_r from=20m to=21.1935m"
+        },
+        {
+          "name": "vrst_floor_hi",
+          "spice": ".meas tran vrst_floor_hi find v(resetn) at=21.1885m"
+        },
+        {
+          "name": "vdd_dip_hi",
+          "spice": ".meas tran vdd_dip_hi find v(vdd) at=21.1685m"
+        },
+        {
+          "name": "bok_r_min_nom",
+          "spice": ".meas tran bok_r_min_nom min bok_r from=20m to=21.05m"
+        },
+        {
+          "name": "rst_r_min_nom",
+          "spice": ".meas tran rst_r_min_nom min rst_r from=20m to=21.05m"
+        },
+        {
+          "name": "praw_r_min_nom",
+          "spice": ".meas tran praw_r_min_nom min praw_r from=20m to=21.05m"
+        },
+        {
+          "name": "vrst_floor_nom",
+          "spice": ".meas tran vrst_floor_nom find v(resetn) at=21.045m"
+        },
+        {
+          "name": "vdd_dip_nom",
+          "spice": ".meas tran vdd_dip_nom find v(vdd) at=21.025m"
+        },
+        {
+          "name": "bok_r_min_lo",
+          "spice": ".meas tran bok_r_min_lo min bok_r from=20m to=20.9065m"
+        },
+        {
+          "name": "rst_r_min_lo",
+          "spice": ".meas tran rst_r_min_lo min rst_r from=20m to=20.9065m"
+        },
+        {
+          "name": "praw_r_min_lo",
+          "spice": ".meas tran praw_r_min_lo min praw_r from=20m to=20.9065m"
+        },
+        {
+          "name": "vrst_floor_lo",
+          "spice": ".meas tran vrst_floor_lo find v(resetn) at=20.9015m"
+        },
+        {
+          "name": "vdd_dip_lo",
+          "spice": ".meas tran vdd_dip_lo find v(vdd) at=20.8815m"
+        },
+        {
+          "name": "raw_m_resetn_pre_dip_v",
+          "expr": "vrst_pre"
+        },
+        {
+          "name": "raw_m_vdd_dip_v",
+          "expr": "vdd_settled gt 3.465 ? vdd_dip_hi : vdd_settled gt 3.135 ? vdd_dip_nom : vdd_dip_lo"
+        },
+        {
+          "name": "raw_m_bias_ok_ratio_min_in_dip",
+          "expr": "vdd_settled gt 3.465 ? bok_r_min_hi : vdd_settled gt 3.135 ? bok_r_min_nom : bok_r_min_lo"
+        },
+        {
+          "name": "raw_m_resetn_ratio_min_in_dip",
+          "expr": "vdd_settled gt 3.465 ? rst_r_min_hi : vdd_settled gt 3.135 ? rst_r_min_nom : rst_r_min_lo"
+        },
+        {
+          "name": "raw_m_por_raw_ratio_min_in_dip",
+          "expr": "vdd_settled gt 3.465 ? praw_r_min_hi : vdd_settled gt 3.135 ? praw_r_min_nom : praw_r_min_lo"
+        },
+        {
+          "name": "raw_m_resetn_ratio_min_overall",
+          "expr": "rst_r_min_overall"
+        },
+        {
+          "name": "raw_m_resetn_floor_in_dip_mv",
+          "expr": "(vdd_settled gt 3.465 ? vrst_floor_hi : vdd_settled gt 3.135 ? vrst_floor_nom : vrst_floor_lo)*1e3"
+        }
+      ]
+    }
+  ],
+  "models": {
+    "pdk": "gf180mcuD",
+    "lib": "libs.tech/ngspice/sm141064.ngspice"
+  }
+}

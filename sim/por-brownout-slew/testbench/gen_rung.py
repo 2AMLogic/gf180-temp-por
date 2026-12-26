@@ -348,7 +348,8 @@ def render_manifest(slew_mvus: float, label: str) -> dict:
         },
         "resetn_ratio_min_in_dip": {
             "max": 0.1,
-            "description": "THE #60 CLAIM ITSELF: RESETn/VDD must reach the spec's "
+            "description": "spec/target-spec.md#por-brownout clause (c) -- "
+            "THE #60 CLAIM ITSELF: RESETn/VDD must reach the spec's "
             "own valid-low ratio bound (<=0.1xVDD, spec/target-spec.md#por-reset-"
             "valid-floor) DURING the dip (measured over each supply corner's own "
             "exact literal window, selected by a settled-VDD branch -- see "

@@ -78,6 +78,30 @@ Report-only rebuilds the history entries named in the receipt, in their
 original first-parent order. Its DUT comes from the last measured commit.
 It verifies the input and file hashes before replacing the results file.
 
+WHAT THIS CONTROL READS FROM ../testbench/tb.json, AND RE-BINDING IT. Two
+things: `options`, written into every deck as its `.options` lines, and the
+two verdict bounds (`checks.resetn_ratio_min_in_dip.max` and
+`checks.bias_ok_ratio_min_in_dip.max`, both through `band.bound_for`).
+Nothing else in the manifest reaches a deck or a verdict. So when the
+manifest changes in its `description`/`claim` prose alone -- as it did when
+`resetn_ratio_min_in_dip` gained the leading `spec/target-spec.md#por-brownout`
+reference that lets a `klt sim` envelope tag that row (#878) -- the
+completed run's decks and logs are exactly what the new manifest produces,
+and re-running ~150 decks would measure nothing new. Re-pin the receipt:
+
+    python3 sim/por-brownout-slew/control/run_rung_shift_attribution.py \
+        --rebind-manifest <commit holding the tb.json the decks were run against>
+
+REV's `tb.json` is the manifest the run consumed. The rebind refuses unless
+that blob's sha256 is the hash the receipt records, the manifest on disk
+equals it with every `description` and `claim` removed, every saved deck
+carries the options the manifest declares, and the report rendered from the
+saved logs under the re-bound receipt is the committed report byte for byte.
+Only then does the receipt's `inputs` take the new hash, and
+`superseded_inputs` keeps the consumed one, so the receipt still says which
+manifest the decks were really run against. A change to anything but prose
+is refused: re-run the control.
+
 The `rsa-` prefix keeps this control's files out of the `a-`/`b-`, `pl-` and
 `na-` namespaces of the three sibling controls.
 
@@ -886,6 +910,56 @@ def verify_hashes(expected: dict, actual: dict) -> None:
             raise SystemExit(f"{name}: differs from the completed attribution run")
 
 
+#: The manifest's free text. No deck and no verdict is built from either.
+MANIFEST_PROSE = ("description", "claim")
+
+
+def manifest_at(rev: str, rel: str) -> bytes:
+    """``tb.json`` as ``rev`` holds it: the bytes a completed run consumed."""
+    try:
+        return subprocess.check_output(["git", "show", f"{rev}:{rel}"], cwd=REPO_ROOT,
+                                       stderr=subprocess.DEVNULL)
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(f"--rebind-manifest {rev}: {rel} is not in that revision") from exc
+
+
+def without_prose(node):
+    """``node`` with every ``description`` and ``claim`` string removed."""
+    if isinstance(node, dict):
+        return {key: without_prose(value) for key, value in node.items()
+                if key not in MANIFEST_PROSE}
+    if isinstance(node, list):
+        return [without_prose(value) for value in node]
+    return node
+
+
+def rebind_manifest(saved: dict, inputs: dict, manifest: dict, rel: str,
+                    rev: str, decks: Path) -> None:
+    """Re-pin the receipt's ``rel`` input to the manifest on disk (#878).
+
+    ``saved`` is the receipt, updated in place. The run consumed the
+    manifest as ``rev`` holds it, so that blob's hash must be the one the
+    receipt records before anything moves. The manifest on disk may differ
+    from it in prose only, and every saved deck must still carry the options
+    it declares -- the retained artifacts, read back against the new input.
+    """
+    consumed = manifest_at(rev, rel)
+    was = hashlib.sha256(consumed).hexdigest()
+    if saved["inputs"].get(rel) != was:
+        raise SystemExit(f"--rebind-manifest {rev}: {rel} there (sha256 {was[:16]}) "
+                         "is not the manifest the completed run consumed")
+    if without_prose(json.loads(consumed)) != without_prose(manifest):
+        raise SystemExit(f"{rel} differs from its {rev} text beyond description and "
+                         "claim; re-run the control instead")
+    wanted = [f".options {option}" for option in manifest["options"]]
+    for deck in sorted(decks.glob(f"{PREFIX}-*.spice")):
+        found = [line for line in deck.read_text().splitlines() if line.startswith(".options")]
+        if found != wanted:
+            raise SystemExit(f"decks/{deck.name}: carries {found}, not the manifest's {wanted}")
+    saved.setdefault("superseded_inputs", {}).setdefault(rel, was)
+    saved["inputs"][rel] = inputs[rel]
+
+
 # --------------------------------------------------------------------------
 # main
 # --------------------------------------------------------------------------
@@ -899,12 +973,18 @@ def main(argv: list[str] | None = None) -> int:
                         help="re-derive the results file from the logs already on disk")
     mode.add_argument("--only", metavar="SUBSTRING",
                       help="save only matching debug decks and logs under batch/debug-*/")
+    mode.add_argument("--rebind-manifest", metavar="REV",
+                      help="report-only, after re-pinning the receipt's tb.json input to the "
+                           "manifest on disk: REV must hold the tb.json the completed run "
+                           "consumed, and the two may differ in description/claim text only")
     parser.add_argument("--jobs", type=int, default=2,
                         help="concurrent local ngspice runs / fleet requests (default 2)")
     parser.add_argument("--timeout", type=int, default=600,
                         help="per-deck timeout on the fleet, seconds")
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args(argv)
+    if args.rebind_manifest:
+        args.report_only = True
 
     try:
         recorded_files = None
@@ -977,6 +1057,9 @@ def campaign(args, stage: Path, toolchain, versions: list[Version]) -> int:
         receipt = CONTROL_DIR / RUN_NAME
         if args.report_only:
             saved = json.loads(receipt.read_text())
+            if args.rebind_manifest:
+                rebind_manifest(saved, inputs, manifest, manifest_rel, args.rebind_manifest,
+                                CONTROL_DIR / "decks")
             verify_hashes(saved["inputs"], inputs)
             jobs = saved["jobs"]
         hashes = campaign_files(variants, staged, replay=args.report_only)
@@ -987,6 +1070,10 @@ def campaign(args, stage: Path, toolchain, versions: list[Version]) -> int:
         report = render_results(manifest, arms, versions, hist_arms, res, jobs, staged)
         (staged / RESULTS_NAME).write_text(report)
         verify_hashes(inputs, {rel: runner.sha256_file(src) for rel, src in sources.items()})
+        if args.rebind_manifest:
+            if (staged / RESULTS_NAME).read_bytes() != (CONTROL_DIR / RESULTS_NAME).read_bytes():
+                raise SystemExit("the report moves under the re-bound manifest; re-run the control instead")
+            receipt.write_text(json.dumps(saved, indent=2, sort_keys=True) + "\n")
         if not args.report_only:
             (staged / RUN_NAME).write_text(json.dumps(
                 {"inputs": inputs, "files": hashes, "jobs": jobs}, indent=2, sort_keys=True,
