@@ -29,9 +29,9 @@
         },
         {
           "layer": "Metal1",
-          "step_area_um2": 24247.081,
-          "cumulative_area_um2": 24579.921,
-          "antenna_ratio": 166.080547,
+          "step_area_um2": 24265.081,
+          "cumulative_area_um2": 24597.921,
+          "antenna_ratio": 166.202169,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -40,8 +40,8 @@
         {
           "layer": "Metal2",
           "step_area_um2": 3068.7392,
-          "cumulative_area_um2": 27648.6602,
-          "antenna_ratio": 186.815272,
+          "cumulative_area_um2": 27666.6602,
+          "antenna_ratio": 186.936893,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -50,8 +50,8 @@
         {
           "layer": "Metal3",
           "step_area_um2": 816.7362,
-          "cumulative_area_um2": 28465.3964,
-          "antenna_ratio": 192.333759,
+          "cumulative_area_um2": 28483.3964,
+          "antenna_ratio": 192.455381,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -60,8 +60,8 @@
         {
           "layer": "Metal4",
           "step_area_um2": 3612.01,
-          "cumulative_area_um2": 32077.4064,
-          "antenna_ratio": 216.739232,
+          "cumulative_area_um2": 32095.4064,
+          "antenna_ratio": 216.860854,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -70,8 +70,8 @@
         {
           "layer": "Metal5",
           "step_area_um2": 2559.4,
-          "cumulative_area_um2": 34636.8064,
-          "antenna_ratio": 234.032476,
+          "cumulative_area_um2": 34654.8064,
+          "antenna_ratio": 234.154097,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -4573,7 +4573,7 @@
     "pdk": null,
     "deck": null,
     "input": {
-      "content_hash": "sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9",
+      "content_hash": "sha256:48bf50922a41c1727fc3e037688079a5e9100a45ae26fd91546f34bc204ff6c2",
       "role": "layout"
     },
     "spec": {

@@ -2808,8 +2808,24 @@ DIVIDER_LEG_SPACE_UM = 1.0
 #: (klayout_tools.decks.gf180mcu's "Drawn resistors" note) finds a real,
 #: unmarked cap there for the contact to land on, instead of more body.
 DIVIDER_CAP_UM = 0.8
-#: Horizontal gap between the divider's three independently-folded strings.
+#: Horizontal gap between two adjacent strings of the divider when no
+#: ``HRES.12b`` spacing applies to the pair (:func:`_hres12b_applies`).
 DIVIDER_STRING_GAP_UM = 6.0
+#: ``HRES.12b`` (open_pdks ``rule_decks/hres.rb``): a single ``RES_MK`` mark
+#: over 15000 um2 with an edge over 80 um long must keep 20 um from every
+#: other ``RES_MK`` edge. A string's mark is its ``r_length`` x ``r_width``
+#: (:func:`_resistor_string`), and ``XRTOP``'s 15795 um2 is 5 % over, so
+#: ``XRTOP`` gets this gap to ``XRBOT`` (#850). The same rule also pairs a
+#: serpentine's long legs with other legs of the same mark within 20 um.
+#: See ``layout/native-drc-triage.md`` for those internal markers.
+HRES12B_MARK_AREA_UM2 = 15_000.0
+HRES12B_SPACE_UM = 20.0
+#: What the three strings and their gaps occupy, from ``XRTOP``'s left edge
+#: to ``XRHYS``'s right edge. 354 um is what they spanned before #850 gave
+#: ``XRTOP`` its 20 um; the last string folds into whatever the others leave
+#: (:func:`_divider_fold`), so the cell's extent -- and the top-level
+#: placement and leases that hang off it -- does not move.
+DIVIDER_SPAN_UM = 354.0
 #: Baseline y for every string's bottom (open) end -- clear of the VSS rail.
 DIVIDER_BASE_Y_UM = -3.5
 
@@ -2856,9 +2872,12 @@ def _divider_resistor_lengths() -> tuple[float, dict[str, float]]:
     return leg_w, lengths
 
 
-def _resistor_leg_plan(length_um: float, leg_w: float) -> tuple[int, float, float]:
+def _resistor_leg_plan(
+    length_um: float, leg_w: float, *, max_width_um: float | None = None
+) -> tuple[int, float, float]:
     """``(legs, leg_len_um, tail_extra_um)`` folding ``length_um`` of a
     ``leg_w``-wide poly resistor into a roughly square zig-zag serpentine
+    -- or, given ``max_width_um``, the tallest one that fits that width --
     whose drawn body AREA -- and so the resistance KLayout's native resistor
     extractor computes (``area / width * sheet_rho``, confirmed directly
     against ``klt`` for this exact construction) -- reconstructs
@@ -2898,6 +2917,12 @@ def _resistor_leg_plan(length_um: float, leg_w: float) -> tuple[int, float, floa
     multiple of the grid: the identity then has an off-grid remainder no
     redistribution can hide, and the plan fails loudly rather than draw a
     string the newer deck would flag.
+
+    A ``max_width_um`` caps the leg count at the widest odd fold that fits
+    (:func:`_string_width`), and the identity is then solved for that leg
+    count, so a narrower string extracts the same resistance, width and
+    length as the roughly square one. A width that does not hold one leg is
+    refused.
     """
     nm = round(1.0 / DBU_UM)  # DBU per micrometre (1000, i.e. a 1 nm grid)
     grid_nm = round(MFG_GRID_UM * nm)  # the manufacturing-grid pitch, in nm
@@ -2910,6 +2935,16 @@ def _resistor_leg_plan(length_um: float, leg_w: float) -> tuple[int, float, floa
     legs = max(1, round(length_um / (target_leg_len_um + DIVIDER_LEG_SPACE_UM)))
     if legs % 2 == 0:
         legs += 1
+    if max_width_um is not None:
+        fitting = math.floor((max_width_um - leg_w) / pitch_um + 1e-9) + 1
+        if fitting < 1:
+            raise ValueError(
+                f"a {leg_w} um leg does not fit the {max_width_um} um allowed "
+                "for this resistor string"
+            )
+        if fitting % 2 == 0:
+            fitting -= 1
+        legs = min(legs, fitting)
 
     # legs * leg_len + tail_extra - 2 * CAP + (legs - 1) * SPACE == length_um
     # (see _resistor_string's marked-area accounting), solved exactly in
@@ -2928,6 +2963,59 @@ def _resistor_leg_plan(length_um: float, leg_w: float) -> tuple[int, float, floa
     leg_len_nm = budget_nm // legs // grid_nm * grid_nm
     tail_extra_nm = budget_nm - leg_len_nm * legs  # a whole grid multiple too
     return legs, leg_len_nm / nm, tail_extra_nm / nm
+
+
+def _string_width(legs: int, leg_w: float) -> float:
+    """Width of the ``legs``-leg string :func:`_resistor_string` draws."""
+    return (legs - 1) * (leg_w + DIVIDER_LEG_SPACE_UM) + leg_w
+
+
+def _hres12b_applies(length_um: float, leg_w: float) -> bool:
+    """Whether ``HRES.12b`` holds a string to :data:`HRES12B_SPACE_UM`: a
+    single ``RES_MK`` mark over 15000 um2 with an edge over 80 um long. A
+    string's mark is ``length_um`` x ``leg_w``, and the legs of any fold
+    that large are about 150 um (:func:`_resistor_leg_plan`), so the area
+    alone decides.
+    """
+    return length_um * leg_w > HRES12B_MARK_AREA_UM2
+
+
+def _divider_fold(
+    lengths: dict[str, float], leg_w: float
+) -> dict[str, tuple[tuple[int, float, float], float]]:
+    """``{name: (leg plan, x)}`` for the divider's strings, in ``lengths``
+    order; ``x`` is a string's left edge, measured from the divider's own.
+
+    Every string folds roughly square, and the gap between two strings is
+    :data:`HRES12B_SPACE_UM` where ``HRES.12b`` applies to either of them,
+    :data:`DIVIDER_STRING_GAP_UM` otherwise. The last string then folds into
+    the width the others leave inside :data:`DIVIDER_SPAN_UM` and closes the
+    span with its right edge, so whatever it does not need stays in the gap
+    before it.
+    """
+    names = list(lengths)
+    plans = {name: _resistor_leg_plan(lengths[name], leg_w) for name in names}
+
+    def gap(left: str, right: str) -> float:
+        if any(_hres12b_applies(lengths[name], leg_w) for name in (left, right)):
+            return HRES12B_SPACE_UM
+        return DIVIDER_STRING_GAP_UM
+
+    last = names[-1]
+    room = DIVIDER_SPAN_UM - sum(
+        _string_width(plans[name][0], leg_w) + gap(name, right)
+        for name, right in zip(names, names[1:])
+    )
+    plans[last] = _resistor_leg_plan(lengths[last], leg_w, max_width_um=room)
+
+    fold: dict[str, tuple[tuple[int, float, float], float]] = {}
+    x = 0.0
+    for name, right in zip(names, names[1:]):
+        fold[name] = (plans[name], x)
+        x += _string_width(plans[name][0], leg_w) + gap(name, right)
+    last_width = _string_width(plans[last][0], leg_w)
+    fold[last] = (plans[last], DIVIDER_SPAN_UM - last_width)
+    return fold
 
 
 def _resistor_string(
@@ -3111,6 +3199,10 @@ def por_comparator(b: CellBuilder) -> None:
     floating-point noise, not merely approximately -- the two functions'
     docstrings explain why that identity is load-bearing for LVS, not
     cosmetic), so no dimension here is retyped from the golden netlist.
+    ``XRTOP``'s mark is over the 15000 um2 at which ``HRES.12b`` asks 20 um
+    to the next ``RES_MK``, so ``XRBOT`` gets that gap and ``XRHYS`` folds
+    taller to keep the divider inside the span it had
+    (:func:`_divider_fold`); the cell's extent does not move (#850).
 
     **The BIAS_OKB inverter is instanced, not re-drawn.** ``MENP``/``MENN``
     already exist as ``por_comparator_bias_okb_inv`` (#16's proof cell, DRC- and
@@ -3187,22 +3279,23 @@ def por_comparator(b: CellBuilder) -> None:
     inv_x1 = inv_x + 2.4  # its Nwell's right edge
 
     # --- sense divider: 3 independently-folded, RES_MK/SAB/Resistor(62,0)
-    # marked poly resistors (#91), side by side starting past the inverter.
+    # marked poly resistors (#91), side by side starting past the inverter
+    # and closing DIVIDER_SPAN_UM (#850).
     div_leg_w, div_lengths = _divider_resistor_lengths()
+    div_x0 = inv_x1 + 6.0
     div_terms: dict[str, dict] = {}
-    cursor_x = inv_x1 + 6.0
-    for name in POR_DIVIDER_RESISTORS:
-        legs, leg_len, tail_extra = _resistor_leg_plan(div_lengths[name], div_leg_w)
+    for name, ((legs, leg_len, tail_extra), dx) in _divider_fold(
+        div_lengths, div_leg_w
+    ).items():
         div_terms[name] = _resistor_string(
             b,
-            cursor_x,
+            div_x0 + dx,
             DIVIDER_BASE_Y_UM,
             leg_w=div_leg_w,
             legs=legs,
             leg_len=leg_len,
             tail_extra=tail_extra,
         )
-        cursor_x = div_terms[name]["x1"] + DIVIDER_STRING_GAP_UM
     div_x1 = max(term["x1"] for term in div_terms.values())
     div_y1 = max(term["y1"] for term in div_terms.values())
 
