@@ -814,6 +814,78 @@ class SimInputFreshnessTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("temp-iq at tt_-40c_2.97v", err)
 
+    def test_flat_reset_pulse_with_consistent_readings_fails_the_grid_check(self):
+        self.cite("por-reset-pulse")
+        values = {"m_tpulse_1x_ms": 5.0, "s1.raw_m_tpulse_1x_ms": 5.0,
+                  "s1.trel1": 0.006001}
+        for corner in self.report["corners"]:
+            for reading in corner["measurements"]:
+                if reading["name"] in values:
+                    reading["value"] = values[reading["name"]]
+                    if reading["margin"] is not None:
+                        reading["margin"] = 4.0  # 5 ms against the 1 ms minimum
+        for summary in self.report["measurements"]:
+            if summary["name"] in values:
+                for field in ("min", "max", "worst_case"):
+                    summary[field]["value"] = values[summary["name"]]
+                if summary["worst_case"]["margin"] is not None:
+                    summary["worst_case"]["margin"] = 4.0
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("tpulse_1x_ms min_spread_pct=15", err)
+        self.assertIn("got 0", err)
+
+    def test_grid_checks_use_the_live_temperature_bench_bounds(self):
+        self.cite("temp-iq")
+        tb = json.loads(self.tb_path.read_bytes())
+        for name in ("vptat_v", "vctat_v"):
+            with self.subTest(name=name):
+                changed = copy.deepcopy(tb)
+                # All per-corner readings and klt limits still pass.
+                changed["checks"][name]["max_spread_pct"] = 50.0
+                self.tb_path.write_text(json.dumps(changed))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn(f"{name} max_spread_pct=50", err)
+
+    def test_archived_reports_must_pass_fleet_acceptance_offline(self):
+        self.cite("por-reset-pulse")
+        remote = self.report["environment"]["remote"]
+        shard = {"job_id": remote["job_id"], "runner_compatibility": "match"}
+        for patch, diagnostic in (
+            ({"models_lib_comparison": {"status": "mismatch"}}, "models_lib_comparison='mismatch'"),
+            ({"runner_models_lib_sha256": "a" * 64}, "a" * 64),
+            ({"runner_compatibility": "mismatch"}, "runner_compatibility='mismatch'"),
+            ({"job_id": ""}, "fleet job identity"),
+            ({"fleet": [shard], "models_lib_comparison": {"status": "mismatch"}},
+             "models_lib_comparison='mismatch'"),
+            ({"fleet": [{**shard, "runner_models_lib_sha256": "b" * 64}]}, "b" * 64),
+        ):
+            with self.subTest(patch=patch):
+                self.report["environment"]["remote"] = {**remote, **patch}
+                self.report_path.write_text(json.dumps(self.report))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn(diagnostic, err)
+
+    def test_replay_compares_archived_model_hashes_without_a_local_pdk(self):
+        env = self.report["environment"]
+        deck = self.report["provenance"]["deck"]
+        with mock.patch.object(check.klt_batch.BatchConfig, "local_model_lib_sha256",
+                               side_effect=AssertionError("offline signoff read the local PDK")):
+            self.assertEqual(self.run_check(), (True, ""))
+            deck["content_hash"] = "sha256:" + "f" * 64
+            self.report_path.write_text(json.dumps(self.report))
+            ok, err = self.run_check()
+            self.assertFalse(ok)
+            self.assertIn("provenance.deck.content_hash", err)
+            del env["models_lib_sha256"]
+            self.report_path.write_text(json.dumps(self.report))
+            ok, err = self.run_check()
+            self.assertFalse(ok)
+            self.assertIn("f" * 64, err)
+
     def test_binding_pulse_reading_missing_despite_consistent_extrema(self):
         self.cite("por-reset-pulse")
         pulse = "m_tpulse_1x_ms"
@@ -897,6 +969,62 @@ class SimInputFreshnessTest(unittest.TestCase):
         with mock.patch.object(check.testbench.Testbench, "required_grid", return_value=grid[::-1]), \
              mock.patch.object(check.klt_batch, "compat_init_lines", side_effect=AssertionError):
             self.assertEqual(self.run_check(), (True, ""))
+
+    def test_replay_preserves_host_init_even_when_it_overlaps_the_deck(self):
+        self.cite("por-reset-pulse")
+        # Stage an actual request using the submitting host's .spiceinit.
+        # The thread and precision lines also come from the harness and deck.
+        home_init = self.root / ".spiceinit"
+        home_init.write_text("set num_threads=1\nset numdgt=10\nset wnflag=1\n")
+        host_lines = check.klt_batch.compat_init_lines(home_init)
+        pdk = check.Pdk(self.root / "pdk", "gf180mcuD", "test")
+        pdk.ngspice_dir.mkdir(parents=True)
+        body_path = self.root / self.report["netlist"]["path"]
+        pdk.design_include.write_text(check.klt_batch.archived_design_include(body_path.read_text()))
+        manifest_tb = json.loads(self.tb_path.read_bytes())
+        changed_tb = {**manifest_tb, "analyses": ["set numdgt=7", *manifest_tb["analyses"]]}
+        self.tb_path.write_text(json.dumps(changed_tb))
+        # The old request lacks the new bench control.
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("request.json options disagrees", err)
+
+        tb = check.testbench.load(self.tb_path)
+        grid = tb.required_grid()
+        with mock.patch.object(check.klt_batch, "compat_init_lines", return_value=host_lines):
+            submitted = check.runner.stage_batch_envelope(
+                tb, pdk, grid, self.root / "decks",
+                check.klt_batch.BatchConfig(pdk, self.root), "submitted",
+            )
+        self.assertEqual(submitted.request["options"]["ngspice_init"],
+                         ["set num_threads=1", "set numdgt=10", "set wnflag=1",
+                          "set noaskquit", "set numdgt=7"])
+        netlist = submitted.path.with_name("body.spice")
+        with mock.patch.object(check.klt_batch, "compat_init_lines", side_effect=AssertionError):
+            replay = check._replay_sim_request(tb, grid, netlist, submitted.request)
+            self.assertEqual(replay.request, submitted.request)
+            # Removing the bench's own command must still change the replay.
+            self.tb_path.write_text(json.dumps(manifest_tb))
+            replay = check._replay_sim_request(check.testbench.load(self.tb_path), grid,
+                                               netlist, submitted.request)
+            self.assertNotEqual(replay.request["options"], submitted.request["options"])
+
+    def test_legacy_replay_with_host_commands_after_the_thread_setting(self):
+        self.cite("por-reset-pulse")
+        request = json.loads(self.request_path.read_bytes())
+        init = request["options"]["ngspice_init"]
+        init.insert(1, "set wnflag=1")
+        tb = check.testbench.load(self.tb_path)
+        body = self.root / self.report["netlist"]["path"]
+        replay = check._replay_sim_request(tb, tb.required_grid(), body, request)
+        self.assertEqual(replay.request["options"], request["options"])
+
+        # If the host supplied the entire deck preamble too, its boundary is
+        # ambiguous in the old format. An explicit host input resolves it.
+        init.remove("set wnflag=1")
+        init.append("set wnflag=1")
+        replay = check._replay_sim_request(tb, tb.required_grid(), body, request, legacy_init=init)
+        self.assertEqual(replay.request["options"], request["options"])
 
     def test_live_stimulus_and_solver_options_must_reproduce_the_staged_deck(self):
         self.cite("por-vth-rise")

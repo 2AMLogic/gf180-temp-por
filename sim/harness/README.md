@@ -112,9 +112,9 @@ naming `sim/README.md` ratifies — and one raw log under
 Override any axis from the command line:
 
 ```bash
-python3 sim/run_corners.py smoke-bias --corner-set mos -j 4
-python3 sim/run_corners.py smoke-bias --corners tt res_ss --temps -40 125
-python3 sim/run_corners.py smoke-bias --supply 5.0 --supply-tol 0.10   # 5 V flavor
+python3 sim/run_corners.py smoke-bias --corner-set mos -j 4 --no-write
+python3 sim/run_corners.py smoke-bias --corners tt res_ss --temps -40 125 --no-write
+python3 sim/run_corners.py smoke-bias --supply 5.0 --supply-tol 0.10 --no-write   # 5 V flavor
 ```
 
 ### Job parallelism (`-j`/`--jobs`)
@@ -181,11 +181,12 @@ would otherwise silently blow through `--timeout` on every point.
 
 **Subsets need a reason.** `sim/README.md` requires every record's *Corner
 matrix run* field to be the full mandated matrix "unless the record states why
-a subset was used". The runner enforces that: if the grid you asked for is
-missing a mandated temperature, a mandated supply, or has fewer than three
-process corners, it refuses to write a record unless you supply
-`--subset-reason '<why>'` (which is copied verbatim into the record), or pass
-`--no-write` because you are only debugging.
+a subset was used". A full record covers every combination of the nine process
+corners (including the four passive corners), the mandated temperatures and supply
+rails, and any additional planes declared by the testbench. If a point is
+missing, give the reason with `--subset-reason '<why>'` to record the subset,
+or use `--no-write` for a debugging run. A submitted `--envelope` requires
+the exact full grid.
 
 ```bash
 # debugging: runs, records nothing
@@ -732,7 +733,7 @@ one path that submits them.)
 | File | Content |
 |------|---------|
 | `request.json` | the submitted request, with every ratified limit and `spec_row` |
-| `body.spice` | the deck body the request names |
+| `body.spice` | the deck body, including the submitting host's ngspice initialization for replay |
 | `report.json` | klt's report: per-corner values, `status` and `margin`, and per measurement `worst_case` (the binding corner) |
 
 ```bash

@@ -110,7 +110,7 @@ sys.path.insert(0, str(REPO_ROOT / "signoff"))
 sys.path.insert(0, str(REPO_ROOT / "sim"))
 
 import inventories  # noqa: E402
-from harness import corners, klt_batch, runner, testbench  # noqa: E402
+from harness import corners, klt_batch, report as sim_report, runner, testbench  # noqa: E402
 from harness.pdk import Pdk  # noqa: E402
 
 SIGNOFF_DIR = REPO_ROOT / "signoff"
@@ -615,18 +615,37 @@ def _current_ceiling_ua(spec: str, row: str) -> float:
     raise ValueError(f"{row}: expected a strict µA ceiling in the ratified Target column")
 
 
+def _legacy_host_init(init: list[str], recorded: list[str] | None) -> tuple[str, ...]:
+    """Recover a legacy request's shortest possible host prefix, or use its recorded input."""
+    if not isinstance(init, list) or runner.THREAD_SETTING not in init:
+        raise ValueError("request.json is missing the harness ngspice thread setting")
+    if recorded is not None:
+        if not isinstance(recorded, list) or not all(isinstance(line, str) for line in recorded):
+            raise ValueError("invalid legacy host_ngspice_init")
+        return tuple(recorded)
+    # Before adding bench analyses the legacy composer always emitted these
+    # two commands. Take only the shortest host prefix that could produce this
+    # preamble after deduplication. Later bench commands must still replay.
+    preamble = ("set numdgt=10", "set noaskquit")
+    for size in range(init.index(runner.THREAD_SETTING) + 1, len(init) + 1):
+        prefix = init[:size]
+        remaining = [line for line in preamble if line not in prefix]
+        if init[size:size + len(remaining)] == remaining:
+            return tuple(prefix)
+    raise ValueError("legacy request is missing the harness ngspice control preamble")
+
+
 def _replay_sim_request(
     tb: testbench.Testbench, grid: list[corners.PvtPoint], netlist: Path, request: dict,
-) -> dict:
-    """Rebuild the envelope with the production composer and the recorded PDK include."""
+    legacy_init: list[str] | None = None,
+) -> klt_batch.StagedRequest:
+    """Rebuild the envelope with its archived PDK include and submitting host settings."""
     body = netlist.read_text()
-    # The harness appends its thread setting after the submitting host's
-    # .spiceinit. Replay that prefix, then let the live bench supply its own
-    # control commands. Signoff must not read the checking host's .spiceinit.
-    init = request["options"]["ngspice_init"]
-    if runner.THREAD_SETTING not in init:
-        raise ValueError("request.json is missing the harness ngspice thread setting")
-    host_init = tuple(init[:init.index(runner.THREAD_SETTING) + 1])
+    host_init = klt_batch.envelope_host_init(body)
+    if host_init is None:
+        host_init = _legacy_host_init(request["options"]["ngspice_init"], legacy_init)
+    if runner.THREAD_SETTING not in host_init:
+        raise ValueError("missing the harness ngspice thread setting in the host initialization")
     with tempfile.TemporaryDirectory(prefix="signoff-envelope-") as tmp:
         scratch = Path(tmp)
         pdk = Pdk(scratch / "pdk", request["models"]["pdk"], "archived design.ngspice")
@@ -652,7 +671,7 @@ def _replay_sim_request(
     for template in dict.fromkeys(unit.body for unit in staged.units):
         live = cards(klt_batch.staged_body(template, netlist.parent))
         if live == archived:
-            return staged.request
+            return staged
         differences.append(list(difflib.unified_diff(archived, live, n=0, lineterm="")))
     diff = min(differences, key=len)
     raise ValueError(f"{netlist.name} disagrees with {tb.experiment}/{tb.directory.name}/tb.json:\n"
@@ -662,7 +681,7 @@ def _replay_sim_request(
 def _verify_sim_request(
     root: Path, report_path: Path, report: dict, entry: dict, tb: testbench.Testbench,
     grid: list[corners.PvtPoint],
-) -> tuple[list[dict], dict[str, float]]:
+) -> tuple[klt_batch.StagedRequest, list[dict], dict[str, float]]:
     """Bind the append-only request to the citation, its deck and the live bench."""
     path = report_path.with_name("request.json")
     data = path.read_bytes()
@@ -673,7 +692,8 @@ def _verify_sim_request(
     if (path.parent / request["netlist"]).resolve() != netlist:
         raise ValueError("request.json and the simulation report name different netlists")
 
-    live = _replay_sim_request(tb, grid, netlist, request)
+    staged = _replay_sim_request(tb, grid, netlist, request, entry.get("host_ngspice_init"))
+    live = staged.request
     manifest = (tb.directory / testbench.MANIFEST_NAME).relative_to(root.resolve())
     # An envelope's axes form a Cartesian product. Submitting the same
     # points in another order changes neither their decks nor their readings.
@@ -720,10 +740,10 @@ def _verify_sim_request(
     for step in request.get("analysis_steps", []):
         requested.extend({**m, "name": f"{step['name']}.{m['name']}"}
                          for m in step["measurements"] if not m.get("intermediate"))
-    return requested, ceilings
+    return staged, requested, ceilings
 
 
-def _verify_measurement(report: dict, indexed: dict, measurement: dict, ceiling: float | None) -> None:
+def _verify_measurement(report: dict, indexed: dict, measurement: dict, ceiling: float | None) -> dict:
     name = measurement["name"]
     row = measurement.get("spec_row")
     limits = measurement["limits"] or {}
@@ -748,13 +768,18 @@ def _verify_measurement(report: dict, indexed: dict, measurement: dict, ceiling:
         if reading["status"] != "pass":
             raise ValueError(f"{location}: {name} reading has status {reading['status']!r}")
 
-    for label, extreme in (("min", min(values.values())), ("max", max(values.values()))):
+    stats = sim_report.summarize_samples([(value, cid) for cid, value in values.items()])
+    for label in ("min", "max"):
+        extreme = stats[label]
         recorded = measurement[label]
         if recorded["value"] != extreme or values.get(recorded["corner_id"]) != extreme:
             raise ValueError(f"{name}: reported {label} disagrees with per-corner readings")
+    return stats
 
 
-def _verify_cited_measurements(report: dict, indexed: dict, requested: list[dict], ceilings: dict) -> None:
+def _verify_cited_measurements(
+    report: dict, indexed: dict, requested: list[dict], ceilings: dict, checks: dict,
+) -> None:
     """Verify each requested result, including untagged guards and their step readings."""
     summaries = {}
     for summary in report["measurements"]:
@@ -762,6 +787,7 @@ def _verify_cited_measurements(report: dict, indexed: dict, requested: list[dict
         if name in summaries:
             raise ValueError(f"duplicate report measurement {name}")
         summaries[name] = summary
+    spreads = {}
     for expected in requested:
         name = expected["name"]
         if name not in summaries:
@@ -770,10 +796,16 @@ def _verify_cited_measurements(report: dict, indexed: dict, requested: list[dict
         row = expected.get("spec_row")
         if (summary.get("spec_row"), summary["limits"]) != (row, expected.get("limits")):
             raise ValueError(f"{name}: reported row or limits disagree with request.json")
-        _verify_measurement(report, indexed, summary, ceilings.get(row))
+        stats = _verify_measurement(report, indexed, summary, ceilings.get(row))
+        spreads[name] = stats["spread_pct"]
     for name, summary in summaries.items():
         if summary.get("limits") or summary.get("spec_row"):
             raise ValueError(f"{name}: report claims a check absent from request.json")
+    for name, spec in checks.items():
+        for failure in sim_report.spread_failures(name, spec, spreads.get(f"m_{name}")):
+            value = failure["value"]
+            observed = "n/a" if value is None else f"{value:g}%"
+            raise ValueError(f"{name} {failure['kind']}={failure['limit']:g}%: got {observed} over the PVT grid")
 
 
 def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
@@ -799,8 +831,9 @@ def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
             tb = _verify_sim_closure(root, report, entry["content_hash"])
             grid = tb.required_grid()
             indexed = corners.index_envelope_corners(report, grid)
-            requested, ceilings = _verify_sim_request(root, report_path, report, entry, tb, grid)
-            _verify_cited_measurements(report, indexed, requested, ceilings)
+            staged, requested, ceilings = _verify_sim_request(root, report_path, report, entry, tb, grid)
+            _verify_cited_measurements(report, indexed, requested, ceilings, tb.checks)
+            klt_batch.check_envelope(report, staged, cfg=None)
         except (OSError, KeyError, ValueError, TypeError, AttributeError, klt_batch.BatchError) as exc:
             fail(f"item 5 citation {rel!r}: {exc}")
             ok = False

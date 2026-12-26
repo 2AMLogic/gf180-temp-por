@@ -34,7 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  python3 sim/run_corners.py por-vth --emit-request /tmp/por-vth-req\n"
             "  python3 sim/run_corners.py smoke-bias --corners tt --temps 27 \\\n"
             "      --subset-reason 'debugging convergence, not evidence'\n"
-            "  python3 sim/run_corners.py smoke-bias --corner-set mos -j 4\n"
+            "  python3 sim/run_corners.py smoke-bias --corner-set mos -j 4 --no-write\n"
             "  python3 sim/run_corners.py --list\n"
             "  python3 sim/run_corners.py --check-env\n"
         ),

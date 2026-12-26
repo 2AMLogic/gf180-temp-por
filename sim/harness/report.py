@@ -116,29 +116,33 @@ def allocate_record_id(
         when += _dt.timedelta(seconds=1)
 
 
+def summarize_samples(samples: list[tuple[float, str]]) -> dict:
+    """Summarize one measurement's (value, corner ID) samples."""
+    if not samples:
+        return {"n": 0}
+    values = [v for v, _ in samples]
+    lo_value, lo_at = min(samples, key=lambda s: s[0])
+    hi_value, hi_at = max(samples, key=lambda s: s[0])
+    mean = sum(values) / len(values)
+    spread_pct = (hi_value - lo_value) / abs(mean) * 100.0 if mean else None
+    return {
+        "n": len(values),
+        "min": lo_value,
+        "min_at": lo_at,
+        "max": hi_value,
+        "max_at": hi_at,
+        "mean": mean,
+        "spread_pct": spread_pct,
+    }
+
+
 def summarize(results: list[PointResult], measure_names: list[str]) -> dict:
     """Min / max / mean / spread of each measurement across the PVT grid."""
     summary: dict[str, dict] = {}
     ok = [r for r in results if r.status == "ok"]
     for name in measure_names:
         samples = [(r.measurements[name], r.point.corner_id) for r in ok if name in r.measurements]
-        if not samples:
-            summary[name] = {"n": 0}
-            continue
-        values = [v for v, _ in samples]
-        lo_value, lo_at = min(samples, key=lambda s: s[0])
-        hi_value, hi_at = max(samples, key=lambda s: s[0])
-        mean = sum(values) / len(values)
-        spread_pct = (hi_value - lo_value) / abs(mean) * 100.0 if mean else None
-        summary[name] = {
-            "n": len(values),
-            "min": lo_value,
-            "min_at": lo_at,
-            "max": hi_value,
-            "max_at": hi_at,
-            "mean": mean,
-            "spread_pct": spread_pct,
-        }
+        summary[name] = summarize_samples(samples)
     return summary
 
 
@@ -177,33 +181,39 @@ def evaluate_checks(
                             "at": result.point.corner_id,
                         }
                     )
-        # Grid-level spread checks. max_spread_pct is the usual "this must be
-        # stable over PVT" assertion; min_spread_pct is its inverse and exists
-        # to prove the harness is actually *moving* the corner -- a measurement
-        # that is supposed to be strongly PVT-sensitive but comes back flat
-        # means .temp / .lib never took effect.
-        for kind, limit in (
-            ("max_spread_pct", spec.get("max_spread_pct")),
-            ("min_spread_pct", spec.get("min_spread_pct")),
-        ):
-            if limit is None:
-                continue
-            observed = (summary.get(name) or {}).get("spread_pct")
-            violated = (
-                observed is None
-                or (kind == "max_spread_pct" and observed > limit)
-                or (kind == "min_spread_pct" and observed < limit)
+        failures.extend(spread_failures(name, spec, (summary.get(name) or {}).get("spread_pct")))
+    return failures
+
+
+def spread_failures(name: str, spec: dict, observed: float | None) -> list[dict]:
+    """Evaluate a measurement's grid-wide bounds on its observed spread."""
+    failures = []
+    # Grid-level spread checks. max_spread_pct is the usual "this must be
+    # stable over PVT" assertion; min_spread_pct is its inverse and exists
+    # to prove the harness is actually *moving* the corner -- a measurement
+    # that is supposed to be strongly PVT-sensitive but comes back flat
+    # means .temp / .lib never took effect.
+    for kind, limit in (
+        ("max_spread_pct", spec.get("max_spread_pct")),
+        ("min_spread_pct", spec.get("min_spread_pct")),
+    ):
+        if limit is None:
+            continue
+        violated = (
+            observed is None
+            or (kind == "max_spread_pct" and observed > limit)
+            or (kind == "min_spread_pct" and observed < limit)
+        )
+        if violated:
+            failures.append(
+                {
+                    "measurement": name,
+                    "kind": kind,
+                    "limit": limit,
+                    "value": observed,
+                    "at": "grid",
+                }
             )
-            if violated:
-                failures.append(
-                    {
-                        "measurement": name,
-                        "kind": kind,
-                        "limit": limit,
-                        "value": observed,
-                        "at": "grid",
-                    }
-                )
     return failures
 
 

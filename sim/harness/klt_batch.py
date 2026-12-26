@@ -537,6 +537,8 @@ class BatchUnit:
     #: corner rawfile rather than scalar ``measurements`` (empty then). None
     #: for every other deck.
     trace: TraceSpec | None = None
+    #: The host input to the first-occurrence merge that produced init.
+    host_init: tuple[str, ...] = ()
 
     @property
     def process_name(self) -> str | None:
@@ -679,8 +681,20 @@ def _resolve_analysis_args(
     return out
 
 
+_HOST_INIT_PREFIX = "* envelope host ngspice_init: "
 _DESIGN_PREFIX = "* ---- design.ngspice inlined from the PDK"
 _DESIGN_END = "* ---- end design.ngspice ----"
+
+
+def envelope_host_init(body: str) -> tuple[str, ...] | None:
+    """Read the host input bound to the deck, if the envelope recorded it."""
+    header = body.partition("\n")[0]
+    if not header.startswith(_HOST_INIT_PREFIX):
+        return None
+    lines = json.loads(header[len(_HOST_INIT_PREFIX):])
+    if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+        raise BatchIncompatible("invalid envelope host ngspice_init")
+    return tuple(lines)
 
 
 def archived_design_include(body: str) -> str:
@@ -1124,6 +1138,7 @@ def translate_deck(
         analysis=analysis,
         measurements=tuple(meas),
         init=init_lines,
+        host_init=extra_init,
         timeout_s=timeout_s,
         steps=tuple(steps),
         specs=tuple(sorted(specs, key=lambda s: s.name)),
@@ -1414,10 +1429,10 @@ def staged_body(body: str, stage: Path) -> str:
 
 
 def _stage(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig, name: str,
-           request_name: str = "request.json") -> tuple[Path, dict]:
+           request_name: str = "request.json", body_header: str = "") -> tuple[Path, dict]:
     stage = cfg.stage_root / name
     stage.mkdir(parents=True, exist_ok=True)
-    (stage / "body.spice").write_text(staged_body(units[0].body, stage))
+    (stage / "body.spice").write_text(body_header + staged_body(units[0].body, stage))
     request = _build_request(units, pdk, cfg)
     req_path = stage / request_name
     req_path.write_text(json.dumps(request, indent=2) + "\n")
@@ -1512,19 +1527,23 @@ def stage_envelope(units: list[BatchUnit], cfg: BatchConfig, name: str) -> Stage
     if not len(units) == len(cells) == len(points) * len(temps):
         raise BatchIncompatible("units are not a full process x supply x temperature grid")
 
-    path, request = _stage(units, cfg.pdk, cfg, name)
+    # A host command can also occur in the deck. The first-occurrence merge in
+    # translate_deck loses their boundary, so bind the input to the netlist hash.
+    header = _HOST_INIT_PREFIX + json.dumps(units[0].host_init) + "\n"
+    path, request = _stage(units, cfg.pdk, cfg, name, body_header=header)
     request["corners"]["temperature_c"] = temps
     request["corners"]["temperature_param"] = _TEMP_PARAM
     path.write_text(json.dumps(request, indent=2) + "\n")
     return StagedRequest(name, path, request, tuple(units), tuple(range(len(units))))
 
 
-def check_envelope(report: dict, staged: StagedRequest, cfg: BatchConfig) -> None:
+def check_envelope(report: dict, staged: StagedRequest, cfg: BatchConfig | None) -> None:
     """Refuse a report that is not a complete fleet result for ``staged``.
 
     A corner that ran and missed a limit (``fail``) is a result and passes
     this check. A corner that is missing, duplicated, errored or lacks a
-    finite value for any requested measurement is not one.
+    finite value for any requested measurement is not one. During offline
+    replay, pass cfg=None to compare with the archived client PDK digest.
     """
     _fleet_gate(report, cfg)
     corners = report.get("corners")
@@ -1995,53 +2014,35 @@ def _klt_comparison(value) -> tuple[str | None, str]:
     return (status if isinstance(status, str) else None), str(reason)[:300]
 
 
-def _models_lib_rows(jobs: list[dict], cfg: BatchConfig) -> list[dict]:
-    """Gate a report's fleet jobs on the PDK the runner actually read, and
-    return one provenance row per job.
+def _models_lib_rows(
+    jobs: list[dict], client_hash: str | None, source: str, remedy: str,
+) -> list[dict]:
+    """Compare each runner's model digest with the client's and record the result.
 
-    Fail closed, exactly as ``runner_compatibility`` already does: a runner
-    digest that differs from this host's ``pdk.model_lib``, or klt's own
-    client-vs-runner ``mismatch`` verdict, raises :class:`BatchPdkMismatch`
-    (so no unit of the report is ``ok`` and the run halts). A job with no
-    usable runner digest -- an older runner, staged models, a model library
-    this host cannot read -- is accepted and recorded as not comparable.
+    A missing digest leaves the job's comparison unavailable. An explicit
+    mismatch invalidates the report.
     """
-    local = cfg.local_model_lib_sha256()
-    why = "a record of it would name a PDK build the simulation never read"
-    fix = (
-        "point PDK_ROOT (or sim/pdk.local.json) at the install the fleet runner uses, "
-        f"instead of {cfg.pdk.path} (found via {cfg.pdk.source})"
-    )
     rows: list[dict] = []
     for job_rec in jobs:
         job = job_rec["job_id"]
         runner_hash = _hex64(job_rec.get("runner_models_lib_sha256"))
-        klt_status, klt_reason = _klt_comparison(job_rec.get("models_lib_comparison"))
-        if klt_status == "mismatch":
+        if runner_hash is not None and client_hash is not None and runner_hash != client_hash:
             raise BatchPdkMismatch(
-                f"fleet job {job}: klt reports models_lib_comparison='mismatch' -- the "
-                "runner did not read the model library the client resolved"
-                + (f": {klt_reason}" if klt_reason else "")
-                + f"; its result is not accepted, because {why} -- {fix}"
-            )
-        if runner_hash is not None and local is not None and runner_hash != local:
-            raise BatchPdkMismatch(
-                f"fleet job {job}: the runner read model library sha256 {runner_hash}, "
-                f"but this host resolved {local} ({cfg.pdk.model_lib}); its result is "
-                f"not accepted, because {why} -- {fix}"
+                f"fleet job {job}: the runner read model library sha256 {runner_hash}. "
+                f"Expected {client_hash} from {source}. To resolve the PDK mismatch, {remedy}."
             )
         if runner_hash is None:
             comparison = {"status": "not_comparable", "reason": "runner_hash_unavailable"}
-        elif local is None:
+        elif client_hash is None:
             comparison = {"status": "not_comparable", "reason": "client_hash_unavailable"}
         else:
             comparison = {"status": "match"}
         rows.append({
             "job_id": job,
             "runner_models_lib_sha256": runner_hash,
-            "models_lib_sha256": local,
+            "models_lib_sha256": client_hash,
             "comparison": comparison,
-            "klt_models_lib_comparison": klt_status,
+            "klt_models_lib_comparison": _klt_comparison(job_rec.get("models_lib_comparison"))[0],
         })
     return rows
 
@@ -2106,7 +2107,18 @@ def _match(report_corners: list[dict], unit: BatchUnit) -> list[dict]:
     return hits
 
 
-def _fleet_gate(report: dict, cfg: BatchConfig) -> tuple[str, list[dict]]:
+def _archived_model_lib_sha256(report: dict) -> str | None:
+    """Recover the submitting client's model digest from the two klt provenance fields."""
+    client = _hex64(report["environment"].get("models_lib_sha256"))
+    deck = report.get("provenance", {}).get("deck") or {}
+    pin = deck.get("content_hash")
+    recorded = _hex64(pin.removeprefix("sha256:")) if isinstance(pin, str) else None
+    if client and recorded and client != recorded:
+        raise BatchPdkMismatch("environment.models_lib_sha256 disagrees with provenance.deck.content_hash")
+    return client or recorded
+
+
+def _fleet_gate(report: dict, cfg: BatchConfig | None) -> tuple[str, list[dict]]:
     """Gate a report's fleet job before any unit of it is judged, and name
     what its runner read -- the seam every batch path passes through, corner
     and deck-list alike.
@@ -2130,6 +2142,15 @@ def _fleet_gate(report: dict, cfg: BatchConfig) -> tuple[str, list[dict]]:
         )
     jobs = _remote_jobs(remote)
     job_id = remote.get("job_id") or ", ".join(job["job_id"] for job in jobs)
+    if cfg is None:
+        client_hash = _archived_model_lib_sha256(report)
+        source = "the archived client environment"
+        remedy = "check the PDK recorded by the submitting client and the fleet runner"
+    else:
+        client_hash = cfg.local_model_lib_sha256()
+        source = str(cfg.pdk.model_lib)
+        remedy = ("point PDK_ROOT (or sim/pdk.local.json) at the install the fleet runner uses, "
+                  f"instead of {cfg.pdk.path} (found via {cfg.pdk.source})")
     # Older single-job reports may omit compatibility. Split reports must
     # establish it for every shard; older reports with a top-level job ID
     # already carried the overall compatibility.
@@ -2144,8 +2165,14 @@ def _fleet_gate(report: dict, cfg: BatchConfig) -> tuple[str, list[dict]]:
                 "submit with a klt client that matches the fleet runner (--klt), or "
                 "update the runner image"
             )
-    # Validate every member's model comparison before any unit is judged.
-    return job_id, _models_lib_rows(jobs, cfg)
+        klt_status, klt_reason = _klt_comparison(record.get("models_lib_comparison"))
+        if klt_status == "mismatch":
+            raise BatchPdkMismatch(
+                f"fleet job {record.get('job_id') or job_id}: klt reports models_lib_comparison='mismatch'. "
+                + (f"{klt_reason}. " if klt_reason else "")
+                + f"To resolve the PDK mismatch, {remedy}."
+            )
+    return job_id, _models_lib_rows(jobs, client_hash, source, remedy)
 
 
 def _collect_group(

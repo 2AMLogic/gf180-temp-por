@@ -655,17 +655,27 @@ with the same harness code as `--envelope` and the PDK settings embedded
 in the archived deck. Both the read-only gate and `--regen` compare the
 executable SPICE cards, including stimulus parameters and solver options,
 and the request's solves, sampling cards and measurement expressions.
+New envelopes record the submitting host's ngspice initialization in a
+comment in the hash-bound deck, before the producer combines it with the
+bench commands and removes duplicates. Older envelopes with ambiguous
+host settings can supply the original list in the citation's
+`host_ngspice_init` field.
 
 The gate matches the distinct coordinates in each report to the full process,
 temperature and supply grid, including the four passive corners and any
 additional temperature planes the experiment declares. Every requested
 output and published step measurement must have one finite reading per
 coordinate. Its limits, extrema and binding coordinates must agree with the
-request and readings. This includes the four untagged ramp-rate chatter
-checks. At each of the 81 corners, the first and last RESETn release
-crossings must agree within 1 ns at every rate. For each current row the
-gate checks the readings against the strict µA ceiling in the spec's
-Target column, including reports produced with inclusive limits.
+request and readings. Signoff applies the harness's grid-wide spread bounds
+to those readings, including the pulse, PTAT and CTAT spread floors. It
+also runs the producer's fleet acceptance checks using the archived client
+model-library digest for the comparison with each runner.
+
+For the four untagged ramp-rate chatter checks, the first and last RESETn
+release crossings must agree within 1 ns at every rate and at each of the
+81 corners. For each current row the gate checks the readings against the
+strict µA ceiling in the spec's Target column, including reports produced
+with inclusive limits.
 It also compares item 5's per-citation rows, coverage and declared gaps
 with the committed tier report, even when the overall verdict stays partial.
 
