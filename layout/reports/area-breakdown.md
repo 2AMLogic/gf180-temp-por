@@ -15,7 +15,7 @@ Against the ≤ 0.05 mm² planning budget
 **fail**, margin -525,086.2 µm²
 (`layout/reports/temp_por_top/economy.json`).
 
-GDS sha256: `fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9`
+GDS sha256: `7b22718449cc73eebcddfac7d44caef4286a0bdc3ada94b538d0568e0e402172`
 
 ## Footprint by contributor
 

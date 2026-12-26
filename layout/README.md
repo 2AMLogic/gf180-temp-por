@@ -1617,6 +1617,16 @@ the real `VSS`/`VDD`, the card-less `vsubs` port is gone from the reference
 cell when `por_comparator` instances it — which is what fixed this instance's
 `device.body_unverified` warning in the parent's compare.
 
+**#853 moved the source contacts off the column's centre.** The source column
+is 0.5 µm wide, COMP edge to gate edge, and a 0.22 µm contact centred in it
+sat 0.14 µm from the gate — under CO.7's 0.15 µm, a rule the curated deck
+neither runs nor lists, so only the PDK's native deck could report it
+([`native-drc-triage.md`](native-drc-triage.md)). Each source contact now
+sits 0.10 µm inside the COMP edge (CO.4 asks 0.07) and 0.18 µm from the gate
+(CO.7 asks 0.15), the middle of the span that keeps both;
+`layout/tests/test_contact_gate_space.py` replays the rule headless on every
+built cell.
+
 Recorded result (`layout/reports/por_comparator_bias_okb_inv/`):
 
 | Check | Result |
@@ -2181,7 +2191,7 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9`,
+  sha256:7b22718449cc73eebcddfac7d44caef4286a0bdc3ada94b538d0568e0e402172`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
   sha256:7d95fad80fa55ffb6c8902fe6b719b8ba163baeaca9ca3e12229a1d21eb7123c`,
