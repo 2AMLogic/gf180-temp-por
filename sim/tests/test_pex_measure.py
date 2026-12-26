@@ -406,6 +406,11 @@ class RunPexLauncher(unittest.TestCase):
             f".subckt {TOP} VDD VSS\n+ PTAT CTAT RESETn VSENSE\n.ends\n")
         self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP], pins)
 
+    def test_backslash_continuation_passes_all_schematic_ports(self):
+        (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
+            f".subckt {TOP} VDD VSS \\\\\nPTAT CTAT RESETn\n.ends\n")
+        self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP])
+
     def test_commented_headers_pass_only_the_schematic_ports(self):
         for header in (
                 f".subckt {TOP} VDD VSS PTAT CTAT RESETn; supply first",
@@ -429,6 +434,7 @@ class RunPexLauncher(unittest.TestCase):
 
     def test_a_portless_subcircuit_stops_before_staging_or_klt_pex(self):
         for suffix in (" trim=1", " params: trim=1", "\n+ PARAMS: trim = 1",
+                       " \\\\\nparams: trim=1",
                        " ; no ports", "", " ()", " ( )", " (,)",
                        " () params: trim=1", " (\n+ ) ; no ports",
                        " (,$ no ports\n+ )"):

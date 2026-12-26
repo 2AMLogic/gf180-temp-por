@@ -930,19 +930,27 @@ class ReferenceError(Exception):
     pass
 
 
-def logical_lines(text: str) -> list[str]:
-    """Join SPICE ``+`` continuations; drop comments and blanks."""
+def logical_lines(text: str, *, backslash_continuations: bool = False) -> list[str]:
+    """Join SPICE ``+`` continuations; drop comments and blanks.
+
+    Schematic headers can also use two trailing backslashes in ngspice.
+    KLayout's extracted netlists use backslashes for escapes.
+    """
     out: list[str] = []
     for raw in text.splitlines():
-        line = raw.rstrip()
-        if not line.strip() or line.lstrip().startswith("*"):
+        line = raw.strip()
+        if not line or line.startswith("*"):
             continue
-        if line.lstrip().startswith("+"):
+        if backslash_continuations and out and out[-1].endswith("\\\\"):
+            out[-1] = f"{out[-1][:-2].rstrip()} {line}"
+        elif line.startswith("+"):
             if not out:
                 raise ReferenceError("continuation line with nothing to continue")
-            out[-1] = f"{out[-1]} {line.lstrip()[1:].strip()}"
+            out[-1] = f"{out[-1]} {line[1:].strip()}"
         else:
-            out.append(line.strip())
+            out.append(line)
+    if backslash_continuations and out and out[-1].endswith("\\\\"):
+        raise ReferenceError("unfinished backslash continuation")
     return out
 
 
@@ -1171,10 +1179,9 @@ def subckt_ports(text: str, name: str) -> list[str]:
     cannot hide ports on the next.
     """
     # ngspice accepts ; and // anywhere, and $ after whitespace or a comma
-    # (a $ embedded in a net name is literal). Only the schematic header is read
-    # here; logical_lines also serves KLayout's extracted netlists.
+    # (a $ embedded in a net name is literal).
     text = re.sub(r"(?:;|//|(?<![^\s,])\$)[^\n]*", "", text)
-    for line in logical_lines(text):
+    for line in logical_lines(text, backslash_continuations=True):
         match = SUBCKT_RE.match(line)
         if match and match.group(1) == name:
             header = re.sub(r"[(),]", " ", match.group(2) or "")

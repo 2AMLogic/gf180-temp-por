@@ -100,6 +100,22 @@ class ParsingTest(unittest.TestCase):
                 text = f".subckt bias_core VDD VSS {suffix}\n.ends\n"
                 self.assertEqual(lr.subckt_ports(text, "bias_core"), ["VDD", "VSS"])
 
+    def test_subckt_ports_mix_backslash_and_plus_continuations(self):
+        text = (
+            "* comment ending in two backslashes \\\\\n"
+            ".subckt bias_core VDD\\\\  \r\n"
+            "  VSS \\\\\n"
+            "IBIAS ; comment\n"
+            "+ VREF BIAS_OK m=1\n"
+            ".ends\n"
+        )
+        self.assertEqual(lr.subckt_ports(text, "bias_core"),
+                         ["VDD", "VSS", "IBIAS", "VREF", "BIAS_OK"])
+
+    def test_subckt_ports_reject_an_unfinished_continuation(self):
+        with self.assertRaises(lr.ReferenceError):
+            lr.subckt_ports(".subckt bias_core VDD \\\\", "bias_core")
+
     def test_subckt_ports_strip_inline_comments_before_joining_continuations(self):
         for comment in ("; comment", "// comment", "$ comment"):
             with self.subTest(comment=comment):
