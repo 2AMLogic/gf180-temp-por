@@ -634,7 +634,7 @@ checked. The passive/bipolar area was a blank rectangle on annotation layer
 
 | Drawn as | Devices | Recognised by |
 | --- | --- | --- |
-| Vertical PNPs | `XQ1`, `XQ8A`…`XQ8H`, `XQR` (10) | one PDK `pnp_10p00x10p00` cell per device since #856: its own `Nwell` base with an n+ ring, a `Comp` emitter window, a p+ collector ring on the substrate, and the cell's own `DRC_BJT` box over all of it; all rings on one `VSS` tie |
+| Vertical PNPs | `XQ1`, `XQ8A`…`XQ8H`, `XQR` (10) | each device uses the `pnp_10p00x10p00` well and ring geometry from #856, with its own `Nwell` base with an n+ ring, a `Comp` emitter window, a p+ collector ring on the substrate, and the cell's own `DRC_BJT` box over all of it; all rings on one `VSS` tie |
 | Poly resistors | `XR1`, `XR2`, `XRT`, `XRZ` (4, folded into **24** legs) | `Poly2` + `RES_MK` + `SAB` + `Resistor`, with `Pplus` for the p+ implant; unmarked bends and heads are the terminals |
 | MiM caps | `XCC`, `XCOK` (2) | `FuseTop` + `CAP_MK` + `MIM_L_MK` over a `Metal4` bottom plate |
 
@@ -697,13 +697,13 @@ Consequences to carry forward, stated so nobody has to re-derive them:
   generator-level unit test
   `layout/tests/test_lvs_reference.py::test_every_pnp_emitter_is_within_the_drms_tap_distance`,
   which fails if any emitter sits farther than 20 µm from drawn tap COMP.
-- **Since #856 every unit is one PDK cell, and the stripes are gone
+- **Since #856 every unit has its own well and rings
   ([DR-035](../spec/decision-records/DR-035-pnp-one-pdk-cell-per-device.md)).**
   The PDK's own DRC deck (`make native-drc`, #845) asked `BJT.2` of every
   `DRC_BJT` mark: cover p+ diffusion outside every Nwell, the collector ring
   the PDK device draws and an emitter-only mark never could. Each of the 25
-  units -- the sixteen dummies too -- is now the PDK's `pnp_10p00x10p00` at
-  its own dimensions (`_pnp_shell`): its own Nwell, an n+ base ring 0.32 µm
+  units, including the sixteen dummies, has the `pnp_10p00x10p00` well
+  and ring dimensions (`_pnp_shell`), with its own Nwell, an n+ base ring 0.32 µm
   from the emitter, and a p+ collector ring on the substrate outside the
   well, with the cell's `DRC_BJT` box over all of it on the nine devices and
   none on the dummies. `DF.13_LV` is met by the ring itself (`klt
@@ -794,8 +794,8 @@ VDD-tied COMP strap, joined since
 n+ tie post down the left side of the 40 µm `XMPIB` finger
 (`_draw_pmos_row_tie_posts`). Until #856 the PNP array was one Nwell with a
 VSS-tied tap ring on three sides and, since #733, two stripes through it;
-it is now ten PDK `pnp_10p00x10p00` cells, each with its own well and its
-own base and collector rings (`_pnp_shell`,
+each of the ten PNPs now uses the `pnp_10p00x10p00` well, base ring
+and collector ring geometry (`_pnp_shell`,
 [DR-035](../spec/decision-records/DR-035-pnp-one-pdk-cell-per-device.md)).
 A Metal1 moat covers both rings of a unit and opens toward the side its
 emitter plate leaves on (the diffusion rings stay closed, so every unit's
@@ -1951,7 +1951,8 @@ filed upstream per this repo's friction protocol.
   own model (never from a drawing order or group index), and
   `_assert_implant_types()` runs at build time on every cell's flattened
   geometry — MOS COMP outside every Nwell inside `Nplus`, inside an Nwell
-  inside `Pplus`, emitters inside `Pplus`, substrate-side COMP inside
+  inside `Pplus`, marked emitters inside `Pplus`, marked base rings inside
+  `Nplus`, all ungated substrate COMP (including collector rings) inside
   `Pplus`, the same-layer `nplus.space.1`/`pplus.space.1`/`*.width.1` floors
   among the blankets themselves — plus a row-table-to-netlist type match for
   `temp_core`'s hand-kept row table. A swapped implant fails the build, not
@@ -2501,7 +2502,7 @@ is **computed**: zero findings, every tie graded `checked` (none in
 `erc_coverage.skipped`), confirmed in the committed report.
 
 The six entries, and what each one is about (four until #856 split the
-vertical PNPs into one PDK cell per device):
+two shared PNP wells into individual wells):
 
 - **`device_body_wells` -> VDD** — every ordinary PMOS device-body Nwell in
   the design (`temp_core`'s NW1, `bias_core`'s and `por_comparator`'s and

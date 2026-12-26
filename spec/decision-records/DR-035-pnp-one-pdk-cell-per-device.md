@@ -1,4 +1,4 @@
-# DR-035: Every vertical PNP is one PDK `pnp_10p00x10p00` cell — its own well, base ring and collector ring under one `DRC_BJT`
+# DR-035: PDK well and ring geometry per active vertical PNP
 
 - **Status**: proposed
 - **Date**: 2026-12-25
@@ -11,17 +11,19 @@
 
 ## Context
 
-All 38 vertical PNPs in `design/netlist/` are `pnp_10p00x10p00`. The PDK
-draws that device as one cell
+The block contains 19 active `pnp_10p00x10p00` devices. The top netlist
+instantiates `bias_core` (ten) and `temp_core` (nine) once each. Its
+embedded leaf definitions repeat the 19 cards in the standalone leaf
+netlists. The layout adds 16 unmarked dummy units around the nine in
+`temp_core`. The PDK draws the reference device as one cell
 (`libs.tech/klayout/tech/pymacros/cells/bjt/pnp_10p00x10p00.gds`): a 10 µm
 p+ emitter, an n+ base ring 0.32 µm away, the device's own Nwell out to that
 ring's implant, a p+ collector ring on the substrate outside the well, and a
-`DRC_BJT` box over all of it. `layout/build_cells.py` drew only the
-emitters: nineteen of them (ten in `bias_core`, nine in `temp_core`) in two
-shared Nwells, each with a 13 µm mark around its emitter and no substrate
-p+ under any mark. The rest of the shared well — its n+ tap ring and, since
-#519/#733, two interior tap stripes per array — existed to keep the emitters
-inside the DRM's 20 µm body-tie distance, not to be the device.
+`DRC_BJT` box over all of it. Before the redraw, each array shared an
+Nwell. The square marks around the active emitters measured 13 µm on a
+side in `bias_core` and 12 µm in `temp_core`. Neither array had substrate
+p+ under any mark. The n+ tap ring and two interior tap stripes per array
+(#519/#733) kept the emitters within the DRM's 20 µm body-tie distance.
 
 The PDK's own DRC deck ([#845](https://github.com/2AMLogic/gf180-temp-por/issues/845),
 `make native-drc`) reports this as 19 `BJT.2` markers: "Min. DRC_BJT overlap
@@ -30,13 +32,18 @@ outside every Nwell, and none did. Measured from each mark's edge to the
 nearest substrate p+ (`klayout.db`): 15.7 to 45.7 µm in `bias_core`, 21.0
 to 35.0 µm in `temp_core`.
 
-The model is the other half. `pnp_10p00x10p00` is one Gummel–Poon card
-(`rb=27.88`, `rc=10`, `cjc=4.69e-14`) named after that cell; tying the card
-to the cell is an inference from the shared name, since the card does not
-itself state a drawn structure. On the shared-well drawing a device's base
-contact was the array's ring or a stripe, 14 µm or more from the emitter,
-and its collector contact the block's seam ring; whatever `rb` and `rc`
-describe, it was not that.
+In the pre-redraw leaf GDS files at `b2461cb2`, the shortest distance
+from the centre of each emitter to the edge of a contact cut on n+ COMP
+in the same well was 6.89 µm for all nine `temp_core` devices and
+7.20–9.40 µm for the ten in `bias_core`. Measured from the emitter edge
+to the nearest cut, the distances were 1.89 µm and 2.19–4.39 µm,
+respectively. The reference cell puts the inner edge of the base-ring
+COMP 0.32 µm from the emitter COMP edge and puts a collector ring under
+each mark. This ring geometry addresses the 19 measured `BJT.2` violations.
+
+The `pnp_10p00x10p00` Gummel–Poon card (`rb=27.88`, `rc=10`,
+`cjc=4.69e-14`) shares the reference cell's name. The card specifies no
+layout, and these distances alone do not establish either resistance.
 
 ## Decision
 
@@ -101,15 +108,11 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
 
 ## Alternatives considered
 
-- **Decline the redraw and record the difference** (the route #856 left
-  open) — declined. The defect is real, the fix is local, and the thing a
-  declining record would have had to disclose — a base contact far from the
-  emitter and no collector ring, against a model named after a cell that has
-  both — is exactly what the model's user would want removed rather than
-  documented. `BJT.2` is also a rule of the PDK's DRC deck: recording the
-  difference would leave the layout failing it, 19 markers that would each
-  need a waiver. The missing `LVS_BJT` above is not of that kind (it raises
-  no marker in `make native-drc`), so it is disclosed rather than redrawn.
+- **Keep the old geometry and document it** (the route #856 left open).
+  Every active mark would still lack substrate p+ and need a `BJT.2`
+  waiver. Drawing a well and collector ring per unit clears all 19
+  violations at the existing array pitches. Native DRC accepts the layout
+  without `LVS_BJT`. The consequence for native LVS is documented above.
 - **Keep the shared well and extend each mark to a ring outside the array**
   — declined. `BJT.3` keeps a mark 0.1 µm off COMP it does not cover, so a
   tail cannot pass the base ring, the interior stripes or a dummy emitter
@@ -136,8 +139,9 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
   rules before, 2529 in 22 after
   ([`layout/native-drc-triage.md`](../../layout/native-drc-triage.md)).
 - The extracted base is the device's own well: `AB=139.24P PB=47.2U`
-  (11.8 µm squared, the PDK cell's Nwell) where the emitter-only marks gave
-  `169P`/`52U`. LVS does not compare either, so no compare moved.
+  (an 11.8 µm square). The old emitter-only marks gave `AB=144P PB=48U`
+  in `temp_core` and `AB=169P PB=52U` in `bias_core`. The LVS comparison
+  omits base area and perimeter.
 - `DF.13_LV` is met by construction: `klt tap-distance` measures each PNP
   unit at 5.321 µm (an emitter's centre to its own ring) where the two
   shared wells measured 14.001 µm and 12.001 µm. The per-point build gate
@@ -153,7 +157,7 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
   140 boxes in top-cell coordinates, four bands per collector ring. The
   boxes must be updated if the arrays move or the ring dimensions change.
 - **No post-layout simulation is re-run for this change.** The post-layout
-  netlists and the eight `sim/*/testbench-postlayout/` fragments are
+  netlists and the sixteen `sim/*/testbench-postlayout/` fragments are
   rebuilt from the new extraction; `layout/reports/temp_por_top/pex.json`
   is left as it was, as #518 and DR-033 left it, so `signoff/check.py`'s
   item-7 freshness gate fails until the PEX grid is re-run on the batch

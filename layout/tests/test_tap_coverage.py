@@ -349,9 +349,8 @@ class BiasCoreTapWiringTest(unittest.TestCase):
     its PNP array's inner emitters 29.0 um from the base tub's ring. The
     PMOS fix is a helper the cell body calls, so it is removed here and the
     build has to fail -- a tap nobody draws is the defect itself. The PNP
-    half is now met by every unit's own base ring (#856, one PDK cell per
-    device, the ring 0.32 um from its emitter); a unit drawn without its
-    ring is the same defect and bites the same way.
+    half is now met by every unit's own base ring (#856, the ring 0.32 um
+    from its emitter). Removing that ring must fail the build.
     """
 
     def build(self) -> None:
@@ -370,7 +369,7 @@ class BiasCoreTapWiringTest(unittest.TestCase):
         # Both Nwells, emitters included, inside the DRM's 20 um per point.
         self.build()
 
-    def test_every_pnp_is_one_pdk_cell_and_the_array_mirrors_about_xq1(self):
+    def test_each_pnp_has_its_own_well_and_rings_and_the_array_mirrors_about_xq1(self):
         b = bc.CellBuilder("bias_core")
         bc.bias_core(b)
 
@@ -383,9 +382,8 @@ class BiasCoreTapWiringTest(unittest.TestCase):
         self.assertEqual(marks.count(), 10)
         for mark in marks.each():
             box = kdb.Region(mark)
-            # The mark is its unit's own PDK cell: it covers that unit's one
-            # whole well, an n+ base ring inside it, and a p+ collector ring
-            # outside every well (BJT.2 asks for exactly that last one).
+            # BJT.2 requires the marked p+ collector on the substrate.
+            # The same mark also encloses the whole well and its n+ base ring.
             well = wells.interacting(box)
             self.assertEqual(well.count(), 1)
             self.assertTrue((well - box).is_empty())
@@ -418,6 +416,27 @@ class BiasCoreTapWiringTest(unittest.TestCase):
 
     def test_without_the_deep_tiles_tie_post_it_bites(self):
         self.assert_bites("_draw_pmos_row_tie_posts", "DF.13_LV", "bias_core")
+
+    def test_swapping_one_pnp_ring_implant_fails_the_build(self):
+        draw_ring = bc._pnp_ring
+        for original, replacement, message in (
+            (bc.PPLUS, bc.NPLUS, "ungated COMP outside every Nwell"),
+            (bc.NPLUS, bc.PPLUS, "PNP base ring COMP"),
+        ):
+            with self.subTest(implant=original):
+                swapped = False
+
+                def swap_first_ring(b, spec, cx, cy, inner, width, open_side=None):
+                    nonlocal swapped
+                    if spec == original and not swapped:
+                        spec = replacement
+                        swapped = True
+                    draw_ring(b, spec, cx, cy, inner, width, open_side)
+
+                with unittest.mock.patch.object(bc, "_pnp_ring", swap_first_ring):
+                    with self.assertRaisesRegex(AssertionError, message):
+                        self.build()
+                self.assertTrue(swapped)
 
     def test_without_a_units_base_ring_it_bites(self):
         # The case the gate once missed: an emitter is not gated diffusion.

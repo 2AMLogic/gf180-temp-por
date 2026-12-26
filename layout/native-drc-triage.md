@@ -57,7 +57,7 @@ Locations are one representative marker, in um, **local to the named cell**
 | `CO.7` | 2 | `por_comparator_bias_okb_inv` (0.36, 0.34)-(0.50, 0.66) | COMP contact 0.14 um from gate poly, rule 0.15 um | #853 |
 | `MIMTM.10` | 8 | `bias_core` (277.92, 77.57)-(278.18, 77.83) | Via3 lands on the MiM bottom plate under FuseTop | #854 |
 | `MT.1` | 6 | `bias_core` (278.19, 64.55)-(278.66, 64.80) | Metal5 (top metal) neck 0.354 um, rule 0.44 um | #855 |
-| ~~`BJT.2`~~ | ~~19~~ → 0 | `bias_core` (274.1, 11.5)-(287.1, 24.5) | DRC_BJT boxes held no p+ collector diffusion; the PDK device has a ring under one box. Fixed in #856: every PNP is now one PDK cell, its mark over its own collector ring ([DR-035](../spec/decision-records/DR-035-pnp-one-pdk-cell-per-device.md)) | #856 |
+| ~~`BJT.2`~~ | ~~19~~ → 0 | `bias_core` (274.1, 11.5)-(287.1, 24.5) | DRC_BJT boxes held no p+ collector diffusion; the PDK device has a ring under one box. Fixed in #856: each active PNP mark now covers its own substrate p+ collector ring ([DR-035](../spec/decision-records/DR-035-pnp-one-pdk-cell-per-device.md)) | #856 |
 
 ### Density rules that apply to a whole die
 

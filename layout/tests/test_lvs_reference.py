@@ -533,8 +533,7 @@ class BiasCoreManifestTest(
         # region, and every device in the array would then report that merged
         # region's AB/PB instead of its own -- a compare that still matches, but
         # against a number no longer derivable from one device's geometry.
-        # #856: every unit is one PDK ``pnp_10p00x10p00`` cell -- its own well,
-        # base ring and collector ring -- and the mark is the cell's own box.
+        # Each active unit uses the PDK well, rings and mark dimensions (#856).
         emitter_half = lr.emitter_window_um("pnp_10p00x10p00")[0] / 2.0
         half = emitter_half + lr.BIPOLAR_BASE_MARGIN_UM
         # ... the mark's edge is the collector implant's outer edge, so it
@@ -1348,7 +1347,7 @@ class TempCoreTest(
         # own comp.tap_distance.* is a per-polygon transcription
         # (signoff/README.md, item 3), so this recomputes the
         # worst-case emitter-to-tap distance from the array's own constants.
-        # Since #856 every unit is one PDK cell with its own well and its
+        # Since #856 every unit has its own well and its
         # own n+ base ring (#519's interior stripes are gone), so the tap
         # material is each unit's ring, in that unit's well: recompute it
         # per unit and the worst emitter is still a fraction of a micron

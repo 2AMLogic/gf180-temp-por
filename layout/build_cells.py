@@ -160,7 +160,7 @@ METAL5 = (81, 0)
 #: ring under the same mark stays a tie, klayout-tools#302), and it draws no
 #: collector at all (the substrate is the collector). ``DRC_BJT`` being a DRC
 #: layer too is why it has to stay clear of every ``Comp`` that is not part of
-#: its own device: each mark covers one PDK-drawn unit and nothing else
+#: its own device. Each mark covers one unit's emitter, well and rings
 #: (:func:`_pnp_shell`).
 PPLUS = (31, 0)
 NPLUS = (32, 0)
@@ -1279,12 +1279,12 @@ PNP_PLATE_INSET_UM = 0.3  # Metal1 emitter plate inset from the same edge
 #: centre: the dimensions of ``pnp_10p00x10p00``'s own cell
 #: (``libs.tech/klayout/tech/pymacros/cells/bjt/pnp_10p00x10p00.gds``), which
 #: the ``pnp_10p00x10p00`` model every drawn PNP in this block uses is named
-#: after. Each drawn device gets the whole cell (#856), not just its emitter:
+#: after. Each active PNP uses the reference well, rings and mark (#856):
 #: a 10 x 10 um p+ emitter, an n+ base ring around it inside the device's own
 #: Nwell, a p+ collector ring on the substrate outside that well, and one
 #: ``DRC_BJT`` box over all of it.
 #:
-#: Why the whole cell. The PDK's DRC deck asks two things of a marked device
+#: The PDK's DRC deck asks two things of a marked device
 #: that an emitter-only mark cannot give. ``BJT.2`` wants every ``DRC_BJT``
 #: polygon to cover p+ diffusion *outside every Nwell* -- the collector ring
 #: -- and ``DF.3c`` wants 0.32 um between the diffusions under a mark. A
@@ -1297,9 +1297,8 @@ PNP_PLATE_INSET_UM = 0.3  # Metal1 emitter plate inset from the same edge
 #: limit the way the cell itself does: the 0.16 um implant extension beyond
 #: its COMP (``NP.5di``/``PP.5b``), the 0.16 um from an implant to the
 #: opposite-type COMP (``NP.3a``/``PP.3a``) and the 0.32 um between the three
-#: diffusions (``DF.3c``). Nothing here adds margin to them: the drawn device
-#: *is* the modelled one, and a redraw that moved an edge would be a
-#: different device wearing the same model name.
+#: diffusions (``DF.3c``). DR-035 lists the layers compared with the
+#: reference GDS and the contact and routing differences.
 PNP_BASE_RING_INNER_UM = 5.32  # n+ base ring, inner edge from the emitter centre
 PNP_RING_WIDTH_UM = 0.42  # base and collector ring COMP width
 PNP_IMPLANT_EXTENSION_UM = 0.16  # DRM NP.5b/PP.5b, either side of a ring's COMP
@@ -2080,8 +2079,8 @@ def _bias_core_passives(
     bipolars = _golden_bipolars("bias_core.spice", "bias_core")
 
     # --- PNP array ----------------------------------------------------------
-    # One PDK cell per device (#856), the same closed rings under every
-    # unit. Each unit's Metal1 moat opens toward the side its emitter plate
+    # Each unit has the PDK well and closed ring geometry (#856).
+    # Each unit's Metal1 moat opens toward the side its emitter plate
     # leaves on, the escape risers run up the gaps between columns (clear
     # of every unit's rings by the gap's spare width), and the rings are
     # tied together on Metal1: a strap between every two units that share a
@@ -4101,7 +4100,7 @@ _R_DUMMY_LEGS = 2  # unmarked, uncontacted edge legs at each end of the bank
 
 #: rank 3's ``pnp_10p00x10p00`` unit emitter, and the 5x5 grid that holds the
 #: active 3x3 (``XQ1`` centre + ``XQ8A..H`` around it) inside a ring of
-#: dummy unit cells. Every unit is one PDK-drawn device cell
+#: dummy unit cells. Every unit has the PDK well and ring geometry
 #: (:func:`_pnp_shell`, #856); the pitch keeps neighbouring units' collector
 #: implants 0.72 um apart (``PP.2`` asks 0.40) and their marks separate.
 _Q_EMITTER = 10.0
@@ -4370,12 +4369,10 @@ def _temp_core_resistor_bank(
 def _temp_core_pnp_array(b: CellBuilder, channel: _Channel, x0: float, y0: float) -> None:
     """rank 3's vertical-PNP centroid array: ``XQ1`` at the centre of the
     active 3x3, the eight ``XQ8`` units around it, and a dummy unit cell on
-    the whole perimeter. Every unit -- the sixteen dummies too -- is one
-    PDK-drawn ``pnp_10p00x10p00`` cell (:func:`_pnp_shell`, #856): its own
-    Nwell, its n+ base ring and its p+ collector ring at the PDK's own
-    dimensions. The dummies carry no ``DRC_BJT`` mark, so no deck reads
-    them as devices, while giving the nine real units the surroundings a
-    lone PDK cell would see on every side.
+    the whole perimeter. Each unit, including the sixteen dummies, has its
+    own Nwell, n+ base ring and p+ collector ring at the dimensions of
+    ``pnp_10p00x10p00`` (:func:`_pnp_shell`, #856). Only the nine active
+    units carry ``DRC_BJT`` and enter the extracted netlist.
 
     Only the nine active units are marked, and each mark covers exactly its
     own unit -- emitter, base ring, well and collector ring. That is what
@@ -5360,12 +5357,10 @@ def _assert_implant_types(b: CellBuilder, cell: str) -> None:
     * MOS COMP -- any polygon the gate poly crosses -- outside every Nwell
       is inside ``Nplus`` (field NMOS), and inside an Nwell inside
       ``Pplus`` (well PMOS);
-    * PNP emitter COMP (``Comp & DRC_BJT`` less every ``Nplus``, which is
-      the base ring) is inside ``Pplus`` -- it sits inside the device's own
-      base Nwell, but it is p+ all the same -- and the ``Nplus`` part under
-      a mark carries no ``Pplus``;
-    * every other ungated COMP polygon on the substrate side (taps, straps,
-      rings) is inside ``Pplus``;
+    * inside a marked PNP well, the solid emitter is p+ and the closed
+      base ring is n+. No marked COMP carries both implants;
+    * every ungated COMP polygon on the substrate side, including each
+      marked collector ring, is inside ``Pplus``;
     * every other ungated COMP polygon inside an Nwell is inside *either*
       implant. This is the one deliberate weakening: an unmarked in-well
       diffusion can legitimately be p+ -- ``temp_core``'s PNP array draws
@@ -5379,11 +5374,8 @@ def _assert_implant_types(b: CellBuilder, cell: str) -> None:
       ``pplus.width.1``, all 0.40 um -- so a blanket pair an unlucky COMP
       pitch pushes inside the space rule fails here, at build time.
 
-    A swapped implant fails the first two bullets; a missing one fails
-    whichever bullet names its COMP; a same-layer implant spacing or width
-    defect fails the last. These are claims about this layout the deck
-    cannot make, the same way ``_top_guard_ring``'s annulus assertion is
-    (``layout/README.md`` -> "Known deck limits").
+    See "Known deck limits" in ``layout/README.md`` for the rules covered
+    by this build-time check.
     """
     import klayout.db as kdb
 
@@ -5415,27 +5407,29 @@ def _assert_implant_types(b: CellBuilder, cell: str) -> None:
     require_covered(mos_comp - nwell, nplus, "MOS COMP outside every Nwell (NMOS)")
     require_covered(mos_comp & nwell, pplus, "MOS COMP inside an Nwell (PMOS)")
 
-    # Under a DRC_BJT mark the ungated COMP is a PNP's emitter or its base
-    # ring (#856): the emitter is the part that carries no Nplus -- the
-    # deck's own split, an emitter being Comp inside the marked base less
-    # every Nplus -- and it is p+; the ring is the Nplus part, an n+ tie
-    # into the device's own well, and must not be p+ as well.
     mark = region(DRC_BJT)
-    require_covered((tap_comp & mark) - nplus, pplus, "PNP emitter COMP")
-    mixed = (tap_comp & mark & nplus) & pplus
+    well_comp = tap_comp & nwell
+    marked_well = well_comp & mark
+    # The base ring encloses a hole in COMP. The emitter is a solid island
+    # inside that hole. Classify both from diffusion before checking implants.
+    base_rings = marked_well.with_holes(1, None)
+    require_covered(base_rings, nplus, "PNP base ring COMP")
+    require_covered(marked_well - base_rings, pplus, "PNP emitter COMP")
+    mixed = tap_comp & mark & nplus & pplus
     if not mixed.is_empty():
         raise AssertionError(
-            f"{cell}: a marked PNP's base ring COMP carries both implants "
+            f"{cell}: marked PNP COMP carries both implants "
             f"(first offender near {mixed.bbox().to_dtype(b.layout.dbu)})"
         )
-    plain = tap_comp - mark
     require_covered(
-        plain - nwell, pplus, "ungated COMP outside every Nwell (substrate ties)"
+        tap_comp - nwell,
+        pplus,
+        "ungated COMP outside every Nwell (collectors and substrate ties)",
     )
     # Coverage only -- see the docstring's fourth bullet for why the *type*
     # of an unmarked in-well diffusion is not build-time assertable.
     require_covered(
-        plain & nwell,
+        well_comp - mark,
         nplus | pplus,
         "ungated COMP inside an Nwell (well ties and in-well diffusions)",
     )

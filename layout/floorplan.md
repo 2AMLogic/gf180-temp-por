@@ -352,9 +352,9 @@ explicit common-centroid plan rather than "best effort."
 - Every unit device's local well/tap environment is identical. Until #856
   that was a shared base/collector ring construction around the whole array;
   the PDK's own DRC deck asks more of a marked device (`BJT.2`: the mark
-  must cover the collector ring the PDK cell draws), so each unit is now
-  one PDK `pnp_10p00x10p00` cell with its own well, base ring and collector
-  ring, dummies included ([DR-035](../spec/decision-records/DR-035-pnp-one-pdk-cell-per-device.md)).
+  must cover substrate p+). Each active PNP uses the reference cell's
+  well, base and collector rings, implants and mark. Dummies use the
+  same well and rings without the mark ([DR-035](../spec/decision-records/DR-035-pnp-one-pdk-cell-per-device.md)).
   The pitch, the 5×5 grid and the centroid plan are unchanged.
 - **Dummy strategy**: a ring of dummy `pnp_10p00x10p00` unit cells around
   the outside of the active 9-device array (1 center + 8 ring), so no active

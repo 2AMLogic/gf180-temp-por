@@ -142,7 +142,7 @@ Why each field is shaped this way:
   it (klayout-tools#2169: a blanket drawn well self-connected and merged
   the whole routed design into one island) is fixed upstream. Six
   entries, one per electrically distinct tie population (four until #856
-  split the vertical PNPs into one PDK cell per device) -- verified by
+  gave each vertical PNP its own well and rings) -- verified by
   loading this block's own merged GDS with `klayout.db` and checking each
   tap_boxes narrowing in isolation before combining them (no entry here
   was written by inspection of the drawn geometry alone):
@@ -158,8 +158,8 @@ Why each field is shaped this way:
      pair's shared well -- see `nw2_tail_well` below), since neither a
      drawn marker nor a DRC_BJT patch distinguishes NW2 from NW1 on the
      same layer, and, since #856, the whole extent of `temp_core`'s PNP
-     array: its sixteen dummy units are PDK cells without a `DRC_BJT`
-     mark, so nothing on the marker layer drops their wells from this
+     array: its sixteen dummy units have no `DRC_BJT` mark, so nothing on
+     the marker layer drops their wells from this
      class (`pnp_dummy_tubs` below picks them up where they belong). `tap_requires` still cannot name a real tap boolean
      here (klayout-tools#2199/#2234 -- a gate never divides a comp
      region in klt erc's connectivity model, so a well-wide boolean
@@ -212,8 +212,8 @@ Why each field is shaped this way:
      `bias_core`'s ring and #733's stripes), which differed array to
      array and so could not share one boolean.
   2b. `pnp_dummy_tubs` -> VSS: `temp_core`'s sixteen dummy PNP units --
-     the same PDK cell, unmarked, so neither `device_body_wells` nor
-     `pnp_base_tubs` can select them by marker. `well_requires_boxes`
+     the same well and ring geometry, unmarked, so neither
+     `device_body_wells` nor `pnp_base_tubs` can select them by marker. `well_requires_boxes`
      names the array's extent and `well_excludes: ["127/5"]` drops the
      nine marked units, leaving exactly the sixteen; `tap_requires` is
      the same n+ base ring, tied to VSS with every device's.
