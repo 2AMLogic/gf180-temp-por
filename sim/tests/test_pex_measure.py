@@ -19,6 +19,11 @@ The cases that pin the fix:
 They run on the committed schematic netlists and golden references, with a
 `subprocess.run` stand-in for `klt lvs`: no PDK, no ngspice, no klt.
 
+`sim/pex/run_pex.sh` takes `klt pex --pins` from the schematic through
+`measure.py --print-pins` instead of its own copy of the lists (#872), so the
+launcher itself is run here too, against a skeleton of the repo whose
+`build_requests.py` and `uvx` only record what they were asked to do.
+
     python3 -m unittest discover -s sim/tests -v
 """
 
@@ -29,6 +34,7 @@ import hashlib
 import io
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -48,6 +54,11 @@ import postlayout  # noqa: E402
 TOP = "temp_por_top"
 TEMP_CORE = "temp_core"
 OUTPUT_CHAIN = "por_output_chain"
+SCHEMATIC_PINS = {
+    TOP: ["VDD", "VSS", "PTAT", "CTAT", "RESETn"],
+    TEMP_CORE: ["VDD", "VSS", "IBIAS", "EN", "PTAT", "CTAT"],
+    OUTPUT_CHAIN: ["VDD", "VSS", "IBIAS", "POR_RAW", "RESETn"],
+}
 #: the tail the deck writes after `AE=` on a 10 um x 10 um emitter
 #: (layout/reports/temp_core/extracted.spice)
 BJT_TAIL = "PE=40U AB=144P PB=48U AC=144P PC=48U NE=1"
@@ -155,12 +166,8 @@ def dies(test: unittest.TestCase, fn, *args, **kwargs) -> str:
 
 class SchematicPins(unittest.TestCase):
     def test_committed_cells_in_schematic_order(self):
-        """The pin lists `sim/pex/run_pex.sh` declares to `klt pex`."""
-        for cell, pins in (
-            (TOP, ["VDD", "VSS", "PTAT", "CTAT", "RESETn"]),
-            (TEMP_CORE, ["VDD", "VSS", "IBIAS", "EN", "PTAT", "CTAT"]),
-            (OUTPUT_CHAIN, ["VDD", "VSS", "IBIAS", "POR_RAW", "RESETn"]),
-        ):
+        """The pin lists `sim/pex/run_pex.sh` passes to `klt pex`."""
+        for cell, pins in SCHEMATIC_PINS.items():
             with self.subTest(cell=cell):
                 self.assertEqual(measure.schematic_pins(cell), pins)
 
@@ -192,6 +199,154 @@ class SchematicPins(unittest.TestCase):
             with mock.patch.object(measure, "REPO", Path(tmp)):
                 msg = dies(self, measure.schematic_pins, TOP)
         self.assertIn(f"no `.subckt {TOP}` in design/netlist/{TOP}.spice", msg)
+
+
+class PrintPins(unittest.TestCase):
+    """`measure.py --print-pins`: the `klt pex --pins` value, needing nothing else."""
+
+    @staticmethod
+    def cli(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(REPO / "sim" / "pex" / "measure.py"), *args],
+                              capture_output=True, text=True)
+
+    def test_prints_each_cells_pins_comma_separated(self):
+        for cell, pins in SCHEMATIC_PINS.items():
+            with self.subTest(cell=cell):
+                proc = self.cli("--cell", cell, "--print-pins")
+                self.assertEqual((proc.returncode, proc.stdout, proc.stderr),
+                                 (0, ",".join(pins) + "\n", ""))
+
+    def test_the_default_cell_is_the_top(self):
+        self.assertEqual(self.cli("--print-pins").stdout, "VDD,VSS,PTAT,CTAT,RESETn\n")
+
+    def test_without_it_the_measurement_arguments_are_still_required(self):
+        for args, missing in ((("--cell", TOP), "--stage-root, slugs, netlist"),
+                              (("--stage-root", "x"), "slugs, netlist"),
+                              (("--stage-root", "x", "slug"), "netlist")):
+            with self.subTest(args=args):
+                proc = self.cli(*args)
+                self.assertEqual(proc.returncode, 2)
+                self.assertIn(f"the following arguments are required: {missing}", proc.stderr)
+
+
+class RunPexLauncher(unittest.TestCase):
+    """`sim/pex/run_pex.sh` passes `klt pex --pins` read from the schematic.
+
+    The real launcher and the real `measure.py` run in a skeleton of the repo:
+    the three committed netlists, `layout/`'s two modules and `sim/harness`.
+    `build_requests.py` is a stand-in that records its arguments, and the
+    `uvx` the launcher's klt wrapper execs records the command line instead of
+    running klt. No PDK, no klt, no fleet.
+    """
+
+    DEFAULT_SLUGS = {
+        TOP: ["por-vth", "por-brownout", "por-ramp-rate", "temp-accuracy-vt"],
+        TEMP_CORE: ["temp-core-designer-check"],
+        OUTPUT_CHAIN: ["por-output-chain-pulse", "por-output-chain-floor"],
+    }
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        repo = measure.REPO
+        pex = self.tmp / "sim" / "pex"
+        pex.mkdir(parents=True)
+        for name in ("run_pex.sh", "measure.py"):
+            shutil.copy(repo / "sim" / "pex" / name, pex / name)
+        (pex / "build_requests.py").write_text(
+            "import json, os, sys\n"
+            "with open(os.environ['PEX_TEST_STAGE_LOG'], 'a') as log:\n"
+            "    log.write(json.dumps(sys.argv[1:]) + '\\n')\n")
+        shutil.copytree(repo / "sim" / "harness", self.tmp / "sim" / "harness",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        layout = self.tmp / "layout"
+        layout.mkdir()
+        for name in ("lvs_reference.py", "postlayout.py"):
+            shutil.copy(repo / "layout" / name, layout / name)
+        netlists = self.tmp / "design" / "netlist"
+        netlists.mkdir(parents=True)
+        for cell in SCHEMATIC_PINS:
+            shutil.copy(repo / "design" / "netlist" / f"{cell}.spice", netlists / f"{cell}.spice")
+            (layout / "reports" / cell).mkdir(parents=True)
+        uvx = self.tmp / "bin" / "uvx"
+        uvx.parent.mkdir()
+        uvx.write_text("#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$PEX_TEST_KLT_LOG\"\n")
+        uvx.chmod(0o755)
+        self.stage_log = self.tmp / "stage.log"
+        self.klt_log = self.tmp / "klt.log"
+        self.env = {k: v for k, v in os.environ.items()
+                    if k not in ("KLT_VERSION", "SIM_KLT_VERSION", "PEX_BACKEND")}
+        self.env.update(PATH=f"{uvx.parent}{os.pathsep}{os.environ['PATH']}",
+                        PDK="gf180mcuD", PDK_ROOT=str(self.tmp / "pdk"),
+                        PEX_SCRATCH=str(self.tmp / "scratch"),
+                        PEX_TEST_STAGE_LOG=str(self.stage_log),
+                        PEX_TEST_KLT_LOG=str(self.klt_log))
+
+    def launch(self, *args: str) -> subprocess.CompletedProcess:
+        """Run the launcher; the default route is `temp_por_top`."""
+        for log in (self.stage_log, self.klt_log):
+            log.unlink(missing_ok=True)
+        return subprocess.run(["bash", str(self.tmp / "sim" / "pex" / "run_pex.sh"), *args],
+                              env=self.env, capture_output=True, text=True)
+
+    def klt_args(self) -> list[str]:
+        """What the launcher asked its pinned `klt` to run, after the version."""
+        args = self.klt_log.read_bytes().decode().rstrip("\0").split("\0")
+        return args[args.index("klt") + 1:]
+
+    @staticmethod
+    def option(args: list[str], flag: str) -> str:
+        return args[args.index(flag) + 1]
+
+    def staged(self) -> list[list[str]]:
+        return [json.loads(line) for line in self.stage_log.read_text().splitlines()]
+
+    def check_route(self, proc: subprocess.CompletedProcess, cell: str, slugs: list[str],
+                    pins: list[str] | None = None):
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        klt = self.klt_args()
+        self.assertEqual(klt[:2], ["pex", f"layout/cells/{cell}.gds"])
+        self.assertEqual(self.option(klt, "--top"), cell)
+        self.assertEqual(self.option(klt, "--pins"),
+                         ",".join(SCHEMATIC_PINS[cell] if pins is None else pins))
+        self.assertIn("--rename-declared-pins", klt)
+        self.assertEqual(self.option(klt, "--reference-netlist"), f"design/netlist/{cell}.spice")
+        measure_cmd = shlex.split(self.option(klt, "--measure-command"))
+        self.assertEqual(measure_cmd[:2], ["python3", "sim/pex/measure.py"])
+        self.assertEqual(self.option(measure_cmd, "--cell"), cell)
+        self.assertEqual(self.option(measure_cmd, "--stage-root"),
+                         f"layout/reports/{cell}/pex-requests")
+        self.assertEqual(measure_cmd[-len(slugs):], slugs)
+        self.assertEqual(self.staged(),
+                         [[f"layout/reports/{cell}/pex-requests", "--dut", cell, *slugs]])
+
+    def test_every_route_passes_its_own_schematic_pins_and_default_slugs(self):
+        for cell, slugs in self.DEFAULT_SLUGS.items():
+            with self.subTest(cell=cell):
+                proc = self.launch(*([] if cell == TOP else ["--cell", cell]))
+                self.check_route(proc, cell, slugs)
+
+    def test_explicit_slugs_replace_the_default_selection(self):
+        proc = self.launch("--cell", OUTPUT_CHAIN, "por-output-chain-floor")
+        self.check_route(proc, OUTPUT_CHAIN, ["por-output-chain-floor"])
+
+    def test_the_pins_follow_a_schematic_port_change(self):
+        """A launcher copy of the list would here disagree with the extracted leg."""
+        pins = ["VDD", "VSS", "PTAT", "CTAT", "RESETn", "VSENSE"]
+        (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
+            f".subckt {TOP} VDD VSS\n+ PTAT CTAT RESETn VSENSE\n.ends\n")
+        self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP], pins)
+
+    def test_a_missing_subcircuit_stops_before_staging_or_klt_pex(self):
+        committed = self.tmp / "layout" / "reports" / TOP / "pex.json"
+        committed.write_text("the committed report\n")
+        (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(".subckt other A B\n.ends\n")
+        proc = self.launch()
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn(f"measure.py: no `.subckt {TOP}` in design/netlist/{TOP}.spice", proc.stderr)
+        self.assertFalse(self.stage_log.exists())
+        self.assertFalse(self.klt_log.exists())
+        self.assertEqual(committed.read_text(), "the committed report\n")
 
 
 class LvsCorrespondence(unittest.TestCase):

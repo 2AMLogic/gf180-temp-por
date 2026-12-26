@@ -10,6 +10,14 @@
 `por_output_chain`): the DUT subcircuit, its pin order and the LVS request come
 from that cell, and nothing else changes. The default is `temp_por_top`.
 
+`--print-pins` prints `--cell`'s schematic pin order as the `--pins` value
+above, comma-separated, and exits before any measurement setup:
+
+    python3 sim/pex/measure.py --cell temp_por_top --print-pins
+
+`sim/pex/run_pex.sh` takes `klt pex --pins` from here, so the extraction and
+the extracted leg's header (patch 1 below) read one port list: the schematic's.
+
 `klt pex` runs this twice (schematic leg, extracted leg), appending the
 netlist under measurement as the last argument. For each slug it swaps that
 netlist in as `dut.spice` of the staged `klt sim` requests
@@ -478,15 +486,22 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
 
 
 def main() -> int:
+    print_pins = "--print-pins" in sys.argv
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage-root", type=Path, required=True)
+    ap.add_argument("--stage-root", type=Path, required=not print_pins)
     ap.add_argument("--cell", default="temp_por_top", help="DUT subcircuit under measurement")
+    ap.add_argument("--print-pins", action="store_true",
+                    help="print --cell's schematic pin order as the `klt pex --pins` value "
+                         "(comma-separated) and exit")
     ap.add_argument("--klt", default=os.environ.get("KLT", "klt"),
                     help="klt used for `klt sim` (must match the batch fleet runner's build)")
     ap.add_argument("--lvs-klt", help="klt used for `klt lvs` (default: --klt)")
-    ap.add_argument("slugs", nargs="+")
-    ap.add_argument("netlist", type=Path)
+    ap.add_argument("slugs", nargs="*" if print_pins else "+")
+    ap.add_argument("netlist", type=Path, nargs="?" if print_pins else None)
     a = ap.parse_args()
+    if a.print_pins:
+        print(",".join(schematic_pins(a.cell)))
+        return 0
 
     side = os.environ.get("KLT_PEX_SIDE")
     art = Path(os.environ.get("KLT_PEX_ARTIFACTS_DIR", "."))
