@@ -9,6 +9,27 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-26
+
+- **Issue #808** (closed): Recover the original temp_por_top PEX batch receipts for PR #807
+
+### 2026-12-25
+
+- **PR #863**: layout: remove the untied-cell fallback from lvs_reference.py (#839)
+- **PR #860**: signoff: refuse --regen unless the grader is the pinned one
+- **PR #832**: fix(signoff): list four doc members by path, not digest
+- **PR #847**: refactor(sim): remove unused corner batch-set mode and run_single
+- **PR #858**: layout: run the PDK's native DRC deck on temp_por_top and account for the unmodeled rules
+- **PR #807**: fix(pex): re-run the PEX grid on the committed GDS and guard the pin
+- **PR #857**: T1 item 5 phase 2: limit-graded klt sim envelope over the 81-point grid, piloted on por-vth
+- **Issue #839** (closed): Remove the untied-cell fallback from layout/lvs_reference.py: every cell has been on its exception list since #532
+- **Issue #831** (closed): Remove the off-pin write path from signoff/check.py --regen: all four off-pin tier reports it wrote were re-rendered
+- **Issue #818** (closed): Remove the whole-file README and ci.yml digests from the T1 item 9 and 10 inventories: 39 of 62 inventory commits only re-hash prose
+- **Issue #842** (closed): Remove batch-set mode for corner requests from klt_batch.run_units: only run_mc.py uses batch sets, and it submits decks
+- **Issue #845** (closed): Run the PDK's native DRC deck on temp_por_top and account for the 97 unmodeled rules
+- **Issue #551** (closed): Re-run temp_por_top PEX grid: pex.json still cites the pre-#518 GDS revision
+- **Issue #388** (closed): T1 item 5 phase 2: klt sim envelope with per-row limits over the 81-point grid, piloted on por-vth
+
 ### 2026-12-23
 
 - **PR #843**: docs: trace the early POR_RAW trip to BIAS_OK gating
