@@ -150,9 +150,19 @@ METAL5 = (81, 0)
 #: layer. Either way the recognised body is cut out of the poly connectivity
 #: region, so the marked segment is a device and the unmarked poly either side
 #: of it stays the device's two terminals. ``Pplus`` is not required for that
-#: recognition -- it is drawn because it is what makes the device *p+* poly
-#: rather than n+, and the deck reads it (the ``ppolyf_u`` class's own
-#: ``requires``), so leaving it off would be a silent under-description.
+#: recognition -- for the plain resistor it is drawn because it is what makes
+#: the device *p+* poly rather than n+, and the deck reads it (the
+#: ``ppolyf_u`` class's own ``requires``), so leaving it off would be a silent
+#: under-description.
+#:
+#: The high-sheet body is the opposite case, and the DRM decides it (10.3
+#: HRES): that body is *not* p+. Pplus belongs on its heads -- enclosing each
+#: head contact (``HRES.7``) and overlapping the SAB by exactly 0.1 um
+#: (``HRES.10``) -- and nowhere else, and the resistor's length is the
+#: Pplus-to-Pplus space. So ``ppolyf_u_3k`` bodies carry Pplus at the head
+#: ends only (:func:`_poly_resistor`, :func:`_resistor_string`), and the
+#: PDK's own ``HRES`` deck, which selects a high-sheet resistor by its Pplus,
+#: checks them (#849).
 #:
 #: For a vertical bipolar the deck's base region is ``Nwell`` ∩ ``DRC_BJT``, its
 #: emitter is the ``Comp`` inside that base, and it draws no collector at all
@@ -1182,7 +1192,28 @@ RES_HEAD_UM = 4.0
 #: 0.08 um margin to the cap. (``_r_segment()``'s 0.4 um overhang would
 #: leave 0.20 um here -- that is issue #518's own defect, not a number to
 #: copy.)
-SAB_OVERHANG_UM = 0.25
+#:
+#: 0.28, not 0.25, since #849: both constructions that still read this
+#: constant draw ``ppolyf_u_3k`` high-sheet bodies, and the DRM asks for
+#: 0.28 um of SAB beyond the resistor *in width* (``HRES.9``, which the
+#: curated deck does not run -- klayout-tools#11191). The PDK's native deck
+#: measures it on every Poly2 edge that lies inside SAB, so the overhang
+#: has to hold on all four sides of a body, not only at the legs' lateral
+#: edges. 0.28 is that rule's floor; with the 1.0 um leg gaps it leaves
+#: 0.44 um between neighbouring SABs against ``SB.2``'s 0.42.
+SAB_OVERHANG_UM = 0.28
+#: How far Pplus runs into the SAB at a high-sheet resistor's head, in um:
+#: gf180mcu DRM ``HRES.10`` fixes the Pplus overlap of SAB at exactly 0.1
+#: um -- minimum *and* maximum. A ``ppolyf_u_3k`` body is the Poly2 between
+#: two p+ heads, so Pplus covers the heads and the first 0.1 um of SAB past
+#: each head, and nothing else: the resistor's length is the Pplus-to-Pplus
+#: space (DRM 10.3), which is why ``RES_MK`` has to end on the same line.
+HRES_PPLUS_SAB_OVERLAP_UM = 0.1
+#: How far the ``Resistor`` (62/0) high-rho implant mark extends past every
+#: edge of a drawn high-sheet resistor's Poly2, in um: DRM ``HRES.4`` asks
+#: for 0.4 um of RESISTOR beyond the *whole* Poly2 island, heads and straps
+#: included ("``Resistor`` layer must be drawn covering the Poly2").
+HRES_RESISTOR_OVERLAP_UM = 0.4
 #: Minimum SAB-to-SAB space, in um -- gf180mcu DRM ``SB.2`` (deck rule
 #: ``sab.space.1``). Not a drawing dimension: this is the budget the
 #: overhang above spends, asserted against all three neighbouring gaps in
@@ -1194,27 +1225,41 @@ SAB_SPACE_MIN_UM = 0.42
 def _poly_resistor(
     b: CellBuilder, x0: float, y0: float, width: float, leg: float, legs: int
 ) -> tuple[float, float]:
-    """One folded poly resistor, its lower-left leg corner at ``x0, y0``.
+    """One folded poly resistor, its lower-left marked-body corner at ``x0, y0``.
 
-    ``legs`` marked vertical legs of ``width`` x ``leg`` on a
+    ``legs`` marked vertical bodies of ``width`` x ``leg`` on a
     ``width + RES_SPACE_UM`` pitch, joined alternately top and bottom by
-    *unmarked* poly bends, with an unmarked head running :data:`RES_HEAD_UM`
-    below the free end of the first and last leg. ``legs`` is always even
-    (:func:`lvs_reference.resistor_segments`), which is exactly what puts both
-    heads at the bottom edge so each terminal risers straight down to its
-    routing track with nothing to cross.
+    *unmarked* poly straps, with an unmarked head running
+    :data:`RES_HEAD_UM` below the free end of the first and last leg.
+    ``legs`` is always even (:func:`lvs_reference.resistor_segments`), which is
+    exactly what puts both heads at the bottom edge so each terminal risers
+    straight down to its routing track with nothing to cross.
 
-    The unmarked-for-recognition layers (``PPLUS``, ``RESISTOR_ID``, ``RES_MK``)
-    are the leg rectangle *exactly*; ``SAB`` hangs :data:`SAB_OVERHANG_UM`
-    past them per side in ``x`` (#517 -- why is on the constant). The deck's
-    recognised body is ``Poly2 & RES_MK & SAB & Resistor``, and KLayout
-    derives the device's ``L``/``W`` from that region's own area and
-    perimeter, so the body is still the leg rectangle exactly: the
-    intersection stays bounded by the marker layers that did not move. It is
-    the Poly2/``RES_MK`` rectangles that must never overshoot into a bend --
-    that would silently lengthen the extracted resistor; an SAB ``x``-overhang
-    cannot, because the bends and heads are above/below the legs, not beside
-    them.
+    Each leg is drawn as the DRM's high-sheet-rho poly resistor
+    (gf180mcu DRM 10.3, ``ppolyf_u_3k``), so that the PDK's own ``HRES.*``
+    rules pass on it (#849) -- the curated deck runs none of them:
+
+    * ``RES_MK`` is the body rectangle ``width`` x ``leg`` exactly, as
+      before, so the recognised body -- and every extracted value -- is
+      unchanged. KLayout derives ``L``/``W`` from ``Poly2 & RES_MK & SAB &
+      Resistor``.
+    * ``SAB`` hangs :data:`SAB_OVERHANG_UM` past the body in ``x``
+      (#517) and covers ``HRES_PPLUS_SAB_OVERLAP_UM`` more of the Poly2 at
+      each end than the body does.
+    * ``PPLUS`` covers the straps and the heads -- which makes them p+ --
+      and runs :data:`HRES_PPLUS_SAB_OVERLAP_UM` into the leg at every body
+      end, no further: that 0.1 um is the ``HRES.10`` overlap of SAB, and
+      the body ends where the Pplus does. The Poly2 therefore runs the same
+      0.1 um past the body at each end, taken from the strap or head beside
+      it, so the cell's footprint does not move.
+    * ``RESISTOR_ID`` covers the whole Poly2 island, grown by
+      :data:`HRES_RESISTOR_OVERLAP_UM` (``HRES.4``). It is one rectangle, so
+      it has no notch narrow enough for ``HRES.1``'s 0.4 um RESISTOR space.
+
+    It is the Poly2/``RES_MK`` rectangles that must never overshoot into a
+    strap -- that would silently lengthen the extracted resistor; an SAB
+    ``x``-overhang cannot, because the straps and heads are above/below the
+    legs, not beside them.
 
     Returns the two heads' centre x, in ``(first, last)`` order -- i.e. the
     golden netlist's own ``(a, b)`` node order.
@@ -1229,38 +1274,59 @@ def _poly_resistor(
     # sab.space.1 minimum between them -- fail here, at generator time,
     # rather than as a DRC violation three constants from now.
     assert RES_SPACE_UM - 2 * SAB_OVERHANG_UM >= SAB_SPACE_MIN_UM
+    # HRES.9 asks for at least 0.28 um of SAB beyond the Poly2 in width.
+    assert SAB_OVERHANG_UM >= 0.28
     x0 = _snap(x0)
     y0 = _snap(y0)
     pitch = width + RES_SPACE_UM
     leg_x = [x0 + index * pitch for index in range(legs)]
+    ov = HRES_PPLUS_SAB_OVERLAP_UM
 
     for x in leg_x:
-        b.box(POLY2, x, y0, x + width, y0 + leg)
-        # Marked body: the marker layers sit exactly on the leg rectangle --
-        # except SAB, drawn below with the #517 overhang.
-        for spec in (PPLUS, RESISTOR_ID, RES_MK):
-            b.box(spec, x, y0, x + width, y0 + leg)
-        # #517: SAB strictly contains every other marker layer in x, so each
-        # leg side presents SB.10 with SAB as the wider layer instead of a
+        # The body (RES_MK) is the leg rectangle y0 .. y0 + leg; the Poly2
+        # and SAB run ov past it at both ends, into the strap or head there.
+        b.box(POLY2, x, y0 - ov, x + width, y0 + leg + ov)
+        b.box(RES_MK, x, y0, x + width, y0 + leg)
+        # SAB strictly contains every other marker layer in x, so each leg
+        # side presents SB.10 with SAB as the wider layer instead of a
         # coincident Poly2 edge at 0.000 um extension (the source of all 48
-        # bias_core poly2.enclosing.sab.1 violations before #517: two per
-        # leg, both lateral). If SAB ever moves back into the coincident
-        # loop above, this invariant breaks with it.
+        # bias_core poly2.enclosing.sab.1 violations before #517).
         sab_x0, sab_x1 = x - SAB_OVERHANG_UM, x + width + SAB_OVERHANG_UM
         assert sab_x0 < x and x + width < sab_x1
-        b.box(SAB, sab_x0, y0, sab_x1, y0 + leg)
+        b.box(SAB, sab_x0, y0 - ov, sab_x1, y0 + leg + ov)
 
     for index in range(legs - 1):
         x = leg_x[index]
         if index % 2 == 0:
-            b.box(POLY2, x, y0 + leg, x + pitch + width, y0 + leg + width)
+            strap_y0, strap_y1 = y0 + leg + ov, y0 + leg + width
+            pplus_y0, pplus_y1 = y0 + leg, strap_y1
         else:
-            b.box(POLY2, x, y0 - width, x + pitch + width, y0)
+            strap_y0, strap_y1 = y0 - width, y0 - ov
+            pplus_y0, pplus_y1 = strap_y0, y0
+        b.box(POLY2, x, strap_y0, x + pitch + width, strap_y1)
+        # The strap is p+ as well. One rectangle from the strap's far edge to
+        # the body ends of both legs it joins: it covers the HRES.10 0.1 um
+        # under each leg's SAB, and its edge in the gap between the legs sits
+        # 0.1 um off the line the two bodies end on. A Pplus edge *on* that
+        # line ends at the neighbouring body's SAB corner, which the deck's
+        # PP.7 and SB.15b (Pplus to unsalicided Poly2) read as zero space.
+        b.box(PPLUS, x, pplus_y0, x + pitch + width, pplus_y1)
 
     heads = (leg_x[0], leg_x[-1])
     for x in heads:
-        b.box(POLY2, x, y0 - RES_HEAD_UM, x + width, y0)
+        b.box(POLY2, x, y0 - RES_HEAD_UM, x + width, y0 - ov)
+        # The head is the other p+ region: Pplus from the head's end to the
+        # body's end, so it encloses the contact (HRES.7, 0.2 um) and
+        # overlaps SAB by exactly the HRES.10 0.1 um.
+        b.box(PPLUS, x, y0 - RES_HEAD_UM, x + width, y0)
         b.contact(x + width / 2.0, y0 - RES_HEAD_UM / 2.0)
+    b.box(
+        RESISTOR_ID,
+        leg_x[0] - HRES_RESISTOR_OVERLAP_UM,
+        y0 - RES_HEAD_UM - HRES_RESISTOR_OVERLAP_UM,
+        leg_x[-1] + width + HRES_RESISTOR_OVERLAP_UM,
+        y0 + leg + width + HRES_RESISTOR_OVERLAP_UM,
+    )
     return (heads[0] + width / 2.0, heads[1] + width / 2.0)
 
 
@@ -2819,8 +2885,13 @@ DIVIDER_BASE_Y_UM = -3.5
 #: ``SAB`` (salicide block) plus this ``Resistor`` ID layer together select the
 #: ``ppolyf_u_1k`` class specifically. All three are the module-level layer
 #: constants at the top of this file -- this is an alias, not a second
-#: definition. ``Pplus`` is neither required nor excluded for that flavour
-#: (unlike the base ``ppolyf_u``), so the divider deliberately does not draw it.
+#: definition. ``Pplus`` is neither required nor excluded for that flavour in
+#: the *extraction deck* (unlike the base ``ppolyf_u``), which is why the
+#: divider once drew none; the DRM is another matter. It selects a high-sheet
+#: body by its Pplus (``HRES.1``-``HRES.10``), fixes that Pplus at the heads
+#: and their 0.1 um overlap of SAB, and forbids it over the body -- so since
+#: #849 the divider draws exactly that (:func:`_resistor_string`), and the
+#: recognised body, ``Poly2 & SAB & RES_MK & Resistor``, is what it was.
 DIVIDER_RESISTOR_MK = RESISTOR_ID
 
 
@@ -2955,6 +3026,15 @@ def _resistor_string(
     edge to measure on the lateral boundaries, and the recognised body
     (``RES_MK``-bounded) still reconstructs the schematic length exactly.
 
+    The string is drawn as the DRM's high-sheet-rho poly resistor it is in
+    the schematic (``ppolyf_u_3k``, DRM 10.3; #849), so the PDK's own
+    ``HRES.*`` rules pass on it: the two caps are its p+ heads. ``PPLUS``
+    covers each cap and runs :data:`HRES_PPLUS_SAB_OVERLAP_UM` past it into
+    the SAB -- the ``HRES.10`` 0.1 um -- and ``RES_MK`` ends where the Pplus
+    does, on the body's own end. The Poly2 of the two open ends therefore
+    runs that 0.1 um further than the cap, so the marked body -- hence every
+    extracted value -- is exactly what it was before the heads were drawn.
+
     Returns ``{"a": (x, y), "b": (x, y), "x0", "y0", "x1", "y1"}``: the two
     open ends' own contact points (for wiring) and the drawn bounding box.
 
@@ -2970,12 +3050,26 @@ def _resistor_string(
     # generator time, rather than as a DRC violation three constants from
     # now.
     assert DIVIDER_LEG_SPACE_UM - 2 * SAB_OVERHANG_UM >= SAB_SPACE_MIN_UM
+    # HRES.9 asks for at least 0.28 um of SAB beyond the Poly2 in width.
+    assert SAB_OVERHANG_UM >= 0.28
+    # HRES.7/HRES.8 at each head: the contact sits at the centre of the head,
+    # which runs ov past the cap. Pplus (the whole head) encloses it by
+    # (CAP + ov) / 2 on the Poly2-end side, and it keeps
+    # CAP - (CAP + ov) / 2 from the SAB, where the head runs into the body.
+    ov = HRES_PPLUS_SAB_OVERLAP_UM
+    assert (DIVIDER_CAP_UM + ov) / 2.0 - CONTACT_SIDE_UM / 2.0 >= 0.2
+    assert (
+        DIVIDER_CAP_UM - (DIVIDER_CAP_UM + ov) / 2.0 - CONTACT_SIDE_UM / 2.0
+        >= 0.22
+    )
     x0 = _snap(x0)
     y0 = _snap(y0)
     pitch = leg_w + DIVIDER_LEG_SPACE_UM
     y1 = y0 + leg_len  # shared top for every leg except the last
     x1 = x0 + (legs - 1) * pitch + leg_w
-    last_top = y1 + tail_extra
+    body_top = y1 + tail_extra  # the last leg's marked end
+    last_top = body_top + ov  # ... and its Poly2 end: the p+ head beyond it
+    bottom = y0 - ov  # leg 0's Poly2 end; its marked end is y0
 
     # #517, row lines first. SB.10 pairs a Poly2 edge with a facing SAB edge
     # and reports the Poly2 edge's points within 0.22 um of it; a SAB edge
@@ -3009,30 +3103,47 @@ def _resistor_string(
     for i in range(legs):
         lx0 = x0 + i * pitch
         lx1 = lx0 + leg_w
-        leg_top = last_top if i == legs - 1 else y1
-        b.box(POLY2, lx0, y0, lx1, leg_top)
-        mark_y0 = y0 + DIVIDER_CAP_UM if i == 0 else y0
-        mark_y1 = leg_top - DIVIDER_CAP_UM if i == legs - 1 else leg_top
-        for spec in (RES_MK, DIVIDER_RESISTOR_MK):
-            b.box(spec, lx0, mark_y0, lx1, mark_y1)
+        first, last = i == 0, i == legs - 1
+        leg_top = last_top if last else y1
+        leg_bottom = bottom if first else y0
+        b.box(POLY2, lx0, leg_bottom, lx1, leg_top)
+        mark_y0 = y0 + DIVIDER_CAP_UM if first else y0
+        mark_y1 = body_top - DIVIDER_CAP_UM if last else y1
+        # The marked body: where the recognised resistor is, so where the
+        # extracted L/W/R come from. RES_MK ends on the Pplus edge.
+        b.box(RES_MK, lx0, mark_y0, lx1, mark_y1)
         # SAB strictly wider than the other marker layers in x (#517), and
         # beyond both row lines it touches (see the row block above) -- but
-        # never over a cap: the cap's unmarked poly is the device terminal,
-        # and the contact's SB.4 clearance to SAB is set by the unchanged
-        # vertical gap, which the x-overhang only widens.
-        sab_y0 = sab_row_y0 if i > 0 else mark_y0
-        sab_y1 = sab_row_y1 if i < legs - 1 else mark_y1
+        # never over a cap, except for the HRES.10 0.1 um the p+ head runs
+        # under it: the cap's unmarked poly is the device terminal, and the
+        # contact keeps its clearance to SAB (asserted above).
+        if first:
+            sab_y0 = mark_y0 - ov  # exactly the HRES.10 overlap at the head
+        else:
+            sab_y0 = sab_row_y0
+            assert sab_y0 <= mark_y0
+        if last:
+            sab_y1 = mark_y1 + ov
+        else:
+            sab_y1 = sab_row_y1
+            assert sab_y1 >= mark_y1
         assert lx0 - SAB_OVERHANG_UM < lx0 and lx1 < lx1 + SAB_OVERHANG_UM
-        assert sab_y0 <= mark_y0 and sab_y1 >= mark_y1
         b.box(SAB, lx0 - SAB_OVERHANG_UM, sab_y0, lx1 + SAB_OVERHANG_UM, sab_y1)
+        # The p+ head at each open end: Pplus from the Poly2 end to the
+        # body's end, so it covers the full leg width there (the body's end
+        # is then one straight edge for HRES.12a) and overlaps the SAB by
+        # exactly ov.
+        if first:
+            b.box(PPLUS, lx0, leg_bottom, lx1, mark_y0)
+        if last:
+            b.box(PPLUS, lx0, mark_y1, lx1, leg_top)
 
     for i in range(legs - 1):
         lx0 = x0 + i * pitch
         gx0, gx1 = lx0 + leg_w, lx0 + pitch
         gy0, gy1 = (y1 - leg_w, y1) if i % 2 == 0 else (y0, y0 + leg_w)
         b.box(POLY2, gx0, gy0, gx1, gy1)
-        for spec in (RES_MK, DIVIDER_RESISTOR_MK):
-            b.box(spec, gx0, gy0, gx1, gy1)
+        b.box(RES_MK, gx0, gy0, gx1, gy1)
         # Same x-overhang as the legs, and out past BOTH of the turn's own
         # row lines: a turn's top and bottom Poly2 edges are exposed
         # field-facing boundary, and a SAB edge sitting on either line
@@ -3065,10 +3176,23 @@ def _resistor_string(
         b.contact(cx, mid)
         return (cx, mid)
 
-    a_point = terminal(y0, y0 + DIVIDER_CAP_UM, x0 + leg_w / 2.0)
-    b_point = terminal(last_top - DIVIDER_CAP_UM, last_top, x1 - leg_w / 2.0)
+    # Each terminal is the centre of its head: the contact keeps 0.24 um to
+    # the SAB and 0.34 um of Pplus to the Poly2 end (asserted above).
+    a_point = terminal(bottom, y0 + DIVIDER_CAP_UM, x0 + leg_w / 2.0)
+    b_point = terminal(body_top - DIVIDER_CAP_UM, last_top, x1 - leg_w / 2.0)
 
-    return {"a": a_point, "b": b_point, "x0": x0, "y0": y0, "x1": x1, "y1": last_top}
+    # HRES.4: the high-rho implant covers the whole Poly2 island by
+    # HRES_RESISTOR_OVERLAP_UM. One rectangle: no notch narrow enough for
+    # HRES.1's 0.4 um RESISTOR-to-RESISTOR space can form between the legs.
+    b.box(
+        DIVIDER_RESISTOR_MK,
+        x0 - HRES_RESISTOR_OVERLAP_UM,
+        bottom - HRES_RESISTOR_OVERLAP_UM,
+        x1 + HRES_RESISTOR_OVERLAP_UM,
+        last_top + HRES_RESISTOR_OVERLAP_UM,
+    )
+
+    return {"a": a_point, "b": b_point, "x0": x0, "y0": bottom, "x1": x1, "y1": last_top}
 
 
 def por_comparator(b: CellBuilder) -> None:
@@ -3943,6 +4067,12 @@ _M2_HALF = 0.22  # half-width of a Metal2 wire (0.44 >= metal2.width.1's 0.28)
 #: positive in the one warning this cell needs to stay readable.
 _R_PITCH = 3.0
 _R_HEAD = 1.0
+#: This bank's own SAB overhang, in um. It does not read
+#: :data:`SAB_OVERHANG_UM`: that constant is the high-sheet constructions'
+#: 0.28 um (``HRES.9``, #849), and this plain ``ppolyf_u`` bank's own rule,
+#: ``PRES.6``, is #851's to draw -- until then its SAB stays where #607 left
+#: it, so #849 does not move ``temp_core``.
+_R_SAB_OVERHANG_UM = 0.25
 _R_DUMMY_LEGS = 2  # unmarked, uncontacted edge legs at each end of the bank
 
 #: rank 3's ``pnp_10p00x10p00`` unit emitter, and the 5x5 grid that holds the
@@ -4031,12 +4161,13 @@ def _r_segment(b: CellBuilder, x: float, y: float, width: float, length: float) 
     from that region and nothing else, so the overhang is what makes the drawn
     resistance equal the one ``lvs_reference.py`` states.
 
-    The SAB overhang (:data:`SAB_OVERHANG_UM`, shared with the other two
-    widened-SAB constructions since #607; #518 originally gave this bank its
-    own ``_R_SAB_OVERHANG``) must stay strictly positive -- poly left
-    uncovered by SAB is silicided and would shunt the body in parallel, a
-    defect no deck rule and no extraction can see -- and at most 0.29 um,
-    where neighbouring segments' SAB markers would close to under
+    The SAB overhang (:data:`_R_SAB_OVERHANG_UM`, 0.25 um -- the value this
+    bank shared with the other two widened-SAB constructions since #607,
+    which since #849 read :data:`SAB_OVERHANG_UM` instead; #518 originally
+    gave this bank its own ``_R_SAB_OVERHANG``) must stay strictly positive --
+    poly left uncovered by SAB is silicided and would shunt the body in
+    parallel, a defect no deck rule and no extraction can see -- and at most
+    0.29 um, where neighbouring segments' SAB markers would close to under
     ``sab.space.1``'s 0.42 um; the ``assert`` below states that ceiling
     against :data:`SAB_SPACE_MIN_UM` at generator time, like the other two
     constructions do. Any non-negative overhang leaves the region's ``x``
@@ -4046,12 +4177,12 @@ def _r_segment(b: CellBuilder, x: float, y: float, width: float, length: float) 
     # the _R_PITCH - width gap, each overhanging toward the other. Keep the
     # deck's sab.space.1 minimum between them -- fail here, at generator
     # time, rather than as a DRC violation.
-    assert _R_PITCH - width - 2 * SAB_OVERHANG_UM >= SAB_SPACE_MIN_UM
+    assert _R_PITCH - width - 2 * _R_SAB_OVERHANG_UM >= SAB_SPACE_MIN_UM
     height = length + 2.0 * _R_HEAD
     b.box(POLY2, x, y, x + width, y + height)
     b.box(PPLUS, x - 0.2, y - 0.2, x + width + 0.2, y + height + 0.2)
-    b.box(SAB, x - SAB_OVERHANG_UM, y + _R_HEAD - 0.2,
-          x + width + SAB_OVERHANG_UM, y + _R_HEAD + length + 0.2)
+    b.box(SAB, x - _R_SAB_OVERHANG_UM, y + _R_HEAD - 0.2,
+          x + width + _R_SAB_OVERHANG_UM, y + _R_HEAD + length + 0.2)
     b.box(RES_MK, x - 0.3, y + _R_HEAD, x + width + 0.3, y + _R_HEAD + length)
     for end in (y + _R_HEAD / 2.0, y + height - _R_HEAD / 2.0):
         b.contact(x + width / 2.0, end)
