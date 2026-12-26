@@ -407,9 +407,11 @@ class RunPexLauncher(unittest.TestCase):
         self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP], pins)
 
     def test_backslash_continuation_passes_all_schematic_ports(self):
-        (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
-            f".subckt {TOP} VDD VSS \\\\\nPTAT CTAT RESETn\n.ends\n")
-        self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP])
+        for comment in ("", " ; supply pins", " // supply pins", " $ supply pins"):
+            with self.subTest(comment=comment):
+                (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
+                    f".subckt {TOP} VDD VSS{comment} \\\\\nPTAT CTAT RESETn\n.ends\n")
+                self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP])
 
     def test_commented_headers_pass_only_the_schematic_ports(self):
         for header in (
@@ -435,6 +437,10 @@ class RunPexLauncher(unittest.TestCase):
     def test_a_portless_subcircuit_stops_before_staging_or_klt_pex(self):
         for suffix in (" trim=1", " params: trim=1", "\n+ PARAMS: trim = 1",
                        " \\\\\nparams: trim=1",
+                       " \\\\\n; no external pins\nRinternal n 0 1k",
+                       " \\\\\n// no external pins\nRinternal n 0 1k",
+                       "\n; no external pins \\\\\nRinternal n 0 1k",
+                       "\n$ no external pins \\\\\nRinternal n 0 1k",
                        " ; no ports", "", " ()", " ( )", " (,)",
                        " () params: trim=1", " (\n+ ) ; no ports",
                        " (,$ no ports\n+ )"):

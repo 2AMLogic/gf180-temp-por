@@ -922,6 +922,7 @@ def _display_path(path: Path) -> Path:
 SUBCKT_RE = re.compile(r"^\.subckt\s+(\S+)(?:\s+(.*))?$", re.IGNORECASE)
 ENDS_RE = re.compile(r"^\.ends\b", re.IGNORECASE)
 UNIT_RE = re.compile(r"^([0-9.eE+-]+)\s*([a-zA-Z]*)$")
+SCHEMATIC_INLINE_COMMENT_RE = re.compile(r";|//|(?<=[\s,])\$")
 
 SI_SUFFIX = {"": 1.0, "u": 1e-6, "um": 1e-6, "n": 1e-9, "m": 1e-3, "p": 1e-12}
 
@@ -930,26 +931,39 @@ class ReferenceError(Exception):
     pass
 
 
-def logical_lines(text: str, *, backslash_continuations: bool = False) -> list[str]:
-    """Join SPICE ``+`` continuations; drop comments and blanks.
+def logical_lines(text: str, *, schematic: bool = False) -> list[str]:
+    """Join physical SPICE lines into logical cards.
 
-    Schematic headers can also use two trailing backslashes in ngspice.
-    KLayout's extracted netlists use backslashes for escapes.
+    Schematic port reads also handle ngspice inline comments and trailing
+    backslash pairs. KLayout's extracted cards use backslashes for escapes.
     """
     out: list[str] = []
+    full_line_comments = ("*", "$") if schematic else ("*",)
+    continue_next = False
     for raw in text.splitlines():
         line = raw.strip()
-        if not line or line.startswith("*"):
+        if not line or (not continue_next and line.startswith(full_line_comments)):
             continue
-        if backslash_continuations and out and out[-1].endswith("\\\\"):
-            out[-1] = f"{out[-1][:-2].rstrip()} {line}"
-        elif line.startswith("+"):
+        if schematic:
+            # Resolve the physical continuation before stripping inline
+            # comments. A comment can carry or consume the continuation.
+            if continue_next:
+                line = f"+ {line}"
+            continue_next = line.endswith("\\\\")
+            if continue_next:
+                line = line[:-2].rstrip()
+            # A standalone semicolon comment owns its continuation lines.
+            if not line.startswith(";"):
+                line = SCHEMATIC_INLINE_COMMENT_RE.split(line, maxsplit=1)[0].rstrip()
+            if not line:
+                continue
+        if line.startswith("+"):
             if not out:
                 raise ReferenceError("continuation line with nothing to continue")
             out[-1] = f"{out[-1]} {line[1:].strip()}"
         else:
             out.append(line)
-    if backslash_continuations and out and out[-1].endswith("\\\\"):
+    if continue_next:
         raise ReferenceError("unfinished backslash continuation")
     return out
 
@@ -1174,14 +1188,9 @@ def subckt_ports(text: str, name: str) -> list[str]:
     """The formal port list of ``.subckt <name> ...`` in ``text``.
 
     Parentheses and commas delimit ports like whitespace. The list ends at
-    ``params:`` or the first parameter assignment. Drop inline comments on
-    physical lines before joining continuations, so a comment on one line
-    cannot hide ports on the next.
+    ``params:`` or the first parameter assignment.
     """
-    # ngspice accepts ; and // anywhere, and $ after whitespace or a comma
-    # (a $ embedded in a net name is literal).
-    text = re.sub(r"(?:;|//|(?<![^\s,])\$)[^\n]*", "", text)
-    for line in logical_lines(text, backslash_continuations=True):
+    for line in logical_lines(text, schematic=True):
         match = SUBCKT_RE.match(line)
         if match and match.group(1) == name:
             header = re.sub(r"[(),]", " ", match.group(2) or "")
