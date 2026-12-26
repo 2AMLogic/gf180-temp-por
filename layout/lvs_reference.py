@@ -1165,18 +1165,19 @@ def emitter_area_um2(model: str) -> float:
 def subckt_ports(text: str, name: str) -> list[str]:
     """The formal port list of ``.subckt <name> ...`` in ``text``.
 
-    The port list ends at ``params:`` or the first parameter assignment.
-    Drop inline comments on physical lines before joining continuations, so
-    a comment on one line cannot hide ports on the next.
+    Parentheses and commas delimit ports like whitespace. The list ends at
+    ``params:`` or the first parameter assignment. Drop inline comments on
+    physical lines before joining continuations, so a comment on one line
+    cannot hide ports on the next.
     """
-    # ngspice accepts ; and // anywhere, and $ at a token boundary (a $
-    # embedded in a net name is literal). Only the schematic header is read
+    # ngspice accepts ; and // anywhere, and $ after whitespace or a comma
+    # (a $ embedded in a net name is literal). Only the schematic header is read
     # here; logical_lines also serves KLayout's extracted netlists.
-    text = re.sub(r"(?:;|//|(?<!\S)\$)[^\n]*", "", text)
+    text = re.sub(r"(?:;|//|(?<![^\s,])\$)[^\n]*", "", text)
     for line in logical_lines(text):
         match = SUBCKT_RE.match(line)
         if match and match.group(1) == name:
-            header = match.group(2) or ""
+            header = re.sub(r"[(),]", " ", match.group(2) or "")
             ports = re.split(r"(?:^|\s)(?:params:|\S+\s*=)", header,
                              maxsplit=1, flags=re.IGNORECASE)[0]
             return ports.split()

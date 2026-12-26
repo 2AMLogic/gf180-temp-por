@@ -108,8 +108,21 @@ class ParsingTest(unittest.TestCase):
                 self.assertEqual(lr.subckt_ports(text, "bias_core"),
                                  ["VDD", "VSS", "BIAS$1"])
 
+    def test_subckt_ports_treat_parentheses_and_commas_as_delimiters(self):
+        for header in ("(VDD VSS BIAS$1)", "( VDD VSS BIAS$1 )",
+                       "VDD,VSS,BIAS$1", "(VDD,VSS,BIAS$1)",
+                       "(VDD,VSS,BIAS$1)params: trim={1 + 2}",
+                       "(VDD VSS\n+ BIAS$1) trim=1",
+                       "(VDD,VSS,$ comment\n+ BIAS$1)"):
+            with self.subTest(header=header):
+                text = f".subckt bias_core {header}\n.ends\n"
+                self.assertEqual(lr.subckt_ports(text, "bias_core"),
+                                 ["VDD", "VSS", "BIAS$1"])
+
     def test_subckt_ports_without_any_ports(self):
-        for suffix in ("", " params: trim=1", " ; comment", "\n+ trim = 1"):
+        for suffix in ("", " params: trim=1", " ; comment", "\n+ trim = 1",
+                       " ()", " ( )", " (,)", " () params: trim=1",
+                       " (\n+ ) ; comment", " (,$ comment\n+ )"):
             with self.subTest(suffix=suffix):
                 text = f".subckt bias_core{suffix}\n.ends\n"
                 self.assertEqual(lr.subckt_ports(text, "bias_core"), [])

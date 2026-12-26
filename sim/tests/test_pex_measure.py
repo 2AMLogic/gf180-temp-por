@@ -416,9 +416,22 @@ class RunPexLauncher(unittest.TestCase):
                     f"{header}\n.ends\n")
                 self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP])
 
+    def test_delimited_headers_pass_only_the_schematic_ports(self):
+        for header in (
+                f".subckt {TOP} (VDD VSS PTAT CTAT RESETn)",
+                f".subckt {TOP} VDD,VSS,PTAT,CTAT,RESETn",
+                f".subckt {TOP} (VDD,VSS,$ supply first\n"
+                "+ PTAT,CTAT,RESETn)params: trim=1"):
+            with self.subTest(header=header):
+                (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
+                    f"{header}\n.ends\n")
+                self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP])
+
     def test_a_portless_subcircuit_stops_before_staging_or_klt_pex(self):
         for suffix in (" trim=1", " params: trim=1", "\n+ PARAMS: trim = 1",
-                       " ; no ports", ""):
+                       " ; no ports", "", " ()", " ( )", " (,)",
+                       " () params: trim=1", " (\n+ ) ; no ports",
+                       " (,$ no ports\n+ )"):
             with self.subTest(suffix=suffix):
                 (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
                     f".subckt {TOP}{suffix}\n.ends\n")
