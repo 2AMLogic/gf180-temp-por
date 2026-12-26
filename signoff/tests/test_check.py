@@ -855,7 +855,62 @@ class SimInputFreshnessTest(unittest.TestCase):
         self.report_path.write_text(json.dumps(self.report))
         ok, err = self.run_check()
         self.assertFalse(ok)
-        self.assertIn("tagged report measurements disagree", err)
+        self.assertIn("missing report measurement m_resetn_at_1v_1vs_mv", err)
+
+    def test_ramp_chatter_checks_and_their_inputs_need_a_reading_at_each_corner(self):
+        grid = check.testbench.load(self.tb_path.parent).required_grid()
+        corner = check.corners.index_envelope_corners(self.report, grid)["sf_27c_3.30v"]
+        readings = corner["measurements"]
+        for name in ("m_chatter_1vs_us", "m_chatter_10vs_us", "m_chatter_100kvs_us",
+                     "m_chatter_1mvs_us", "s1.raw_m_chatter_1mvs_us", "s1.trel4_last"):
+            with self.subTest(name=name):
+                corner["measurements"] = [m for m in readings if m["name"] != name]
+                self.assertEqual(len(corner["measurements"]), len(readings) - 1)
+                self.report_path.write_text(json.dumps(self.report))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn(name, err)
+                self.assertIn("sf_27c_3.30v", err)
+
+    def test_untagged_chatter_limit_applies_to_the_reading_and_live_bench(self):
+        grid = check.testbench.load(self.tb_path.parent).required_grid()
+        corner = check.corners.index_envelope_corners(self.report, grid)["sf_27c_3.30v"]
+        name = "m_chatter_1mvs_us"
+        reading = next(m for m in corner["measurements"] if m["name"] == name)
+        reading["value"] = 43.38
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn(name, err)
+        self.assertIn("sf_27c_3.30v", err)
+        self.assertIn("violates", err)
+
+        tb = json.loads(self.tb_path.read_bytes())
+        tb["checks"]["chatter_1mvs_us"]["max"] = 50.0
+        self.tb_path.write_text(json.dumps(tb))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn(f"request.json measurement {name} disagrees", err)
+
+    def test_replay_is_independent_of_grid_order_and_local_spiceinit(self):
+        grid = check.testbench.load(self.tb_path.parent).required_grid()
+        with mock.patch.object(check.testbench.Testbench, "required_grid", return_value=grid[::-1]), \
+             mock.patch.object(check.klt_batch, "compat_init_lines", side_effect=AssertionError):
+            self.assertEqual(self.run_check(), (True, ""))
+
+    def test_live_stimulus_and_solver_options_must_reproduce_the_staged_deck(self):
+        self.cite("por-vth-rise")
+        tb = json.loads(self.tb_path.read_bytes())
+        for key, value, changed_card in (
+            ("params", {**tb["params"], "dvdd_dt_v_per_s": 407.5}, ".param dvdd_dt_v_per_s=407.5"),
+            ("options", [*tb["options"], "method=gear"], ".options method=gear"),
+        ):
+            with self.subTest(key=key):
+                self.tb_path.write_text(json.dumps({**tb, key: value}))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn("body.spice disagrees with por-vth/testbench/tb.json", err)
+                self.assertIn(changed_card, err)
 
     def test_recorded_request_is_required_and_pinned(self):
         self.cite("por-reset-pulse")

@@ -679,6 +679,21 @@ def _resolve_analysis_args(
     return out
 
 
+_DESIGN_PREFIX = "* ---- design.ngspice inlined from the PDK"
+_DESIGN_END = "* ---- end design.ngspice ----"
+
+
+def archived_design_include(body: str) -> str:
+    """Recover the external design.ngspice text embedded by translate_deck."""
+    blocks = re.findall(
+        rf"^{re.escape(_DESIGN_PREFIX)} \(sha256 [0-9a-f]{{16}}\.\.\.\) ----\n"
+        rf"(.*?)^{re.escape(_DESIGN_END)}$", body, re.MULTILINE | re.DOTALL,
+    )
+    if len(blocks) != 1:
+        raise BatchIncompatible("body.spice: expected one archived design.ngspice include")
+    return blocks[0]
+
+
 def translate_deck(
     text: str,
     *,
@@ -908,9 +923,9 @@ def translate_deck(
                     raise BatchIncompatible(f"{key}: PDK design include missing: {resolved}")
                 content = resolved.read_text()
                 digest = hashlib.sha256(content.encode()).hexdigest()[:16]
-                body.append(f"* ---- design.ngspice inlined from the PDK (sha256 {digest}...) ----")
+                body.append(f"{_DESIGN_PREFIX} (sha256 {digest}...) ----")
                 body.append(content.rstrip("\n"))
-                body.append("* ---- end design.ngspice ----")
+                body.append(_DESIGN_END)
                 continue
             if not resolved.is_file():
                 raise BatchIncompatible(
@@ -1386,7 +1401,8 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
     return request
 
 
-def _staged_body(body: str, stage: Path) -> str:
+def staged_body(body: str, stage: Path) -> str:
+    """Render a translated body with includes relative to its final record directory."""
     lines = []
     for line in body.splitlines():
         m = _INCLUDE_RE.match(line.strip())
@@ -1401,7 +1417,7 @@ def _stage(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig, name: str,
            request_name: str = "request.json") -> tuple[Path, dict]:
     stage = cfg.stage_root / name
     stage.mkdir(parents=True, exist_ok=True)
-    (stage / "body.spice").write_text(_staged_body(units[0].body, stage))
+    (stage / "body.spice").write_text(staged_body(units[0].body, stage))
     request = _build_request(units, pdk, cfg)
     req_path = stage / request_name
     req_path.write_text(json.dumps(request, indent=2) + "\n")

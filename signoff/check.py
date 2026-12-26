@@ -94,6 +94,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import difflib
 import hashlib
 import json
 import math
@@ -110,6 +111,7 @@ sys.path.insert(0, str(REPO_ROOT / "sim"))
 
 import inventories  # noqa: E402
 from harness import corners, klt_batch, runner, testbench  # noqa: E402
+from harness.pdk import Pdk  # noqa: E402
 
 SIGNOFF_DIR = REPO_ROOT / "signoff"
 MANIFEST = SIGNOFF_DIR / "block-manifest.json"
@@ -613,6 +615,50 @@ def _current_ceiling_ua(spec: str, row: str) -> float:
     raise ValueError(f"{row}: expected a strict µA ceiling in the ratified Target column")
 
 
+def _replay_sim_request(
+    tb: testbench.Testbench, grid: list[corners.PvtPoint], netlist: Path, request: dict,
+) -> dict:
+    """Rebuild the envelope with the production composer and the recorded PDK include."""
+    body = netlist.read_text()
+    # The harness appends its thread setting after the submitting host's
+    # .spiceinit. Replay that prefix, then let the live bench supply its own
+    # control commands. Signoff must not read the checking host's .spiceinit.
+    init = request["options"]["ngspice_init"]
+    if runner.THREAD_SETTING not in init:
+        raise ValueError("request.json is missing the harness ngspice thread setting")
+    host_init = tuple(init[:init.index(runner.THREAD_SETTING) + 1])
+    with tempfile.TemporaryDirectory(prefix="signoff-envelope-") as tmp:
+        scratch = Path(tmp)
+        pdk = Pdk(scratch / "pdk", request["models"]["pdk"], "archived design.ngspice")
+        pdk.ngspice_dir.mkdir(parents=True)
+        pdk.design_include.write_text(klt_batch.archived_design_include(body))
+        cfg = klt_batch.BatchConfig(
+            pdk, scratch, poll_timeout_s=request.get("batch", {}).get("poll_timeout_s"),
+        )
+        staged = runner.stage_batch_envelope(
+            tb, pdk, grid, scratch / "decks", cfg, "envelope",
+            timeout_s=request["options"]["timeout_s"], init=host_init,
+        )
+
+    # Stage includes relative to the archive. Any submitted temperature can
+    # supply the body's initial temp_c, which klt rebinds at each coordinate.
+    # Comments include the digest of the PDK file before staging stripped
+    # its trailing newlines. Only executable cards have to reproduce here.
+    def cards(text: str) -> list[str]:
+        return [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("*")]
+
+    archived = cards(body)
+    differences = []
+    for template in dict.fromkeys(unit.body for unit in staged.units):
+        live = cards(klt_batch.staged_body(template, netlist.parent))
+        if live == archived:
+            return staged.request
+        differences.append(list(difflib.unified_diff(archived, live, n=0, lineterm="")))
+    diff = min(differences, key=len)
+    raise ValueError(f"{netlist.name} disagrees with {tb.experiment}/{tb.directory.name}/tb.json:\n"
+                     + "\n".join(diff[2:]))
+
+
 def _verify_sim_request(
     root: Path, report_path: Path, report: dict, entry: dict, tb: testbench.Testbench,
     grid: list[corners.PvtPoint],
@@ -623,12 +669,20 @@ def _verify_sim_request(
     if "sha256:" + hashlib.sha256(data).hexdigest() != entry.get("request_content_hash"):
         raise ValueError("request.json disagrees with the citation's request_content_hash")
     request = json.loads(data)
-    if (path.parent / request["netlist"]).resolve() != _repo_input(root, report["netlist"]):
+    netlist = _repo_input(root, report["netlist"])
+    if (path.parent / request["netlist"]).resolve() != netlist:
         raise ValueError("request.json and the simulation report name different netlists")
 
-    live = runner.measurement_definitions(tb, grid)
+    live = _replay_sim_request(tb, grid, netlist, request)
     manifest = (tb.directory / testbench.MANIFEST_NAME).relative_to(root.resolve())
-    for field in ("analysis", "analysis_steps"):
+    # An envelope's axes form a Cartesian product. Submitting the same
+    # points in another order changes neither their decks nor their readings.
+    for axes in (live["corners"], request["corners"]):
+        axes["process"].sort(key=lambda p: p["name"])
+        axes["temperature_c"].sort()
+        for values in axes["params"].values():
+            values.sort()
+    for field in sorted((request.keys() | live.keys()) - {"measurements"}):
         if request.get(field) != live.get(field):
             raise ValueError(f"request.json {field} disagrees with {manifest}")
 
@@ -640,18 +694,18 @@ def _verify_sim_request(
     if claimed - tags:
         raise ValueError(f"no tagged request measurements for {', '.join(sorted(claimed - tags))}")
     spec = (root / inventories.SPEC).read_text()
-    ceilings = {row: _current_ceiling_ua(spec, row) for row in claimed & _CURRENT_ROWS}
+    ceilings = {row: _current_ceiling_ua(spec, row) for row in tags & _CURRENT_ROWS}
 
     def definition(m: dict) -> dict:
         row = m.get("spec_row")
+        result = m.copy()
         if row not in claimed:
-            return {k: v for k, v in m.items() if k not in ("spec_row", "limits")}
+            result.pop("spec_row", None)
         # Older requests used an inclusive current ceiling. Normalize that
         # endpoint for comparison, then enforce the strict spec on the readings.
         if row in ceilings and m["limits"].get("max") == ceilings[row]:
-            limits = {**m["limits"], "max": math.nextafter(ceilings[row], -math.inf)}
-            return {**m, "limits": limits}
-        return m
+            result["limits"] = {**m["limits"], "max": math.nextafter(ceilings[row], -math.inf)}
+        return result
 
     # A later expression may depend on an earlier one.
     if len(recorded) != len(live["measurements"]):
@@ -659,50 +713,67 @@ def _verify_sim_request(
     for original, expected in zip(recorded, live["measurements"]):
         if definition(original) != definition(expected):
             raise ValueError(f"request.json measurement {expected['name']} disagrees with {manifest}")
-    return [m for m in recorded if m.get("spec_row") in claimed], ceilings
+    # klt publishes top-level outputs and each step's non-intermediate readings.
+    # Check the outputs first so a missing guard is named even if its inputs
+    # (e.g. the last RESETn crossing) disappeared from the same corner.
+    requested = list(recorded)
+    for step in request.get("analysis_steps", []):
+        requested.extend({**m, "name": f"{step['name']}.{m['name']}"}
+                         for m in step["measurements"] if not m.get("intermediate"))
+    return requested, ceilings
 
 
 def _verify_measurement(report: dict, indexed: dict, measurement: dict, ceiling: float | None) -> None:
-    row, name = measurement["spec_row"], measurement["name"]
-    limits = measurement["limits"]
+    name = measurement["name"]
+    row = measurement.get("spec_row")
+    limits = measurement["limits"] or {}
     values = {}
     for cid, corner in indexed.items():
+        location = f"{row} at {cid}" if row else cid
         readings = [m for m in corner["measurements"] if m["name"] == name]
         if len(readings) != 1:
-            raise ValueError(f"{row} at {cid}: expected one {name} reading, found {len(readings)}")
+            raise ValueError(f"{location}: expected one {name} reading, found {len(readings)}")
         reading = readings[0]
         value = reading.get("value")
         if type(value) not in (int, float) or not math.isfinite(value):
-            raise ValueError(f"{row} at {cid}: invalid {name} reading {value!r}")
+            raise ValueError(f"{location}: invalid {name} reading {value!r}")
         values[corner["corner_id"]] = value
         # A correctly reported failing simulation is still evidence.
         if all(item["status"] == "fail" for item in (reading, corner, measurement, report)):
             continue
         if ceiling is not None and value >= ceiling:
-            raise ValueError(f"{row} at {cid}: {value:g} µA violates the <{ceiling:g} µA ceiling")
+            raise ValueError(f"{location}: {value:g} µA violates the <{ceiling:g} µA ceiling")
         if not limits.get("min", -math.inf) <= value <= limits.get("max", math.inf):
-            raise ValueError(f"{row} at {cid}: {name} reading {value:g} violates {limits}")
+            raise ValueError(f"{location}: {name} reading {value:g} violates {limits}")
         if reading["status"] != "pass":
-            raise ValueError(f"{row} at {cid}: {name} reading has status {reading['status']!r}")
+            raise ValueError(f"{location}: {name} reading has status {reading['status']!r}")
 
     for label, extreme in (("min", min(values.values())), ("max", max(values.values()))):
         recorded = measurement[label]
         if recorded["value"] != extreme or values.get(recorded["corner_id"]) != extreme:
-            raise ValueError(f"{row}: reported {label} disagrees with per-corner {name} readings")
+            raise ValueError(f"{name}: reported {label} disagrees with per-corner readings")
 
 
 def _verify_cited_measurements(report: dict, indexed: dict, requested: list[dict], ceilings: dict) -> None:
-    """Check all tagged measurements, including siblings that claim the same row."""
-    rows = {m["spec_row"] for m in requested}
-    expected = {m["name"]: m for m in requested}
-    summaries = [m for m in report["measurements"] if m.get("spec_row") in rows]
-    if sorted(m["name"] for m in summaries) != sorted(expected):
-        raise ValueError("tagged report measurements disagree with request.json")
-    for summary in summaries:
-        name, row = summary["name"], summary["spec_row"]
-        if (row, summary["limits"]) != (expected[name]["spec_row"], expected[name]["limits"]):
+    """Verify each requested result, including untagged guards and their step readings."""
+    summaries = {}
+    for summary in report["measurements"]:
+        name = summary["name"]
+        if name in summaries:
+            raise ValueError(f"duplicate report measurement {name}")
+        summaries[name] = summary
+    for expected in requested:
+        name = expected["name"]
+        if name not in summaries:
+            raise ValueError(f"missing report measurement {name} declared in request.json")
+        summary = summaries.pop(name)
+        row = expected.get("spec_row")
+        if (summary.get("spec_row"), summary["limits"]) != (row, expected.get("limits")):
             raise ValueError(f"{name}: reported row or limits disagree with request.json")
         _verify_measurement(report, indexed, summary, ceilings.get(row))
+    for name, summary in summaries.items():
+        if summary.get("limits") or summary.get("spec_row"):
+            raise ValueError(f"{name}: report claims a check absent from request.json")
 
 
 def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
@@ -734,7 +805,7 @@ def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
             fail(f"item 5 citation {rel!r}: {exc}")
             ok = False
         else:
-            print(f"ok   {rel}: verified deck, request and {len(requested)} cited measurements "
+            print(f"ok   {rel}: verified deck, request and {len(requested)} requested measurements "
                   f"at {len(indexed)} PVT coordinates")
     return ok
 

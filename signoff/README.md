@@ -650,17 +650,22 @@ manifest pin to the report's `provenance.input.content_hash`.
 `signoff/check.py` re-hashes the staged `body.spice` and every included
 testbench in `environment.netlist_closure` against the recorded digests.
 Each direct simulation citation pins the sibling `request.json` bytes in
-`request_content_hash`. The gate uses the harness translator to compare
-the request’s ordered solves, SPICE measurement cards and expressions with
-the active `tb.json`. Refreshing the item 9 inventory cannot change that pin.
-It matches the distinct coordinates in each report to the full process,
-temperature and supply grid for the included testbench. This includes the
-four passive corners and any additional temperature planes the experiment
-declares. Each measurement tagged for a cited row must have exactly one
-finite reading per coordinate. Its reported limits, extrema and binding
-coordinates must agree with the request and readings. For each cited
-current row the gate checks those readings against the strict µA ceiling
-in the spec's Target column, including reports produced with inclusive limits.
+`request_content_hash`. The gate rebuilds the envelope from the live `tb.json`
+with the same harness code as `--envelope` and the PDK settings embedded
+in the archived deck. Both the read-only gate and `--regen` compare the
+executable SPICE cards, including stimulus parameters and solver options,
+and the request's solves, sampling cards and measurement expressions.
+
+The gate matches the distinct coordinates in each report to the full process,
+temperature and supply grid, including the four passive corners and any
+additional temperature planes the experiment declares. Every requested
+output and published step measurement must have one finite reading per
+coordinate. Its limits, extrema and binding coordinates must agree with the
+request and readings. This includes the four untagged ramp-rate chatter
+checks. At each of the 81 corners, the first and last RESETn release
+crossings must agree within 1 ns at every rate. For each current row the
+gate checks the readings against the strict µA ceiling in the spec's
+Target column, including reports produced with inclusive limits.
 It also compares item 5's per-citation rows, coverage and declared gaps
 with the committed tier report, even when the overall verdict stays partial.
 

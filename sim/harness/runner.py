@@ -84,6 +84,7 @@ def ngspice_version() -> str:
 # `omp_set_num_threads()` itself, overriding the environment. The only lever
 # is `set num_threads=1` in a `.spiceinit` ngspice reads at startup.
 SPICEINIT_NAME = ".spiceinit"
+THREAD_SETTING = "set num_threads=1"
 
 
 def spiceinit_text(home_spiceinit: Path | None = None) -> str:
@@ -118,7 +119,7 @@ def spiceinit_text(home_spiceinit: Path | None = None) -> str:
     lines += [
         "* ---- #216: nested OpenMP parallelism fights this harness's own -----",
         "* ---- process-level `-j` parallelism; force ngspice single-threaded -",
-        "set num_threads=1",
+        THREAD_SETTING,
     ]
     return "\n".join(lines) + "\n"
 
@@ -240,45 +241,6 @@ def deck_control_block(body_lines: list[str], numdgt: int = 10) -> list[str]:
     ]
 
 
-def _deck_parameters(tb: Testbench, point: PvtPoint) -> list[str]:
-    return [
-        f".param vdd_nom={tb.nominal_supply_v!r}",
-        f".param vdd_val={point.vdd!r}",
-        f".param temp_c={point.temp_c!r}",
-        *(f".param {key}={value}" for key, value in tb.params.items()),
-    ]
-
-
-def _measurement_control(tb: Testbench) -> list[str]:
-    body = [f"  {analysis}" for analysis in tb.analyses]
-    for name, expr in tb.measure.items():
-        body.append(f"  let m_{name} = {expr}")
-    for name in tb.measure:
-        body.append(f"  print m_{name}")
-    return deck_control_block(body)
-
-
-def measurement_definitions(tb: Testbench, grid: list[PvtPoint]) -> dict:
-    """Translate the bench's analysis and measurements as one envelope, without a PDK."""
-    specs = batch_measurement_specs(tb)
-    control = _measurement_control(tb)
-    definitions = None
-    for point in grid:
-        lines = [*_deck_parameters(tb, point), f".temp {point.temp_c!r}", *control]
-        unit = klt_batch.translate_deck(
-            "\n".join(lines), key=point.corner_id, deck_dir=tb.directory,
-            log_path=tb.directory / f"{point.corner_id}.log", pdk=None,
-            lift_params=("vdd_val",), specs=specs,
-        )
-        fields = {**klt_batch.request_analysis(unit), "measurements": klt_batch.request_measurements(unit)}
-        if definitions is not None and fields != definitions:
-            raise ValueError(f"{tb.name}: measurement definitions differ at {point.corner_id}")
-        definitions = fields
-    if definitions is None:
-        raise ValueError(f"{tb.name}: empty measurement grid")
-    return definitions
-
-
 def compose_deck(tb: Testbench, pdk: Pdk, point: PvtPoint) -> str:
     """Build the complete, self-contained ngspice deck for one PVT point."""
     lines: list[str] = [
@@ -287,8 +249,12 @@ def compose_deck(tb: Testbench, pdk: Pdk, point: PvtPoint) -> str:
         f"* temp={point.temp_c} C  vdd={point.vdd} V  pdk={pdk.variant}@{pdk.version}",
         "",
         "* ---- PVT parameters -------------------------------------------------",
-        *_deck_parameters(tb, point),
+        f".param vdd_nom={tb.nominal_supply_v!r}",
+        f".param vdd_val={point.vdd!r}",
+        f".param temp_c={point.temp_c!r}",
     ]
+    for key, value in tb.params.items():
+        lines.append(f".param {key}={value}")
 
     lines += [
         "",
@@ -303,7 +269,12 @@ def compose_deck(tb: Testbench, pdk: Pdk, point: PvtPoint) -> str:
         "",
         "* ---- measurement ----------------------------------------------------",
     ]
-    lines += _measurement_control(tb)
+    body = [f"  {analysis}" for analysis in tb.analyses]
+    for name, expr in tb.measure.items():
+        body.append(f"  let m_{name} = {expr}")
+    for name in tb.measure:
+        body.append(f"  print m_{name}")
+    lines += deck_control_block(body)
     return "\n".join(lines)
 
 
@@ -1030,7 +1001,7 @@ def replay_decks(
                 group = klt_batch.replay_group(members, report, batch, tolerate_absent=tolerate_absent)
                 stage_matches = (
                     retained(stage / "report.json") == report_bytes
-                    and retained(stage / "body.spice") == klt_batch._staged_body(members[0].body, stage).encode()
+                    and retained(stage / "body.spice") == klt_batch.staged_body(members[0].body, stage).encode()
                 )
                 for out in group:
                     paths = evidence[out.unit.key]
@@ -1466,6 +1437,7 @@ def _batch_units(
     log_dir: Path,
     specs: tuple[klt_batch.MeasurementSpec, ...],
     strict: bool,
+    init: tuple[str, ...] | None = None,
 ) -> tuple[list["klt_batch.BatchUnit"], dict[str, int], list[tuple[int, PointResult]]]:
     """Compose each point's deck and take it apart into a ``BatchUnit``.
 
@@ -1480,7 +1452,8 @@ def _batch_units(
     an ``error`` result: a request set is all-or-nothing, so a point is never
     quietly missing from it.
     """
-    init = klt_batch.compat_init_lines()
+    if init is None:
+        init = klt_batch.compat_init_lines()
     index_of: dict[str, int] = {}
     units: list[klt_batch.BatchUnit] = []
     failed: list[tuple[int, PointResult]] = []
@@ -1545,12 +1518,16 @@ def stage_batch_envelope(
     batch: "klt_batch.BatchConfig",
     name: str,
     timeout_s: int = DEFAULT_TIMEOUT_S,
+    *,
+    init: tuple[str, ...] | None = None,
 ) -> "klt_batch.StagedRequest":
-    """:func:`stage_batch_grid`, as ONE request over the whole grid (#388)."""
+    """Stage one request over the whole grid. For replay, ``init`` supplies
+    the submitting host's ngspice setup in place of its local .spiceinit.
+    """
     workdir.mkdir(parents=True, exist_ok=True)
     units, _, _ = _batch_units(
         tb, pdk, points, workdir, compose_deck, ("vdd_val",), timeout_s, workdir,
-        batch_measurement_specs(tb), strict=True,
+        batch_measurement_specs(tb), strict=True, init=init,
     )
     return klt_batch.stage_envelope(units, batch, name)
 
