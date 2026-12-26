@@ -3412,6 +3412,13 @@ _POLY_OVERHANG = 0.3  # gate poly beyond the channel edge (Poly2 over field)
 _POLY_HALF = 0.20  # half-width of a poly crossunder (0.40 >= CO.3 0.22+2*0.07)
 _COL_HALF = 0.16  # half-width of a Metal1 source/drain column
 _LANDING = 0.6  # comp edge -> the poly crossunder's landing contact
+#: Metal1 drawn past the centre of the contact nearest each end of a
+#: source/drain column. CO.6a asks 0.06 um of Metal1 beyond the end of a
+#: contact on a line no wider than 0.34 um, and a column (0.32 um wide) is
+#: such a line, so the least that clears it is the contact's 0.11 um
+#: half-side plus 0.06 (0.17); the further 0.01 is margin, so 0.07 is drawn.
+#: The 0.15 this replaces left 0.04 (#852).
+_COL_PAST_CONTACT = 0.18
 _SLOT_GAP = 0.5  # x gap between adjacent device slots
 _WELL_MARGIN = 0.5  # Nwell beyond the comp it holds (>= DF.4d's 0.12)
 _WELL_SPLIT = 2.0  # extra x gap between two differently-biased Nwells
@@ -3590,10 +3597,15 @@ def _mos_finger(
         while offset <= stop + 1e-9:
             b.contact(terminal_xc, row_y + sign * offset)
             offset += _CONTACT_PITCH
+        last = offset - _CONTACT_PITCH  # the contact drawn furthest into the row
         if width < 0.6:  # too narrow for the loop above: one centred contact
-            b.contact(terminal_xc, row_y + sign * width / 2.0)
+            last = width / 2.0
+            b.contact(terminal_xc, row_y + sign * last)
 
-        col_lo, col_hi = band(-(_LANDING + 0.15), width - 0.15)
+        col_lo, col_hi = band(
+            -(_LANDING + _COL_PAST_CONTACT),
+            max(width - 0.15, last + _COL_PAST_CONTACT),
+        )
         b.box(METAL1, terminal_xc - _COL_HALF, col_lo, terminal_xc + _COL_HALF, col_hi)
 
         track_y = channel.land(net, poly_xc)
