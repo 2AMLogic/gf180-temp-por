@@ -14,6 +14,7 @@ import contextlib
 import copy
 import io
 import json
+import math
 import shutil
 import sys
 import tempfile
@@ -704,19 +705,28 @@ class SimInputFreshnessTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        manifest = json.loads(check.MANIFEST.read_bytes())
-        entry = next(e for e in manifest["evidence"]["5"] if e["rows"] == ["por-ramp-rate"])
         (self.root / MANIFEST).parent.mkdir()
+        spec = Path(check.inventories.SPEC)
+        (self.root / spec).parent.mkdir()
+        shutil.copy(REPO_ROOT / spec, self.root / spec)
+        self.cite("por-ramp-rate")
+
+    def cite(self, row):
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        entry = next(e for e in manifest["evidence"]["5"] if row in e["rows"])
         (self.root / MANIFEST).write_text(json.dumps({"evidence": {"5": [entry]}}))
         self.report_path = self.root / entry["file"]
-        self.report_path.parent.mkdir(parents=True)
+        self.report_path.parent.mkdir(parents=True, exist_ok=True)
         self.report = json.loads((REPO_ROOT / entry["file"]).read_bytes())
         self.report_path.write_text(json.dumps(self.report))
         self.closure = self.report["environment"]["netlist_closure"]
         for member in self.closure:
+            src = REPO_ROOT / member["path"]
             path = self.root / member["path"]
             path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(REPO_ROOT / member["path"], path)
+            shutil.copy(src, path)
+            if (src.parent / "tb.json").exists():
+                shutil.copy(src.parent / "tb.json", path.parent)
 
     def run_check(self):
         err = io.StringIO()
@@ -743,6 +753,63 @@ class SimInputFreshnessTest(unittest.TestCase):
         ok, err = self.run_check()
         self.assertFalse(ok)
         self.assertIn("missing from netlist closure", err)
+
+    def test_mos_only_ramp_citation_names_the_missing_passive_points(self):
+        mos = {"+".join(c.sections) for c in check.corners.resolve_corners(["mos"])}
+        subset = [c for c in self.report["corners"] if c["process"] in mos]
+        self.assertEqual(len(subset), 45)
+        self.report.update(corners=subset, corner_count=45, passed=45)
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        for process in ("bjt_ff", "bjt_ss", "res_ff", "res_ss"):
+            self.assertIn(f"{process}_125c_3.30v", err)
+
+    def test_duplicate_cannot_fill_a_missing_coordinate(self):
+        self.report["corners"][-1] = self.report["corners"][0]
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("duplicate corner", err)
+
+    def test_temperature_citation_requires_the_experiments_25c_plane(self):
+        self.cite("temp-iq")
+        points = [c for c in self.report["corners"] if c["temperature_c"] != 25]
+        self.assertEqual(len(points), 81)
+        self.report.update(corners=points, corner_count=81, passed=81)
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("tt_25c_3.30v", err)
+
+    def test_cited_current_at_each_strict_ceiling_fails_and_just_below_passes(self):
+        self.cite("temp-iq")
+        for row, ceiling in (("por-iq", 3.0), ("temp-iq", 20.0), ("iq-total", 21.0)):
+            with self.subTest(row=row):
+                rollup = next(m for m in self.report["measurements"] if m.get("spec_row") == row)
+                corner = next(c for c in self.report["corners"] if c["corner_id"] == rollup["max"]["corner_id"])
+                reading = next(m for m in corner["measurements"] if m["name"] == rollup["name"])
+                below = math.nextafter(ceiling, -math.inf)
+                for value in (ceiling, below):
+                    reading["value"] = rollup["max"]["value"] = value
+                    self.report_path.write_text(json.dumps(self.report))
+                    ok, err = self.run_check()
+                    if value == ceiling:
+                        self.assertFalse(ok)
+                        self.assertIn(f"{row} at ff_125c_3.63v", err)
+                        self.assertIn(f"<{ceiling:g} µA", err)
+                    else:
+                        self.assertTrue(ok, err)
+
+    def test_passing_rollup_cannot_hide_an_at_limit_corner(self):
+        self.cite("temp-iq")
+        corner = self.report["corners"][0]
+        reading = next(m for m in corner["measurements"] if m["name"] == "m_temp_iq_ua")
+        reading["value"] = 20.0
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("temp-iq at tt_-40c_2.97v", err)
 
     def test_missing_deck_is_refused(self):
         (self.root / self.report["netlist"]["path"]).unlink()

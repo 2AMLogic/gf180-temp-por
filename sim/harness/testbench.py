@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,6 +33,10 @@ from .corners import (
     DEFAULT_NOMINAL_SUPPLY_V,
     DEFAULT_SUPPLY_TOLERANCE,
     DEFAULT_TEMPERATURES_C,
+    PvtPoint,
+    build_grid,
+    resolve_corners,
+    supply_points,
 )
 
 MANIFEST_NAME = "tb.json"
@@ -121,6 +126,16 @@ class Testbench:
     def manifest_sha256(self) -> str:
         return hashlib.sha256((self.directory / MANIFEST_NAME).read_bytes()).hexdigest()
 
+    def required_grid(self) -> list[PvtPoint]:
+        """The ratified corner-grid plus the experiment's additional axes."""
+        rails = supply_points(self.nominal_supply_v)
+        experiment_rails = supply_points(self.nominal_supply_v, self.supply_tolerance)
+        return build_grid(
+            resolve_corners([DEFAULT_CORNER_SET, *self.corners]),
+            sorted(set(DEFAULT_TEMPERATURES_C).union(self.temperatures_c)),
+            sorted(set(rails).union(experiment_rails)),
+        )
+
     def provenance(self) -> dict:
         return {
             "name": self.name,
@@ -136,6 +151,16 @@ class Testbench:
             "netlist_provenance": self.netlist_provenance,
             "netlist_provenance_note": self.netlist_provenance_note,
         }
+
+
+def inclusive_max(check: dict) -> float | None:
+    """Translate a strict ceiling into the equivalent inclusive binary64 bound."""
+    high = check.get("max")
+    if check.get("exclusive_max", False):
+        if type(high) not in (int, float) or not math.isfinite(high):
+            raise ValueError("exclusive_max requires a finite numeric max")
+        return math.nextafter(high, -math.inf)
+    return high
 
 
 def _require(manifest: dict, key: str, path: Path):

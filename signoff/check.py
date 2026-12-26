@@ -82,8 +82,9 @@ committed evidence and verdict against the current tree (see signoff/README.md, 
    the report names and requires the manifest's `evidence["7"]` pin to agree
    with the report's own recorded hash.
 
-11. **Item 5's simulation reports still describe the committed decks.**
-   Re-hash the staged netlist and each repo input in its recorded closure.
+11. **Item 5's simulations cover their required PVT grids and current limits.**
+   Re-hash the staged deck and its includes, match every measured coordinate
+   to the experiment and check the current readings against the spec's strict ceilings.
 
 Pure stdlib; no PDK, no xschem, no ngspice. Only `klt` on PATH
 (or `--klt EXE` / `--klt-pin`).
@@ -94,6 +95,7 @@ from __future__ import annotations
 import argparse
 import atexit
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -101,11 +103,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "signoff"))
+sys.path.insert(0, str(REPO_ROOT / "sim"))
 
 import inventories  # noqa: E402
+from harness import corners, testbench  # noqa: E402
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
 SIGNOFF_DIR = REPO_ROOT / "signoff"
 MANIFEST = SIGNOFF_DIR / "block-manifest.json"
 REPORT = SIGNOFF_DIR / "tier-report.json"
@@ -558,7 +562,8 @@ _SPICE_INCLUDE = re.compile(
 )
 
 
-def _verify_sim_closure(root: Path, report: dict, pinned: str) -> None:
+def _verify_sim_closure(root: Path, report: dict, pinned: str) -> testbench.Testbench:
+    """Verify the staged inputs and return the testbench that supplied the fragment."""
     netlist = _repo_input(root, report["netlist"])
     closure = report["environment"]["netlist_closure"]
     if not isinstance(closure, list) or not closure:
@@ -583,9 +588,68 @@ def _verify_sim_closure(root: Path, report: dict, pinned: str) -> None:
     if verified[netlist] != recorded or pinned != recorded:
         raise ValueError("staged netlist, provenance.input.content_hash and manifest pin disagree")
 
+    # Resolve the experiment through the fragment actually included in the deck.
+    # Schematic and extracted benches can share an experiment's records folder.
+    directories = {path.parent for path in verified if (path.parent / testbench.MANIFEST_NAME).is_file()}
+    benches = [testbench.load(directory) for directory in directories]
+    matches = [tb for tb in benches if tb.netlist.resolve() in verified]
+    if len(matches) != 1:
+        raise ValueError("expected one testbench manifest naming a netlist in the verified closure")
+    return matches[0]
+
+
+_CURRENT_ROWS = {"por-iq", "temp-iq", "iq-total"}
+
+
+def _current_ceiling_ua(spec: str, row: str) -> float:
+    """Read the strict ceiling from the Target cell, ahead of any historical limit."""
+    for line in spec.splitlines():
+        fields = line.split("|", 4)
+        if len(fields) > 3 and f'<a id="{row}">' in fields[1]:
+            target = re.match(r"\s*\**<\s*(\d+(?:\.\d+)?)\s*[µu]A\b", fields[3])
+            if target:
+                return float(target[1])
+    raise ValueError(f"{row}: expected a strict µA ceiling in the ratified Target column")
+
+
+def _verify_current_measurement(report: dict, indexed: dict, measurement: dict, ceiling: float) -> None:
+    row, name = measurement["spec_row"], measurement["name"]
+    values = []
+    for cid, corner in indexed.items():
+        readings = [m for m in corner["measurements"] if m["name"] == name]
+        if len(readings) != 1:
+            raise ValueError(f"{row} at {cid}: expected one {name} reading")
+        reading = readings[0]
+        value = reading["value"]
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError(f"{row} at {cid}: invalid {name} reading {value!r}")
+        # A correctly reported failing simulation is still evidence.
+        if value >= ceiling and any(
+            item["status"] != "fail" for item in (reading, corner, measurement, report)
+        ):
+            raise ValueError(f"{row} at {cid}: {value:g} µA violates the <{ceiling:g} µA ceiling")
+        values.append(value)
+    if measurement["max"]["value"] != max(values):
+        raise ValueError(f"{row}: reported maximum disagrees with per-corner {name} readings")
+
+
+def _verify_current_limits(root: Path, report: dict, indexed: dict, claimed: list[str]) -> None:
+    """Verify cited current rows even when the original fleet request used inclusive bounds."""
+    rows = _CURRENT_ROWS.intersection(claimed)
+    if not rows:
+        return
+    spec = (root / inventories.SPEC).read_text()
+    for row in sorted(rows):
+        ceiling = _current_ceiling_ua(spec, row)
+        tagged = [m for m in report["measurements"] if m.get("spec_row") == row]
+        if not tagged:
+            raise ValueError(f"{row}: no tagged current measurement")
+        for measurement in tagged:
+            _verify_current_measurement(report, indexed, measurement, ceiling)
+
 
 def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
-    """Hash every member of every simulation deck cited by item 5."""
+    """Check item 5 simulation inputs, measured coordinates and strict current limits."""
     manifest = root / "signoff" / "block-manifest.json"
     try:
         entries = json.loads(manifest.read_text())["evidence"].get("5", [])
@@ -603,12 +667,14 @@ def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
                 raise ValueError("expected a JSON report object")
             if report.get("kind") == "model-run":
                 continue  # klt re-hashes the producer's explicit provenance.input.path
-            _verify_sim_closure(root, report, entry["content_hash"])
-        except (OSError, KeyError, ValueError, TypeError) as exc:
+            tb = _verify_sim_closure(root, report, entry["content_hash"])
+            indexed = corners.index_envelope_corners(report, tb.required_grid())
+            _verify_current_limits(root, report, indexed, entry.get("rows") or [])
+        except (OSError, KeyError, ValueError, TypeError, AttributeError) as exc:
             fail(f"item 5 citation {rel!r}: {exc}")
             ok = False
         else:
-            print(f"ok   {rel}: recorded netlist closure matches the committed deck")
+            print(f"ok   {rel}: verified deck, {len(indexed)} PVT coordinates and applicable current limits")
     return ok
 
 
@@ -1031,8 +1097,8 @@ def regen_anchored_evidence(
 # A plain klayout-tools version, e.g. 0.9.1. Copied from
 # sim/harness/klt_batch.py (_PIN_RE) rather than imported: that module lives
 # in a package whose relative imports pull in PDK discovery, which would break
-# this file's "Pure stdlib; no PDK" contract and make the signoff gate depend
-# on the simulation harness.
+# this file's "Pure stdlib; no PDK" contract. Only the harness's pure
+# coordinate and testbench readers are needed here.
 _PIN_RE = re.compile(r"^[0-9]+(\.[0-9]+)*([.+-]?[0-9A-Za-z.]+)?$")
 
 

@@ -964,7 +964,7 @@
         },
         {
           "path": "sim/temp-accuracy-vt/testbench/tb.json",
-          "sha256": "sha256:136cc4a7bd9732a775265f12439e2057ca4242d8c478599b28477d14fd8dd01a"
+          "sha256": "sha256:98e3e77a14e27a0d7f13a36e7535b1b0b483066222758d3761c3fc1df1d2c86a"
         },
         {
           "path": "sim/temp-accuracy-vt/testbench/tb_temp_accuracy_vt.spice",
@@ -1009,7 +1009,7 @@
         },
         {
           "path": "sim/temp-core-designer-check/testbench/tb.json",
-          "sha256": "sha256:8c529dfecf807e58d309d77cbddade710a0e74c1fa1e1cf98ba3bf6912fee30e"
+          "sha256": "sha256:7b6f0a0d7c9ba3164c0de4a05731a57122b6f34186f391223c7bf88a6e6f59da"
         },
         {
           "path": "sim/temp-core-designer-check/testbench/tb_temp_core.spice",
@@ -1125,7 +1125,7 @@
         },
         {
           "path": "sim/temp-por-top-release/testbench/tb.json",
-          "sha256": "sha256:9899afd0e0cefcd9222eec4319527f74a9025222f209ab7fb928dd00e3ac4462"
+          "sha256": "sha256:4485eabc4010a1b1b12b168a990aa9cdc3cba58942a3330ed5514ef73ec599e3"
         },
         {
           "path": "sim/temp-por-top-release/testbench/tb_temp_por_top.spice",

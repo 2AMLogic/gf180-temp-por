@@ -74,6 +74,7 @@
     },
     "iq_por_ua": {
       "max": 3.0,
+      "exclusive_max": true,
       "description": "spec/target-spec.md#por-iq (<3.0 uA), the assembled block, in the state the row is defined in (section 5 rule 1: RESETn asserted, rail settled, sensor disabled). The bound is the row's current target: DR-018 (spec/decision-records/DR-018-por-iq-recost.md, #189) re-costed the ceiling from <1 uA to <3.0 uA against the apportionment overrun design/bias_core.md 'Iq apportionment' records at 2.37x from the per-cell numbers -- the overrun this deck was the first to measure on the real assembly instead of summed across records. DR-010 does not address it and did not pretend to: DR-010 fixed a liveness defect, and the magnitude got its own re-cost decision record, which edited the spec table. The pre-DR-018 1.0 uA this check used to carry was therefore a withdrawn limit, not the ratified one."
     }
   }

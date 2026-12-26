@@ -30,24 +30,16 @@ from pathlib import Path
 
 from . import HARNESS_VERSION
 from .cliutil import fmt as _fmt
-from .corners import (
-    DEFAULT_SUPPLY_TOLERANCE,
-    DEFAULT_TEMPERATURES_C,
-    PvtPoint,
-)
+from .corners import PvtPoint
 from .pdk import Pdk
 from .runner import PointResult
-from .testbench import Testbench
+from .testbench import Testbench, inclusive_max
 
 #: Subdirectories of ``sim/<experiment-slug>/`` defined by ``sim/README.md``.
 TESTBENCH_DIR = "testbench"
 SNAPSHOT_DIR = "netlist-snapshots"
 CORNERS_DIR = "corners"
 RECORDS_DIR = "records"
-
-#: Minimum number of distinct process corners for the matrix to count as
-#: "full" without a written justification.
-MIN_PROCESS_CORNERS = 3
 
 
 def _git(*args: str, cwd: Path) -> str:
@@ -159,7 +151,7 @@ def evaluate_checks(
     failures: list[dict] = []
     for name, spec in checks.items():
         low = spec.get("min")
-        high = spec.get("max")
+        high = inclusive_max(spec)
         if low is not None or high is not None:
             for result in results:
                 if result.status != "ok" or name not in result.measurements:
@@ -179,8 +171,8 @@ def evaluate_checks(
                     failures.append(
                         {
                             "measurement": name,
-                            "kind": "max",
-                            "limit": high,
+                            "kind": "exclusive_max" if spec.get("exclusive_max") else "max",
+                            "limit": spec["max"],
                             "value": value,
                             "at": result.point.corner_id,
                         }
@@ -286,45 +278,20 @@ def environment(
     return env
 
 
-def matrix_conformance(tb: Testbench, points: list[PvtPoint]) -> dict:
-    """Is this run the full PVT matrix CLAUDE.md mandates, or a subset?
-
-    ``sim/README.md`` requires every record's *Corner matrix run* field to be
-    the full matrix (−40/27/125 °C, ±10 % supply, process corners) "unless the
-    record states why a subset was used". This returns what is missing so the
-    CLI can insist on a written justification instead of quietly recording a
-    thinner run.
-    """
-    temps = {round(p.temp_c, 6) for p in points}
-    supplies = {round(p.vdd, 6) for p in points}
-    process = {p.corner.name for p in points}
-
-    required_temps = {round(t, 6) for t in DEFAULT_TEMPERATURES_C}
-    nominal = tb.nominal_supply_v
-    required_supplies = {
-        round(nominal * (1.0 - DEFAULT_SUPPLY_TOLERANCE), 6),
-        round(nominal, 6),
-        round(nominal * (1.0 + DEFAULT_SUPPLY_TOLERANCE), 6),
-    }
-
-    missing: list[str] = []
-    if not required_temps <= temps:
-        missing.append(
-            "temperature: missing "
-            + ", ".join(f"{t:g} C" for t in sorted(required_temps - temps))
-        )
-    if not required_supplies <= supplies:
-        missing.append(
-            "supply: missing "
-            + ", ".join(f"{v:.2f} V" for v in sorted(required_supplies - supplies))
-        )
-    if len(process) < MIN_PROCESS_CORNERS:
-        missing.append(
-            f"process: only {len(process)} corner(s) "
-            f"({', '.join(sorted(process))}); at least {MIN_PROCESS_CORNERS} expected"
-        )
-
-    return {"full": not missing, "missing": missing}
+def matrix_conformance(tb: Testbench, points: list[PvtPoint], *, exact: bool = False) -> dict:
+    """Check actual PVT tuples, including all passive corners and experiment-specific planes."""
+    required = set(tb.required_grid())
+    actual = set(points)
+    problems = []
+    if required - actual:
+        missing = sorted(p.corner_id for p in required - actual)
+        problems.append("missing process/temperature/supply coordinates: " + ", ".join(missing))
+    if exact and actual - required:
+        extra = sorted(p.corner_id for p in actual - required)
+        problems.append("unexpected coordinates: " + ", ".join(extra))
+    if len(actual) != len(points):
+        problems.append("duplicate coordinates")
+    return {"full": not problems, "missing": problems}
 
 
 def total_failure(results: list[PointResult]) -> bool:
@@ -526,6 +493,8 @@ def _result_lines(record: dict) -> list[str]:
             for key in ("min", "max", "max_spread_pct", "min_spread_pct")
             if key in spec
         ) or "—"
+        if spec.get("exclusive_max"):
+            limits += " (exclusive maximum)"
         if not stats.get("n"):
             lines.append(f"  | `{name}` | no data | | | | {limits} |")
             continue

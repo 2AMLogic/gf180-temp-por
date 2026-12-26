@@ -365,7 +365,7 @@ def cmd_envelope(args: argparse.Namespace) -> int:
     except PdkNotFound as exc:
         return refuse(str(exc))
     grid = resolve_grid(tb, args)
-    conformance = report.matrix_conformance(tb, grid.points)
+    conformance = report.matrix_conformance(tb, grid.points, exact=True)
     if not dry and not conformance["full"]:
         return refuse("an envelope needs the full PVT matrix -- "
                       + "; ".join(conformance["missing"]))

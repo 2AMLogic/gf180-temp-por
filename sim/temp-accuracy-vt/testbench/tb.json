@@ -79,14 +79,17 @@
     },
     "temp_iq_ua": {
       "max": 20.0,
+      "exclusive_max": true,
       "description": "spec/target-spec.md#temp-iq (<20 uA target, <5 uA stretch). INCREMENTAL current above por-iq per target-spec.md section 5 rule 2: (released, sensor-enabled settled draw) minus (reset-asserted, sensor-disabled draw), both windows taken from the SAME run so the baseline is this point's own pre-release state rather than a cross-record subtraction. The stretch is reported against, not checked -- DR-005's own bottom-up estimate is 5-15 uA and target-spec.md says the stretch needs low-power amplifier work DR-005 deferred."
     },
     "iq_por_ua": {
       "max": 3.0,
+      "exclusive_max": true,
       "description": "spec/target-spec.md#por-iq (<3.0 uA), the assembled block in the state the row is defined in (section 5 rule 1: RESETn asserted, rail settled, sensor disabled), and the subtrahend of temp-iq. The bound is the row's current target: DR-018 (spec/decision-records/DR-018-por-iq-recost.md, #189) re-costed the ceiling from <1 uA to <3.0 uA against the measured apportionment overrun (design/bias_core.md 'Iq apportionment', 2.37x the withdrawn budget) and edited the spec table, so the pre-DR-018 1.0 uA this check used to carry was a withdrawn limit, not the ratified one; sim/por-iq/analyze_por_iq.py publishes the same reading against the same 3.0 uA ceiling. It does not invalidate temp_iq_ua, which is a difference and so is independent of where the baseline sits."
     },
     "iq_total_ua": {
       "max": 21.0,
+      "exclusive_max": true,
       "description": "spec/target-spec.md#iq-total (<21 uA): the whole block's quiescent current in normal operation (RESETn released, sensor enabled, rail settled), read directly as the released-state supply draw rather than reconstructed from the por-iq and temp-iq ceilings -- an independently ratified ceiling since DR-018, which is why it carries its own bound here. Binding corner ff/125c/3.63v."
     }
   }

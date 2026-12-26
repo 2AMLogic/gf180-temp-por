@@ -165,6 +165,7 @@ from typing import Callable, Sequence
 from urllib.parse import quote
 
 from .pdk import Pdk
+from .testbench import inclusive_max
 
 KLT = "klt"
 BACKEND_LOCAL = "local"
@@ -462,7 +463,7 @@ def measurement_specs(
         request_name = request_names.get(name)
         if request_name is None:
             continue
-        low, high = spec.get("min"), spec.get("max")
+        low, high = spec.get("min"), inclusive_max(spec)
         if low is None and high is None:
             continue
         row = spec_row_of(spec.get("description", ""))

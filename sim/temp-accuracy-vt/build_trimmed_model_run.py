@@ -17,7 +17,6 @@ import argparse
 import hashlib
 import json
 import math
-import re
 import sys
 from pathlib import Path
 
@@ -35,47 +34,22 @@ MODEL_DIR = REPO_ROOT / "signoff" / "evidence" / "model-run"
 TRIM_ROW = "temp-accuracy-trimmed"
 SUPPLY_ROW = "temp-supply-sensitivity"
 
-# Match klt's complete coordinate, including the deck temperature parameter.
-# The 25 C plane supplements the mandated grid with one anchor per group.
-GRID = {
-    ("+".join(p.corner.sections), p.temp_c, p.vdd): p.corner_id
-    for p in _corners.build_grid(
-        _corners.resolve_corners(["full"]),
-        (*_corners.DEFAULT_TEMPERATURES_C, 25),
-        _corners.supply_points(),
-    )
-}
-
-
-_KLT_CORNER = re.compile(
-    r"([a-z_+]+)/novdd/(-?\d+)C/params:temp_c=(-?\d+(?:\.\d+)?),vdd_val=(\d+(?:\.\d+)?)"
+# The trim and supply-window models require the 25 C reference plane.
+GRID = _corners.build_grid(
+    _corners.resolve_corners(["full"]),
+    (*_corners.DEFAULT_TEMPERATURES_C, 25),
+    _corners.supply_points(),
 )
-
-
-def harness_corner_id(key: str) -> str | None:
-    match = _KLT_CORNER.fullmatch(key)
-    if match is None:
-        return None
-    sections, temperature, deck_temperature, supply = match.groups()
-    if float(temperature) != float(deck_temperature):
-        return None
-    return GRID.get((sections, float(temperature), float(supply)))
 
 
 def envelope_points(report: dict) -> dict[str, dict[str, float]]:
     """Validate the complete PVT grid before either cross-corner derivation."""
-    points: dict[str, dict[str, float]] = {}
-    for corner in report["corners"]:
-        key = corner["corner_id"]
-        cid = harness_corner_id(key)
-        if cid is None:
-            raise SystemExit(f"unexpected corner: {key}")
-        if cid in points:
-            raise SystemExit(f"duplicate corner: {cid}")
-        params = corner["params"]
-        coordinates = (corner["process"], corner["temperature_c"], params["vdd_val"])
-        if GRID.get(coordinates) != cid or params["temp_c"] != corner["temperature_c"]:
-            raise SystemExit(f"{cid}: reported PVT coordinates disagree with corner_id")
+    try:
+        indexed = _corners.index_envelope_corners(report, GRID)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise SystemExit(str(exc)) from exc
+    points = {}
+    for cid, corner in indexed.items():
         readings = [m for m in corner["measurements"] if m["name"] == "s1.raw_m_vptat_v"]
         if corner["status"] != "pass" or len(readings) != 1 or readings[0]["status"] != "pass":
             raise SystemExit(f"{cid}: expected one passing vptat_v measurement at a passing corner")
@@ -83,11 +57,6 @@ def envelope_points(report: dict) -> dict[str, dict[str, float]]:
         if type(value) not in (int, float) or not math.isfinite(value):
             raise SystemExit(f"{cid}: invalid vptat_v measurement {value!r}")
         points[cid] = {"vptat_v": value}
-    missing = set(GRID.values()) - points.keys()
-    if missing:
-        raise SystemExit(f"incomplete PTAT grid, missing corners: {', '.join(sorted(missing))}")
-    if report["corner_count"] != len(points):
-        raise SystemExit("corner_count disagrees with the measured PTAT grid")
     return points
 
 

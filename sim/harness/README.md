@@ -266,7 +266,8 @@ expect `"analyses": ["tran 10u 5m"]` plus reducing measure expressions there.
 
 | Key | Applies to | Meaning |
 |---|---|---|
-| `min` / `max` | every point | hard limit; failure names the offending corner-id |
+| `min` / `max` | every point | inclusive lower and upper limits |
+| `exclusive_max: true` | every point | requires the reading to be strictly below `max` |
 | `max_spread_pct` | the grid | `(max−min)/\|mean\|` must stay under the limit |
 | `min_spread_pct` | the grid | must *exceed* it — asserts the sweep really moved |
 
@@ -685,6 +686,9 @@ klt sim /tmp/por-vth-req/requests/<group>/<group>.json --dry-run --format json
   (`worst_case.corner_id`) and the true `min`/`max` extremes. A check with
   neither bound (a grid-level `max_spread_pct`) contributes no `limits` at
   all — an empty `limits` would read as "never fails".
+  For a strict ceiling (`exclusive_max: true`), the request's inclusive
+  `limits.max` is the largest representable float below the ceiling. This
+  preserves the strict comparison in klt versions with inclusive limits.
 * A measurement that substantiates a ratified spec row also carries
   `spec_row`, which klt consumes for row coverage. The row id is read from the
   **leading** `spec/target-spec.md#<row-id>` reference of the check's
@@ -748,7 +752,10 @@ python3 sim/run_corners.py por-vth --envelope
 * A corner that misses a limit is a result: the report is kept and the command
   exits 1. A refused submit, a runner or PDK mismatch, or a missing, errored or
   valueless corner keeps nothing and exits 3. There is no local fallback.
-* Only the full mandated PVT matrix is recorded.
+* An envelope must contain each coordinate of the experiment's full PVT
+  matrix exactly once. This includes all nine process corners, the three
+  rails and any additional manifest temperatures such as the 25 °C trim
+  reference. A dry run can still stage a subset.
 * The per-job ceiling warning klt prints is a serial worst case
   (`timeout x units`), not a runtime estimate.
 

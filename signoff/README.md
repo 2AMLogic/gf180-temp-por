@@ -649,6 +649,12 @@ measurement tagged with that row. For simulation reports it compares the
 manifest pin to the report's `provenance.input.content_hash`.
 `signoff/check.py` re-hashes the staged `body.spice` and every included
 testbench in `environment.netlist_closure` against the recorded digests.
+It matches the distinct coordinates in each report to the full process,
+temperature and supply grid for the included testbench. This includes the
+four passive corners and any additional temperature planes the experiment
+declares. For each cited current row it checks the per-corner readings
+against the strict µA ceiling in the spec's Target column, including
+reports produced with inclusive limits.
 It also compares item 5's per-citation rows, coverage and declared gaps
 with the committed tier report, even when the overall verdict stays partial.
 

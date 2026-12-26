@@ -83,11 +83,17 @@ class BuildTests(unittest.TestCase):
             return bm.build(RECORD_ID, row), records / f"{RECORD_ID}-envelope" / "report.json"
 
     def test_equivalent_supply_spelling_identifies_the_same_point(self):
+        report = synthetic_report(lambda p, t, v: 1.0)
         key = klt_corner_id("tt", 25, 3.30)
-        self.assertEqual(bm.harness_corner_id(key), "tt_25c_3.30v")
-        self.assertEqual(bm.harness_corner_id(key + "0"), "tt_25c_3.30v")
-        self.assertIsNone(bm.harness_corner_id(key + "1"))
-        self.assertIsNone(bm.harness_corner_id(key.replace("temp_c=25", "temp_c=27")))
+        corner = next(c for c in report["corners"] if c["corner_id"] == key)
+        corner["corner_id"] = key + "0"
+        self.assertIn("tt_25c_3.30v", bm.envelope_points(report))
+        corner["corner_id"] = key + "1"
+        with self.assertRaisesRegex(SystemExit, "unexpected corner"):
+            bm.envelope_points(report)
+        corner["corner_id"] = key.replace("temp_c=25", "temp_c=27")
+        with self.assertRaisesRegex(SystemExit, "coordinates disagree"):
+            bm.envelope_points(report)
 
     def test_the_envelope_agrees_with_analyze_derived_point_by_point(self):
         def vptat_of(process, temp, vdd):
