@@ -1,15 +1,15 @@
 # The PDK's native DRC deck on `temp_por_top`
 
 Triage for [#845](https://github.com/2AMLogic/gf180-temp-por/issues/845).
-**The native deck does not pass this block.** 23 rules fire with 2548 markers:
-13 show real layout defects, 8 are die-level density rules and 2 are deck
+**The native deck does not pass this block.** 22 rules fire with 2546 markers:
+12 show real layout defects, 8 are die-level density rules and 2 are deck
 artifacts. `klt drc`'s curated deck reports the same bytes `clean`.
 
 ## What was run
 
 | | |
 |---|---|
-| Layout | `layout/cells/temp_por_top.gds`, sha256 `fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9` |
+| Layout | `layout/cells/temp_por_top.gds`, sha256 `7b22718449cc73eebcddfac7d44caef4286a0bdc3ada94b538d0568e0e402172` |
 | Deck | `gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc`, open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (DR-032) |
 | Engine | KLayout application 0.30.12, driven by `klt` 0.8.0 (`--engine klayout`) |
 | Deck options | `variant=gf180mcuD decks=all threads=2` (deck defaults otherwise: `run_mode=deep`, 5LM, 11K top metal, MiM option B) |
@@ -52,10 +52,13 @@ Locations are one representative marker, in um, **local to the named cell**
 | `PRES.7` | 100 | `temp_core` (306.78, 62.61)-(307.22, 62.80) | SAB 0.19 um from the head contact, rule 0.22 um | #851 |
 | `PRES.9a` | 50 | `temp_core` (305.70, 63.00)-(308.30, 122.74) | SAB is 0.2 um longer than RES_MK at each end; the two must coincide | #851 |
 | `CO.6a` | 110 | `temp_core` (0.14, 33.25)-(0.36, 33.29) | 0.32 um Metal1 line end overlaps its contact by 0.04 um, rule 0.06 um | #852 |
-| `CO.7` | 2 | `por_comparator_bias_okb_inv` (0.36, 0.34)-(0.50, 0.66) | COMP contact 0.14 um from gate poly, rule 0.15 um | #853 |
 | `MIMTM.10` | 8 | `bias_core` (277.92, 77.57)-(278.18, 77.83) | Via3 lands on the MiM bottom plate under FuseTop | #854 |
 | `MT.1` | 6 | `bias_core` (278.19, 64.55)-(278.66, 64.80) | Metal5 (top metal) neck 0.354 um, rule 0.44 um | #855 |
 | `BJT.2` | 19 | `bias_core` (274.1, 11.5)-(287.1, 24.5) | DRC_BJT boxes hold no p+ collector diffusion; the PDK device has a ring under one box | #856 |
+
+`CO.7` was the thirteenth: 2 markers on `por_comparator_bias_okb_inv`'s two
+source contacts, each 0.14 um from its gate. #853 moves them to 0.18 um, and
+`layout/tests/test_contact_gate_space.py` replays the rule on every built cell.
 
 ### Density rules that apply to a whole die
 
@@ -94,8 +97,9 @@ unmodeled and 32 skipped rules: of those, only `MSLOT.6` is checked by neither
 deck. Those lists are not the whole gap:
 
 - **Rules the curated 0.8.0 deck neither runs nor lists.** `HRES.*`, `PRES.*`,
-  `LRES.*`, `CO.7`, `MIMTM.10` and `BJT.2` are examples, and they hold most of
-  the defects above. Newer `klt` builds list many more ids as unmodeled.
+  `LRES.*`, `CO.7`, `MIMTM.10` and `BJT.2` are examples; `CO.7` held two of
+  the defects above until #853, and the rest still do. Newer `klt` builds
+  list many more ids as unmodeled.
 - **High-sheet heads with no Pplus.** None of the 14 contacts on the 7
   high-sheet bodies has Pplus (`HRES.7` asks 0.2 um overlap). Neither deck
   reports it: the native deck selects a high-sheet resistor by its Pplus, so
