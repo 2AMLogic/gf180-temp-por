@@ -594,7 +594,7 @@
         },
         {
           "path": "sim/por-output-chain-floor/testbench/tb.json",
-          "sha256": "sha256:c212a63fdde2cc132abbae32b98f20b87f56585f2df0bf63e9bf8fef17c2a4d6"
+          "sha256": "sha256:06e9bcfdf96377ef0dad8825c16166e0e5756ee01ce06a088907ecf010a0d8d7"
         },
         {
           "path": "sim/por-output-chain-floor/testbench/tb_por_floor.spice",
@@ -674,7 +674,7 @@
         },
         {
           "path": "sim/por-output-chain-pulse/testbench/tb.json",
-          "sha256": "sha256:0d1e5dccd0131b896689b607fd22efc1f49b20e5872ba59c517ef0090430c5d7"
+          "sha256": "sha256:681fbcfd53fad10265cd499d902486290fa14a326d2df46dd28166afc0600d8d"
         },
         {
           "path": "sim/por-output-chain-pulse/testbench/tb_por_pulse.spice",
@@ -964,7 +964,7 @@
         },
         {
           "path": "sim/temp-accuracy-vt/testbench/tb.json",
-          "sha256": "sha256:b1435442238eecc81d2085d9e1a220f80f1f99fa572fa9e33d512529872a80ef"
+          "sha256": "sha256:98e3e77a14e27a0d7f13a36e7535b1b0b483066222758d3761c3fc1df1d2c86a"
         },
         {
           "path": "sim/temp-accuracy-vt/testbench/tb_temp_accuracy_vt.spice",
@@ -1009,7 +1009,7 @@
         },
         {
           "path": "sim/temp-core-designer-check/testbench/tb.json",
-          "sha256": "sha256:8c529dfecf807e58d309d77cbddade710a0e74c1fa1e1cf98ba3bf6912fee30e"
+          "sha256": "sha256:7b6f0a0d7c9ba3164c0de4a05731a57122b6f34186f391223c7bf88a6e6f59da"
         },
         {
           "path": "sim/temp-core-designer-check/testbench/tb_temp_core.spice",
@@ -1125,7 +1125,7 @@
         },
         {
           "path": "sim/temp-por-top-release/testbench/tb.json",
-          "sha256": "sha256:712b297813392ae820cf1f85cc1b2ffef7cddf92332870f30e070a1a0e83cdc8"
+          "sha256": "sha256:4485eabc4010a1b1b12b168a990aa9cdc3cba58942a3330ed5514ef73ec599e3"
         },
         {
           "path": "sim/temp-por-top-release/testbench/tb_temp_por_top.spice",

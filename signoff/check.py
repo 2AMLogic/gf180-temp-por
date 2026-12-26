@@ -12,10 +12,8 @@ manifest that cites `layout/reports/temp_por_top/drc.json` is a claim about
 claim moving with it, the committed verdict is a statement about a tree that
 no longer exists.
 
-This script is what stops that. It re-runs the grader and refuses to pass on
-any drift between what is committed and what the current tree actually
-grades to. Ten distinct checks, because `klt signoff` alone cannot cover
-all of them (see signoff/README.md, "What the grader cannot check"):
+This script is what stops that. It re-runs the grader and checks the
+committed evidence and verdict against the current tree (see signoff/README.md, "What the grader cannot check"):
 
 1. **Hand-rolled evidence is self-consistent.** A generic evidence envelope
    (`"kind": "generic"`) is written by hand, and so is the `content_hash`
@@ -36,7 +34,7 @@ all of them (see signoff/README.md, "What the grader cannot check"):
    a correct result. Exit 1/2 mean the manifest or the tiers doc is
    malformed, which is a real failure.
 4. **The committed report still matches the rendered one.** Compared on a
-   normalized projection (per-item `status`/`reason`, counts, tier), so a
+   normalized projection (per-item `status`/`reason`, item 5 row coverage, counts, tier), so a
    `klt` release that merely adds a field does not trip it -- but a citation
    going stale, a check starting to fail, or the T1 checklist itself growing
    an item all do.
@@ -84,6 +82,12 @@ all of them (see signoff/README.md, "What the grader cannot check"):
    the report names and requires the manifest's `evidence["7"]` pin to agree
    with the report's own recorded hash.
 
+11. **Item 5 declares every measured and derived testbench row.** Validate those
+   declarations against the inventory's classification before grading. Bind the
+   simulation deck, includes and request to the live testbench for direct citations
+   and model inputs, verify every requested reading across its full PVT grid,
+   and apply the spec's strict current ceilings.
+
 Pure stdlib; no PDK, no xschem, no ngspice. Only `klt` on PATH
 (or `--klt EXE` / `--klt-pin`).
 """
@@ -92,19 +96,26 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import difflib
+import hashlib
 import json
+import math
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "signoff"))
+sys.path.insert(0, str(REPO_ROOT / "sim"))
 
 import inventories  # noqa: E402
+from harness import corners, klt_batch, report as sim_report, runner, testbench  # noqa: E402
+from harness.pdk import Pdk  # noqa: E402
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
 SIGNOFF_DIR = REPO_ROOT / "signoff"
 MANIFEST = SIGNOFF_DIR / "block-manifest.json"
 REPORT = SIGNOFF_DIR / "tier-report.json"
@@ -539,6 +550,438 @@ def check_lvs_prose_counts(root: Path = REPO_ROOT) -> bool:
     return ok
 
 
+def _repo_input(root: Path, descriptor: dict) -> Path:
+    """Resolve a report's repo-scoped input under the checkout."""
+    if not isinstance(descriptor, dict) or descriptor.get("scope") != "repo":
+        raise ValueError(f"expected a repo-scoped input: {descriptor!r}")
+    name = descriptor.get("path")
+    if not isinstance(name, str) or not name or Path(name).is_absolute():
+        raise ValueError(f"expected a repo-relative input path: {name!r}")
+    path = (root / name).resolve()
+    path.relative_to(root.resolve())
+    return path
+
+
+_SPICE_INCLUDE = re.compile(
+    r"""^[ \t]*\.inc(?:lude)?[ \t]+(?:"([^"\n]+)"|'([^'\n]+)'|(\S+))""",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _verify_sim_closure(root: Path, report: dict, pinned: str) -> testbench.Testbench:
+    """Verify the staged inputs and return the testbench that supplied the fragment."""
+    netlist = _repo_input(root, report["netlist"])
+    closure = report["environment"]["netlist_closure"]
+    if not isinstance(closure, list) or not closure:
+        raise ValueError("missing simulation netlist closure")
+    verified = {}
+    for member in closure:
+        path = _repo_input(root, member)
+        actual = sha256_file(path)
+        if actual != "sha256:" + member["sha256"]:
+            raise ValueError(f"{member['path']} changed since the simulation")
+        verified[path] = actual
+    # The harness stages local .include/.inc directives. A truncated closure
+    # could otherwise omit the very testbench whose bytes need checking.
+    for path in verified:
+        for match in _SPICE_INCLUDE.finditer(path.read_text()):
+            name = next(group for group in match.groups() if group is not None)
+            if (path.parent / name).resolve() not in verified:
+                raise ValueError(f"{path.name}: included file {name!r} missing from netlist closure")
+    if netlist not in verified:
+        raise ValueError("staged netlist missing from netlist closure")
+    recorded = report["provenance"]["input"]["content_hash"]
+    if verified[netlist] != recorded or pinned != recorded:
+        raise ValueError("staged netlist, provenance.input.content_hash and manifest pin disagree")
+
+    # Resolve the experiment through the fragment actually included in the deck.
+    # Schematic and extracted benches can share an experiment's records folder.
+    directories = {path.parent for path in verified if (path.parent / testbench.MANIFEST_NAME).is_file()}
+    benches = [testbench.load(directory) for directory in directories]
+    matches = [tb for tb in benches if tb.netlist.resolve() in verified]
+    if len(matches) != 1:
+        raise ValueError("expected one testbench manifest naming a netlist in the verified closure")
+    return matches[0]
+
+
+_CURRENT_ROWS = {"por-iq", "temp-iq", "iq-total"}
+
+# These four reviewed, append-only reports predate the in-deck request digest.
+# Keep their original request and report SHA-256s independent of citation pins.
+_LEGACY_SIM_PAIRS = {
+    "sim/por-vth/records/20261225-132634-9a4235b-envelope/report.json": (
+        "69aa8956823139a37beabb2332ab92f3b4470ebe5bce2ebee011ec9cdff24e4a",
+        "3c02e7f0973a5b46c03f1c30764563acd5ece692ecbe279cd7eecd2579fbfc1d",
+    ),
+    "sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/report.json": (
+        "5351d581e9d9673c2acd62bbd9d6cc157ea68d85ffeafce40f47e091b89a0f83",
+        "614ddadaec400c552e9b8b4175ed5c9b8664a53dfc88a6ec006f1aab59dfdbec",
+    ),
+    "sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/report.json": (
+        "b91aca37f60885978c7c9d25e25ba767c5ec1e0792492fb62c47f9e77f9ccca5",
+        "5ca0f6fee8395f6627b904b61aa81e8e5ba5268627f735f65052c628aa778a37",
+    ),
+    "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json": (
+        "5bafe7380d449aced51aa1f3eabdac969274cbd0bcd022b9f943ad3ff0e54552",
+        "f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
+    ),
+}
+
+
+def _current_ceiling_ua(spec: str, row: str) -> float:
+    """Read the strict ceiling from the Target cell, ahead of any historical limit."""
+    for line in spec.splitlines():
+        fields = line.split("|", 4)
+        if len(fields) > 3 and f'<a id="{row}">' in fields[1]:
+            target = re.match(r"\s*\**<\s*(\d+(?:\.\d+)?)\s*[µu]A\b", fields[3])
+            if target:
+                return float(target[1])
+    raise ValueError(f"{row}: expected a strict µA ceiling in the ratified Target column")
+
+
+def _legacy_host_init(init: list[str], recorded: list[str] | None) -> tuple[str, ...]:
+    """Recover a legacy request's shortest possible host prefix, or use its recorded input."""
+    if not isinstance(init, list) or runner.THREAD_SETTING not in init:
+        raise ValueError("request.json is missing the harness ngspice thread setting")
+    if recorded is not None:
+        if not isinstance(recorded, list) or not all(isinstance(line, str) for line in recorded):
+            raise ValueError("invalid legacy host_ngspice_init")
+        return tuple(recorded)
+    # Before adding bench analyses the legacy composer always emitted these
+    # two commands. Take only the shortest host prefix that could produce this
+    # preamble after deduplication. Later bench commands must still replay.
+    preamble = ("set numdgt=10", "set noaskquit")
+    for size in range(init.index(runner.THREAD_SETTING) + 1, len(init) + 1):
+        prefix = init[:size]
+        remaining = [line for line in preamble if line not in prefix]
+        if init[size:size + len(remaining)] == remaining:
+            return tuple(prefix)
+    raise ValueError("legacy request is missing the harness ngspice control preamble")
+
+
+def _replay_sim_request(
+    tb: testbench.Testbench, grid: list[corners.PvtPoint], netlist: Path, request: dict,
+    legacy_init: list[str] | None = None,
+) -> klt_batch.StagedRequest:
+    """Rebuild the envelope with its archived PDK include and submitting host settings."""
+    body = netlist.read_text()
+    host_init = klt_batch.envelope_host_init(body)
+    if host_init is None:
+        host_init = _legacy_host_init(request["options"]["ngspice_init"], legacy_init)
+    if runner.THREAD_SETTING not in host_init:
+        raise ValueError("missing the harness ngspice thread setting in the host initialization")
+    with tempfile.TemporaryDirectory(prefix="signoff-envelope-") as tmp:
+        scratch = Path(tmp)
+        pdk = Pdk(scratch / "pdk", request["models"]["pdk"], "archived design.ngspice")
+        pdk.ngspice_dir.mkdir(parents=True)
+        pdk.design_include.write_text(klt_batch.archived_design_include(body))
+        cfg = klt_batch.BatchConfig(
+            pdk, scratch, poll_timeout_s=request.get("batch", {}).get("poll_timeout_s"),
+        )
+        staged = runner.stage_batch_envelope(
+            tb, pdk, grid, scratch / "decks", cfg, "envelope",
+            timeout_s=request["options"]["timeout_s"], init=host_init,
+        )
+
+    # Stage includes relative to the archive. Any submitted temperature can
+    # supply the body's initial temp_c, which klt rebinds at each coordinate.
+    # Comments include the digest of the PDK file before staging stripped
+    # its trailing newlines. Only executable cards have to reproduce here.
+    def cards(text: str) -> list[str]:
+        return [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("*")]
+
+    archived = cards(body)
+    differences = []
+    for template in dict.fromkeys(unit.body for unit in staged.units):
+        live = cards(klt_batch.staged_body(template, netlist.parent))
+        if live == archived:
+            return staged
+        differences.append(list(difflib.unified_diff(archived, live, n=0, lineterm="")))
+    diff = min(differences, key=len)
+    raise ValueError(f"{netlist.name} disagrees with {tb.experiment}/{tb.directory.name}/tb.json:\n"
+                     + "\n".join(diff[2:]))
+
+
+def _verify_sim_request(
+    root: Path, request: dict, netlist: Path, report: dict, entry: dict,
+    tb: testbench.Testbench, grid: list[corners.PvtPoint],
+) -> tuple[klt_batch.StagedRequest, list[dict], dict[str, float]]:
+    """Verify the archived request's executable deck and measurements against the live bench."""
+    staged = _replay_sim_request(tb, grid, netlist, request, entry.get("host_ngspice_init"))
+    live = staged.request
+    manifest = (tb.directory / testbench.MANIFEST_NAME).relative_to(root.resolve())
+    # An envelope's axes form a Cartesian product. Submitting the same
+    # points in another order changes neither their decks nor their readings.
+    for axes in (live["corners"], request["corners"]):
+        axes["process"].sort(key=lambda p: p["name"])
+        axes["temperature_c"].sort()
+        for values in axes["params"].values():
+            values.sort()
+    for field in sorted((request.keys() | live.keys()) - {"measurements"}):
+        if request.get(field) != live.get(field):
+            raise ValueError(f"request.json {field} disagrees with {manifest}")
+
+    recorded = request["measurements"]
+    tags = {m["spec_row"] for m in recorded if m.get("spec_row")}
+    # With no row filter klt can derive credit from any tag in the report.
+    reported_tags = {m["spec_row"] for m in report["measurements"] if m.get("spec_row")}
+    claimed = set(entry.get("rows", tags | reported_tags))
+    if claimed - tags:
+        raise ValueError(f"no tagged request measurements for {', '.join(sorted(claimed - tags))}")
+    spec = (root / inventories.SPEC).read_text()
+    ceilings = {row: _current_ceiling_ua(spec, row) for row in tags & _CURRENT_ROWS}
+
+    def definition(m: dict) -> dict:
+        row = m.get("spec_row")
+        result = m.copy()
+        if row not in claimed:
+            result.pop("spec_row", None)
+        # Older requests used an inclusive current ceiling. Normalize that
+        # endpoint for comparison, then enforce the strict spec on the readings.
+        if row in ceilings and m["limits"].get("max") == ceilings[row]:
+            result["limits"] = {**m["limits"], "max": math.nextafter(ceilings[row], -math.inf)}
+        return result
+
+    # A later expression may depend on an earlier one.
+    if len(recorded) != len(live["measurements"]):
+        raise ValueError("request.json measurement count disagrees with the active testbench")
+    for original, expected in zip(recorded, live["measurements"]):
+        if definition(original) != definition(expected):
+            raise ValueError(f"request.json measurement {expected['name']} disagrees with {manifest}")
+    # klt publishes top-level outputs and each step's non-intermediate readings.
+    # Check the outputs first so a missing guard is named even if its inputs
+    # (e.g. the last RESETn crossing) disappeared from the same corner.
+    requested = list(recorded)
+    for step in request.get("analysis_steps", []):
+        requested.extend({**m, "name": f"{step['name']}.{m['name']}"}
+                         for m in step["measurements"] if not m.get("intermediate"))
+    return staged, requested, ceilings
+
+
+def _verify_measurement(report: dict, indexed: dict, measurement: dict, ceiling: float | None) -> dict:
+    name = measurement["name"]
+    row = measurement.get("spec_row")
+    limits = measurement["limits"] or {}
+    lower = limits.get("min", -math.inf)
+    upper = limits.get("max", math.inf)
+    values = {}
+    for cid, corner in indexed.items():
+        location = f"{row} at {cid}" if row else cid
+        readings = [m for m in corner["measurements"] if m["name"] == name]
+        if len(readings) != 1:
+            raise ValueError(f"{location}: expected one {name} reading, found {len(readings)}")
+        reading = readings[0]
+        value = reading.get("value")
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError(f"{location}: invalid {name} reading {value!r}")
+        values[corner["corner_id"]] = value
+        # A correctly reported failing simulation is still evidence.
+        if all(item["status"] == "fail" for item in (reading, corner, measurement, report)):
+            continue
+        if ceiling is not None and value >= ceiling:
+            raise ValueError(f"{location}: {value:g} µA violates the <{ceiling:g} µA ceiling")
+        if not lower <= value <= upper:
+            raise ValueError(f"{location}: {name} reading {value:g} violates {limits}")
+        if reading["status"] != "pass":
+            raise ValueError(f"{location}: {name} reading has status {reading['status']!r}")
+
+    stats = sim_report.summarize_samples([(value, cid) for cid, value in values.items()])
+    for label in ("min", "max"):
+        extreme = stats[label]
+        recorded = measurement[label]
+        if recorded["value"] != extreme or values.get(recorded["corner_id"]) != extreme:
+            raise ValueError(f"{name}: reported {label} disagrees with per-corner readings")
+    if limits:
+        worst = measurement.get("worst_case")
+        if not isinstance(worst, dict):
+            raise ValueError(f"{name}: missing worst_case for a limited measurement")
+        cid = worst.get("corner_id")
+        value = values.get(cid)
+        if value is None or type(worst.get("value")) not in (int, float) or worst["value"] != value:
+            raise ValueError(f"{name}: reported worst_case value disagrees with the reading at {cid}")
+        # The least distance from a limit is attained at the low or high
+        # endpoint. Accept every corner attaining that signed margin.
+        binding = min(stats["min"] - lower, upper - stats["max"])
+        corner_margin = min(value - lower, upper - value)
+        margin = worst.get("margin")
+        if type(margin) not in (int, float) or margin != corner_margin or margin != binding:
+            raise ValueError(
+                f"{name}: reported worst_case margin {margin!r} at {cid} "
+                f"must match the corner's margin {corner_margin:g} and grid minimum {binding:g}"
+            )
+    return stats
+
+
+def _verify_cited_measurements(
+    report: dict, indexed: dict, requested: list[dict], ceilings: dict, checks: dict,
+) -> None:
+    """Verify each requested result, including untagged guards and their step readings."""
+    summaries = {}
+    for summary in report["measurements"]:
+        name = summary["name"]
+        if name in summaries:
+            raise ValueError(f"duplicate report measurement {name}")
+        summaries[name] = summary
+    spreads = {}
+    for expected in requested:
+        name = expected["name"]
+        if name not in summaries:
+            raise ValueError(f"missing report measurement {name} declared in request.json")
+        summary = summaries.pop(name)
+        row = expected.get("spec_row")
+        if (summary.get("spec_row"), summary["limits"]) != (row, expected.get("limits")):
+            raise ValueError(f"{name}: reported row or limits disagree with request.json")
+        stats = _verify_measurement(report, indexed, summary, ceilings.get(row))
+        spreads[name] = stats["spread_pct"]
+    for name, summary in summaries.items():
+        if summary.get("limits") or summary.get("spec_row"):
+            raise ValueError(f"{name}: report claims a check absent from request.json")
+    for name, spec in checks.items():
+        for failure in sim_report.spread_failures(name, spec, spreads.get(f"m_{name}")):
+            value = failure["value"]
+            observed = "n/a" if value is None else f"{value:g}%"
+            raise ValueError(f"{name} {failure['kind']}={failure['limit']:g}%: got {observed} over the PVT grid")
+
+
+def _is_item5_key(key: str) -> bool:
+    """Identify item 5 aliases, including the grader's numeric spec_rows keys."""
+    try:
+        return int(key.partition(".")[0]) == 5
+    except ValueError:
+        return False
+
+
+def check_item5_evidence(manifest_path: Path, root: Path = REPO_ROOT) -> bool:
+    """Validate the item 5 declarations and replay the cited simulation inputs."""
+    try:
+        manifest = json.loads(manifest_path.read_text())
+        spec_rows = manifest.get("spec_rows", {})
+        evidence = manifest["evidence"]
+        # This block grades item 5 through the bare key in both maps.
+        # Reject aliases so the grader and these checks see the same entries.
+        for field, section in (("spec_rows", spec_rows), ("evidence", evidence)):
+            if not isinstance(section, dict):
+                raise ValueError(f"{field} must be an object")
+            for key in section:
+                if key != "5" and _is_item5_key(key):
+                    raise ValueError(f'{field}[{key!r}] is unsupported. Use {field}["5"].')
+        rows = spec_rows.get("5", [])
+        if not isinstance(rows, list):
+            raise ValueError('spec_rows."5" must be a list')
+        ids = [row["id"] for row in rows]
+        if not all(isinstance(row_id, str) and row_id for row_id in ids):
+            raise ValueError("row IDs must be nonempty strings")
+    except (OSError, KeyError, ValueError, TypeError, AttributeError) as exc:
+        fail(f"{manifest_path}: invalid item 5 manifest ({exc})")
+        return False
+
+    # ROW_BASIS also builds the inventory, including during regeneration.
+    required = {name for name, row in inventories.ROW_BASIS.items()
+                if row["kind"] in (inventories.MEASURED, inventories.DERIVED)}
+    counts = Counter(ids)
+    declared = set(counts)
+    problems = {
+        "missing": required - declared,
+        "unexpected": declared - required,
+        "duplicate": {row_id for row_id, count in counts.items() if count > 1},
+    }
+    for problem, row_ids in problems.items():
+        if row_ids:
+            fail(f'item 5 spec_rows."5": {problem} row IDs: {", ".join(sorted(row_ids))}')
+    if any(problems.values()):
+        return False
+    return check_sim_input_freshness(root, evidence.get("5", []))
+
+
+def _read_sim_evidence(path: Path) -> tuple[dict, str]:
+    data = path.read_bytes()
+    report = json.loads(data)
+    if not isinstance(report, dict):
+        raise ValueError("expected a JSON report object")
+    return report, "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def _verify_sim_report(
+    root: Path, path: Path, report: dict, report_hash: str, citation: dict | None,
+) -> None:
+    """Replay a fleet report against the live bench for a citation or model input."""
+    if report.get("kind") == "model-run":
+        raise ValueError("expected a fleet simulation report")
+    rel = path.relative_to(root.resolve()).as_posix()
+    legacy = _LEGACY_SIM_PAIRS.get(rel)
+    # A model already binds the source report's bytes. Its deck and request
+    # still need the same verification as a directly cited simulation.
+    deck_pin = report["provenance"]["input"]["content_hash"] if citation is None else citation["content_hash"]
+    tb = _verify_sim_closure(root, report, deck_pin)
+    grid = tb.required_grid()
+    indexed = corners.index_envelope_corners(report, grid)
+    request_path = path.with_name("request.json")
+    request_bytes = request_path.read_bytes()
+    request_hash = hashlib.sha256(request_bytes).hexdigest()
+    if citation is not None and "sha256:" + request_hash != citation.get("request_content_hash"):
+        raise ValueError("request.json disagrees with the citation's request_content_hash")
+    request = json.loads(request_bytes)
+    netlist = _repo_input(root, report["netlist"])
+    if (request_path.parent / request["netlist"]).resolve() != netlist:
+        raise ValueError("request.json and the simulation report name different netlists")
+    # Model citations use the readings without claiming any of the source's row tags.
+    replay_options = {"rows": []} if citation is None else citation
+    staged, requested, ceilings = _verify_sim_request(root, request, netlist, report, replay_options, tb, grid)
+    _verify_cited_measurements(report, indexed, requested, ceilings, tb.checks)
+    klt_batch.check_envelope(report, staged, cfg=None)
+    if legacy is None:
+        klt_batch.check_envelope_input(report, netlist.read_bytes(), request_bytes)
+    elif (request_hash, report_hash.removeprefix("sha256:")) != legacy:
+        raise ValueError("request.json and report.json must match the reviewed legacy pair")
+    print(f"ok   {rel}: verified deck, request and {len(requested)} requested measurements "
+          f"at {len(indexed)} PVT coordinates")
+
+
+def check_sim_input_freshness(root: Path, entries: list | str | dict) -> bool:
+    """Check all item 5 simulations, including source reports used only by models."""
+    if not isinstance(entries, list):
+        entries = [entries]
+    verified = {}
+    model_inputs = {}
+    evidence_errors = (OSError, KeyError, ValueError, TypeError, AttributeError, klt_batch.BatchError)
+    ok = True
+    for entry in entries:
+        rel = entry.get("file") if isinstance(entry, dict) else entry
+        try:
+            report_path = _repo_input(root, {"path": rel, "scope": "repo"})
+            report, report_hash = _read_sim_evidence(report_path)
+            report_rel = report_path.relative_to(root.resolve()).as_posix()
+            if report.get("kind") == "model-run" and report_rel not in _LEGACY_SIM_PAIRS:
+                source = report["provenance"]["input"]
+                source_path = _repo_input(root, source["path"])
+                model_inputs.setdefault(source_path, []).append((rel, source["content_hash"]))
+            else:
+                if not isinstance(entry, dict):
+                    raise ValueError("expected a simulation citation with deck and request pins")
+                _verify_sim_report(root, report_path, report, report_hash, entry)
+                verified[report_path] = report_hash
+        except evidence_errors as exc:
+            fail(f"item 5 citation {rel!r}: {exc}")
+            ok = False
+
+    for path, models in model_inputs.items():
+        try:
+            needs_replay = path not in verified
+            if needs_replay:
+                report, report_hash = _read_sim_evidence(path)
+            else:
+                report_hash = verified[path]
+            for model, expected in models:
+                if expected != report_hash:
+                    raise ValueError(f"{model}: source report disagrees with provenance.input.content_hash")
+            if needs_replay:
+                _verify_sim_report(root, path, report, report_hash, citation=None)
+        except evidence_errors as exc:
+            fail(f"item 5 model source {path.relative_to(root.resolve())}: {exc}")
+            ok = False
+    return ok
+
+
 def check_pex_input_freshness(
     root: Path = REPO_ROOT, manifest_path: Path | None = None
 ) -> bool:
@@ -958,8 +1401,8 @@ def regen_anchored_evidence(
 # A plain klayout-tools version, e.g. 0.9.1. Copied from
 # sim/harness/klt_batch.py (_PIN_RE) rather than imported: that module lives
 # in a package whose relative imports pull in PDK discovery, which would break
-# this file's "Pure stdlib; no PDK" contract and make the signoff gate depend
-# on the simulation harness.
+# this file's "Pure stdlib; no PDK" contract. Only the harness's pure
+# coordinate and testbench readers are needed here.
 _PIN_RE = re.compile(r"^[0-9]+(\.[0-9]+)*([.+-]?[0-9A-Za-z.]+)?$")
 
 
@@ -1136,6 +1579,20 @@ def run_grader(klt: str = "klt") -> tuple[dict, bool]:
         return {}, False
 
 
+def _item_verdict(item: dict) -> dict:
+    verdict = {key: item.get(key) for key in ("tier", "id", "partition", "status", "reason")}
+    if item.get("tier") == "T1" and item.get("id") == 5:
+        # klt reports coverage under detail for unmet, row_coverage for met.
+        coverage = item.get("row_coverage") or item.get("detail") or {}
+        for key in ("row_sources", "uncovered_rows", "failed_rows", "unratified_rows", "declared_gaps"):
+            verdict[key] = coverage.get(key)
+        verdict["citations_graded"] = [
+            {key: citation.get(key) for key in ("citation", "rows", "status", "reason")}
+            for citation in item.get("citations_graded", [])
+        ]
+    return verdict
+
+
 def projection(report: dict) -> dict:
     """The part of a tier report whose drift is a real, actionable change.
 
@@ -1143,7 +1600,8 @@ def projection(report: dict) -> dict:
     release that adds a citation field (e.g. issue #2002's DRC `coverage`
     block) is not rot, and should not fail this gate. Per-item
     `status`/`reason`, the item set itself, and the counts are what a reader
-    of signoff/tier-report.json is relying on.
+    of signoff/tier-report.json is relying on. Item 5 also publishes which
+    rows each citation covers and which rows are failed, missing or declared gaps.
     """
     return {
         "block": report.get("block"),
@@ -1151,16 +1609,7 @@ def projection(report: dict) -> dict:
         "tier": report.get("tier"),
         "t1_item_count": report.get("t1_item_count"),
         "t1_met_count": report.get("t1_met_count"),
-        "items": [
-            {
-                "tier": item.get("tier"),
-                "id": item.get("id"),
-                "partition": item.get("partition"),
-                "status": item.get("status"),
-                "reason": item.get("reason"),
-            }
-            for item in report.get("items", [])
-        ],
+        "items": [_item_verdict(item) for item in report.get("items", [])],
     }
 
 
@@ -1254,11 +1703,12 @@ def check_drift(report: dict) -> bool:
                 file=sys.stderr,
             )
         elif old != item:
-            print(
-                f"     ~ {key}: committed {old['status']}/{old['reason']}"
-                f" -> now {item['status']}/{item['reason']}",
-                file=sys.stderr,
-            )
+            for field, value in item.items():
+                if old.get(field) != value:
+                    print(
+                        f"     ~ {key} {field}: committed {old.get(field)!r} -> now {value!r}",
+                        file=sys.stderr,
+                    )
     for key in by_id:
         print(f"     - checklist row {key} no longer rendered", file=sys.stderr)
     for field in ("block", "kind", "tier", "t1_item_count", "t1_met_count"):
@@ -1331,6 +1781,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.regen and not check_regen_grader(klt, observed):
         return 1
 
+    if not check_item5_evidence(MANIFEST):
+        return 1
     if args.regen and not regen_anchored_evidence():
         return 1
 

@@ -30,7 +30,7 @@
     },
     "9": {
       "file": "signoff/evidence/t1-item-9-testbenches.json",
-      "content_hash": "sha256:3888a5d015194557ce82ae1a54f2862f6bb31b584e850e01d4dd01b93723f5ad"
+      "content_hash": "sha256:f3caf34b7fa721b8fb47e396eed2b2997757548b68aa5728f5bfd2a15a706d20"
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",
@@ -56,69 +56,111 @@
           "por-hysteresis"
         ]
       }
+    ],
+    "5": [
+      {
+        "file": "sim/por-vth/records/20261225-132634-9a4235b-envelope/report.json",
+        "content_hash": "sha256:5be46944dcf00951766a5554a3cf475ea207d344596bda21e67be99c9439966e",
+        "request_content_hash": "sha256:69aa8956823139a37beabb2332ab92f3b4470ebe5bce2ebee011ec9cdff24e4a",
+        "rows": [
+          "por-hysteresis",
+          "por-vth-fall",
+          "por-vth-rise"
+        ]
+      },
+      {
+        "file": "sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/report.json",
+        "content_hash": "sha256:bdeb98b40daa2d58404123f3db36b25e70c882bc55927edb0223ce44b1b7d22c",
+        "request_content_hash": "sha256:5351d581e9d9673c2acd62bbd9d6cc157ea68d85ffeafce40f47e091b89a0f83",
+        "rows": [
+          "por-ramp-rate"
+        ]
+      },
+      {
+        "file": "sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/report.json",
+        "content_hash": "sha256:8e77d5723c963332cb51336cd159c6151203a881a9896705bdcf0872489f8dce",
+        "request_content_hash": "sha256:b91aca37f60885978c7c9d25e25ba767c5ec1e0792492fb62c47f9e77f9ccca5",
+        "rows": [
+          "por-reset-pulse"
+        ]
+      },
+      {
+        "file": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
+        "content_hash": "sha256:aadcc69857396c3e82bf6833e1b5a9daaaee41c253057ba58c68aff54b858e91",
+        "request_content_hash": "sha256:5bafe7380d449aced51aa1f3eabdac969274cbd0bcd022b9f943ad3ff0e54552",
+        "rows": [
+          "iq-total",
+          "por-iq",
+          "temp-accuracy-untrimmed",
+          "temp-iq",
+          "temp-vt-transfer"
+        ]
+      },
+      {
+        "file": "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
+        "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
+        "rows": [
+          "temp-accuracy-trimmed"
+        ]
+      },
+      {
+        "file": "signoff/evidence/model-run/temp-supply-sensitivity.model-run.json",
+        "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
+        "rows": [
+          "temp-supply-sensitivity"
+        ]
+      }
     ]
   },
   "spec_rows": {
     "5": [
       {
-        "id": "iq-total",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "iq-total"
       },
       {
         "id": "por-brownout",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope: the 2.30 mV/us rung of sim/por-brownout-slew/ is the spec's own assembly-level evidence for a dip meeting all three clauses, but its re-assertion check cannot carry the leading row reference without breaking the rung-shift attribution control's recorded run inputs (sim/por-brownout-slew/control/run_rung_shift_attribution.py --report-only), and sim/por-brownout/ itself fails clause (c) at every corner (DR-011) -- tracked in #878"
       },
       {
-        "id": "por-hysteresis",
-        "gap": "no klt sim envelope yet; the por-vth pilot that will cover this row is #388"
+        "id": "por-hysteresis"
       },
       {
-        "id": "por-iq",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "por-iq"
       },
       {
-        "id": "por-ramp-rate",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "por-ramp-rate"
       },
       {
-        "id": "por-reset-pulse",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "por-reset-pulse"
       },
       {
         "id": "por-reset-valid-floor",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
       },
       {
-        "id": "por-vth-fall",
-        "gap": "no klt sim envelope yet; the por-vth pilot that will cover this row is #388"
+        "id": "por-vth-fall"
       },
       {
-        "id": "por-vth-rise",
-        "gap": "no klt sim envelope yet; the por-vth pilot that will cover this row is #388"
+        "id": "por-vth-rise"
       },
       {
-        "id": "temp-accuracy-trimmed",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "temp-accuracy-trimmed"
       },
       {
-        "id": "temp-accuracy-untrimmed",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "temp-accuracy-untrimmed"
       },
       {
-        "id": "temp-iq",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "temp-iq"
       },
       {
-        "id": "temp-supply-sensitivity",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "temp-supply-sensitivity"
       },
       {
         "id": "temp-trim-strategy",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope: the row states a trim mechanism and its measured LSB and range but no pass/fail limit, and sim/temp-core-designer-check/'s rtrim_lsb_pct / rtrim_range_pct bounds are design-intent windows rather than a ratified target, so there is no limit for an envelope to grade -- tracked in #879"
       },
       {
-        "id": "temp-vt-transfer",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "temp-vt-transfer"
       }
     ],
     "6": [

@@ -3,7 +3,7 @@
 the prose-count guard that keeps the T1 verdict out of hand-written prose,
 and quoted LVS counts policed against the committed reports.
 
-No klt/PDK needed.
+The citation-removal control runs when klt is available. No PDK needed.
 
     python3 -m unittest discover -s signoff/tests -t signoff/tests
 """
@@ -11,8 +11,10 @@ No klt/PDK needed.
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import json
+import math
 import shutil
 import sys
 import tempfile
@@ -655,6 +657,577 @@ class CitationHashDriftTest(unittest.TestCase):
         self.assertTrue(ok)
 
 
+class Item5CoverageTest(unittest.TestCase):
+    def test_missing_declarations_cannot_be_replaced_by_duplicates_or_other_rows(self):
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        rows = manifest["spec_rows"]["5"]
+        missing = [row["id"] for row in rows[-2:]]
+        duplicate = rows[0]["id"]
+        rows[-2:] = [{"id": duplicate}, {"id": "corner-grid"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "block-manifest.json"
+            path.write_text(json.dumps(manifest))
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertFalse(check.check_item5_evidence(path))
+        self.assertIn(f"missing row IDs: {', '.join(sorted(missing))}", err.getvalue())
+        self.assertIn(f"duplicate row IDs: {duplicate}", err.getvalue())
+        self.assertIn("unexpected row IDs: corner-grid", err.getvalue())
+
+    def test_row_drift_fails_with_the_same_partial_verdict(self):
+        committed = json.loads(check.REPORT.read_bytes())
+        for field, value in (
+            ("uncovered_rows", ["test-row"]),
+            ("row_sources", {"test-row": "asserted"}),
+            ("declared_gaps", [{"id": "test-row", "gap": "unmeasured"}]),
+            ("failed_rows", ["test-row"]),
+        ):
+            with self.subTest(field=field):
+                graded = copy.deepcopy(committed)
+                item = next(item for item in graded["items"] if item["id"] == 5)
+                coverage = item["row_coverage"] if "row_coverage" in item else item["detail"]
+                coverage[field] = value
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertFalse(check.check_drift(graded))
+                self.assertIn(field, err.getvalue())
+
+    @unittest.skipUnless(shutil.which("klt"), "requires the signoff grader")
+    def test_removing_a_sole_citation_fails_drift(self):
+        for row in ("por-ramp-rate", "temp-supply-sensitivity"):
+            with self.subTest(row=row):
+                manifest = json.loads(check.MANIFEST.read_bytes())
+                entries = manifest["evidence"]["5"]
+                entries.remove(next(entry for entry in entries if entry["rows"] == [row]))
+                with tempfile.NamedTemporaryFile(mode="w", suffix=".json", dir=SIGNOFF_DIR) as handle:
+                    json.dump(manifest, handle)
+                    handle.flush()
+                    with mock.patch.object(check, "MANIFEST", Path(handle.name)):
+                        report, ran = check.run_grader()
+                self.assertTrue(ran)
+                item = next(item for item in report["items"] if item["id"] == 5)
+                self.assertEqual((item["status"], item["reason"]), ("unmet", "partial_coverage"))
+                self.assertIn(row, item["detail"]["uncovered_rows"])
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertFalse(check.check_drift(report))
+                self.assertIn("uncovered_rows", err.getvalue())
+                self.assertIn(row, err.getvalue())
+
+
+class SimInputFreshnessTest(unittest.TestCase):
+    """Exercise the same cited closure and byte mutations as the signoff gate."""
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        (self.root / MANIFEST).parent.mkdir()
+        spec = Path(check.inventories.SPEC)
+        (self.root / spec).parent.mkdir()
+        shutil.copy(REPO_ROOT / spec, self.root / spec)
+        self.cite("por-ramp-rate")
+
+    def cite(self, row):
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        entry = next(e for e in manifest["evidence"]["5"] if row in e["rows"])
+        (self.root / MANIFEST).write_text(json.dumps({"evidence": {"5": [entry]}}))
+        self.report_path = self.root / entry["file"]
+        self.report_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO_ROOT / entry["file"], self.report_path)
+        self.report = json.loads(self.report_path.read_bytes())
+        self.request_path = self.report_path.with_name("request.json")
+        shutil.copy((REPO_ROOT / entry["file"]).with_name("request.json"), self.request_path)
+        self.closure = self.report["environment"]["netlist_closure"]
+        for member in self.closure:
+            src = REPO_ROOT / member["path"]
+            path = self.root / member["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(src, path)
+            if (src.parent / "tb.json").exists():
+                self.tb_path = path.parent / "tb.json"
+                shutil.copy(src.parent / "tb.json", self.tb_path)
+
+    def run_check(self):
+        manifest = json.loads((self.root / MANIFEST).read_bytes())
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            ok = check.check_sim_input_freshness(self.root, manifest["evidence"]["5"])
+        return ok, err.getvalue()
+
+    def test_each_recorded_input_is_bound(self):
+        self.assertEqual(self.run_check(), (True, ""))
+        for member in self.closure:
+            with self.subTest(path=member["path"]):
+                path = self.root / member["path"]
+                original = path.read_bytes()
+                path.write_bytes(original + b"\n")
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn(member["path"], err)
+                path.write_bytes(original)
+
+    def test_included_testbench_cannot_be_dropped_from_closure(self):
+        top = self.report["netlist"]["path"]
+        self.closure[:] = [e for e in self.closure if e["path"] == top]
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("missing from netlist closure", err)
+
+    def test_mos_only_ramp_citation_names_the_missing_passive_points(self):
+        mos = {"+".join(c.sections) for c in check.corners.resolve_corners(["mos"])}
+        subset = [c for c in self.report["corners"] if c["process"] in mos]
+        self.assertEqual(len(subset), 45)
+        self.report.update(corners=subset, corner_count=45, passed=45)
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        for process in ("bjt_ff", "bjt_ss", "res_ff", "res_ss"):
+            self.assertIn(f"{process}_125c_3.30v", err)
+
+    def test_duplicate_cannot_fill_a_missing_coordinate(self):
+        self.report["corners"][-1] = self.report["corners"][0]
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("duplicate corner", err)
+
+    def test_temperature_citation_requires_the_experiments_25c_plane(self):
+        self.cite("temp-iq")
+        points = [c for c in self.report["corners"] if c["temperature_c"] != 25]
+        self.assertEqual(len(points), 81)
+        self.report.update(corners=points, corner_count=81, passed=81)
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("tt_25c_3.30v", err)
+
+    def test_cited_current_at_each_strict_ceiling_fails_and_just_below_passes(self):
+        self.cite("temp-iq")
+        for row, ceiling in (("por-iq", 3.0), ("temp-iq", 20.0), ("iq-total", 21.0)):
+            with self.subTest(row=row):
+                rollup = next(m for m in self.report["measurements"] if m.get("spec_row") == row)
+                corner = next(c for c in self.report["corners"] if c["corner_id"] == rollup["max"]["corner_id"])
+                reading = next(m for m in corner["measurements"] if m["name"] == rollup["name"])
+                below = math.nextafter(ceiling, -math.inf)
+                reading["value"] = rollup["max"]["value"] = ceiling
+                self.report_path.write_text(json.dumps(self.report))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn(f"{row} at ff_125c_3.63v", err)
+                self.assertIn(f"<{ceiling:g} µA", err)
+
+                # Exercise the passing boundary without editing the legacy pair.
+                reading["value"] = rollup["max"]["value"] = below
+                rollup["worst_case"] = {**rollup["max"], "margin": ceiling - below}
+                grid = check.testbench.load(self.tb_path).required_grid()
+                indexed = check.corners.index_envelope_corners(self.report, grid)
+                self.assertEqual(check._verify_measurement(self.report, indexed, rollup, ceiling)["max"],
+                                 below)
+
+    def test_passing_rollup_cannot_hide_an_at_limit_corner(self):
+        self.cite("temp-iq")
+        corner = self.report["corners"][0]
+        reading = next(m for m in corner["measurements"] if m["name"] == "m_temp_iq_ua")
+        reading["value"] = 20.0
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("temp-iq at tt_-40c_2.97v", err)
+
+    def test_flat_reset_pulse_with_consistent_readings_fails_the_grid_check(self):
+        self.cite("por-reset-pulse")
+        values = {"m_tpulse_1x_ms": 5.0, "s1.raw_m_tpulse_1x_ms": 5.0,
+                  "s1.trel1": 0.006001}
+        for corner in self.report["corners"]:
+            for reading in corner["measurements"]:
+                if reading["name"] in values:
+                    reading["value"] = values[reading["name"]]
+                    if reading["margin"] is not None:
+                        reading["margin"] = 4.0  # 5 ms against the 1 ms minimum
+        for summary in self.report["measurements"]:
+            if summary["name"] in values:
+                for field in ("min", "max", "worst_case"):
+                    summary[field]["value"] = values[summary["name"]]
+                if summary["worst_case"]["margin"] is not None:
+                    summary["worst_case"]["margin"] = 4.0
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("tpulse_1x_ms min_spread_pct=15", err)
+        self.assertIn("got 0", err)
+
+    def test_grid_checks_use_the_live_temperature_bench_bounds(self):
+        self.cite("temp-iq")
+        tb = json.loads(self.tb_path.read_bytes())
+        for name in ("vptat_v", "vctat_v"):
+            with self.subTest(name=name):
+                changed = copy.deepcopy(tb)
+                # All per-corner readings and klt limits still pass.
+                changed["checks"][name]["max_spread_pct"] = 50.0
+                self.tb_path.write_text(json.dumps(changed))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn(f"{name} max_spread_pct=50", err)
+
+    def test_archived_reports_must_pass_fleet_acceptance_offline(self):
+        self.cite("por-reset-pulse")
+        remote = self.report["environment"]["remote"]
+        shard = {"job_id": remote["job_id"], "runner_compatibility": "match"}
+        for patch, diagnostic in (
+            ({"models_lib_comparison": {"status": "mismatch"}}, "models_lib_comparison='mismatch'"),
+            ({"runner_models_lib_sha256": "a" * 64}, "a" * 64),
+            ({"runner_compatibility": "mismatch"}, "runner_compatibility='mismatch'"),
+            ({"job_id": ""}, "fleet job identity"),
+            ({"fleet": [shard], "models_lib_comparison": {"status": "mismatch"}},
+             "models_lib_comparison='mismatch'"),
+            ({"fleet": [{**shard, "runner_models_lib_sha256": "b" * 64}]}, "b" * 64),
+        ):
+            with self.subTest(patch=patch):
+                self.report["environment"]["remote"] = {**remote, **patch}
+                self.report_path.write_text(json.dumps(self.report))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn(diagnostic, err)
+
+    def test_replay_compares_archived_model_hashes_without_a_local_pdk(self):
+        env = self.report["environment"]
+        deck = self.report["provenance"]["deck"]
+        with mock.patch.object(check.klt_batch.BatchConfig, "local_model_lib_sha256",
+                               side_effect=AssertionError("offline signoff read the local PDK")):
+            self.assertEqual(self.run_check(), (True, ""))
+            deck["content_hash"] = "sha256:" + "f" * 64
+            self.report_path.write_text(json.dumps(self.report))
+            ok, err = self.run_check()
+            self.assertFalse(ok)
+            self.assertIn("provenance.deck.content_hash", err)
+            del env["models_lib_sha256"]
+            self.report_path.write_text(json.dumps(self.report))
+            ok, err = self.run_check()
+            self.assertFalse(ok)
+            self.assertIn("f" * 64, err)
+
+    def test_binding_pulse_reading_missing_despite_consistent_extrema(self):
+        self.cite("por-reset-pulse")
+        pulse = "m_tpulse_1x_ms"
+        summary = next(m for m in self.report["measurements"] if m["name"] == pulse)
+        binding = next(c for c in self.report["corners"] if c["corner_id"] == summary["min"]["corner_id"])
+        binding["measurements"] = [m for m in binding["measurements"]
+                                   if m["name"] not in (pulse, "s1.raw_" + pulse, "s1.trel1")]
+        values = [(m["value"], c["corner_id"]) for c in self.report["corners"]
+                  for m in c["measurements"] if m["name"] == pulse]
+        self.assertEqual(len(values), 80)
+        new_min, corner_id = min(values)
+        self.assertEqual(new_min, 4.433078)
+        summary["min"] = {"value": new_min, "corner_id": corner_id}
+        summary["worst_case"] = {**summary["min"], "margin": new_min - summary["limits"]["min"]}
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("por-reset-pulse at ff_-40c_2.97v", err)
+        self.assertIn(pulse, err)
+
+    def test_binding_pulse_corner_must_match_the_reading_and_the_least_margin(self):
+        self.cite("por-reset-pulse")
+        pulse = next(m for m in self.report["measurements"] if m["name"] == "m_tpulse_1x_ms")
+        original = pulse["worst_case"]
+        longest = pulse["max"]
+        for wrong in (None, {**longest, "margin": longest["value"] - 1.0},
+                      {**original, "value": longest["value"]},
+                      {**original, "margin": original["margin"] + 1.0}):
+            with self.subTest(worst_case=wrong):
+                pulse["worst_case"] = wrong
+                self.report_path.write_text(json.dumps(self.report))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn("m_tpulse_1x_ms", err)
+                self.assertIn("worst_case", err)
+
+    def test_binding_corner_can_tie_at_the_other_limit(self):
+        indexed = {cid: {"corner_id": cid, "status": "pass",
+                         "measurements": [{"name": "sample", "value": value, "status": "pass"}]}
+                   for cid, value in (("low", 2.0), ("high", 8.0))}
+        minimum = {"corner_id": "low", "value": 2.0}
+        maximum = {"corner_id": "high", "value": 8.0}
+        summary = {"name": "sample", "status": "pass", "limits": {"min": 1.0, "max": 9.0},
+                   "min": minimum, "max": maximum}
+        for point in (minimum, maximum):
+            with self.subTest(point=point):
+                summary["worst_case"] = {**point, "margin": 1.0}
+                check._verify_measurement({"status": "pass"}, indexed, summary, None)
+
+    def test_every_tagged_sibling_needs_one_finite_reading(self):
+        name = "m_resetn_at_1v_1vs_mv"  # one of three por-ramp-rate checks
+        corner = self.report["corners"][0]
+        reading = next(m for m in corner["measurements"] if m["name"] == name)
+        others = [m for m in corner["measurements"] if m["name"] != name]
+        for bad in ([], [reading, reading], [{**reading, "value": None}], [{**reading, "value": True}]):
+            with self.subTest(bad=bad):
+                corner["measurements"] = others + bad
+                self.report_path.write_text(json.dumps(self.report))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn("por-ramp-rate at tt_-40c_2.97v", err)
+                self.assertIn(name, err)
+
+    def test_tagged_sibling_cannot_disappear_from_the_report(self):
+        self.report["measurements"] = [
+            m for m in self.report["measurements"] if m["name"] != "m_resetn_at_1v_1vs_mv"
+        ]
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("missing report measurement m_resetn_at_1v_1vs_mv", err)
+
+    def test_ramp_chatter_checks_and_their_inputs_need_a_reading_at_each_corner(self):
+        grid = check.testbench.load(self.tb_path.parent).required_grid()
+        corner = check.corners.index_envelope_corners(self.report, grid)["sf_27c_3.30v"]
+        readings = corner["measurements"]
+        for name in ("m_chatter_1vs_us", "m_chatter_10vs_us", "m_chatter_100kvs_us",
+                     "m_chatter_1mvs_us", "s1.raw_m_chatter_1mvs_us", "s1.trel4_last"):
+            with self.subTest(name=name):
+                corner["measurements"] = [m for m in readings if m["name"] != name]
+                self.assertEqual(len(corner["measurements"]), len(readings) - 1)
+                self.report_path.write_text(json.dumps(self.report))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn(name, err)
+                self.assertIn("sf_27c_3.30v", err)
+
+    def test_untagged_chatter_limit_applies_to_the_reading_and_live_bench(self):
+        grid = check.testbench.load(self.tb_path.parent).required_grid()
+        corner = check.corners.index_envelope_corners(self.report, grid)["sf_27c_3.30v"]
+        name = "m_chatter_1mvs_us"
+        reading = next(m for m in corner["measurements"] if m["name"] == name)
+        reading["value"] = 43.38
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn(name, err)
+        self.assertIn("sf_27c_3.30v", err)
+        self.assertIn("violates", err)
+
+        tb = json.loads(self.tb_path.read_bytes())
+        tb["checks"]["chatter_1mvs_us"]["max"] = 50.0
+        self.tb_path.write_text(json.dumps(tb))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn(f"request.json measurement {name} disagrees", err)
+
+    def test_replay_is_independent_of_grid_order_and_local_spiceinit(self):
+        grid = check.testbench.load(self.tb_path.parent).required_grid()
+        with mock.patch.object(check.testbench.Testbench, "required_grid", return_value=grid[::-1]), \
+             mock.patch.object(check.klt_batch, "compat_init_lines", side_effect=AssertionError):
+            self.assertEqual(self.run_check(), (True, ""))
+
+    def test_replay_preserves_host_init_even_when_it_overlaps_the_deck(self):
+        self.cite("por-reset-pulse")
+        # Stage an actual request using the submitting host's .spiceinit.
+        # The thread and precision lines also come from the harness and deck.
+        home_init = self.root / ".spiceinit"
+        home_init.write_text("set num_threads=1\nset numdgt=10\nset wnflag=1\n")
+        host_lines = check.klt_batch.compat_init_lines(home_init)
+        pdk = check.Pdk(self.root / "pdk", "gf180mcuD", "test")
+        pdk.ngspice_dir.mkdir(parents=True)
+        body_path = self.root / self.report["netlist"]["path"]
+        pdk.design_include.write_text(check.klt_batch.archived_design_include(body_path.read_text()))
+        manifest_tb = json.loads(self.tb_path.read_bytes())
+        changed_tb = {**manifest_tb, "analyses": ["set numdgt=7", *manifest_tb["analyses"]]}
+        self.tb_path.write_text(json.dumps(changed_tb))
+        # The old request lacks the new bench control.
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("request.json options disagrees", err)
+
+        tb = check.testbench.load(self.tb_path)
+        grid = tb.required_grid()
+        with mock.patch.object(check.klt_batch, "compat_init_lines", return_value=host_lines):
+            submitted = check.runner.stage_batch_envelope(
+                tb, pdk, grid, self.root / "decks",
+                check.klt_batch.BatchConfig(pdk, self.root), "submitted",
+            )
+        self.assertEqual(submitted.request["options"]["ngspice_init"],
+                         ["set num_threads=1", "set numdgt=10", "set wnflag=1",
+                          "set noaskquit", "set numdgt=7"])
+        netlist = submitted.path.with_name("body.spice")
+        with mock.patch.object(check.klt_batch, "compat_init_lines", side_effect=AssertionError):
+            replay = check._replay_sim_request(tb, grid, netlist, submitted.request)
+            self.assertEqual(replay.request, submitted.request)
+            # Removing the bench's own command must still change the replay.
+            self.tb_path.write_text(json.dumps(manifest_tb))
+            replay = check._replay_sim_request(check.testbench.load(self.tb_path), grid,
+                                               netlist, submitted.request)
+            self.assertNotEqual(replay.request["options"], submitted.request["options"])
+
+    def test_legacy_replay_with_host_commands_after_the_thread_setting(self):
+        self.cite("por-reset-pulse")
+        request = json.loads(self.request_path.read_bytes())
+        init = request["options"]["ngspice_init"]
+        init.insert(1, "set wnflag=1")
+        tb = check.testbench.load(self.tb_path)
+        body = self.root / self.report["netlist"]["path"]
+        replay = check._replay_sim_request(tb, tb.required_grid(), body, request)
+        self.assertEqual(replay.request["options"], request["options"])
+
+        # If the host supplied the entire deck preamble too, its boundary is
+        # ambiguous in the old format. An explicit host input resolves it.
+        init.remove("set wnflag=1")
+        init.append("set wnflag=1")
+        replay = check._replay_sim_request(tb, tb.required_grid(), body, request, legacy_init=init)
+        self.assertEqual(replay.request["options"], request["options"])
+
+    def test_live_stimulus_and_solver_options_must_reproduce_the_staged_deck(self):
+        self.cite("por-vth-rise")
+        tb = json.loads(self.tb_path.read_bytes())
+        for key, value, changed_card in (
+            ("params", {**tb["params"], "dvdd_dt_v_per_s": 407.5}, ".param dvdd_dt_v_per_s=407.5"),
+            ("options", [*tb["options"], "method=gear"], ".options method=gear"),
+        ):
+            with self.subTest(key=key):
+                self.tb_path.write_text(json.dumps({**tb, key: value}))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn("body.spice disagrees with por-vth/testbench/tb.json", err)
+                self.assertIn(changed_card, err)
+
+    def test_recorded_request_is_required_and_pinned(self):
+        self.cite("por-reset-pulse")
+        data = self.request_path.read_bytes()
+        self.request_path.unlink()
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("request.json", err)
+        self.request_path.write_bytes(data + b"\n")
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("request_content_hash", err)
+
+    def test_repinning_a_restaged_request_cannot_reuse_the_fleet_report(self):
+        for legacy in (True, False):
+            with self.subTest(legacy=legacy):
+                self.cite("por-reset-pulse")
+                manifest_path = self.root / MANIFEST
+                manifest = json.loads(manifest_path.read_bytes())
+                entry = manifest["evidence"]["5"][0]
+                request = json.loads(self.request_path.read_bytes())
+                body = self.root / self.report["netlist"]["path"]
+                tb = check.testbench.load(self.tb_path)
+                grid = tb.required_grid()
+                if not legacy:
+                    # An otherwise identical result in the new archive format.
+                    replay = check._replay_sim_request(tb, grid, body, request)
+                    unit = replay.units[0]
+                    record = body.parent.with_name("request-bound-envelope")
+                    self.request_path = check.klt_batch._write_staged_request(
+                        unit.body, request, record, host_init=unit.host_init)
+                    self.report_path = record / "report.json"
+                    deck_member = next(m for m in self.closure if m["path"] == self.report["netlist"]["path"])
+                    body = record / "body.spice"
+                    deck_member["path"] = self.report["netlist"]["path"] = str(body.relative_to(self.root))
+                    digest = check.sha256_file(body)
+                    deck_member["sha256"] = digest.removeprefix("sha256:")
+                    entry["content_hash"] = self.report["provenance"]["input"]["content_hash"] = digest
+                    entry["file"] = str(self.report_path.relative_to(self.root))
+                    entry["request_content_hash"] = check.sha256_file(self.request_path)
+                    self.report_path.write_text(json.dumps(self.report))
+                    manifest_path.write_text(json.dumps(manifest))
+                self.assertEqual(self.run_check(), (True, ""))
+
+                # Change only the sample time. The executable deck still
+                # matches and the replacement request agrees with the bench.
+                analysis = "meas tran vasrt1 find v(resetn1) at=0.9m"
+                self.tb_path.write_text(self.tb_path.read_text().replace(analysis, analysis.replace("0.9m", "19.5m")))
+                replay = check._replay_sim_request(check.testbench.load(self.tb_path), grid, body, request)
+                self.assertNotEqual(request["analysis_steps"], replay.request["analysis_steps"])
+                self.request_path.write_text(json.dumps(replay.request, indent=2) + "\n")
+                entry["request_content_hash"] = check.sha256_file(self.request_path)
+                manifest_path.write_text(json.dumps(manifest))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn("reviewed legacy pair" if legacy else "executed request.json digest", err)
+
+    def test_legacy_pair_binds_the_reviewed_report_bytes(self):
+        self.report_path.write_bytes(self.report_path.read_bytes() + b"\n")
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("reviewed legacy pair", err)
+
+    def test_live_sampling_window_and_measurement_expression_must_match(self):
+        self.cite("por-iq")
+        tb = json.loads(self.tb_path.read_bytes())
+        changed = copy.deepcopy(tb)
+        original = "meas tran iq_pre avg i(vsup) from=1.5m to=1.9m"
+        changed["analyses"][changed["analyses"].index(original)] = original.replace("1.5m to=1.9m", "28m to=30m")
+        for changed_tb in (changed, {**tb, "measure": {**tb["measure"], "iq_por_ua": "-iq_post*1e6"}}):
+            with self.subTest(measure=changed_tb["measure"]["iq_por_ua"]):
+                self.tb_path.write_text(json.dumps(changed_tb))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn("request.json analysis_steps", err)
+                self.assertIn("temp-accuracy-vt/testbench/tb.json", err)
+
+    def test_models_require_the_live_source_bench_without_a_direct_citation(self):
+        self.cite("temp-iq")
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        entries = [entry for entry in manifest["evidence"]["5"]
+                   if entry["file"].startswith("signoff/evidence/model-run/")]
+        self.assertEqual(len(entries), 2)
+        for entry in entries:
+            path = self.root / entry["file"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO_ROOT / entry["file"], path)
+        manifest_path = self.root / MANIFEST
+        direct = json.loads(manifest_path.read_bytes())["evidence"]["5"]
+        for citations in (entries, [*entries, *direct]):
+            manifest_path.write_text(json.dumps({"evidence": {"5": citations}}))
+            with mock.patch.object(check, "_replay_sim_request", wraps=check._replay_sim_request) as replay:
+                self.assertEqual(self.run_check(), (True, ""))
+                replay.assert_called_once()
+
+        manifest_path.write_text(json.dumps({"evidence": {"5": entries}}))
+        fragment = check.testbench.load(self.tb_path).netlist
+        for path, diagnostic in (
+            (self.request_path, "reviewed legacy pair"),
+            (self.report_path, "provenance.input.content_hash"),
+            (fragment, f"{fragment.relative_to(self.root)} changed since the simulation"),
+        ):
+            with self.subTest(path=path):
+                data = path.read_bytes()
+                path.write_bytes(data + b"\n")
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn(diagnostic, err)
+                path.write_bytes(data)
+
+        original = self.tb_path.read_text()
+        card = "vptat_post find v(ptat) at=30m"
+        self.assertIn(card, original)
+        self.tb_path.write_text(original.replace(card, card.replace("30m", "1.7m")))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn(str(self.report_path.relative_to(self.root)), err)
+        self.assertIn("request.json analysis_steps", err)
+        self.assertIn("temp-accuracy-vt/testbench/tb.json", err)
+
+    def test_cannot_substitute_another_requested_output(self):
+        self.cite("por-reset-pulse")
+        request = json.loads(self.request_path.read_bytes())
+        pulse = next(m for m in request["measurements"] if m["name"] == "m_tpulse_1x_ms")
+        pulse["expr"] = "s1.raw_m_tpulse_3x_ms"
+        self.request_path.write_text(json.dumps(request))
+        manifest_path = self.root / MANIFEST
+        manifest = json.loads(manifest_path.read_bytes())
+        manifest["evidence"]["5"][0]["request_content_hash"] = check.sha256_file(self.request_path)
+        manifest_path.write_text(json.dumps(manifest))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("request.json measurement m_tpulse_1x_ms", err)
+
+    def test_missing_deck_is_refused(self):
+        (self.root / self.report["netlist"]["path"]).unlink()
+        self.assertFalse(self.run_check()[0])
+
+
 class GraderSelectionTest(unittest.TestCase):
     """--klt / --klt-pin: the grader is selectable, the read-only gate's
     warning stays a warning, and --regen refuses every grader but the pin."""
@@ -934,6 +1507,79 @@ class GraderSelectionTest(unittest.TestCase):
         report.write_text.assert_not_called()
         self.assertEqual(pin_reads.call_count, 1)
         self.assertEqual(self.launches(stub), 0)
+
+    def test_main_regen_refuses_invalid_simulation_evidence_before_writing(self):
+        pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
+        regen = mock.Mock(return_value=True)
+        grader = mock.Mock(return_value=({}, True))
+        report = mock.MagicMock()
+        ret, _ = self.run_main(
+            ["--klt", self.stub(pinned), "--regen"],
+            check_sim_input_freshness=lambda root, entries: False,
+            regen_anchored_evidence=regen,
+            run_grader=grader,
+            REPORT=report,
+        )
+        self.assertEqual(ret, 1)
+        regen.assert_not_called()
+        grader.assert_not_called()
+        report.write_text.assert_not_called()
+
+    def test_main_refuses_missing_item5_gap_rows_before_grading_or_writing(self):
+        pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
+        stub = self.stub(pinned)
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        rows = manifest["spec_rows"]["5"]
+        gaps = sorted(row["id"] for row in rows if "gap" in row)
+        self.assertTrue(gaps)
+        manifest["spec_rows"]["5"] = [row for row in rows if "gap" not in row]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "block-manifest.json"
+            path.write_text(json.dumps(manifest))
+            for flags in ([], ["--regen"]):
+                with self.subTest(flags=flags):
+                    regen = mock.Mock(return_value=True)
+                    grader = mock.Mock(return_value=({}, False))
+                    report = mock.MagicMock()
+                    ret, err = self.run_main(
+                        ["--klt", stub, *flags], MANIFEST=path, REPORT=report,
+                        regen_anchored_evidence=regen, run_grader=grader,
+                    )
+                    self.assertEqual(ret, 1)
+                    self.assertIn(f"missing row IDs: {', '.join(gaps)}", err)
+                    regen.assert_not_called()
+                    grader.assert_not_called()
+                    report.write_text.assert_not_called()
+
+    def test_main_refuses_item5_aliases_before_grading_or_writing(self):
+        pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
+        stub = self.stub(pinned)
+        for section, alias in (("spec_rows", "5.analog"), ("spec_rows", "05"),
+                               ("spec_rows", "05.analog"), ("evidence", "5.analog")):
+            manifest = json.loads(check.MANIFEST.read_bytes())
+            if section == "spec_rows":
+                manifest[section][alias] = [
+                    row for row in manifest[section]["5"] if "gap" not in row
+                ]
+            else:
+                manifest[section][alias] = manifest[section].pop("5")
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "block-manifest.json"
+                path.write_text(json.dumps(manifest))
+                for flags in ([], ["--regen"]):
+                    with self.subTest(section=section, key=alias, flags=flags):
+                        regen = mock.Mock(return_value=True)
+                        grader = mock.Mock(return_value=({}, False))
+                        report = mock.MagicMock()
+                        ret, err = self.run_main(
+                            ["--klt", stub, *flags], MANIFEST=path, REPORT=report,
+                            regen_anchored_evidence=regen, run_grader=grader,
+                        )
+                        self.assertEqual(ret, 1)
+                        self.assertIn(f"{section}[{alias!r}]", err)
+                        regen.assert_not_called()
+                        grader.assert_not_called()
+                        report.write_text.assert_not_called()
 
     def test_main_regen_reaches_the_write_with_the_pinned_grader(self):
         pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]

@@ -191,74 +191,94 @@
       "reason": "partial_coverage",
       "graded_by_build": true,
       "citation": null,
-      "citations_graded": [],
+      "citations_graded": [
+        {
+          "citation": "sim/por-vth/records/20261225-132634-9a4235b-envelope/report.json",
+          "rows": [
+            "por-hysteresis",
+            "por-vth-fall",
+            "por-vth-rise"
+          ],
+          "status": "met",
+          "reason": null
+        },
+        {
+          "citation": "sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/report.json",
+          "rows": [
+            "por-ramp-rate"
+          ],
+          "status": "met",
+          "reason": null
+        },
+        {
+          "citation": "sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/report.json",
+          "rows": [
+            "por-reset-pulse"
+          ],
+          "status": "met",
+          "reason": null
+        },
+        {
+          "citation": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
+          "rows": [
+            "iq-total",
+            "por-iq",
+            "temp-accuracy-untrimmed",
+            "temp-iq",
+            "temp-vt-transfer"
+          ],
+          "status": "met",
+          "reason": null
+        },
+        {
+          "citation": "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
+          "rows": [
+            "temp-accuracy-trimmed"
+          ],
+          "status": "met",
+          "reason": null
+        },
+        {
+          "citation": "signoff/evidence/model-run/temp-supply-sensitivity.model-run.json",
+          "rows": [
+            "temp-supply-sensitivity"
+          ],
+          "status": "met",
+          "reason": null
+        }
+      ],
       "detail": {
         "failed_rows": [],
         "uncovered_rows": [],
         "declared_gaps": [
           {
-            "id": "iq-total",
-            "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
-          },
-          {
             "id": "por-brownout",
-            "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
-          },
-          {
-            "id": "por-hysteresis",
-            "gap": "no klt sim envelope yet; the por-vth pilot that will cover this row is #388"
-          },
-          {
-            "id": "por-iq",
-            "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
-          },
-          {
-            "id": "por-ramp-rate",
-            "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
-          },
-          {
-            "id": "por-reset-pulse",
-            "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+            "gap": "no klt sim envelope: the 2.30 mV/us rung of sim/por-brownout-slew/ is the spec's own assembly-level evidence for a dip meeting all three clauses, but its re-assertion check cannot carry the leading row reference without breaking the rung-shift attribution control's recorded run inputs (sim/por-brownout-slew/control/run_rung_shift_attribution.py --report-only), and sim/por-brownout/ itself fails clause (c) at every corner (DR-011) -- tracked in #878"
           },
           {
             "id": "por-reset-valid-floor",
-            "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
-          },
-          {
-            "id": "por-vth-fall",
-            "gap": "no klt sim envelope yet; the por-vth pilot that will cover this row is #388"
-          },
-          {
-            "id": "por-vth-rise",
-            "gap": "no klt sim envelope yet; the por-vth pilot that will cover this row is #388"
-          },
-          {
-            "id": "temp-accuracy-trimmed",
-            "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
-          },
-          {
-            "id": "temp-accuracy-untrimmed",
-            "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
-          },
-          {
-            "id": "temp-iq",
-            "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
-          },
-          {
-            "id": "temp-supply-sensitivity",
-            "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+            "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
           },
           {
             "id": "temp-trim-strategy",
-            "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
-          },
-          {
-            "id": "temp-vt-transfer",
-            "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+            "gap": "no klt sim envelope: the row states a trim mechanism and its measured LSB and range but no pass/fail limit, and sim/temp-core-designer-check/'s rtrim_lsb_pct / rtrim_range_pct bounds are design-intent windows rather than a ratified target, so there is no limit for an envelope to grade -- tracked in #879"
           }
         ],
         "unratified_rows": [],
-        "row_sources": {}
+        "row_sources": {
+          "iq-total": "derived",
+          "por-hysteresis": "derived",
+          "por-iq": "derived",
+          "por-ramp-rate": "derived",
+          "por-reset-pulse": "derived",
+          "por-vth-fall": "derived",
+          "por-vth-rise": "derived",
+          "temp-accuracy-trimmed": "derived",
+          "temp-accuracy-untrimmed": "derived",
+          "temp-iq": "derived",
+          "temp-supply-sensitivity": "derived",
+          "temp-vt-transfer": "derived"
+        }
       }
     },
     {
@@ -366,7 +386,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:3888a5d015194557ce82ae1a54f2862f6bb31b584e850e01d4dd01b93723f5ad",
+        "content_hash": "sha256:f3caf34b7fa721b8fb47e396eed2b2997757548b68aa5728f5bfd2a15a706d20",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -375,7 +395,7 @@
             "path": "signoff/evidence/inventory-testbenches.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:3888a5d015194557ce82ae1a54f2862f6bb31b584e850e01d4dd01b93723f5ad",
+          "content_hash": "sha256:f3caf34b7fa721b8fb47e396eed2b2997757548b68aa5728f5bfd2a15a706d20",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 9 (Testbenches shipped): the committed testbench files of 24 sim/ experiments mapped to all 29 spec rows, the cold-start invocation and the pinned PDK revision. Every member file is listed, each with its sha256 except these documentation members, listed by path only: sim/harness/README.md, sim/por-brownout-slew/testbench/README.md. Those are checked for presence and for the text the inventory quotes from them, not byte for byte, so a wording edit leaves the inventory unchanged. signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the hashed files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-testbenches.json"

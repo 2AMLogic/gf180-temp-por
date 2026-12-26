@@ -1470,6 +1470,22 @@ class ChecksTests(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertEqual((failures[0]["kind"], failures[0]["at"]), ("min", "c"))
 
+    def test_current_ceilings_in_harness_and_batch_requests(self):
+        tb = testbench.load(SIM_DIR / "temp-accuracy-vt")
+        specs = {s.spec_row: s for s in runner.batch_measurement_specs(tb)}
+        for row, name, ceiling in (
+            ("por-iq", "iq_por_ua", 3.0),
+            ("temp-iq", "temp_iq_ua", 20.0),
+            ("iq-total", "iq_total_ua", 21.0),
+        ):
+            with self.subTest(row=row):
+                below = math.nextafter(ceiling, -math.inf)
+                results = [_StubResult("equal", {name: ceiling}), _StubResult("below", {name: below})]
+                failures = report.evaluate_checks({name: tb.checks[name]}, results, {})
+                self.assertEqual(failures, [{"measurement": name, "kind": "exclusive_max",
+                                             "limit": ceiling, "value": ceiling, "at": "equal"}])
+                self.assertEqual(specs[row].limits(), {"max": below})
+
     def test_max_spread_violation(self):
         failures = report.evaluate_checks(
             {"v": {"max_spread_pct": 10.0}}, self.results, self.summary
@@ -1617,8 +1633,20 @@ class MatrixConformanceTests(unittest.TestCase):
         return corners.build_grid(corners.resolve_corners(corner_names), temps, supplies)
 
     def test_full_matrix_is_recognised(self):
-        grid = self._grid(["mos"], (-40, 27, 125), corners.supply_points(3.3, 0.10))
+        grid = self._grid(["full"], (-40, 27, 125), corners.supply_points(3.3, 0.10))
         self.assertEqual(report.matrix_conformance(self.tb, grid), {"full": True, "missing": []})
+
+    def test_mos_only_grid_omits_passive_binding_corner(self):
+        grid = self._grid(["mos"], (-40, 27, 125), corners.supply_points())
+        result = report.matrix_conformance(self.tb, grid)
+        self.assertFalse(result["full"])
+        self.assertIn("bjt_ff_125c_3.30v", " ".join(result["missing"]))
+
+    def test_missing_combination_with_every_axis_present(self):
+        grid = self.tb.required_grid()
+        result = report.matrix_conformance(self.tb, grid[:-1])
+        self.assertFalse(result["full"])
+        self.assertIn(grid[-1].corner_id, " ".join(result["missing"]))
 
     def test_missing_temperature_is_flagged(self):
         grid = self._grid(["mos"], (27,), corners.supply_points(3.3, 0.10))
@@ -1720,9 +1748,7 @@ class RecordRenderingTests(unittest.TestCase):
         )
         self.tb = testbench.load(tb_dir)
         self.pdk = fake_pdk(root / "gf180mcuD")
-        self.points = corners.build_grid(
-            corners.resolve_corners(["mos"]), (-40, 27, 125), corners.supply_points(3.3, 0.10)
-        )
+        self.points = self.tb.required_grid()
         self.results = [
             runner.PointResult(point=p, status="ok", measurements={"vout": 1.0 + i * 0.01})
             for i, p in enumerate(self.points)

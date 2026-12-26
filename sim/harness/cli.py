@@ -34,7 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  python3 sim/run_corners.py por-vth --emit-request /tmp/por-vth-req\n"
             "  python3 sim/run_corners.py smoke-bias --corners tt --temps 27 \\\n"
             "      --subset-reason 'debugging convergence, not evidence'\n"
-            "  python3 sim/run_corners.py smoke-bias --corner-set mos -j 4\n"
+            "  python3 sim/run_corners.py smoke-bias --corner-set mos -j 4 --no-write\n"
             "  python3 sim/run_corners.py --list\n"
             "  python3 sim/run_corners.py --check-env\n"
         ),
@@ -364,8 +364,10 @@ def cmd_envelope(args: argparse.Namespace) -> int:
         pdk = find_pdk()
     except PdkNotFound as exc:
         return refuse(str(exc))
-    grid = resolve_grid(tb, args)
-    conformance = report.matrix_conformance(tb, grid.points)
+    overrides = (args.corners, args.corner_set, args.temps, args.supply, args.supply_tol)
+    points = (tb.required_grid() if all(value is None for value in overrides)
+              else resolve_grid(tb, args).points)
+    conformance = report.matrix_conformance(tb, points, exact=True)
     if not dry and not conformance["full"]:
         return refuse("an envelope needs the full PVT matrix -- "
                       + "; ".join(conformance["missing"]))
@@ -385,7 +387,7 @@ def cmd_envelope(args: argparse.Namespace) -> int:
         kept = False
         try:
             staged = runner.stage_batch_envelope(
-                tb, pdk, grid.points, Path(work) / "decks", cfg, name, timeout_s=args.timeout)
+                tb, pdk, points, Path(work) / "decks", cfg, name, timeout_s=args.timeout)
             print(f"request   : {staged.path}  ({staged.unit_count} units)")
             if dry:
                 kept = True

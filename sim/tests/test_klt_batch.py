@@ -31,7 +31,7 @@ from harness.klt_batch import BatchConfig, BatchError  # noqa: E402
 from testutil import fake_pdk  # noqa: E402
 
 FAKE_KLT = r'''#!{python}
-import json, os, sys, time
+import hashlib, json, os, sys, time
 from pathlib import Path
 
 mode = os.environ.get("FAKE_KLT_MODE", "ok")
@@ -113,7 +113,6 @@ if "decks" in req:
     # A deck-list request (#767): klt composes and grades nothing, it runs
     # each deck verbatim and returns the engine's two streams per unit. The
     # fake "runs" a deck by printing what its `print m_<name>` lines ask for.
-    import hashlib
     unit_root = Path(args[args.index("-o") + 1])
     units = []
     for k, d in enumerate(req["decks"]):
@@ -273,7 +272,10 @@ if mode == "dup_corner":
     corners.append(dict(corners[0]))
 if mode == "extra_corner":
     extra = dict(corners[0]); extra["temperature_c"] = 999; corners.append(extra)
+body = (req_path.parent / req["netlist"]).read_bytes()
+digest = "0" * 64 if mode == "wrong_deck" else hashlib.sha256(body).hexdigest()
 print(json.dumps({"schema_version": 3, "status": "pass", "corner_count": len(corners),
+                   "provenance": {"input": {"content_hash": "sha256:" + digest}},
                    "environment": fleet_env(), "corners": corners}))
 '''
 
@@ -2475,11 +2477,9 @@ class EnvelopeTests(BatchTestCase):
         }))
         self.records = self.root / "tb" / "records"
 
-    def envelope(self, *extra, full=True):
+    def envelope(self, *extra):
         args = cli.build_parser().parse_args([str(self.tb), "--envelope", *extra])
-        matrix = {"full": full, "missing": [] if full else ["temps"]}
         with mock.patch.object(cli, "find_pdk", return_value=self.pdk), \
-                mock.patch.object(cli.report, "matrix_conformance", return_value=matrix), \
                 contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()) as err:
             code = cli.cmd_envelope(args)
@@ -2492,12 +2492,15 @@ class EnvelopeTests(BatchTestCase):
         self.assertEqual(self.calls(), [])
         path, = self.out.glob("requests/*/request.json")
         request = json.loads(path.read_text())
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        body = path.with_name("body.spice").read_text()
+        self.assertEqual(body.splitlines()[1], f"* envelope request sha256: {digest}")
         corners = request["corners"]
-        self.assertEqual(corners["temperature_c"], [-40.0, 125.0])
+        self.assertEqual(corners["temperature_c"], [-40.0, 27.0, 125.0])
         self.assertEqual(corners["temperature_param"], "temp_c")
         self.assertEqual(
             len(corners["process"]) * len(corners["params"]["vdd_val"])
-            * len(corners["temperature_c"]), 2 * 3 * 2)
+            * len(corners["temperature_c"]), 81)
         self.assertNotIn("exclude", request)
         self.assertEqual(specs_of(request)["m_vout"],
                          ({"min": 1.0, "max": 2.0}, "por-vth-rise"))
@@ -2512,16 +2515,46 @@ class EnvelopeTests(BatchTestCase):
                          ["body.spice", "report.json", "request.json"])
 
     def test_a_refused_or_broken_submit_leaves_no_evidence(self):
-        for mode in ("failed_corner", "drop_corner", "dup_corner", "no_remote", "mismatch"):
+        for mode in ("failed_corner", "drop_corner", "dup_corner", "no_remote", "mismatch", "wrong_deck"):
             with self.subTest(mode=mode):
                 self.mode(mode)
                 code, err = self.envelope()
                 self.assertEqual(code, cli.EXIT_ENVIRONMENT, err)
                 self.assertEqual(list(self.records.glob("*")), [])
 
+    def test_envelope_input_rejects_a_replacement_request_with_the_same_deck(self):
+        code, _ = self.envelope("--emit-request", str(self.out))
+        self.assertEqual(code, cli.EXIT_OK)
+        path, = self.out.glob("requests/*/request.json")
+        body = path.with_name("body.spice").read_bytes()
+        report = {"provenance": {"input": {"content_hash": "sha256:" + hashlib.sha256(body).hexdigest()}}}
+        klt_batch.check_envelope_input(report, body, path.read_bytes())
+        request = json.loads(path.read_bytes())
+        request["measurements"][0]["expr"] = "v(out)*2"
+        with self.assertRaisesRegex(klt_batch.BatchResultError, "executed request.json digest"):
+            klt_batch.check_envelope_input(report, body, json.dumps(request).encode())
+
     def test_a_subset_grid_is_not_recorded(self):
-        code, _ = self.envelope(full=False)
+        code, _ = self.envelope("--corner-set", "mos")
         self.assertEqual(code, cli.EXIT_ENVIRONMENT)
+        self.assertEqual(self.calls(), [])
+
+    def test_changed_nominal_adds_to_the_ratified_rails(self):
+        manifest = self.tb / "tb.json"
+        tb = json.loads(manifest.read_bytes())
+        tb.update(nominal_supply_v=3.0, corners=["full"], temperatures_c=[-40, 27, 125])
+        manifest.write_text(json.dumps(tb))
+
+        code, err = self.envelope("--supply", "3.0")
+        self.assertEqual(code, cli.EXIT_ENVIRONMENT)
+        self.assertIn("ff_-40c_2.97v", err)
+        self.assertEqual(self.calls(), [])
+
+        code, err = self.envelope("--emit-request", str(self.out))
+        self.assertEqual(code, cli.EXIT_OK, err)
+        path, = self.out.glob("requests/*/request.json")
+        request = json.loads(path.read_bytes())
+        self.assertEqual(request["corners"]["params"]["vdd_val"], [2.7, 2.97, 3.0, 3.3, 3.63])
         self.assertEqual(self.calls(), [])
 
     def test_a_sparse_or_uneven_grid_is_incompatible_not_truncated(self):

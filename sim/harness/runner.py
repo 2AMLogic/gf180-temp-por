@@ -84,6 +84,7 @@ def ngspice_version() -> str:
 # `omp_set_num_threads()` itself, overriding the environment. The only lever
 # is `set num_threads=1` in a `.spiceinit` ngspice reads at startup.
 SPICEINIT_NAME = ".spiceinit"
+THREAD_SETTING = "set num_threads=1"
 
 
 def spiceinit_text(home_spiceinit: Path | None = None) -> str:
@@ -118,7 +119,7 @@ def spiceinit_text(home_spiceinit: Path | None = None) -> str:
     lines += [
         "* ---- #216: nested OpenMP parallelism fights this harness's own -----",
         "* ---- process-level `-j` parallelism; force ngspice single-threaded -",
-        "set num_threads=1",
+        THREAD_SETTING,
     ]
     return "\n".join(lines) + "\n"
 
@@ -1000,7 +1001,7 @@ def replay_decks(
                 group = klt_batch.replay_group(members, report, batch, tolerate_absent=tolerate_absent)
                 stage_matches = (
                     retained(stage / "report.json") == report_bytes
-                    and retained(stage / "body.spice") == klt_batch._staged_body(members[0].body, stage).encode()
+                    and retained(stage / "body.spice") == klt_batch.staged_body(members[0].body, stage).encode()
                 )
                 for out in group:
                     paths = evidence[out.unit.key]
@@ -1436,6 +1437,7 @@ def _batch_units(
     log_dir: Path,
     specs: tuple[klt_batch.MeasurementSpec, ...],
     strict: bool,
+    init: tuple[str, ...] | None = None,
 ) -> tuple[list["klt_batch.BatchUnit"], dict[str, int], list[tuple[int, PointResult]]]:
     """Compose each point's deck and take it apart into a ``BatchUnit``.
 
@@ -1450,7 +1452,8 @@ def _batch_units(
     an ``error`` result: a request set is all-or-nothing, so a point is never
     quietly missing from it.
     """
-    init = klt_batch.compat_init_lines()
+    if init is None:
+        init = klt_batch.compat_init_lines()
     index_of: dict[str, int] = {}
     units: list[klt_batch.BatchUnit] = []
     failed: list[tuple[int, PointResult]] = []
@@ -1515,12 +1518,16 @@ def stage_batch_envelope(
     batch: "klt_batch.BatchConfig",
     name: str,
     timeout_s: int = DEFAULT_TIMEOUT_S,
+    *,
+    init: tuple[str, ...] | None = None,
 ) -> "klt_batch.StagedRequest":
-    """:func:`stage_batch_grid`, as ONE request over the whole grid (#388)."""
+    """Stage one request over the whole grid. For replay, ``init`` supplies
+    the submitting host's ngspice setup in place of its local .spiceinit.
+    """
     workdir.mkdir(parents=True, exist_ok=True)
     units, _, _ = _batch_units(
         tb, pdk, points, workdir, compose_deck, ("vdd_val",), timeout_s, workdir,
-        batch_measurement_specs(tb), strict=True,
+        batch_measurement_specs(tb), strict=True, init=init,
     )
     return klt_batch.stage_envelope(units, batch, name)
 

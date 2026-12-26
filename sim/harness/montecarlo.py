@@ -74,7 +74,7 @@ from .runner import (
     run_local_grid,
     run_point,
 )
-from .testbench import Testbench
+from .testbench import Testbench, inclusive_max
 
 #: Floor ratified by spec/target-spec.md section 2: "[3σ] = process plus
 #: local mismatch, Monte Carlo, N >= 500". A binding point configured below
@@ -711,7 +711,7 @@ def summarize_binding_point(
         mean = statistics.fmean(values)
         stdev = statistics.stdev(values)
         spec = checks.get(name, {})
-        low, high = spec.get("min"), spec.get("max")
+        low, high = spec.get("min"), inclusive_max(spec)
         sigma3_lo = mean - 3.0 * stdev
         sigma3_hi = mean + 3.0 * stdev
         in_bounds = [
