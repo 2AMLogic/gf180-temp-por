@@ -684,7 +684,7 @@ def translate_deck(
     *,
     key: str,
     log_path: Path,
-    pdk: Pdk,
+    pdk: Pdk | None,
     deck_dir: Path,
     lift_params: tuple[str, ...] = (),
     extra_init: tuple[str, ...] = (),
@@ -882,6 +882,8 @@ def translate_deck(
                 temp_c = float(stripped.split()[1])
             except (IndexError, ValueError) as exc:
                 raise BatchIncompatible(f"{key}: unparseable .temp card: {stripped}") from exc
+        elif pdk is None and low.startswith((".inc", ".lib")):
+            raise BatchIncompatible(f"{key}: model and netlist includes require a PDK")
         elif low.startswith(".lib"):
             m = _LIB_RE.match(stripped)
             if not m:
@@ -1255,15 +1257,12 @@ def _same(a: float, b: float) -> bool:
     return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
 
 
-def _request_measurements(
-    measurements: tuple[tuple[str, str, str], ...],
-    specs: tuple[MeasurementSpec, ...],
-) -> list[dict]:
+def request_measurements(unit: BatchUnit) -> list[dict]:
     """``measurements[]`` for a request: each measurement plus the ratified
     bounds (and spec row) klt should grade it against, where there are any."""
-    by_name = {s.name: s for s in specs}
+    by_name = {s.name: s for s in unit.specs}
     out = []
-    for name, form, text in measurements:
+    for name, form, text in unit.measurements:
         entry = {"name": name, form: text}
         spec = by_name.get(name)
         if spec is not None:
@@ -1285,6 +1284,18 @@ def _step_measurement(name: str, form: str, text: str) -> dict:
     if form == "intermediate":
         return {"name": name, "expr": text, "intermediate": True}
     return {"name": name, form: text}
+
+
+def request_analysis(unit: BatchUnit) -> dict:
+    """The solve(s) and ordered step measurements executed at every corner."""
+    if unit.steps:
+        steps = [
+            {"name": sname, "analysis": {"kind": kind, "args": args},
+             "measurements": [_step_measurement(n, form, txt) for n, form, txt in smeas]}
+            for sname, (kind, args), smeas in unit.steps
+        ]
+        return {"analysis_steps": steps}
+    return {"analysis": {"kind": unit.analysis[0], "args": unit.analysis[1]}}
 
 
 def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
@@ -1344,17 +1355,10 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
         "backend": BACKEND_BATCH,
         "netlist_source": "schematic",
         "corners": corners,
-        "measurements": _request_measurements(first.measurements, first.specs),
+        "measurements": request_measurements(first),
         "options": options,
+        **request_analysis(first),
     }
-    if first.steps:
-        request["analysis_steps"] = [
-            {"name": sname, "analysis": {"kind": kind, "args": args},
-             "measurements": [_step_measurement(n, form, txt) for n, form, txt in smeas]}
-            for sname, (kind, args), smeas in first.steps
-        ]
-    else:
-        request["analysis"] = {"kind": first.analysis[0], "args": first.analysis[1]}
     if process_names:
         # No `models.pdk_root` here, deliberately (#464). Pinning the root the
         # harness resolved is what klt's own multiple-installs warning asks

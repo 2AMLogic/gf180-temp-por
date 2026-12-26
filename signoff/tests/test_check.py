@@ -719,6 +719,8 @@ class SimInputFreshnessTest(unittest.TestCase):
         self.report_path.parent.mkdir(parents=True, exist_ok=True)
         self.report = json.loads((REPO_ROOT / entry["file"]).read_bytes())
         self.report_path.write_text(json.dumps(self.report))
+        self.request_path = self.report_path.with_name("request.json")
+        shutil.copy((REPO_ROOT / entry["file"]).with_name("request.json"), self.request_path)
         self.closure = self.report["environment"]["netlist_closure"]
         for member in self.closure:
             src = REPO_ROOT / member["path"]
@@ -726,7 +728,8 @@ class SimInputFreshnessTest(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(src, path)
             if (src.parent / "tb.json").exists():
-                shutil.copy(src.parent / "tb.json", path.parent)
+                self.tb_path = path.parent / "tb.json"
+                shutil.copy(src.parent / "tb.json", self.tb_path)
 
     def run_check(self):
         err = io.StringIO()
@@ -810,6 +813,89 @@ class SimInputFreshnessTest(unittest.TestCase):
         ok, err = self.run_check()
         self.assertFalse(ok)
         self.assertIn("temp-iq at tt_-40c_2.97v", err)
+
+    def test_binding_pulse_reading_missing_despite_consistent_extrema(self):
+        self.cite("por-reset-pulse")
+        pulse = "m_tpulse_1x_ms"
+        summary = next(m for m in self.report["measurements"] if m["name"] == pulse)
+        binding = next(c for c in self.report["corners"] if c["corner_id"] == summary["min"]["corner_id"])
+        binding["measurements"] = [m for m in binding["measurements"]
+                                   if m["name"] not in (pulse, "s1.raw_" + pulse, "s1.trel1")]
+        values = [(m["value"], c["corner_id"]) for c in self.report["corners"]
+                  for m in c["measurements"] if m["name"] == pulse]
+        self.assertEqual(len(values), 80)
+        new_min, corner_id = min(values)
+        self.assertEqual(new_min, 4.433078)
+        summary["min"] = {"value": new_min, "corner_id": corner_id}
+        summary["worst_case"] = {**summary["min"], "margin": new_min - summary["limits"]["min"]}
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("por-reset-pulse at ff_-40c_2.97v", err)
+        self.assertIn(pulse, err)
+
+    def test_every_tagged_sibling_needs_one_finite_reading(self):
+        name = "m_resetn_at_1v_1vs_mv"  # one of three por-ramp-rate checks
+        corner = self.report["corners"][0]
+        reading = next(m for m in corner["measurements"] if m["name"] == name)
+        others = [m for m in corner["measurements"] if m["name"] != name]
+        for bad in ([], [reading, reading], [{**reading, "value": None}], [{**reading, "value": True}]):
+            with self.subTest(bad=bad):
+                corner["measurements"] = others + bad
+                self.report_path.write_text(json.dumps(self.report))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn("por-ramp-rate at tt_-40c_2.97v", err)
+                self.assertIn(name, err)
+
+    def test_tagged_sibling_cannot_disappear_from_the_report(self):
+        self.report["measurements"] = [
+            m for m in self.report["measurements"] if m["name"] != "m_resetn_at_1v_1vs_mv"
+        ]
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("tagged report measurements disagree", err)
+
+    def test_recorded_request_is_required_and_pinned(self):
+        self.cite("por-reset-pulse")
+        data = self.request_path.read_bytes()
+        self.request_path.unlink()
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("request.json", err)
+        self.request_path.write_bytes(data + b"\n")
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("request_content_hash", err)
+
+    def test_live_sampling_window_and_measurement_expression_must_match(self):
+        self.cite("por-iq")
+        tb = json.loads(self.tb_path.read_bytes())
+        changed = copy.deepcopy(tb)
+        original = "meas tran iq_pre avg i(vsup) from=1.5m to=1.9m"
+        changed["analyses"][changed["analyses"].index(original)] = original.replace("1.5m to=1.9m", "28m to=30m")
+        for changed_tb in (changed, {**tb, "measure": {**tb["measure"], "iq_por_ua": "-iq_post*1e6"}}):
+            with self.subTest(measure=changed_tb["measure"]["iq_por_ua"]):
+                self.tb_path.write_text(json.dumps(changed_tb))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn("request.json analysis_steps", err)
+                self.assertIn("temp-accuracy-vt/testbench/tb.json", err)
+
+    def test_cannot_substitute_another_requested_output(self):
+        self.cite("por-reset-pulse")
+        request = json.loads(self.request_path.read_bytes())
+        pulse = next(m for m in request["measurements"] if m["name"] == "m_tpulse_1x_ms")
+        pulse["expr"] = "s1.raw_m_tpulse_3x_ms"
+        self.request_path.write_text(json.dumps(request))
+        manifest_path = self.root / MANIFEST
+        manifest = json.loads(manifest_path.read_bytes())
+        manifest["evidence"]["5"][0]["request_content_hash"] = check.sha256_file(self.request_path)
+        manifest_path.write_text(json.dumps(manifest))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("request.json measurement m_tpulse_1x_ms", err)
 
     def test_missing_deck_is_refused(self):
         (self.root / self.report["netlist"]["path"]).unlink()

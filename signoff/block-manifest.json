@@ -61,6 +61,7 @@
       {
         "file": "sim/por-vth/records/20261225-132634-9a4235b-envelope/report.json",
         "content_hash": "sha256:5be46944dcf00951766a5554a3cf475ea207d344596bda21e67be99c9439966e",
+        "request_content_hash": "sha256:69aa8956823139a37beabb2332ab92f3b4470ebe5bce2ebee011ec9cdff24e4a",
         "rows": [
           "por-hysteresis",
           "por-vth-fall",
@@ -70,6 +71,7 @@
       {
         "file": "sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/report.json",
         "content_hash": "sha256:bdeb98b40daa2d58404123f3db36b25e70c882bc55927edb0223ce44b1b7d22c",
+        "request_content_hash": "sha256:5351d581e9d9673c2acd62bbd9d6cc157ea68d85ffeafce40f47e091b89a0f83",
         "rows": [
           "por-ramp-rate"
         ]
@@ -77,6 +79,7 @@
       {
         "file": "sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/report.json",
         "content_hash": "sha256:8e77d5723c963332cb51336cd159c6151203a881a9896705bdcf0872489f8dce",
+        "request_content_hash": "sha256:b91aca37f60885978c7c9d25e25ba767c5ec1e0792492fb62c47f9e77f9ccca5",
         "rows": [
           "por-reset-pulse"
         ]
@@ -84,6 +87,7 @@
       {
         "file": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
         "content_hash": "sha256:aadcc69857396c3e82bf6833e1b5a9daaaee41c253057ba58c68aff54b858e91",
+        "request_content_hash": "sha256:5bafe7380d449aced51aa1f3eabdac969274cbd0bcd022b9f943ad3ff0e54552",
         "rows": [
           "iq-total",
           "por-iq",

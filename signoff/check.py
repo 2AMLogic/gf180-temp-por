@@ -83,8 +83,8 @@ committed evidence and verdict against the current tree (see signoff/README.md, 
    with the report's own recorded hash.
 
 11. **Item 5's simulations cover their required PVT grids and current limits.**
-   Re-hash the staged deck and its includes, match every measured coordinate
-   to the experiment and check the current readings against the spec's strict ceilings.
+   Bind the deck, includes and request to the live testbench, verify every cited
+   measurement across its grid and apply the spec's strict current ceilings.
 
 Pure stdlib; no PDK, no xschem, no ngspice. Only `klt` on PATH
 (or `--klt EXE` / `--klt-pin`).
@@ -94,6 +94,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import hashlib
 import json
 import math
 import re
@@ -108,7 +109,7 @@ sys.path.insert(0, str(REPO_ROOT / "signoff"))
 sys.path.insert(0, str(REPO_ROOT / "sim"))
 
 import inventories  # noqa: E402
-from harness import corners, testbench  # noqa: E402
+from harness import corners, klt_batch, runner, testbench  # noqa: E402
 
 SIGNOFF_DIR = REPO_ROOT / "signoff"
 MANIFEST = SIGNOFF_DIR / "block-manifest.json"
@@ -612,44 +613,100 @@ def _current_ceiling_ua(spec: str, row: str) -> float:
     raise ValueError(f"{row}: expected a strict µA ceiling in the ratified Target column")
 
 
-def _verify_current_measurement(report: dict, indexed: dict, measurement: dict, ceiling: float) -> None:
+def _verify_sim_request(
+    root: Path, report_path: Path, report: dict, entry: dict, tb: testbench.Testbench,
+    grid: list[corners.PvtPoint],
+) -> tuple[list[dict], dict[str, float]]:
+    """Bind the append-only request to the citation, its deck and the live bench."""
+    path = report_path.with_name("request.json")
+    data = path.read_bytes()
+    if "sha256:" + hashlib.sha256(data).hexdigest() != entry.get("request_content_hash"):
+        raise ValueError("request.json disagrees with the citation's request_content_hash")
+    request = json.loads(data)
+    if (path.parent / request["netlist"]).resolve() != _repo_input(root, report["netlist"]):
+        raise ValueError("request.json and the simulation report name different netlists")
+
+    live = runner.measurement_definitions(tb, grid)
+    manifest = (tb.directory / testbench.MANIFEST_NAME).relative_to(root.resolve())
+    for field in ("analysis", "analysis_steps"):
+        if request.get(field) != live.get(field):
+            raise ValueError(f"request.json {field} disagrees with {manifest}")
+
+    recorded = request["measurements"]
+    tags = {m["spec_row"] for m in recorded if m.get("spec_row")}
+    # With no row filter klt can derive credit from any tag in the report.
+    reported_tags = {m["spec_row"] for m in report["measurements"] if m.get("spec_row")}
+    claimed = set(entry.get("rows", tags | reported_tags))
+    if claimed - tags:
+        raise ValueError(f"no tagged request measurements for {', '.join(sorted(claimed - tags))}")
+    spec = (root / inventories.SPEC).read_text()
+    ceilings = {row: _current_ceiling_ua(spec, row) for row in claimed & _CURRENT_ROWS}
+
+    def definition(m: dict) -> dict:
+        row = m.get("spec_row")
+        if row not in claimed:
+            return {k: v for k, v in m.items() if k not in ("spec_row", "limits")}
+        # Older requests used an inclusive current ceiling. Normalize that
+        # endpoint for comparison, then enforce the strict spec on the readings.
+        if row in ceilings and m["limits"].get("max") == ceilings[row]:
+            limits = {**m["limits"], "max": math.nextafter(ceilings[row], -math.inf)}
+            return {**m, "limits": limits}
+        return m
+
+    # A later expression may depend on an earlier one.
+    if len(recorded) != len(live["measurements"]):
+        raise ValueError("request.json measurement count disagrees with the active testbench")
+    for original, expected in zip(recorded, live["measurements"]):
+        if definition(original) != definition(expected):
+            raise ValueError(f"request.json measurement {expected['name']} disagrees with {manifest}")
+    return [m for m in recorded if m.get("spec_row") in claimed], ceilings
+
+
+def _verify_measurement(report: dict, indexed: dict, measurement: dict, ceiling: float | None) -> None:
     row, name = measurement["spec_row"], measurement["name"]
-    values = []
+    limits = measurement["limits"]
+    values = {}
     for cid, corner in indexed.items():
         readings = [m for m in corner["measurements"] if m["name"] == name]
         if len(readings) != 1:
-            raise ValueError(f"{row} at {cid}: expected one {name} reading")
+            raise ValueError(f"{row} at {cid}: expected one {name} reading, found {len(readings)}")
         reading = readings[0]
-        value = reading["value"]
+        value = reading.get("value")
         if type(value) not in (int, float) or not math.isfinite(value):
             raise ValueError(f"{row} at {cid}: invalid {name} reading {value!r}")
+        values[corner["corner_id"]] = value
         # A correctly reported failing simulation is still evidence.
-        if value >= ceiling and any(
-            item["status"] != "fail" for item in (reading, corner, measurement, report)
-        ):
+        if all(item["status"] == "fail" for item in (reading, corner, measurement, report)):
+            continue
+        if ceiling is not None and value >= ceiling:
             raise ValueError(f"{row} at {cid}: {value:g} µA violates the <{ceiling:g} µA ceiling")
-        values.append(value)
-    if measurement["max"]["value"] != max(values):
-        raise ValueError(f"{row}: reported maximum disagrees with per-corner {name} readings")
+        if not limits.get("min", -math.inf) <= value <= limits.get("max", math.inf):
+            raise ValueError(f"{row} at {cid}: {name} reading {value:g} violates {limits}")
+        if reading["status"] != "pass":
+            raise ValueError(f"{row} at {cid}: {name} reading has status {reading['status']!r}")
+
+    for label, extreme in (("min", min(values.values())), ("max", max(values.values()))):
+        recorded = measurement[label]
+        if recorded["value"] != extreme or values.get(recorded["corner_id"]) != extreme:
+            raise ValueError(f"{row}: reported {label} disagrees with per-corner {name} readings")
 
 
-def _verify_current_limits(root: Path, report: dict, indexed: dict, claimed: list[str]) -> None:
-    """Verify cited current rows even when the original fleet request used inclusive bounds."""
-    rows = _CURRENT_ROWS.intersection(claimed)
-    if not rows:
-        return
-    spec = (root / inventories.SPEC).read_text()
-    for row in sorted(rows):
-        ceiling = _current_ceiling_ua(spec, row)
-        tagged = [m for m in report["measurements"] if m.get("spec_row") == row]
-        if not tagged:
-            raise ValueError(f"{row}: no tagged current measurement")
-        for measurement in tagged:
-            _verify_current_measurement(report, indexed, measurement, ceiling)
+def _verify_cited_measurements(report: dict, indexed: dict, requested: list[dict], ceilings: dict) -> None:
+    """Check all tagged measurements, including siblings that claim the same row."""
+    rows = {m["spec_row"] for m in requested}
+    expected = {m["name"]: m for m in requested}
+    summaries = [m for m in report["measurements"] if m.get("spec_row") in rows]
+    if sorted(m["name"] for m in summaries) != sorted(expected):
+        raise ValueError("tagged report measurements disagree with request.json")
+    for summary in summaries:
+        name, row = summary["name"], summary["spec_row"]
+        if (row, summary["limits"]) != (expected[name]["spec_row"], expected[name]["limits"]):
+            raise ValueError(f"{name}: reported row or limits disagree with request.json")
+        _verify_measurement(report, indexed, summary, ceilings.get(row))
 
 
 def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
-    """Check item 5 simulation inputs, measured coordinates and strict current limits."""
+    """Check item 5 simulation inputs and every cited measurement across the full PVT grid."""
     manifest = root / "signoff" / "block-manifest.json"
     try:
         entries = json.loads(manifest.read_text())["evidence"].get("5", [])
@@ -662,19 +719,23 @@ def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
     for entry in entries:
         rel = entry.get("file") if isinstance(entry, dict) else entry
         try:
-            report = json.loads(_repo_input(root, {"path": rel, "scope": "repo"}).read_bytes())
+            report_path = _repo_input(root, {"path": rel, "scope": "repo"})
+            report = json.loads(report_path.read_bytes())
             if not isinstance(report, dict):
                 raise ValueError("expected a JSON report object")
             if report.get("kind") == "model-run":
                 continue  # klt re-hashes the producer's explicit provenance.input.path
             tb = _verify_sim_closure(root, report, entry["content_hash"])
-            indexed = corners.index_envelope_corners(report, tb.required_grid())
-            _verify_current_limits(root, report, indexed, entry.get("rows") or [])
-        except (OSError, KeyError, ValueError, TypeError, AttributeError) as exc:
+            grid = tb.required_grid()
+            indexed = corners.index_envelope_corners(report, grid)
+            requested, ceilings = _verify_sim_request(root, report_path, report, entry, tb, grid)
+            _verify_cited_measurements(report, indexed, requested, ceilings)
+        except (OSError, KeyError, ValueError, TypeError, AttributeError, klt_batch.BatchError) as exc:
             fail(f"item 5 citation {rel!r}: {exc}")
             ok = False
         else:
-            print(f"ok   {rel}: verified deck, {len(indexed)} PVT coordinates and applicable current limits")
+            print(f"ok   {rel}: verified deck, request and {len(requested)} cited measurements "
+                  f"at {len(indexed)} PVT coordinates")
     return ok
 
 

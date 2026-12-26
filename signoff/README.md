@@ -649,12 +649,18 @@ measurement tagged with that row. For simulation reports it compares the
 manifest pin to the report's `provenance.input.content_hash`.
 `signoff/check.py` re-hashes the staged `body.spice` and every included
 testbench in `environment.netlist_closure` against the recorded digests.
+Each direct simulation citation pins the sibling `request.json` bytes in
+`request_content_hash`. The gate uses the harness translator to compare
+the request’s ordered solves, SPICE measurement cards and expressions with
+the active `tb.json`. Refreshing the item 9 inventory cannot change that pin.
 It matches the distinct coordinates in each report to the full process,
 temperature and supply grid for the included testbench. This includes the
 four passive corners and any additional temperature planes the experiment
-declares. For each cited current row it checks the per-corner readings
-against the strict µA ceiling in the spec's Target column, including
-reports produced with inclusive limits.
+declares. Each measurement tagged for a cited row must have exactly one
+finite reading per coordinate. Its reported limits, extrema and binding
+coordinates must agree with the request and readings. For each cited
+current row the gate checks those readings against the strict µA ceiling
+in the spec's Target column, including reports produced with inclusive limits.
 It also compares item 5's per-citation rows, coverage and declared gaps
 with the committed tier report, even when the overall verdict stays partial.
 
