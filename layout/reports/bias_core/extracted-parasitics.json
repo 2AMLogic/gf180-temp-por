@@ -3,7 +3,7 @@
   "cell": "bias_core",
   "note": "recorded by layout/postlayout.py --extract; the committed extracted.spice/extract.json of the DRC/LVS flow are not touched by this run",
   "netlist_path": "layout/reports/bias_core/extracted-parasitics.spice",
-  "netlist_sha256": "02068c3d5b085c8b6278e9f6e81d6a66b34b85b7ae5cb83f10c58f4858707cb0",
+  "netlist_sha256": "8c50f9bc7f1a070ca1289ecf05c54727238396e8943e561fe0f98b5438702877",
   "top_cell_pins": false,
   "device_count": 70,
   "device_counts": {
@@ -91,9 +91,9 @@
     "nets_total": 47,
     "nets_with_parasitics": 47,
     "fraction": 1.0,
-    "total_resistance_ohm": 126885.0583,
-    "total_capacitance_ff": 1932.136984,
-    "coupling_capacitance_ff": 0.378755,
+    "total_resistance_ohm": 126900.6447,
+    "total_capacitance_ff": 1956.720413,
+    "coupling_capacitance_ff": 0.372853,
     "distributed_rc": false,
     "critical_nets": []
   },
@@ -103,7 +103,7 @@
   ],
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.14",
+    "klayout_version": "0.30.12",
     "deck": {
       "name": "gf180mcu",
       "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
@@ -120,7 +120,7 @@
       },
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
-    "gds_sha256": "13234269e991c8d1fb901f97d630965a3c218a0982192c2abd4d3fb014d64836"
+    "gds_sha256": "1cb8a269e9ca8f4d41f0c68a58a3759732443f2ec3179775ebb25a4bd565b286"
   },
   "lvs": {
     "status": "match",

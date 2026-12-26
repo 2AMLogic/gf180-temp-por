@@ -634,7 +634,7 @@ checked. The passive/bipolar area was a blank rectangle on annotation layer
 
 | Drawn as | Devices | Recognised by |
 | --- | --- | --- |
-| Vertical PNPs | `XQ1`, `XQ8A`…`XQ8H`, `XQR` (10) | one shared `Nwell` base, a `Comp` emitter window per device, a per-device `DRC_BJT` mark; collector = substrate, not drawn |
+| Vertical PNPs | `XQ1`, `XQ8A`…`XQ8H`, `XQR` (10) | each device uses the `pnp_10p00x10p00` well and ring geometry from #856, with its own `Nwell` base with an n+ ring, a `Comp` emitter window, a p+ collector ring on the substrate, and the cell's own `DRC_BJT` box over all of it; all rings on one `VSS` tie |
 | Poly resistors | `XR1`, `XR2`, `XRT`, `XRZ` (4, folded into **24** legs) | `Poly2` + `RES_MK` + `SAB` + `Resistor`, with `Pplus` for the p+ implant; unmarked bends and heads are the terminals |
 | MiM caps | `XCC`, `XCOK` (2) | `FuseTop` + `CAP_MK` + `MIM_L_MK` over a `Metal4` bottom plate |
 
@@ -697,6 +697,21 @@ Consequences to carry forward, stated so nobody has to re-derive them:
   generator-level unit test
   `layout/tests/test_lvs_reference.py::test_every_pnp_emitter_is_within_the_drms_tap_distance`,
   which fails if any emitter sits farther than 20 µm from drawn tap COMP.
+- **Since #856 every unit has its own well and rings
+  ([DR-035](../spec/decision-records/DR-035-pnp-one-pdk-cell-per-device.md)).**
+  The PDK's own DRC deck (`make native-drc`, #845) asked `BJT.2` of every
+  `DRC_BJT` mark: cover p+ diffusion outside every Nwell, the collector ring
+  the PDK device draws and an emitter-only mark never could. Each of the 25
+  units, including the sixteen dummies, has the `pnp_10p00x10p00` well
+  and ring dimensions (`_pnp_shell`), with its own Nwell, an n+ base ring 0.32 µm
+  from the emitter, and a p+ collector ring on the substrate outside the
+  well, with the cell's `DRC_BJT` box over all of it on the nine devices and
+  none on the dummies. `DF.13_LV` is met by the ring itself (`klt
+  tap-distance`: 5.321 µm per unit, was 12.001 µm for the shared well), so
+  #519's interior stripes and the shared base and collector rings are
+  retired; a Metal1 strap between every neighbouring pair and one stub below
+  the array tie all 25 rings to the `VSS` track. The emitter routing, the
+  14 µm pitch and the array's extent are unchanged.
 - **MiM plates now own the schematic's own net.** At the deck this repo's
   evidence was first produced against, `klt` registered a recognised
   capacitor's plates outside its own metal/via stack, so no drawn routing
@@ -774,16 +789,23 @@ core mirror legs `XMP1`/`XMP2`/`XMP3`.
 #516, and since #532 the ties are machine-checked, not review claims.** A
 continuous VSS-tied p-substrate guard ring (COMP + Metal1, contacted at 1 µm
 pitch, no floating segment) surrounds the cell; the PMOS Nwell has its own
-VDD-tied COMP strap and the PNP array's Nwell a VSS-tied tap ring on three
-sides (open at the bottom, where every escape riser leaves). Since
-[#733](https://github.com/2AMLogic/gf180-temp-por/issues/733) the strap is
-joined by a contacted n+ tie post down the left side of the 40 µm `XMPIB`
-finger (`_draw_pmos_row_tie_posts`) and the ring by two contacted n+ stripes
-mirrored about the centre emitter of the 1:8 PNP array (`_pnp_tap_stripe`).
-The centre column's EC and NA risers fit between the plates and the stripes.
-Before these ties were drawn, the finger's far corners sat 41.2 µm from the
-well's only tap and the array's centre emitters 29.0 µm from theirs, both
-over the DRM's 20 µm. Before #516 none
+VDD-tied COMP strap, joined since
+[#733](https://github.com/2AMLogic/gf180-temp-por/issues/733) by a contacted
+n+ tie post down the left side of the 40 µm `XMPIB` finger
+(`_draw_pmos_row_tie_posts`). Until #856 the PNP array was one Nwell with a
+VSS-tied tap ring on three sides and, since #733, two stripes through it;
+each of the ten PNPs now uses the `pnp_10p00x10p00` well, base ring
+and collector ring geometry (`_pnp_shell`,
+[DR-035](../spec/decision-records/DR-035-pnp-one-pdk-cell-per-device.md)).
+A Metal1 moat covers both rings of a unit and opens toward the side its
+emitter plate leaves on (the diffusion rings stay closed, so every unit's
+silicon is the same); a strap joins each pair of units that share a column,
+a stub from each column's top unit reaches a bar above the array, and the
+bar's riser carries all of it to the `VSS` rail. The escape risers moved to
+the centres of the gaps between columns, clear of every ring. Before #733
+the finger's far corners sat 41.2 µm from the well's only tap and the
+array's centre emitters 29.0 µm from theirs, both over the DRM's 20 µm; each
+emitter's own base ring is now 0.32 µm away. Before #516 none
 of that COMP carried an implant, so the deck saw no tap at all and every body
 terminal landed on its synthetic substrate global; #516 drew `Pplus` on the
 ring and strap and `Nplus` on the PNP array's tap ring, and the extraction now
@@ -814,7 +836,7 @@ Recorded result (`layout/reports/bias_core/`):
 | negative control `topology` | detected (exit 3; `device.unmatched` 1, `topology` 6) |
 | negative control `device-param` | detected (exit 3; `device.property` 5, `topology` 6) |
 | negative control `passive-param` | detected (exit 3; `device.property` 11, `topology` 9) |
-| `klt tap-distance` (klt 0.9.1, per point, 20 µm limit) | **pass** — every point of p+ diffusion outside Poly2 in each Nwell is within 20 µm of an n+ tap in the same well. The maximum is 17.201 µm for the PMOS source/drain diffusion (2 taps) and 14.001 µm for the PNP emitters. Islands 1 and 2 of the [top-cell report](../signoff/evidence/tap-distance/temp_por_top.tap-distance.json) give the same maxima as the standalone `bias_core.gds` measurement. |
+| `klt tap-distance` (klt 0.9.1, per point, 20 µm limit) | **pass** — every point of p+ diffusion outside Poly2 in each Nwell is within 20 µm of an n+ tap in the same well. The PMOS source/drain diffusion has two taps and reaches 17.201 µm (island 8), the maximum in both the [top-cell report](../signoff/evidence/tap-distance/temp_por_top.tap-distance.json) and standalone `bias_core.gds`. The PNP emitters reach 5.321 µm, each in its own well since #856 (14.001 µm in the former shared well). |
 
 ### `por_comparator` — the POR threshold comparator (#69, sense divider #91)
 
@@ -1559,8 +1581,8 @@ recorded at `layout/reports/temp_por_top/stats.json`):
 ```
 top_cell: temp_por_top
 bbox_um: (-44.25, -394.25) - (910.25, 208.25)  954.5 x 602.5
-area_um2: 402062.0571
-density: 0.6991334901503905
+area_um2: 397192.0895
+density: 0.6906652515166203
 ```
 
 These three measures of block area exclude pads. The target-spec row uses
@@ -1570,7 +1592,7 @@ the top cell's bounding box.
 | --- | ---: | --- |
 | **This cell's bounding-box footprint (the row's measurement convention)** | **954.5 × 602.5 µm = 575 086.25 µm² (0.57508625 mm²)** — 1334.5 × 794.5 µm = 1.060 mm² before the #755 compaction | `stats.json`'s `bbox_um` |
 | Sum of the four sub-cells' own bounding boxes (`bias_core` 437.1 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.005 µm) | 344 196 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward, and `bias_core`'s 1.7 µm when #733 opened room for the `XMPIB` tie post |
-| Drawn-polygon area summed across layers | 402 062.1 µm² ≈ 0.402062 mm² | `stats.json`'s `total.area_um2` |
+| Drawn-polygon area summed across layers | 397 192.1 µm² ≈ 0.397192 mm² | `stats.json`'s `total.area_um2` |
 | Per-contributor split of the footprint | sub-cells 344 196 µm² (59.9 %), guard ring + seam moat 15 347 µm² (2.7 %), rails 6 594 µm² (1.1 %), top-level routing 3 257 µm² (0.6 %), whitespace 205 693 µm² (35.8 %) | `layout/reports/area-breakdown.md` |
 
 The footprint is 1.67× the sum of the sub-cells' own boxes; the gap is
@@ -1929,7 +1951,8 @@ filed upstream per this repo's friction protocol.
   own model (never from a drawing order or group index), and
   `_assert_implant_types()` runs at build time on every cell's flattened
   geometry — MOS COMP outside every Nwell inside `Nplus`, inside an Nwell
-  inside `Pplus`, emitters inside `Pplus`, substrate-side COMP inside
+  inside `Pplus`, marked emitters inside `Pplus`, marked base rings inside
+  `Nplus`, all ungated substrate COMP (including collector rings) inside
   `Pplus`, the same-layer `nplus.space.1`/`pplus.space.1`/`*.width.1` floors
   among the blankets themselves — plus a row-table-to-netlist type match for
   `temp_core`'s hand-kept row table. A swapped implant fails the build, not
@@ -2478,25 +2501,35 @@ spec now declares four `ties[]` entries and `erc.missing_tie`
 is **computed**: zero findings, every tie graded `checked` (none in
 `erc_coverage.skipped`), confirmed in the committed report.
 
-The four entries, and what each one is about:
+The six entries, and what each one is about (four until #856 split the
+two shared PNP wells into individual wells):
 
 - **`device_body_wells` -> VDD** — every ordinary PMOS device-body Nwell in
   the design (`temp_core`'s NW1, `bias_core`'s and `por_comparator`'s and
   `por_output_chain`'s PMOS rows, `por_comparator_bias_okb_inv`'s own small
-  well), via `well_excludes: ["127/5"]` (drops the two PNP base tubs) and
+  well), via `well_excludes: ["127/5"]` (drops the marked PNP base tubs) and
   `well_excludes_boxes` (drops `temp_core`'s NW2 — see `nw2_tail_well`
-  below). `tap_boxes` names each well's own dedicated VDD tie-strap comp —
+  below — and the extent of its PNP array, whose sixteen unmarked dummy
+  wells have no marker to drop them by). `tap_boxes` names each well's own dedicated VDD tie-strap comp —
   for `bias_core`, twice since #733: its row strap and the n+ post beside
   the 40 µm `XMPIB` finger — or, for `temp_core`'s NW1, which draws no
   separate strap, the source-side half of a real VDD-sourced device's own
   comp. This stream draws no implant layer on any MOS device at all, so
   `tap_requires` cannot name a real tap boolean here
   (klayout-tools#2199/#2234).
-- **`pnp_base_tubs` -> VSS** — the two vertical-PNP arrays' own base tubs
-  (`temp_core`'s and `bias_core`'s), selected by `well_requires: ["127/5"]`
-  (klayout-tools#2339): both are diode-connected to their own collector
-  substrate ring, so the base ties to VSS rather than VDD, unlike every
+- **`pnp_base_tubs` -> VSS** — the vertical PNPs' own base tubs, one well
+  per device since #856 (19), selected by `well_requires: ["127/5"]`
+  (klayout-tools#2339) with `tap_requires: ["32/0"]` naming each unit's own
+  n+ base ring: every device is diode-connected to its own collector, the
+  substrate, so the base ties to VSS rather than VDD, unlike every
   device-body well above.
+- **`pnp_dummy_tubs` -> VSS** — `temp_core`'s sixteen dummy PNP units: the
+  same cell, unmarked, so `well_requires_boxes` (the array's extent) and
+  `well_excludes: ["127/5"]` select exactly them; the same n+ ring is the
+  tap.
+- **`pnp_collector_rings` -> VSS** — the p+ collector ring each of the 35
+  units draws on the substrate, `well_layer: null` + `well_boxes` over each
+  ring's four bands and `tap_requires: ["31/0"]`.
 - **`nw2_tail_well` -> NT** — `temp_core`'s differential-pair well, which
   this design deliberately body-ties to the pair's own shared tail node
   rather than to a supply (a standard body-effect-cancellation move),
@@ -2505,8 +2538,9 @@ The four entries, and what each one is about:
   independently checkable rather than merely asserted.
 - **`substrate_tie` -> VSS**, `well_layer: null` + `well_boxes`
   (klayout-tools#2255) — every native-substrate tie in the design: the outer
-  perimeter guard ring, the domain-seam moat, each sub-circuit's own guard
-  ring, and the PNP arrays' outer (Pplus) collector rings. The deck draws no
+  perimeter guard ring, the domain-seam moat and each sub-circuit's own
+  guard ring (until #856, also the one collector ring around `temp_core`'s
+  PNP array, since replaced by the per-unit rings above). The deck draws no
   p-well/p-substrate layer at all (this repo's own "Known deck limits"
   section, item 4's disclosure in `signoff/README.md`), so these ties have
   nothing to name as a drawn well; `well_boxes` asserts each ring's own four

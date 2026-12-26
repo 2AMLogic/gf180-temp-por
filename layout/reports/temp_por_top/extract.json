@@ -8,7 +8,7 @@
   "top": "temp_por_top",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/temp_por_top/extracted.spice",
-  "netlist_sha256": "27382fa625b8aa8d383a8c1c8f3f157dfb7bcbacf180eba2ffd230f528847829",
+  "netlist_sha256": "378fdf4a98caf63b3bb8b75cdb447a3f56ef4c7deb1831036724d963bf709dbc",
   "netlist_normalized_sha256": "d8f6bd4451f59ddcdab0c561276915c3e86392b7ffb83f170c103caf5e2ac3bf",
   "status": "extracted",
   "device_count": 239,
@@ -1648,7 +1648,7 @@
       "class": "ppolyf_u",
       "nets": {
         "a": "NA",
-        "b": "\\$132",
+        "b": "\\$127",
         "w": "VSS"
       },
       "params": {
@@ -1670,7 +1670,7 @@
       "class": "ppolyf_u",
       "nets": {
         "a": "CTAT",
-        "b": "\\$132",
+        "b": "\\$127",
         "w": "VSS"
       },
       "params": {
@@ -2692,7 +2692,7 @@
       "class": "ppolyf_u",
       "nets": {
         "a": "T2",
-        "b": "\\$120",
+        "b": "\\$117",
         "w": "VSS"
       },
       "params": {
@@ -2714,7 +2714,7 @@
       "class": "ppolyf_u",
       "nets": {
         "a": "T1",
-        "b": "\\$120",
+        "b": "\\$117",
         "w": "VSS"
       },
       "params": {
@@ -5520,7 +5520,7 @@
       "name": "CTAT",
       "pin": true,
       "device_count": 2,
-      "net_id": 92,
+      "net_id": 93,
       "pin_index": 0,
       "label_positions_um": [
         {
@@ -5690,7 +5690,7 @@
       "name": "NB",
       "pin": false,
       "device_count": 5,
-      "net_id": 84,
+      "net_id": 85,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5718,7 +5718,7 @@
       "name": "NC",
       "pin": false,
       "device_count": 9,
-      "net_id": 118,
+      "net_id": 119,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5760,7 +5760,7 @@
       "name": "NT",
       "pin": false,
       "device_count": 18,
-      "net_id": 85,
+      "net_id": 86,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5802,7 +5802,7 @@
       "name": "PCAS",
       "pin": false,
       "device_count": 9,
-      "net_id": 86,
+      "net_id": 84,
       "pin_index": null,
       "label_positions_um": [
         {
@@ -5849,7 +5849,7 @@
       "name": "PTAT",
       "pin": true,
       "device_count": 4,
-      "net_id": 93,
+      "net_id": 92,
       "pin_index": 2,
       "label_positions_um": [
         {
@@ -6150,18 +6150,18 @@
       "label_positions_um": []
     },
     {
-      "name": "\\$12",
+      "name": "\\$117",
       "pin": false,
-      "device_count": 4,
-      "net_id": 12,
+      "device_count": 2,
+      "net_id": 117,
       "pin_index": null,
       "label_positions_um": []
     },
     {
-      "name": "\\$120",
+      "name": "\\$12",
       "pin": false,
-      "device_count": 2,
-      "net_id": 120,
+      "device_count": 4,
+      "net_id": 12,
       "pin_index": null,
       "label_positions_um": []
     },
@@ -6174,18 +6174,18 @@
       "label_positions_um": []
     },
     {
-      "name": "\\$13",
+      "name": "\\$127",
       "pin": false,
-      "device_count": 3,
-      "net_id": 13,
+      "device_count": 2,
+      "net_id": 127,
       "pin_index": null,
       "label_positions_um": []
     },
     {
-      "name": "\\$132",
+      "name": "\\$13",
       "pin": false,
-      "device_count": 2,
-      "net_id": 132,
+      "device_count": 3,
+      "net_id": 13,
       "pin_index": null,
       "label_positions_um": []
     },
@@ -8612,7 +8612,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.14",
+    "klayout_version": "0.30.12",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -8631,10 +8631,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9",
+      "content_hash": "sha256:685d1341cc72fd9a260eedef96e6e2ab96b5b2a2bb9b4241445de40b081edc23",
       "role": "layout"
     },
-    "gds_sha256": "fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9"
+    "gds_sha256": "685d1341cc72fd9a260eedef96e6e2ab96b5b2a2bb9b4241445de40b081edc23"
   },
   "parasitics": null,
   "spef_path": null,
@@ -8646,14 +8646,14 @@
   },
   "timing": {
     "stages": {
-      "read_layout": 0.003,
-      "device_extraction": 0.696,
+      "read_layout": 0.005,
+      "device_extraction": 2.789,
       "diagnostics": 0.0,
-      "netlist_write": 0.004,
+      "netlist_write": 0.012,
       "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.002
+      "netlist_normalized_hash": 0.008
     },
-    "total_seconds": 0.839,
-    "unattributed_seconds": 0.133
+    "total_seconds": 3.434,
+    "unattributed_seconds": 0.621
   }
 }

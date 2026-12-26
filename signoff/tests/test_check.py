@@ -1336,6 +1336,18 @@ class TapDistanceDisclosureTest(unittest.TestCase):
         self.edit_report(self.as_failing)
         self.write_failing_doc()
 
+    def test_readmes_cite_the_island_with_the_maximum_tap_distance(self):
+        islands = self.islands()
+        maximum = max(island["measured_max_distance_um"] for island in islands)
+        citations = [
+            f"{maximum:.3f} µm (island {island['index']})"
+            for island in islands if island["measured_max_distance_um"] == maximum
+        ]
+        for readme in (self.doc, "layout/README.md"):
+            with self.subTest(readme=readme):
+                text = " ".join((REPO_ROOT / readme).read_text().split())
+                self.assertTrue(any(cite in text for cite in citations), citations)
+
     def test_committed_tree_passes(self):
         self.assertTrue(check.check_tap_distance_disclosure())
 

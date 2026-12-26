@@ -8,7 +8,7 @@
   "top": "temp_core",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/temp_core/extracted.spice",
-  "netlist_sha256": "5402299fde5dc7cf6c54baeae24765e3e089d6e49d7a34098eb6f68b48bb81c7",
+  "netlist_sha256": "59079c8264d3815704b46cc506adb052ab1a84cf6afddf98e9fcf2cf59b1d2b7",
   "netlist_normalized_sha256": "f2bdb00810fc61ae3559250506f3d61aa4f1e36d605e1d2ec32c5005df697942",
   "status": "extracted",
   "device_count": 115,
@@ -309,7 +309,7 @@
       "class": "ppolyf_u",
       "nets": {
         "a": "T2",
-        "b": "\\$53",
+        "b": "\\$50",
         "w": "VSS"
       },
       "params": {
@@ -326,7 +326,7 @@
       "class": "ppolyf_u",
       "nets": {
         "a": "T1",
-        "b": "\\$53",
+        "b": "\\$50",
         "w": "VSS"
       },
       "params": {
@@ -1489,7 +1489,7 @@
       "class": "ppolyf_u",
       "nets": {
         "a": "NA",
-        "b": "\\$65",
+        "b": "\\$60",
         "w": "VSS"
       },
       "params": {
@@ -1506,7 +1506,7 @@
       "class": "ppolyf_u",
       "nets": {
         "a": "CTAT",
-        "b": "\\$65",
+        "b": "\\$60",
         "w": "VSS"
       },
       "params": {
@@ -2105,7 +2105,7 @@
       "name": "EN",
       "pin": true,
       "device_count": 4,
-      "net_id": 17,
+      "net_id": 16,
       "pin_index": 1,
       "label_positions_um": [
         {
@@ -2119,7 +2119,7 @@
       "name": "ENB",
       "pin": true,
       "device_count": 8,
-      "net_id": 16,
+      "net_id": 19,
       "pin_index": 2,
       "label_positions_um": [
         {
@@ -2231,7 +2231,7 @@
       "name": "NB",
       "pin": true,
       "device_count": 5,
-      "net_id": 19,
+      "net_id": 17,
       "pin_index": 10,
       "label_positions_um": [
         {
@@ -2259,7 +2259,7 @@
       "name": "NC",
       "pin": true,
       "device_count": 9,
-      "net_id": 51,
+      "net_id": 52,
       "pin_index": 12,
       "label_positions_um": [
         {
@@ -2630,10 +2630,10 @@
       "label_positions_um": []
     },
     {
-      "name": "\\$53",
+      "name": "\\$50",
       "pin": false,
       "device_count": 2,
-      "net_id": 53,
+      "net_id": 50,
       "pin_index": null,
       "label_positions_um": []
     },
@@ -2646,10 +2646,10 @@
       "label_positions_um": []
     },
     {
-      "name": "\\$65",
+      "name": "\\$60",
       "pin": false,
       "device_count": 2,
-      "net_id": 65,
+      "net_id": 60,
       "pin_index": null,
       "label_positions_um": []
     },
@@ -4061,10 +4061,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:bb959a85a179b16878f1eb28bccd4d18c37f02f5cf97dff38026b674bc1c70bb",
+      "content_hash": "sha256:f02eeeddc654627e212bf87b04dc82cef3f99a143751a14ba80d2873830b20d3",
       "role": "layout"
     },
-    "gds_sha256": "bb959a85a179b16878f1eb28bccd4d18c37f02f5cf97dff38026b674bc1c70bb"
+    "gds_sha256": "f02eeeddc654627e212bf87b04dc82cef3f99a143751a14ba80d2873830b20d3"
   },
   "parasitics": null,
   "spef_path": null,
@@ -4076,14 +4076,14 @@
   },
   "timing": {
     "stages": {
-      "read_layout": 0.001,
-      "device_extraction": 0.157,
+      "read_layout": 0.002,
+      "device_extraction": 0.563,
       "diagnostics": 0.0,
-      "netlist_write": 0.003,
+      "netlist_write": 0.013,
       "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.002
+      "netlist_normalized_hash": 0.015
     },
-    "total_seconds": 0.248,
-    "unattributed_seconds": 0.086
+    "total_seconds": 0.845,
+    "unattributed_seconds": 0.253
   }
 }

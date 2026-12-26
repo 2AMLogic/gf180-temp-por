@@ -577,13 +577,50 @@ class BiasCoreManifestTest(
         # region, and every device in the array would then report that merged
         # region's AB/PB instead of its own -- a compare that still matches, but
         # against a number no longer derivable from one device's geometry.
-        self.assertGreater(bc.PNP_GAP_UM, 2 * lr.BIPOLAR_BASE_MARGIN_UM)
-        # ... and the Nwell tap ring stays clear of every mark, which is both
-        # what keeps `bjt.separation.comp.1` clean and what stops the tap being
-        # read as an eleventh emitter.
-        self.assertGreater(bc.PNP_TAP_OFFSET_UM, lr.BIPOLAR_BASE_MARGIN_UM + 0.1)
-        # ... and the mark sits inside the drawn well, so AB is the mark's area.
-        self.assertGreater(bc.PNP_NWELL_MARGIN_UM, lr.BIPOLAR_BASE_MARGIN_UM)
+        # Each active unit uses the PDK well, rings and mark dimensions (#856).
+        emitter_half = lr.emitter_window_um("pnp_10p00x10p00")[0] / 2.0
+        half = emitter_half + lr.BIPOLAR_BASE_MARGIN_UM
+        # ... the mark's edge is the collector implant's outer edge, so it
+        # covers the collector ring -- BJT.2 asks exactly that -- and the
+        # whole well, so AB is the well's own area and not a patch of it.
+        self.assertEqual(half, bc.PNP_COLLECTOR_OUTER_UM)
+        self.assertGreater(half, bc.PNP_COLLECTOR_INNER_UM + bc.PNP_RING_WIDTH_UM)
+        self.assertGreater(half, bc.PNP_WELL_HALF_UM)
+        # ... and two marks never touch: the gap leaves a strip of substrate
+        # between two units, wide enough for the wells (NW.2, 1.4 um) and the
+        # collector implants (PP.2, 0.40 um) and for the escape riser down
+        # its middle with `metal1.space.1` either side.
+        between = bc.PNP_GAP_UM - 2.0 * lr.BIPOLAR_BASE_MARGIN_UM
+        self.assertGreater(between, 1.4)
+        self.assertGreater(between, 0.40)
+        self.assertGreaterEqual(
+            (between - bc.PNP_ESCAPE_W_UM) / 2.0, 0.23  # metal1.space.1
+        )
+        well_gap = bc.PNP_GAP_UM - 2.0 * (bc.PNP_WELL_HALF_UM - emitter_half)
+        self.assertGreater(well_gap, 1.4)
+        # ... and the three diffusions under a mark sit DF.3c's 0.32 um
+        # apart, as they do in the PDK cell: emitter, base ring, collector.
+        self.assertAlmostEqual(bc.PNP_BASE_RING_INNER_UM - emitter_half, 0.32)
+        self.assertAlmostEqual(
+            bc.PNP_COLLECTOR_INNER_UM
+            - (bc.PNP_BASE_RING_INNER_UM + bc.PNP_RING_WIDTH_UM),
+            0.32,
+        )
+        # ... with the implants exactly NP.5b's/PP.5b's 0.16 um beyond them.
+        self.assertEqual(bc.PNP_IMPLANT_EXTENSION_UM, 0.16)
+        self.assertEqual(
+            bc.PNP_WELL_HALF_UM, bc.PNP_BASE_RING_INNER_UM + bc.PNP_RING_WIDTH_UM
+            + bc.PNP_IMPLANT_EXTENSION_UM
+        )
+        # The frame around the units is not a well any more, but it still
+        # holds the whole of every unit, so nothing placed from it moves.
+        self.assertGreater(bc.PNP_FRAME_MARGIN_UM, bc.PNP_COLLECTOR_OUTER_UM - emitter_half)
+        # ... and the VSS riser that ties the array sits between that frame's
+        # edge and the first unit, clear of the first column's escape riser
+        # (whose left edge is half a gap left of the first emitter).
+        escape_left = -bc.PNP_GAP_UM / 2.0
+        tie_right = -bc.PNP_TIE_RISER_OFFSET_UM + bc.PNP_TIE_W_UM / 2.0
+        self.assertGreaterEqual(escape_left - tie_right, 0.23)  # metal1.space.1
 
     def test_the_resistor_fold_holds_the_decks_poly_spacing_rule(self):
         # DRM PL.3a / the deck's poly2.space.1: 0.24 um between two legs.
@@ -1353,28 +1390,25 @@ class TempCoreTest(
         # the rule (layout/drc-newer-klt-triage.md #2), and the 0.8.0 deck's
         # own comp.tap_distance.* is a per-polygon transcription
         # (signoff/README.md, item 3), so this recomputes the
-        # worst-case emitter-to-tap distance from the array's own constants:
-        # the tap material is the base ring's COMP bands plus the interior
-        # stripes' COMP (#519), and every one of the 25 emitters has to be
-        # within the limit of at least one of them. A future _Q_PITCH or
-        # _Q_GRID change that quietly outgrows the stripes fails here first,
-        # between deck runs.
-        span = (bc._Q_GRID - 1) * bc._Q_PITCH + bc._Q_EMITTER
-        off, width = bc._Q_TAP_RING_OFFSET_UM, bc._Q_TAP_RING_WIDTH_UM
-        lo, hi = -off, span + off  # the ring's bands, in array-local coords
-        taps = [
-            (lo, lo, hi, lo + width),
-            (lo, hi - width, hi, hi),
-            (lo, lo, lo + width, hi),
-            (hi - width, lo, hi, hi),
-        ]
-        mids = [
-            gap * bc._Q_PITCH + bc._Q_EMITTER + (bc._Q_PITCH - bc._Q_EMITTER) / 2.0
-            for gap in bc._Q_TAP_STRIPE_GAPS
-        ]
-        half = bc._Q_TAP_STRIPE_COMP_UM / 2.0
-        for mid in mids:
-            taps.append((mid - half, -off, mid + half, span + off))
+        # worst-case emitter-to-tap distance from the array's own constants.
+        # Since #856 every unit has its own well and its
+        # own n+ base ring (#519's interior stripes are gone), so the tap
+        # material is each unit's ring, in that unit's well: recompute it
+        # per unit and the worst emitter is still a fraction of a micron
+        # from a tap of its own well. A future change that moved the ring
+        # out of the unit, or two units into one well, fails here first.
+        emitter = bc._Q_EMITTER
+        half = emitter / 2.0 + lr.BIPOLAR_BASE_MARGIN_UM
+        self.assertEqual(half, bc.PNP_COLLECTOR_OUTER_UM)
+        # Neighbouring units stay apart: collector implants PP.2's 0.40 um,
+        # wells NW.2's 1.4 um, marks BJT.3's 0.1 um off each other's silicon.
+        self.assertGreaterEqual(bc._Q_PITCH - 2.0 * half, 0.40)
+        self.assertGreaterEqual(bc._Q_PITCH - 2.0 * half, 2 * 0.1)
+        self.assertGreaterEqual(bc._Q_PITCH - 2.0 * bc.PNP_WELL_HALF_UM, 1.4)
+        inner, width = bc.PNP_BASE_RING_INNER_UM, bc.PNP_RING_WIDTH_UM
+        self.assertLessEqual(
+            inner + width + bc.PNP_IMPLANT_EXTENSION_UM, bc.PNP_WELL_HALF_UM
+        )  # the ring, implant included, inside its own well
 
         def rect_gap(a, b):
             dx = max(b[0] - a[2], a[0] - b[2], 0.0)
@@ -1384,29 +1418,34 @@ class TempCoreTest(
         worst = 0.0
         for row in range(bc._Q_GRID):
             for col in range(bc._Q_GRID):
-                x0e, y0e = col * bc._Q_PITCH, row * bc._Q_PITCH
-                emitter = (x0e, y0e, x0e + bc._Q_EMITTER, y0e + bc._Q_EMITTER)
-                worst = max(worst, min(rect_gap(emitter, tap) for tap in taps))
+                cx = col * bc._Q_PITCH + emitter / 2.0
+                cy = row * bc._Q_PITCH + emitter / 2.0
+                win = (cx - emitter / 2.0, cy - emitter / 2.0,
+                       cx + emitter / 2.0, cy + emitter / 2.0)
+                taps = [
+                    (cx - inner - width, cy - inner - width, cx + inner + width, cy - inner),
+                    (cx - inner - width, cy + inner, cx + inner + width, cy + inner + width),
+                    (cx - inner - width, cy - inner, cx - inner, cy + inner),
+                    (cx + inner, cy - inner, cx + inner + width, cy + inner),
+                ]
+                worst = max(worst, min(rect_gap(win, tap) for tap in taps))
         self.assertLessEqual(worst, 20.0)
-        # The stripes are mirror-symmetric about the centre unit, which is
-        # what preserves the array's common-centroid matching (the same
-        # invariant the 8:1 ratio rests on).
-        centre = (bc._Q_GRID - 1) / 2.0 * bc._Q_PITCH + bc._Q_EMITTER / 2.0
-        self.assertEqual(sum(mids) / len(mids), centre)
-        # Each stripe's COMP stays clear of every active unit's DRC_BJT patch
-        # by BJT.3's 0.1 um -- the 2.0 um inter-patch window minus the stripe
-        # leaves exactly that margin each side. That clearance is also what
-        # keeps the tap from extracting as a 26th emitter (an emitter is Comp
-        # inside a patch's base region), and the implant overhang is what
-        # keeps the tap visible to the tap rules at all.
-        for gap in bc._Q_TAP_STRIPE_GAPS:
-            window = (gap + 1) * bc._Q_PITCH - 1.0 - (
-                gap * bc._Q_PITCH + bc._Q_EMITTER + 1.0
-            )
-            self.assertGreaterEqual(
-                round(window - bc._Q_TAP_STRIPE_COMP_UM, 9), 2 * 0.1
-            )
-        self.assertGreater(bc._Q_TAP_IMPLANT_OVERHANG_UM, 0.0)
+        self.assertAlmostEqual(worst, bc.PNP_BASE_RING_INNER_UM - emitter / 2.0)
+        # The array's common tie reaches every unit: a strap between each
+        # neighbouring pair spans the whole gap between their base rings,
+        # and the stub off the bottom row runs from below the collector ring
+        # in to the base band.
+        self.assertGreater(bc._Q_PITCH - 2.0 * bc.PNP_BASE_RING_INNER_UM, 0.0)
+        self.assertGreaterEqual(
+            bc._Q_TIE_STUB_UM,
+            bc.PNP_BASE_RING_INNER_UM + bc.PNP_RING_WIDTH_UM + 0.32
+            + bc.PNP_RING_WIDTH_UM - emitter / 2.0,
+        )
+        self.assertGreaterEqual(bc._Q_TIE_STUB_TOP_UM, bc.PNP_BASE_RING_INNER_UM - emitter / 2.0)
+        self.assertLessEqual(
+            bc._Q_TIE_STUB_TOP_UM,
+            bc.PNP_BASE_RING_INNER_UM + bc.PNP_RING_WIDTH_UM - emitter / 2.0,
+        )
 
     def test_a_length_that_does_not_split_on_the_grid_raises(self):
         # Silently rounding would make the drawn resistance differ from the
