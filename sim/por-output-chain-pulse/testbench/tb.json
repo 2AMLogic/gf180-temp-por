@@ -48,7 +48,7 @@
     "tpulse_1x_ms": {
       "min": 1.0,
       "min_spread_pct": 15.0,
-      "description": "same claim at the DR-005 nominal 0.5 uA IBIAS. The spread floor is a harness-integrity check: a current-starved ramp that does not move across 81 PVT points would mean .temp or a .lib section silently failed to apply"
+      "description": "spec/target-spec.md#por-reset-pulse -- the row's >=1 ms minimum at the condition it names: RESETn asserted after the release condition, measured on the deassertion edge into the 5 pF / no-DC-load measurement load, at the DR-005 nominal 0.5 uA IBIAS. DR-009 measured the minimum binding at ff/-40c/2.97v, not the generic fast-timer corner. The spread floor is a harness-integrity check: a current-starved ramp that does not move across 81 PVT points would mean .temp or a .lib section silently failed to apply"
     },
     "iq_asserted_1x_na": {
       "max": 400.0,

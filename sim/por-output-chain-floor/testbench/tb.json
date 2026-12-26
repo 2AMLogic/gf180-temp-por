@@ -35,11 +35,11 @@
   "checks": {
     "floor_ratio_porlow": {
       "max": 0.1,
-      "description": "THE por-reset-valid-floor check: V(RESETn)/VDD stays under the row's 0.1*VDD limit at every point of a 0 V -> VDD ramp, with POR_RAW low. The row expects ff/125c (maximum off-state leakage in the output pull-up) with an ss/-40c cross-check (weakest pull-down); measured, the ratio binds at sf/125c -- fast-P is what maximises the leakage the pull-down has to overpower -- while the ABSOLUTE floor (floor_mv_porlow) binds at ss/-40c as expected. Both are in the grid, so neither is assumed"
+      "description": "spec/target-spec.md#por-reset-valid-floor -- the ratio half of the row's valid-low bound, V(RESETn) <= 0.1*VDD, into the 5 pF / no-DC-load reset-pulse load at every point of a 0 V -> VDD ramp, with POR_RAW low. The row expects ff/125c (maximum off-state leakage in the output pull-up) with an ss/-40c cross-check (weakest pull-down); measured, the ratio binds at sf/125c -- fast-P is what maximises the leakage the pull-down has to overpower. Both are in the grid, so neither is assumed"
     },
     "floor_mv_porlow": {
       "max": 300.0,
-      "description": "the absolute half of the same limit, min(0.1*VDD, 0.3 V). Above ~3 V the ratio limit is no longer the binding one"
+      "description": "spec/target-spec.md#por-reset-valid-floor -- the absolute half of the same bound, min(0.1*VDD, 0.3 V), at every point of the same ramp with POR_RAW low; measured, it binds at ss/-40c (weakest pull-down drive). Above ~3 V the ratio limit is no longer the binding one"
     },
     "floor_ratio_sub100mv": {
       "max": 0.1,

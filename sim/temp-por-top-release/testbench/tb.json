@@ -73,8 +73,8 @@
       "description": "bias_core's reference in the reset-asserted state. It was never the thing at fault -- the reference loop is self-biased and does not depend on the IBIAS leg's compliance -- and carrying it here keeps that separation visible on the assembled block too."
     },
     "iq_por_ua": {
-      "max": 1.0,
-      "description": "spec/target-spec.md#por-iq (<1 uA), the assembled block, in the state the row is defined in (section 5 rule 1: RESETn asserted, rail settled, sensor disabled). EXPECTED TO FAIL. This is the ALREADY-OWNED overrun design/bias_core.md 'Iq apportionment' records at 2.37x from the per-cell numbers; this row is the first time it is measured on the real assembly instead of summed across records. DR-010 does not address it and does not pretend to -- it is a magnitude problem pending its own re-cost decision record through #1, whereas DR-010 fixed a liveness defect. The check is left at the RATIFIED 1.0 uA and allowed to fail: per CLAUDE.md and target-spec.md section 5, the target is not relaxed to make a result pass."
+      "max": 3.0,
+      "description": "spec/target-spec.md#por-iq (<3.0 uA), the assembled block, in the state the row is defined in (section 5 rule 1: RESETn asserted, rail settled, sensor disabled). The bound is the row's current target: DR-018 (spec/decision-records/DR-018-por-iq-recost.md, #189) re-costed the ceiling from <1 uA to <3.0 uA against the apportionment overrun design/bias_core.md 'Iq apportionment' records at 2.37x from the per-cell numbers -- the overrun this deck was the first to measure on the real assembly instead of summed across records. DR-010 does not address it and did not pretend to: DR-010 fixed a liveness defect, and the magnitude got its own re-cost decision record, which edited the spec table. The pre-DR-018 1.0 uA this check used to carry was therefore a withdrawn limit, not the ratified one."
     }
   }
 }
