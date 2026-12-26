@@ -658,6 +658,22 @@ class CitationHashDriftTest(unittest.TestCase):
 
 
 class Item5CoverageTest(unittest.TestCase):
+    def test_missing_declarations_cannot_be_replaced_by_duplicates_or_other_rows(self):
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        rows = manifest["spec_rows"]["5"]
+        missing = [row["id"] for row in rows[-2:]]
+        duplicate = rows[0]["id"]
+        rows[-2:] = [{"id": duplicate}, {"id": "corner-grid"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "block-manifest.json"
+            path.write_text(json.dumps(manifest))
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertFalse(check.check_item5_rows(path))
+        self.assertIn(f"missing row IDs: {', '.join(sorted(missing))}", err.getvalue())
+        self.assertIn(f"duplicate row IDs: {duplicate}", err.getvalue())
+        self.assertIn("unexpected row IDs: corner-grid", err.getvalue())
+
     def test_row_drift_fails_with_the_same_partial_verdict(self):
         committed = json.loads(check.REPORT.read_bytes())
         for field, value in (
@@ -1149,6 +1165,49 @@ class SimInputFreshnessTest(unittest.TestCase):
                 self.assertIn("request.json analysis_steps", err)
                 self.assertIn("temp-accuracy-vt/testbench/tb.json", err)
 
+    def test_models_require_the_live_source_bench_without_a_direct_citation(self):
+        self.cite("temp-iq")
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        entries = [entry for entry in manifest["evidence"]["5"]
+                   if entry["file"].startswith("signoff/evidence/model-run/")]
+        self.assertEqual(len(entries), 2)
+        for entry in entries:
+            path = self.root / entry["file"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO_ROOT / entry["file"], path)
+        manifest_path = self.root / MANIFEST
+        direct = json.loads(manifest_path.read_bytes())["evidence"]["5"]
+        for citations in (entries, [*entries, *direct]):
+            manifest_path.write_text(json.dumps({"evidence": {"5": citations}}))
+            with mock.patch.object(check, "_replay_sim_request", wraps=check._replay_sim_request) as replay:
+                self.assertEqual(self.run_check(), (True, ""))
+                replay.assert_called_once()
+
+        manifest_path.write_text(json.dumps({"evidence": {"5": entries}}))
+        fragment = check.testbench.load(self.tb_path).netlist
+        for path, diagnostic in (
+            (self.request_path, "reviewed legacy pair"),
+            (self.report_path, "provenance.input.content_hash"),
+            (fragment, f"{fragment.relative_to(self.root)} changed since the simulation"),
+        ):
+            with self.subTest(path=path):
+                data = path.read_bytes()
+                path.write_bytes(data + b"\n")
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn(diagnostic, err)
+                path.write_bytes(data)
+
+        original = self.tb_path.read_text()
+        card = "vptat_post find v(ptat) at=30m"
+        self.assertIn(card, original)
+        self.tb_path.write_text(original.replace(card, card.replace("30m", "1.7m")))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn(str(self.report_path.relative_to(self.root)), err)
+        self.assertIn("request.json analysis_steps", err)
+        self.assertIn("temp-accuracy-vt/testbench/tb.json", err)
+
     def test_cannot_substitute_another_requested_output(self):
         self.cite("por-reset-pulse")
         request = json.loads(self.request_path.read_bytes())
@@ -1464,6 +1523,32 @@ class GraderSelectionTest(unittest.TestCase):
         regen.assert_not_called()
         grader.assert_not_called()
         report.write_text.assert_not_called()
+
+    def test_main_refuses_missing_item5_gap_rows_before_grading_or_writing(self):
+        pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
+        stub = self.stub(pinned)
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        rows = manifest["spec_rows"]["5"]
+        gaps = sorted(row["id"] for row in rows if "gap" in row)
+        self.assertTrue(gaps)
+        manifest["spec_rows"]["5"] = [row for row in rows if "gap" not in row]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "block-manifest.json"
+            path.write_text(json.dumps(manifest))
+            for flags in ([], ["--regen"]):
+                with self.subTest(flags=flags):
+                    regen = mock.Mock(return_value=True)
+                    grader = mock.Mock(return_value=({}, False))
+                    report = mock.MagicMock()
+                    ret, err = self.run_main(
+                        ["--klt", stub, *flags], MANIFEST=path, REPORT=report,
+                        regen_anchored_evidence=regen, run_grader=grader,
+                    )
+                    self.assertEqual(ret, 1)
+                    self.assertIn(f"missing row IDs: {', '.join(gaps)}", err)
+                    regen.assert_not_called()
+                    grader.assert_not_called()
+                    report.write_text.assert_not_called()
 
     def test_main_regen_reaches_the_write_with_the_pinned_grader(self):
         pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]

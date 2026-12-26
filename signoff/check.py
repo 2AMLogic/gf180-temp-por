@@ -82,9 +82,11 @@ committed evidence and verdict against the current tree (see signoff/README.md, 
    the report names and requires the manifest's `evidence["7"]` pin to agree
    with the report's own recorded hash.
 
-11. **Item 5's simulations cover their required PVT grids and current limits.**
-   Bind the deck, includes and request to the live testbench, verify every cited
-   measurement across its grid and apply the spec's strict current ceilings.
+11. **Item 5 declares every measured and derived testbench row.** Validate those
+   declarations against the inventory's classification before grading. Bind the
+   simulation deck, includes and request to the live testbench for direct citations
+   and model inputs, verify every requested reading across its full PVT grid,
+   and apply the spec's strict current ceilings.
 
 Pure stdlib; no PDK, no xschem, no ngspice. Only `klt` on PATH
 (or `--klt EXE` / `--klt-pin`).
@@ -103,6 +105,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -840,8 +843,81 @@ def _verify_cited_measurements(
             raise ValueError(f"{name} {failure['kind']}={failure['limit']:g}%: got {observed} over the PVT grid")
 
 
+def check_item5_rows(manifest_path: Path) -> bool:
+    """Require one declaration for every measured or derived testbench row."""
+    try:
+        rows = json.loads(manifest_path.read_text()).get("spec_rows", {}).get("5", [])
+        if not isinstance(rows, list):
+            raise ValueError('spec_rows."5" must be a list')
+        ids = [row["id"] for row in rows]
+        if not all(isinstance(row_id, str) and row_id for row_id in ids):
+            raise ValueError("row IDs must be nonempty strings")
+    except (OSError, KeyError, ValueError, TypeError, AttributeError) as exc:
+        fail(f'item 5: unreadable spec_rows."5" ({exc})')
+        return False
+
+    # ROW_BASIS also builds the inventory, including during regeneration.
+    required = {name for name, row in inventories.ROW_BASIS.items()
+                if row["kind"] in (inventories.MEASURED, inventories.DERIVED)}
+    counts = Counter(ids)
+    declared = set(counts)
+    problems = {
+        "missing": required - declared,
+        "unexpected": declared - required,
+        "duplicate": {row_id for row_id, count in counts.items() if count > 1},
+    }
+    for problem, row_ids in problems.items():
+        if row_ids:
+            fail(f'item 5 spec_rows."5": {problem} row IDs: {", ".join(sorted(row_ids))}')
+    return not any(problems.values())
+
+
+def _read_sim_evidence(path: Path) -> tuple[dict, str]:
+    data = path.read_bytes()
+    report = json.loads(data)
+    if not isinstance(report, dict):
+        raise ValueError("expected a JSON report object")
+    return report, "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def _verify_sim_report(
+    root: Path, path: Path, report: dict, report_hash: str, citation: dict | None,
+) -> None:
+    """Replay a fleet report against the live bench for a citation or model input."""
+    if report.get("kind") == "model-run":
+        raise ValueError("expected a fleet simulation report")
+    rel = path.relative_to(root.resolve()).as_posix()
+    legacy = _LEGACY_SIM_PAIRS.get(rel)
+    # A model already binds the source report's bytes. Its deck and request
+    # still need the same verification as a directly cited simulation.
+    deck_pin = report["provenance"]["input"]["content_hash"] if citation is None else citation["content_hash"]
+    tb = _verify_sim_closure(root, report, deck_pin)
+    grid = tb.required_grid()
+    indexed = corners.index_envelope_corners(report, grid)
+    request_path = path.with_name("request.json")
+    request_bytes = request_path.read_bytes()
+    request_hash = hashlib.sha256(request_bytes).hexdigest()
+    if citation is not None and "sha256:" + request_hash != citation.get("request_content_hash"):
+        raise ValueError("request.json disagrees with the citation's request_content_hash")
+    request = json.loads(request_bytes)
+    netlist = _repo_input(root, report["netlist"])
+    if (request_path.parent / request["netlist"]).resolve() != netlist:
+        raise ValueError("request.json and the simulation report name different netlists")
+    # Model citations use the readings without claiming any of the source's row tags.
+    replay_options = {"rows": []} if citation is None else citation
+    staged, requested, ceilings = _verify_sim_request(root, request, netlist, report, replay_options, tb, grid)
+    _verify_cited_measurements(report, indexed, requested, ceilings, tb.checks)
+    klt_batch.check_envelope(report, staged, cfg=None)
+    if legacy is None:
+        klt_batch.check_envelope_input(report, netlist.read_bytes(), request_bytes)
+    elif (request_hash, report_hash.removeprefix("sha256:")) != legacy:
+        raise ValueError("request.json and report.json must match the reviewed legacy pair")
+    print(f"ok   {rel}: verified deck, request and {len(requested)} requested measurements "
+          f"at {len(indexed)} PVT coordinates")
+
+
 def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
-    """Check item 5 simulation inputs and every cited measurement across the full PVT grid."""
+    """Check all item 5 simulations, including source reports used only by models."""
     manifest = root / "signoff" / "block-manifest.json"
     try:
         entries = json.loads(manifest.read_text())["evidence"].get("5", [])
@@ -850,43 +926,44 @@ def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
         return False
     if not isinstance(entries, list):
         entries = [entries]
+    verified = {}
+    model_inputs = {}
+    evidence_errors = (OSError, KeyError, ValueError, TypeError, AttributeError, klt_batch.BatchError)
     ok = True
     for entry in entries:
         rel = entry.get("file") if isinstance(entry, dict) else entry
         try:
             report_path = _repo_input(root, {"path": rel, "scope": "repo"})
-            legacy = _LEGACY_SIM_PAIRS.get(report_path.relative_to(root.resolve()).as_posix())
-            report_bytes = report_path.read_bytes()
-            report = json.loads(report_bytes)
-            if not isinstance(report, dict):
-                raise ValueError("expected a JSON report object")
-            if legacy is None and report.get("kind") == "model-run":
-                continue  # klt re-hashes the producer's explicit provenance.input.path
-            tb = _verify_sim_closure(root, report, entry["content_hash"])
-            grid = tb.required_grid()
-            indexed = corners.index_envelope_corners(report, grid)
-            request_path = report_path.with_name("request.json")
-            request_bytes = request_path.read_bytes()
-            request_hash = hashlib.sha256(request_bytes).hexdigest()
-            if "sha256:" + request_hash != entry.get("request_content_hash"):
-                raise ValueError("request.json disagrees with the citation's request_content_hash")
-            request = json.loads(request_bytes)
-            netlist = _repo_input(root, report["netlist"])
-            if (request_path.parent / request["netlist"]).resolve() != netlist:
-                raise ValueError("request.json and the simulation report name different netlists")
-            staged, requested, ceilings = _verify_sim_request(root, request, netlist, report, entry, tb, grid)
-            _verify_cited_measurements(report, indexed, requested, ceilings, tb.checks)
-            klt_batch.check_envelope(report, staged, cfg=None)
-            if legacy is None:
-                klt_batch.check_envelope_input(report, netlist.read_bytes(), request_bytes)
-            elif (request_hash, hashlib.sha256(report_bytes).hexdigest()) != legacy:
-                raise ValueError("request.json and report.json must match the reviewed legacy pair")
-        except (OSError, KeyError, ValueError, TypeError, AttributeError, klt_batch.BatchError) as exc:
+            report, report_hash = _read_sim_evidence(report_path)
+            report_rel = report_path.relative_to(root.resolve()).as_posix()
+            if report.get("kind") == "model-run" and report_rel not in _LEGACY_SIM_PAIRS:
+                source = report["provenance"]["input"]
+                source_path = _repo_input(root, source["path"])
+                model_inputs.setdefault(source_path, []).append((rel, source["content_hash"]))
+            else:
+                if not isinstance(entry, dict):
+                    raise ValueError("expected a simulation citation with deck and request pins")
+                _verify_sim_report(root, report_path, report, report_hash, entry)
+                verified[report_path] = report_hash
+        except evidence_errors as exc:
             fail(f"item 5 citation {rel!r}: {exc}")
             ok = False
-        else:
-            print(f"ok   {rel}: verified deck, request and {len(requested)} requested measurements "
-                  f"at {len(indexed)} PVT coordinates")
+
+    for path, models in model_inputs.items():
+        try:
+            needs_replay = path not in verified
+            if needs_replay:
+                report, report_hash = _read_sim_evidence(path)
+            else:
+                report_hash = verified[path]
+            for model, expected in models:
+                if expected != report_hash:
+                    raise ValueError(f"{model}: source report disagrees with provenance.input.content_hash")
+            if needs_replay:
+                _verify_sim_report(root, path, report, report_hash, citation=None)
+        except evidence_errors as exc:
+            fail(f"item 5 model source {path.relative_to(root.resolve())}: {exc}")
+            ok = False
     return ok
 
 
@@ -1689,14 +1766,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.regen and not check_regen_grader(klt, observed):
         return 1
 
-    sim_ok = check_sim_input_freshness()
-    if args.regen and (not sim_ok or not regen_anchored_evidence()):
+    if not check_item5_rows(MANIFEST) or not check_sim_input_freshness():
+        return 1
+    if args.regen and not regen_anchored_evidence():
         return 1
 
     ok = check_generic_envelopes()
     ok = check_anchored_evidence() and ok
     ok = check_committed_report_hashes() and ok
-    ok = sim_ok and ok
     ok = check_erc_supply_freshness() and ok
     ok = check_lvs_prose_counts() and ok
     ok = check_pex_input_freshness() and ok

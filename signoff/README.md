@@ -643,7 +643,10 @@ weaker and the table above has to be corrected in the same commit.
 
 `spec_rows."5"` declares the fifteen rows that
 `evidence/inventory-testbenches.json` classifies `measured` or `derived`.
-`evidence."5"` names the rows claimed for each citation. The pinned grader
+The gate compares the declarations with the row classification used to build
+that inventory. Both gate modes reject missing, unexpected or duplicate IDs
+before grading or rewriting evidence. `evidence."5"` names the rows claimed
+for each citation. The pinned grader
 credits a named row when the envelope has a passing, limits-bearing
 measurement tagged with that row. For simulation reports it compares the
 manifest pin to the report's `provenance.input.content_hash`.
@@ -703,7 +706,9 @@ measurement. All are schematic netlists.
 
 Both model runs read and hash the same fleet report. The producer requires
 one PTAT reading at each of the 108 expected coordinates, including all
-27 trim references. These commands reproduce the files.
+27 trim references. The gate checks each model's source digest and verifies
+the source deck and request against the live testbench, including when the
+fleet report is cited only through a model. These commands reproduce the files.
 
 ```bash
 python3 sim/temp-accuracy-vt/build_trimmed_model_run.py 20261226-083410-8dd4e76 --write
