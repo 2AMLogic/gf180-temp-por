@@ -111,9 +111,12 @@ def schematic_pins(cell: str) -> list[str]:
     """Pin order of `.subckt <cell>` in the schematic (the stimulus is positional)."""
     text = (REPO / "design" / "netlist" / f"{cell}.spice").read_text()
     try:
-        return lvs_reference.subckt_ports(text, cell)
+        ports = lvs_reference.subckt_ports(text, cell)
     except lvs_reference.ReferenceError as exc:
         die(f"no `.subckt {cell}` in design/netlist/{cell}.spice ({exc})")
+    if not ports:
+        die(f"`.subckt {cell}` in design/netlist/{cell}.spice has no ports")
+    return ports
 
 
 def lvs_correspondence(klt: str, cell: str) -> dict[str, str]:
@@ -486,9 +489,8 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
 
 
 def main() -> int:
-    print_pins = "--print-pins" in sys.argv
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage-root", type=Path, required=not print_pins)
+    ap.add_argument("--stage-root", type=Path)
     ap.add_argument("--cell", default="temp_por_top", help="DUT subcircuit under measurement")
     ap.add_argument("--print-pins", action="store_true",
                     help="print --cell's schematic pin order as the `klt pex --pins` value "
@@ -496,17 +498,23 @@ def main() -> int:
     ap.add_argument("--klt", default=os.environ.get("KLT", "klt"),
                     help="klt used for `klt sim` (must match the batch fleet runner's build)")
     ap.add_argument("--lvs-klt", help="klt used for `klt lvs` (default: --klt)")
-    ap.add_argument("slugs", nargs="*" if print_pins else "+")
-    ap.add_argument("netlist", type=Path, nargs="?" if print_pins else None)
+    # one positional list, split below: what is required depends on the parsed
+    # mode, and a `--print-pins` after `--` is a filename, not the flag
+    ap.add_argument("positionals", nargs="*", metavar="slug ... netlist")
     a = ap.parse_args()
     if a.print_pins:
         print(",".join(schematic_pins(a.cell)))
         return 0
+    if a.stage_root is None:
+        ap.error("the following arguments are required: --stage-root")
+    if len(a.positionals) < 2:
+        ap.error("at least one slug and the netlist are required")
+    *slugs, netlist = a.positionals
 
     side = os.environ.get("KLT_PEX_SIDE")
     art = Path(os.environ.get("KLT_PEX_ARTIFACTS_DIR", "."))
     backend = os.environ.get("KLT_SIM_BACKEND") or None
-    text = a.netlist.read_text()
+    text = Path(netlist).read_text()
     if side == "extracted":
         text, report = patch_extracted(text, a.lvs_klt or a.klt, a.cell)
         (art / "extracted-patched.spice").write_text(text)
@@ -515,7 +523,7 @@ def main() -> int:
         die(f"KLT_PEX_SIDE={side!r}")
 
     corners: list[dict] = []
-    for slug in a.slugs:
+    for slug in slugs:
         corners += run_leg(a.stage_root.resolve() / slug, art / slug, text, backend, a.klt)
     json.dump({"corners": corners}, sys.stdout)
     return 0

@@ -200,6 +200,27 @@ class SchematicPins(unittest.TestCase):
                 msg = dies(self, measure.schematic_pins, TOP)
         self.assertIn(f"no `.subckt {TOP}` in design/netlist/{TOP}.spice", msg)
 
+    def test_dies_on_a_header_without_ports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            netlists = Path(tmp) / "design" / "netlist"
+            netlists.mkdir(parents=True)
+            for header in (f".subckt {TOP} trim=1", f".subckt {TOP}\n+ trim=1"):
+                with self.subTest(header=header):
+                    (netlists / f"{TOP}.spice").write_text(f"{header}\n.ends\n")
+                    with mock.patch.object(measure, "REPO", Path(tmp)):
+                        dies(self, measure.schematic_pins, TOP)
+
+
+@contextlib.contextmanager
+def chdir(path: str):
+    """`contextlib.chdir`, which Python 3.9 lacks."""
+    old = os.getcwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(old)
+
 
 class PrintPins(unittest.TestCase):
     """`measure.py --print-pins`: the `klt pex --pins` value, needing nothing else."""
@@ -220,13 +241,37 @@ class PrintPins(unittest.TestCase):
         self.assertEqual(self.cli("--print-pins").stdout, "VDD,VSS,PTAT,CTAT,RESETn\n")
 
     def test_without_it_the_measurement_arguments_are_still_required(self):
-        for args, missing in ((("--cell", TOP), "--stage-root, slugs, netlist"),
-                              (("--stage-root", "x"), "slugs, netlist"),
-                              (("--stage-root", "x", "slug"), "netlist")):
+        positionals = "at least one slug and the netlist are required"
+        for args, message in (
+                (("--cell", TOP), "the following arguments are required: --stage-root"),
+                (("--stage-root", "x"), positionals),
+                (("--stage-root", "x", "slug"), positionals)):
             with self.subTest(args=args):
                 proc = self.cli(*args)
                 self.assertEqual(proc.returncode, 2)
-                self.assertIn(f"the following arguments are required: {missing}", proc.stderr)
+                self.assertIn(message, proc.stderr)
+
+    def test_after_the_option_terminator_it_is_a_netlist_name(self):
+        """`-- slug --print-pins` measures the file of that name."""
+        with tempfile.TemporaryDirectory() as tmp:
+            netlist = Path(tmp) / "--print-pins"
+            netlist.write_text("* schematic leg\n")
+            seen: list[tuple[str, str]] = []
+
+            def run_leg(slug_dir, work, dut_text, backend, klt):
+                seen.append((slug_dir.name, dut_text))
+                return []
+
+            argv = ["measure.py", "--stage-root", tmp, "--", "slug", netlist.name]
+            out = io.StringIO()
+            with chdir(tmp), \
+                    mock.patch.object(sys, "argv", argv), \
+                    mock.patch.dict(os.environ, {"KLT_PEX_SIDE": "schematic"}), \
+                    mock.patch.object(measure, "run_leg", run_leg), \
+                    contextlib.redirect_stdout(out):
+                self.assertEqual(measure.main(), 0)
+        self.assertEqual(seen, [("slug", "* schematic leg\n")])
+        self.assertEqual(json.loads(out.getvalue()), {"corners": []})
 
 
 class RunPexLauncher(unittest.TestCase):
@@ -336,6 +381,15 @@ class RunPexLauncher(unittest.TestCase):
         (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
             f".subckt {TOP} VDD VSS\n+ PTAT CTAT RESETn VSENSE\n.ends\n")
         self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP], pins)
+
+    def test_a_portless_subcircuit_stops_before_staging_or_klt_pex(self):
+        (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
+            f".subckt {TOP} trim=1\n.ends\n")
+        proc = self.launch()
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("has no ports", proc.stderr)
+        self.assertFalse(self.stage_log.exists())
+        self.assertFalse(self.klt_log.exists())
 
     def test_a_missing_subcircuit_stops_before_staging_or_klt_pex(self):
         committed = self.tmp / "layout" / "reports" / TOP / "pex.json"
