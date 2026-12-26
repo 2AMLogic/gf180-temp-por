@@ -26,6 +26,8 @@ from pathlib import Path
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
+from harness.klt_batch import spec_row_of  # noqa: E402
+
 EXPERIMENT_DIR = SIM_DIR / "por-brownout-slew"
 TESTBENCH_DIR = EXPERIMENT_DIR / "testbench"
 POSTLAYOUT_DIR = EXPERIMENT_DIR / "testbench-postlayout"
@@ -185,6 +187,22 @@ class RungManifestTests(unittest.TestCase):
              for name, check in checks.items()},
             CHECK_BOUNDS,
         )
+
+
+class RowTagTests(unittest.TestCase):
+    """Only a dip inside ``por-brownout`` clause (c) may count toward the row
+    (#878); a faster rung keeps the numeric check."""
+
+    def test_the_row_is_tagged_only_up_to_the_qualifying_slew(self):
+        for slew, row in ((0.77, "por-brownout"), (2.30, "por-brownout"),
+                          (2.301, ""), (3.40, ""), (7.667, "")):
+            with self.subTest(slew=slew):
+                manifest = gen_rung.render_manifest(slew, "rung")
+                postlayout = gen_rung.render_postlayout_manifest(manifest, None)
+                for rendered in (manifest, postlayout):
+                    check = rendered["checks"]["resetn_ratio_min_in_dip"]
+                    self.assertEqual(spec_row_of(check["description"]), row)
+                    self.assertEqual(check["max"], 0.1)
 
 
 class CommittedRungTests(unittest.TestCase):

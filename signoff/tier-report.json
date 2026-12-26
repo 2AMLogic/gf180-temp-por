@@ -231,6 +231,14 @@
           "reason": null
         },
         {
+          "citation": "sim/por-brownout-slew/records/20261226-202544-db74b2c-envelope/report.json",
+          "rows": [
+            "por-brownout"
+          ],
+          "status": "met",
+          "reason": null
+        },
+        {
           "citation": "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
           "rows": [
             "temp-accuracy-trimmed"
@@ -252,10 +260,6 @@
         "uncovered_rows": [],
         "declared_gaps": [
           {
-            "id": "por-brownout",
-            "gap": "no klt sim envelope: the 2.30 mV/us rung of sim/por-brownout-slew/ is the spec's own assembly-level evidence for a dip meeting all three clauses, but its re-assertion check cannot carry the leading row reference without breaking the rung-shift attribution control's recorded run inputs (sim/por-brownout-slew/control/run_rung_shift_attribution.py --report-only), and sim/por-brownout/ itself fails clause (c) at every corner (DR-011) -- tracked in #878"
-          },
-          {
             "id": "por-reset-valid-floor",
             "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
           },
@@ -267,6 +271,7 @@
         "unratified_rows": [],
         "row_sources": {
           "iq-total": "derived",
+          "por-brownout": "derived",
           "por-hysteresis": "derived",
           "por-iq": "derived",
           "por-ramp-rate": "derived",
@@ -386,7 +391,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:f3caf34b7fa721b8fb47e396eed2b2997757548b68aa5728f5bfd2a15a706d20",
+        "content_hash": "sha256:2ce0f442023dd940ffacd4be029fb0f5144c342158af6cd9af2b5e37783f132e",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -395,7 +400,7 @@
             "path": "signoff/evidence/inventory-testbenches.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:f3caf34b7fa721b8fb47e396eed2b2997757548b68aa5728f5bfd2a15a706d20",
+          "content_hash": "sha256:2ce0f442023dd940ffacd4be029fb0f5144c342158af6cd9af2b5e37783f132e",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 9 (Testbenches shipped): the committed testbench files of 24 sim/ experiments mapped to all 29 spec rows, the cold-start invocation and the pinned PDK revision. Every member file is listed, each with its sha256 except these documentation members, listed by path only: sim/harness/README.md, sim/por-brownout-slew/testbench/README.md. Those are checked for presence and for the text the inventory quotes from them, not byte for byte, so a wording edit leaves the inventory unchanged. signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the hashed files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-testbenches.json"

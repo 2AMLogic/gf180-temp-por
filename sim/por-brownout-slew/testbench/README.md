@@ -243,6 +243,40 @@ with every corner passing the one rung and the ratified bound unchanged at
 2.30 mV/µs. The table above stays the baseline it was taken on; no other
 rung has been run on the restored extraction.
 
+## The `por-brownout` row's `klt sim` envelope (#878)
+
+`resetn_ratio_min_in_dip` is the one check here that substantiates a
+ratified row. Its dip is 1.0 V (clause (a): below 2.22 V), it dwells 50 µs
+(clause (b): at least 30 µs) and it falls at 2.30 mV/µs (clause (c)), and
+the check asks `RESETn` to reach valid-low inside it. The check's
+`description` therefore leads with `spec/target-spec.md#por-brownout clause
+(c)`: a `klt sim` request is tagged with the rows its measurements evidence
+by the **leading** reference of each check's description
+(`klt_batch.spec_row_of`, `sim/harness/README.md`), so a row named only
+later in the prose is not claimed. The other four checks keep their limits
+and carry no tag. `gen_rung.py` writes the prefix only for a rung at or below
+2.30 mV/µs: a faster one (the 3.40 mV/µs example above) keeps the same check
+for characterization but cannot count toward the row. That prefix is the
+whole change to the rung's committed manifests:
+the stimulus, the limits and the spec are as they were, and
+`sim/tests/test_gen_rung.py` still finds both committed manifests equal to
+the generator's output. The envelope it makes possible is
+[`records/20261226-202544-db74b2c-envelope/`](../records/20261226-202544-db74b2c-envelope/README.md).
+
+**The rung-shift control's receipt, re-bound rather than re-run.**
+`tb.json` is a recorded input of `control/run_rung_shift_attribution.py`
+(#777): its receipt pins the manifest by SHA-256 and `--report-only` refuses
+a changed input. The control reads two things from the manifest -- its
+`options`, written into every deck as the `.options` lines, and the two
+verdict bounds -- and neither moved, so the completed run was kept.
+`run_rung_shift_attribution.py --rebind-manifest db74b2c` re-pinned the
+receipt after checking that the manifest at that commit is the one the run
+consumed (sha256 `8f676b22…`), that it equals the committed one once every
+`description` and `claim` is removed, that each of the 146 saved decks
+carries the manifest's four options, and that the report still renders from
+the saved logs byte for byte. The receipt's `superseded_inputs` keeps the
+consumed hash, so it still says which manifest the decks were run against.
+
 ## Where the result lands
 
 - Per-corner bracket table + binding-corner identification:

@@ -30,7 +30,7 @@
     },
     "9": {
       "file": "signoff/evidence/t1-item-9-testbenches.json",
-      "content_hash": "sha256:f3caf34b7fa721b8fb47e396eed2b2997757548b68aa5728f5bfd2a15a706d20"
+      "content_hash": "sha256:2ce0f442023dd940ffacd4be029fb0f5144c342158af6cd9af2b5e37783f132e"
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",
@@ -97,6 +97,14 @@
         ]
       },
       {
+        "file": "sim/por-brownout-slew/records/20261226-202544-db74b2c-envelope/report.json",
+        "content_hash": "sha256:605073218ae288e01e21804a2c109015241700b01375e5ff40cf8c800b9d0d73",
+        "request_content_hash": "sha256:0961262de24a408226ba7b5aaf84c09daac4dc285ea07faf1453f7ff6e5a68ee",
+        "rows": [
+          "por-brownout"
+        ]
+      },
+      {
         "file": "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
         "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
         "rows": [
@@ -118,8 +126,7 @@
         "id": "iq-total"
       },
       {
-        "id": "por-brownout",
-        "gap": "no klt sim envelope: the 2.30 mV/us rung of sim/por-brownout-slew/ is the spec's own assembly-level evidence for a dip meeting all three clauses, but its re-assertion check cannot carry the leading row reference without breaking the rung-shift attribution control's recorded run inputs (sim/por-brownout-slew/control/run_rung_shift_attribution.py --report-only), and sim/por-brownout/ itself fails clause (c) at every corner (DR-011) -- tracked in #878"
+        "id": "por-brownout"
       },
       {
         "id": "por-hysteresis"

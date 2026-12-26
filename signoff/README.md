@@ -44,7 +44,7 @@ artifact, and there is no partition boundary to declare.
 | 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:fec5706f…`, the hash items 3, 4 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
 | 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:fec5706f…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below, together with the Nwell tap distance (`DF.13_LV`) measured in the same GDS — passing since [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733).** |
 | 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.12, 136/136 nets, 239/239 devices, 5/5 pins, no mismatch in any category (`mismatch_count: 3` counts three `device.geometry_not_compared` warnings, disclosed below), `body_verification.status: verified`. **A freshness caveat is disclosed below.** |
-| 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | 4 committed `klt sim` envelopes and two `model-run` envelopes, cited under `evidence."5"` with the rows their own `spec_row` tags name, covering 12 of the fifteen rows `spec_rows."5"` declares; the rest are declared gaps, each naming its follow-up issue. **Envelopes, rows and gaps are listed in the Item 5 section below.** |
+| 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | 5 committed `klt sim` envelopes and two `model-run` envelopes, cited under `evidence."5"` with the rows their own `spec_row` tags name, covering 13 of the fifteen rows `spec_rows."5"` declares; the other two are declared gaps, each naming its follow-up issue. **Envelopes, rows and gaps are listed in the Item 5 section below.** |
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. See "Item 6" below for why both row sets fail. |
 | 7 | Post-layout verification | **`unmet` / `check_failed`** | `layout/reports/temp_por_top/pex.json`, a `klt pex` report (`--measure-command` mode) on `layout/cells/temp_por_top.gds` against `design/netlist/temp_por_top.spice`: four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 13959 `delta[]` rows, **72 errored** (all `por-brownout`: the schematic leg yields no value for the `s1.treassert`, `s1.trel2` and `s1.trel2_last` cards and for every row derived from them, at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`); the three cell-level rows `por-reset-pulse`, `por-reset-valid-floor` and `temp-trim-strategy` are covered by two further `klt pex` reports, `layout/reports/por_output_chain/pex.json` (162 corner decks, 1944 `delta[]` rows, 0 errored, status `pass`) and `layout/reports/temp_core/pex.json` (216 corner decks, 4320 rows, 0 errored, status `pass`), each graded `met` when cited alone but **not cited by the manifest**, because `klt signoff` accepts exactly one `klt pex` citation for item 7 (a list grades `invalid_evidence`); the one remaining declared gap (`spec_rows."7"`) is `temp-accuracy-trimmed` (derived, not a `.meas`; [#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). **`body_bias.status` is `biased`** (0 unbiased devices: the well taps are drawn); see the item 7 section below. |
 | 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:14a33fbb…`. **Disclosed exceptions below.** |
@@ -702,6 +702,7 @@ measurement. All are schematic netlists.
 | `sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/` | 9 × 3 × 3 | `por-ramp-rate` |
 | `sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/` | 9 × 3 × 4 (the 81 points plus the 25 °C trim-reference plane) | `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-vt-transfer` |
 | `sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/` | 9 × 3 × 3 | `por-reset-pulse` |
+| `sim/por-brownout-slew/records/20261226-202544-db74b2c-envelope/` | 9 × 3 × 3 | `por-brownout` |
 | `signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json` | 81 | `temp-accuracy-trimmed` |
 | `signoff/evidence/model-run/temp-supply-sensitivity.model-run.json` | 36 process/temperature groups × 3 rails | `temp-supply-sensitivity` |
 
@@ -759,13 +760,24 @@ that produced the envelopes above, and nothing was run locally:
 |---|---|---|
 | `sim/por-output-chain-floor/` | `por-reset-valid-floor` | 9 × 3 × 3 |
 
-**Declared gap: `por-brownout`
-([#878](https://github.com/2AMLogic/gf180-temp-por/issues/878)).** The spec's own assembly-level evidence for a dip
-meeting all three clauses is the 2.30 mV/µs rung of `sim/por-brownout-slew/`
-(81/81), but its re-assertion check cannot be tagged with the row without
-editing the rung's manifest, which is a recorded run input of the rung-shift
-attribution control (`run_rung_shift_attribution.py --report-only` refuses a
-changed input). Re-binding that control is the follow-up's work.
+**`por-brownout`: qualifying-dip re-assertion only
+([#878](https://github.com/2AMLogic/gf180-temp-por/issues/878)).** The
+envelope is the 2.30 mV/µs rung of `sim/por-brownout-slew/`: a 1.0 V dip
+held 50 µs, meeting the row's clauses (a) to (c), with
+`m_resetn_ratio_min_in_dip` ≤ 0.1 tagged for the row. All 81 corners pass;
+the maximum binds at `fs`, −40 °C, 3.63 V (−3.63e-07 against 0.1). It says
+that `RESETn` reaches valid-low inside such a dip at every corner, and
+nothing more. DR-013's spurious-assert findings are about the voltage
+`POR_RAW` asserts at during the dip and recovery -- 74 of 81 corners above
+`VPOR↑,max` at 2.30 mV/µs -- and DR-014's about `VDD`-level glitch
+rejection on a 300 ns excursion. Both stand as recorded and neither is
+relaxed by this citation; post-layout verification of the row is item 7's.
+Tagging the check changed only the `description` of the rung's manifest, a
+recorded input of the rung-shift attribution control. That control's
+receipt was re-bound rather than re-run
+(`run_rung_shift_attribution.py --rebind-manifest`), after checking that
+every saved deck still carries the manifest's options and that its report
+reproduces byte for byte.
 
 **Declared gap: `temp-trim-strategy`
 ([#879](https://github.com/2AMLogic/gf180-temp-por/issues/879)).** The row states a trim mechanism and its measured LSB

@@ -356,7 +356,10 @@
   "inputs": {
     "layout/postlayout/temp_por_top.spice": "3f5a49c05bd6b67fa3e61437a60cf5828e36ecb739c58dba541edb95c07a0357",
     "sim/por-brownout-slew/control/slew_dip.spice": "79b49222cd475d0ab999b68456303360cc5b33c92ec167b0cb300128bf136a69",
-    "sim/por-brownout-slew/testbench/tb.json": "8f676b224462fc6390237b0870892afa3e2505d2d95be281f5880330ca09e941"
+    "sim/por-brownout-slew/testbench/tb.json": "c2c67c8d007e08585d9644c58f0bb1f9ce089f8cd4385b04554224e43381db37"
   },
-  "jobs": []
+  "jobs": [],
+  "superseded_inputs": {
+    "sim/por-brownout-slew/testbench/tb.json": "8f676b224462fc6390237b0870892afa3e2505d2d95be281f5880330ca09e941"
+  }
 }
