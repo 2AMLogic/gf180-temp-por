@@ -3,16 +3,16 @@
   "kind": "model-run",
   "status": "pass",
   "method": "sim/temp-accuracy-vt/analyze_derived.py derive_trimmed: for each (process, supply) group of the source envelope's 108-point grid, K25 = V(PTAT, 25 C) / 298.15 K on that group's own 25 C point; T_hat(T) = V(PTAT, T) / K25; the trimmed error at every other temperature is the curvature residual T_hat - T plus the trim ladder's half-LSB quantisation (harness/montecarlo.py temp_trim_terms, TRIM_LSB_FRAC), summed in the worse direction. The systematic/corner share of the row; the [3 sigma] local-mismatch share is sim/temp-accuracy-mc/'s (DR-029). klt does not execute this model.",
-  "source": "sim/temp-accuracy-vt/corners/20260801-121458-660d016",
-  "source_kind": "committed raw logs",
+  "source": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
+  "source_kind": "klt sim envelope klt-sim-3828f9139054",
   "spec_row": "temp-accuracy-trimmed",
   "provenance": {
     "input": {
       "path": {
-        "path": "sim/temp-accuracy-vt/records/20260801-121458-660d016-derived.md",
+        "path": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:b731459e168203d4f552e2c718727e24fc131f58912cab5e0acee92072baa4d9"
+      "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205"
     }
   },
   "measurements": [

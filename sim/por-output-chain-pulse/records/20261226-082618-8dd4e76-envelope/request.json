@@ -1,0 +1,266 @@
+{
+  "netlist": "body.spice",
+  "engine": "ngspice",
+  "backend": "batch",
+  "netlist_source": "schematic",
+  "corners": {
+    "temperature_c": [
+      -40.0,
+      27.0,
+      125.0
+    ],
+    "process": [
+      {
+        "name": "typical+res_typical+bjt_typical+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "typical",
+          "res_typical",
+          "bjt_typical",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "ff+res_ff+bjt_ff+diode_ff+moscap_ff+mimcap_ff",
+        "sections": [
+          "ff",
+          "res_ff",
+          "bjt_ff",
+          "diode_ff",
+          "moscap_ff",
+          "mimcap_ff"
+        ]
+      },
+      {
+        "name": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss",
+        "sections": [
+          "ss",
+          "res_ss",
+          "bjt_ss",
+          "diode_ss",
+          "moscap_ss",
+          "mimcap_ss"
+        ]
+      },
+      {
+        "name": "fs+res_typical+bjt_typical+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "fs",
+          "res_typical",
+          "bjt_typical",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "sf+res_typical+bjt_typical+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "sf",
+          "res_typical",
+          "bjt_typical",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "typical+res_ff+bjt_typical+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "typical",
+          "res_ff",
+          "bjt_typical",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "typical+res_ss+bjt_typical+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "typical",
+          "res_ss",
+          "bjt_typical",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "typical+res_typical+bjt_ff+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "typical",
+          "res_typical",
+          "bjt_ff",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      },
+      {
+        "name": "typical+res_typical+bjt_ss+diode_typical+moscap_typical+mimcap_typical",
+        "sections": [
+          "typical",
+          "res_typical",
+          "bjt_ss",
+          "diode_typical",
+          "moscap_typical",
+          "mimcap_typical"
+        ]
+      }
+    ],
+    "params": {
+      "vdd_val": [
+        2.97,
+        3.3,
+        3.63
+      ]
+    },
+    "temperature_param": "temp_c"
+  },
+  "measurements": [
+    {
+      "name": "m_tpulse_1x_ms",
+      "expr": "s1.raw_m_tpulse_1x_ms",
+      "limits": {
+        "min": 1.0
+      },
+      "spec_row": "por-reset-pulse"
+    },
+    {
+      "name": "m_tpulse_3x_ms",
+      "expr": "s1.raw_m_tpulse_3x_ms",
+      "limits": {
+        "min": 1.0
+      }
+    },
+    {
+      "name": "m_iq_asserted_1x_na",
+      "expr": "s1.raw_m_iq_asserted_1x_na",
+      "limits": {
+        "max": 400.0
+      }
+    },
+    {
+      "name": "m_iq_asserted_3x_na",
+      "expr": "s1.raw_m_iq_asserted_3x_na"
+    },
+    {
+      "name": "m_iq_released_1x_na",
+      "expr": "s1.raw_m_iq_released_1x_na",
+      "limits": {
+        "max": 400.0
+      }
+    },
+    {
+      "name": "m_v_asserted_1x_mv",
+      "expr": "s1.raw_m_v_asserted_1x_mv",
+      "limits": {
+        "max": 300.0
+      }
+    },
+    {
+      "name": "m_v_released_1x",
+      "expr": "s1.raw_m_v_released_1x",
+      "limits": {
+        "min": 2.8
+      }
+    },
+    {
+      "name": "m_v_released_3x",
+      "expr": "s1.raw_m_v_released_3x",
+      "limits": {
+        "min": 2.8
+      }
+    }
+  ],
+  "options": {
+    "timeout_s": 300,
+    "keep_artifacts": true,
+    "ngspice_init": [
+      "set num_threads=1",
+      "set numdgt=10",
+      "set noaskquit"
+    ]
+  },
+  "analysis_steps": [
+    {
+      "name": "s1",
+      "analysis": {
+        "kind": "tran",
+        "args": "10u 20m"
+      },
+      "measurements": [
+        {
+          "name": "iasrt1",
+          "spice": ".meas tran iasrt1 avg i(vd1) from=0.5m to=0.95m"
+        },
+        {
+          "name": "iasrt2",
+          "spice": ".meas tran iasrt2 avg i(vd2) from=0.5m to=0.95m"
+        },
+        {
+          "name": "vasrt1",
+          "spice": ".meas tran vasrt1 find v(resetn1) at=0.9m"
+        },
+        {
+          "name": "trel1",
+          "spice": ".meas tran trel1 when v(resetn1)=1.0 rise=1 td=1.002m"
+        },
+        {
+          "name": "trel2",
+          "spice": ".meas tran trel2 when v(resetn2)=1.0 rise=1 td=1.002m"
+        },
+        {
+          "name": "irel1",
+          "spice": ".meas tran irel1 avg i(vd1) from=18m to=19.8m"
+        },
+        {
+          "name": "vrel1",
+          "spice": ".meas tran vrel1 find v(resetn1) at=19.5m"
+        },
+        {
+          "name": "vrel2",
+          "spice": ".meas tran vrel2 find v(resetn2) at=19.5m"
+        },
+        {
+          "name": "raw_m_tpulse_1x_ms",
+          "expr": "(trel1-1.001e-3)*1e3"
+        },
+        {
+          "name": "raw_m_tpulse_3x_ms",
+          "expr": "(trel2-1.001e-3)*1e3"
+        },
+        {
+          "name": "raw_m_iq_asserted_1x_na",
+          "expr": "iasrt1*1e9"
+        },
+        {
+          "name": "raw_m_iq_asserted_3x_na",
+          "expr": "iasrt2*1e9"
+        },
+        {
+          "name": "raw_m_iq_released_1x_na",
+          "expr": "irel1*1e9"
+        },
+        {
+          "name": "raw_m_v_asserted_1x_mv",
+          "expr": "vasrt1*1e3"
+        },
+        {
+          "name": "raw_m_v_released_1x",
+          "expr": "vrel1"
+        },
+        {
+          "name": "raw_m_v_released_3x",
+          "expr": "vrel2"
+        }
+      ]
+    }
+  ],
+  "models": {
+    "pdk": "gf180mcuD",
+    "lib": "libs.tech/ngspice/sm141064.ngspice"
+  }
+}
