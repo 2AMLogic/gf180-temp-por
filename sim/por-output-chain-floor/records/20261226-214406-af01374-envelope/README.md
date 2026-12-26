@@ -18,8 +18,24 @@ ran for 22 s. klt warned that the request's conservative serial bound (81
 units at a 300 s timeout each) exceeds the fleet's 3600 s whole-job ceiling;
 that bound is not a runtime estimate, and no corner took longer than 1.4 s.
 
-All 81 corners pass. No corner errored, none is missing a value, and klt
-recorded no diagnostic.
+All 81 corners pass. No corner errored and none is missing a value. No
+corner carries a diagnostic, but the report carries two run-level warnings:
+
+- `batch_ngspice_init_unverified`: the worker reported the requested
+  `options.ngspice_init` contents, but its reports do not confirm that
+  ngspice applied them.
+- `process_leg_check`: the `typical` leg and the `res_ff`, `res_ss`,
+  `bjt_ff` and `bjt_ss` legs produced bit-identical values for every finite
+  measurement at each supply and temperature. klt notes they may not have
+  been applied, unless the legs legitimately coincide. This envelope does not
+  establish which, so these four legs add no demonstrated spread to the 81
+  points.
+
+**The ratio half is measured only where VDD > 1 mV.** `request.json` masks
+every ratio measurement to zero at VDD <= 1 mV, where only the absolute
+300 mV bound is checked. That bound does not imply V(`RESETn`) <= 0.1 x VDD
+there, so this envelope is no evidence for the ratio half in that interval
+(`design/por_output_chain.md` states the same limit).
 
 | Spec row | Check | Limit | Binding corner | Value | Margin |
 |----------|-------|-------|----------------|-------|--------|
@@ -96,9 +112,10 @@ from the ones that produced the record.
 
 The envelope is the corner share of one cell: `por_output_chain` alone, on
 a schematic netlist, under a quasi-static ramp from 0 V with a 500 nA
-`IBIAS` that comes up with the rail between 1.5 V and 2.0 V. It shows that
-`RESETn` stays valid-low at every point of that ramp at every corner, with
-`POR_RAW` low and with `POR_RAW` driven to the rail below 1.5 V. It does
+`IBIAS` that comes up with the rail between 1.5 V and 2.0 V. At every corner
+it shows V(`RESETn`) <= 300 mV over the whole ramp and V(`RESETn`) <=
+0.1 x VDD where VDD > 1 mV, with `POR_RAW` low; with `POR_RAW` driven to the
+rail, it shows the same below VDD = 1.5 V. It does
 not measure re-assertion after a brownout dip from live operation, which
 the spec row re-attributes to `por-brownout` (DR-011). Post-layout
 verification of the row is item 7's (`signoff/README.md`).

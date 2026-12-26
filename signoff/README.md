@@ -754,8 +754,13 @@ What the envelopes do and do not say:
 ([#880](https://github.com/2AMLogic/gf180-temp-por/issues/880)).** The
 envelope is `sim/por-output-chain-floor/`: `RESETn` against a slow 0 V → VDD
 ramp with `POR_RAW` held low, into the 5 pF reset-pulse load. All 81 corners
-pass both halves of the row's valid-low bound, V(`RESETn`) ≤ min(0.1 × VDD,
-0.3 V). The ratio half binds at `sf`, +125 °C, 2.97 V (0.551 % against
+pass the row's valid-low bound, V(`RESETn`) ≤ min(0.1 × VDD, 0.3 V), over
+this measured range: the 0.3 V half over the whole ramp, the 0.1 × VDD half
+only where VDD > 1 mV. The deck masks the ratio at and below 1 mV, so the
+envelope is no evidence for that half there. The report also carries two
+run-level warnings, `batch_ngspice_init_unverified` and `process_leg_check`
+(the resistor and BJT legs read identically to typical); the envelope's
+README describes both. The ratio half binds at `sf`, +125 °C, 2.97 V (0.551 % against
 10 %) and the absolute half at `ss`, −40 °C, 2.97 V (1.74 mV against
 300 mV): the two binding corners the row names, each reproduced from the
 row's August schematic record, 20260802-205904-bdc077d. The ratio maximum
