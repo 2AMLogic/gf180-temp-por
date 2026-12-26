@@ -153,13 +153,10 @@ class HresTest(unittest.TestCase):
         for name, r in self.bodies():
             for cx, cy in r.contacts:
                 square = (cx - h, cy - h, cx + h, cy + h)
-                for dx, dy in ((-0.2, 0), (0.2, 0), (0, -0.2), (0, 0.2)):
-                    ring = (square[0] + min(dx, 0), square[1] + min(dy, 0),
-                            square[2] + max(dx, 0), square[3] + max(dy, 0))
-                    self.assertTrue(
-                        covered(ring, r.pplus),
-                        f"{name}: contact {(cx, cy)} is not 0.2 um inside Pplus",
-                    )
+                self.assertTrue(
+                    covered(grown(square, 0.2), r.pplus),
+                    f"{name}: contact {(cx, cy)} is not 0.2 um inside Pplus",
+                )
 
     def test_no_pplus_over_a_body(self):
         # HRES.10: the body is the Poly2 *between* the p+ heads.
