@@ -21,6 +21,7 @@ QTY = ("pgdg_pre", "ndg_pre", "t_trip", "pgdg_min", "ndg_max", "pgdg_end")
 QTY_HEAD = ("| quantity | compared | identical at the log's 6 significant digits |"
             " largest abs diff | largest rel diff | outside the bar |\n"
             "| --- | ---: | ---: | ---: | ---: | ---: |")
+DRIVERS_AT = "de9c78d564e8a01e90dcca92986c2cc8475e309f"
 
 
 def ts(path: Path) -> str:
@@ -162,10 +163,10 @@ def main() -> int:
     w(f"| smoke | the literal command `run_dwell_sweep.py --backend batch --klt-pin"
       f" {gs['client_klt_version'][0]} --smoke` | {short(runs['smoke'][0])} | {short(runs['smoke'][1])} | 20 |"
       f" {smoke_first} | 1 refused | {runs['smoke'][2] or '—'} |")
-    w(f"| smoke, completed | `tools/resume_driver.py`, same arguments: re-validates the retained"
-      f" reports, resubmits the rest | {short(runs['resume'][0])} | {short(runs['resume'][1])} | 20 |"
-      f" {smoke_n} | {len(smoke_retries)} | {runs['resume'][2] or '—'} |")
-    w(f"| full grid | `tools/grid_driver.py`, same arguments without `--smoke` (§6) |"
+    w(f"| smoke, completed | `resume_driver.py` (removed, §8), same arguments: re-validates the"
+      f" retained reports, resubmits the rest | {short(runs['resume'][0])} | {short(runs['resume'][1])}"
+      f" | 20 | {smoke_n} | {len(smoke_retries)} | {runs['resume'][2] or '—'} |")
+    w(f"| full grid | `grid_driver.py` (removed, §8), same arguments without `--smoke` (§6) |"
       f" {short(runs['full'][0])} | {short(runs['full'][1])} | {n_run} | {n_acc} | {len(full_retries)} |"
       f" {runs['full'][2] or '—'} |\n")
     if launches > 1:
@@ -414,7 +415,7 @@ def main() -> int:
       " concurrent submissions, which puts the literal full grid at two hours of a fully"
       " available fleet; the previous builder step timed out at about one job a minute while the"
       " fleet sat at its budget. Neither fits a builder step alongside the evidence work.\n")
-    w("`tools/grid_driver.py` keeps the sweep's own `main()`, which composes every deck (the same"
+    w("`grid_driver.py` (removed, §8) keeps the sweep's own `main()`, which composes every deck (the same"
       " bytes), derives Part B from Part A and writes `dwell_results.md`, and replaces only"
       " `run_all`: the same decks go through the harness's existing packed path,"
       " `klt_batch.run_units` with `group_units`, which is how `sim/run_corners.py` mints every"
@@ -480,18 +481,25 @@ def main() -> int:
     w("## 8. Tools (`tools/`)\n")
     w("| file | role |")
     w("| --- | --- |")
-    w("| `run_smoke.sh` | the literal smoke command, in the disposable clone |")
-    w("| `resume_driver.py`, `run_smoke_resume.sh` | completes a sweep after transient refusals |")
-    w("| `grid_driver.py`, `run_full.sh` | the sweep's `main()` with the harness's grouped submission |")
-    w("| `dwell_evidence.py` | checks retained jobs before restarting and replays the collector"
-      " to identify each accepted corner's original raw log |")
+    w("| `dwell_evidence.py` | checks every retained job through the fleet gate before any evidence"
+      " is read, and replays the collector to identify each accepted corner's original raw log |")
     w("| `cross_check_runs.py` | the same deck measured by two batch runs, compared |")
     w("| `compare_dwell.py` | reads the local record from git and the batch run from the clone;"
       " writes the CSVs, `summary.json`, `tables.md` |")
     w("| `package_evidence.py`, `render_report.py` | staging, manifest and this page |")
     w("| `probe_grouping.py`, `dryrun_grouping.py` | the offline check that found the 36 × 9"
       " grouping, and klt's `--dry-run` of those requests (`status: valid`) |")
-    w("| `tolerances.md` | the bars recorded before the packed grid was submitted |")
+    w("| `tolerances.md` | the bars recorded before the packed grid was submitted |\n")
+    w("**Removed since the run (#848).** The two run drivers, `grid_driver.py` and `resume_driver.py`,"
+      " and their launch wrappers (`run_smoke.sh`, `run_smoke_resume.sh`, `run_full.sh`,"
+      " `run_full_resume.sh`, `run_full_resume2.sh`) are no longer under `tools/`: the shipped"
+      " `run_dwell_sweep.py --backend batch --events` makes the packed submission and writes the"
+      " event ledger itself. This page still describes them, because that is how these runs were"
+      f" made. Their last version is readable at commit `{DRIVERS_AT}`, under `tools/` in this"
+      " directory:\n")
+    w("```")
+    w(f"git show {DRIVERS_AT}:sim/por-output-chain-deglitch/control/batch-{a.record_id}/tools/grid_driver.py")
+    w("```")
     out = a.repo / "sim/por-output-chain-deglitch/control" / f"batch-{a.record_id}" / "README.md"
     out.write_text("\n".join(L) + "\n")
     print(f"wrote {out} ({len(L)} lines)")
