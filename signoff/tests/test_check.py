@@ -669,7 +669,7 @@ class Item5CoverageTest(unittest.TestCase):
             path.write_text(json.dumps(manifest))
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
-                self.assertFalse(check.check_item5_rows(path))
+                self.assertFalse(check.check_item5_evidence(path))
         self.assertIn(f"missing row IDs: {', '.join(sorted(missing))}", err.getvalue())
         self.assertIn(f"duplicate row IDs: {duplicate}", err.getvalue())
         self.assertIn("unexpected row IDs: corner-grid", err.getvalue())
@@ -748,9 +748,10 @@ class SimInputFreshnessTest(unittest.TestCase):
                 shutil.copy(src.parent / "tb.json", self.tb_path)
 
     def run_check(self):
+        manifest = json.loads((self.root / MANIFEST).read_bytes())
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            ok = check.check_sim_input_freshness(self.root)
+            ok = check.check_sim_input_freshness(self.root, manifest["evidence"]["5"])
         return ok, err.getvalue()
 
     def test_each_recorded_input_is_bound(self):
@@ -1514,7 +1515,7 @@ class GraderSelectionTest(unittest.TestCase):
         report = mock.MagicMock()
         ret, _ = self.run_main(
             ["--klt", self.stub(pinned), "--regen"],
-            check_sim_input_freshness=lambda: False,
+            check_sim_input_freshness=lambda root, entries: False,
             regen_anchored_evidence=regen,
             run_grader=grader,
             REPORT=report,
@@ -1549,6 +1550,36 @@ class GraderSelectionTest(unittest.TestCase):
                     regen.assert_not_called()
                     grader.assert_not_called()
                     report.write_text.assert_not_called()
+
+    def test_main_refuses_item5_aliases_before_grading_or_writing(self):
+        pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
+        stub = self.stub(pinned)
+        for section, alias in (("spec_rows", "5.analog"), ("spec_rows", "05"),
+                               ("spec_rows", "05.analog"), ("evidence", "5.analog")):
+            manifest = json.loads(check.MANIFEST.read_bytes())
+            if section == "spec_rows":
+                manifest[section][alias] = [
+                    row for row in manifest[section]["5"] if "gap" not in row
+                ]
+            else:
+                manifest[section][alias] = manifest[section].pop("5")
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "block-manifest.json"
+                path.write_text(json.dumps(manifest))
+                for flags in ([], ["--regen"]):
+                    with self.subTest(section=section, key=alias, flags=flags):
+                        regen = mock.Mock(return_value=True)
+                        grader = mock.Mock(return_value=({}, False))
+                        report = mock.MagicMock()
+                        ret, err = self.run_main(
+                            ["--klt", stub, *flags], MANIFEST=path, REPORT=report,
+                            regen_anchored_evidence=regen, run_grader=grader,
+                        )
+                        self.assertEqual(ret, 1)
+                        self.assertIn(f"{section}[{alias!r}]", err)
+                        regen.assert_not_called()
+                        grader.assert_not_called()
+                        report.write_text.assert_not_called()
 
     def test_main_regen_reaches_the_write_with_the_pinned_grader(self):
         pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]

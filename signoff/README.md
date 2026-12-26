@@ -644,10 +644,10 @@ weaker and the table above has to be corrected in the same commit.
 `spec_rows."5"` declares the fifteen rows that
 `evidence/inventory-testbenches.json` classifies `measured` or `derived`.
 The gate compares the declarations with the row classification used to build
-that inventory. Both gate modes reject missing, unexpected or duplicate IDs
-before grading or rewriting evidence. `evidence."5"` names the rows claimed
-for each citation. The pinned grader
-credits a named row when the envelope has a passing, limits-bearing
+that inventory. `evidence."5"` names the rows claimed for each citation.
+Both gate modes reject aliases such as `"5.analog"` or `"05"` before grading
+or rewriting evidence. They also reject missing, unexpected or duplicate row
+IDs. The pinned grader credits a named row when the envelope has a passing, limits-bearing
 measurement tagged with that row. For simulation reports it compares the
 manifest pin to the report's `provenance.input.content_hash`.
 `signoff/check.py` re-hashes the staged `body.spice` and every included
@@ -669,9 +669,10 @@ host settings can supply the original list in the citation's
 `host_ngspice_init` field.
 
 The gate matches the distinct coordinates in each report to the full process,
-temperature and supply grid, including the four passive corners and any
-additional temperature planes the experiment declares. Every requested
-output and published step measurement must have one finite reading per
+temperature and supply grid, including the four passive corners, the ratified
+2.97, 3.30 and 3.63 V rails, and any additional rails or temperature planes
+the experiment declares. Every requested output and published step
+measurement must have one finite reading per
 coordinate. Its limits and extrema must agree with the request and readings.
 For each limited measurement, the reported binding corner must have the
 recorded value and attain the smallest signed margin in the grid. Any tied

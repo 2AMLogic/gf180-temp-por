@@ -753,10 +753,11 @@ python3 sim/run_corners.py por-vth --envelope
 * A corner that misses a limit is a result: the report is kept and the command
   exits 1. A refused submit, a runner or PDK mismatch, or a missing, errored or
   valueless corner keeps nothing and exits 3. There is no local fallback.
-* An envelope must contain each coordinate of the experiment's full PVT
-  matrix exactly once. This includes all nine process corners, the three
-  rails and any additional manifest temperatures such as the 25 °C trim
-  reference. A dry run can still stage a subset.
+* By default, an envelope stages every coordinate of the full PVT matrix.
+  This includes all nine process corners, the ratified 2.97, 3.30 and
+  3.63 V rails, and any additional rails or temperatures in the manifest,
+  such as the 25 °C trim reference. Submission requires every coordinate
+  exactly once. Use axis overrides with a dry run to stage a subset.
 * The per-job ceiling warning klt prints is a serial worst case
   (`timeout x units`), not a runtime estimate.
 

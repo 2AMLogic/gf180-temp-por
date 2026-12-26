@@ -843,17 +843,36 @@ def _verify_cited_measurements(
             raise ValueError(f"{name} {failure['kind']}={failure['limit']:g}%: got {observed} over the PVT grid")
 
 
-def check_item5_rows(manifest_path: Path) -> bool:
-    """Require one declaration for every measured or derived testbench row."""
+def _is_item5_key(key: str) -> bool:
+    """Identify item 5 aliases, including the grader's numeric spec_rows keys."""
     try:
-        rows = json.loads(manifest_path.read_text()).get("spec_rows", {}).get("5", [])
+        return int(key.partition(".")[0]) == 5
+    except ValueError:
+        return False
+
+
+def check_item5_evidence(manifest_path: Path, root: Path = REPO_ROOT) -> bool:
+    """Validate the item 5 declarations and replay the cited simulation inputs."""
+    try:
+        manifest = json.loads(manifest_path.read_text())
+        spec_rows = manifest.get("spec_rows", {})
+        evidence = manifest["evidence"]
+        # This block grades item 5 through the bare key in both maps.
+        # Reject aliases so the grader and these checks see the same entries.
+        for field, section in (("spec_rows", spec_rows), ("evidence", evidence)):
+            if not isinstance(section, dict):
+                raise ValueError(f"{field} must be an object")
+            for key in section:
+                if key != "5" and _is_item5_key(key):
+                    raise ValueError(f'{field}[{key!r}] is unsupported. Use {field}["5"].')
+        rows = spec_rows.get("5", [])
         if not isinstance(rows, list):
             raise ValueError('spec_rows."5" must be a list')
         ids = [row["id"] for row in rows]
         if not all(isinstance(row_id, str) and row_id for row_id in ids):
             raise ValueError("row IDs must be nonempty strings")
     except (OSError, KeyError, ValueError, TypeError, AttributeError) as exc:
-        fail(f'item 5: unreadable spec_rows."5" ({exc})')
+        fail(f"{manifest_path}: invalid item 5 manifest ({exc})")
         return False
 
     # ROW_BASIS also builds the inventory, including during regeneration.
@@ -869,7 +888,9 @@ def check_item5_rows(manifest_path: Path) -> bool:
     for problem, row_ids in problems.items():
         if row_ids:
             fail(f'item 5 spec_rows."5": {problem} row IDs: {", ".join(sorted(row_ids))}')
-    return not any(problems.values())
+    if any(problems.values()):
+        return False
+    return check_sim_input_freshness(root, evidence.get("5", []))
 
 
 def _read_sim_evidence(path: Path) -> tuple[dict, str]:
@@ -916,14 +937,8 @@ def _verify_sim_report(
           f"at {len(indexed)} PVT coordinates")
 
 
-def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
+def check_sim_input_freshness(root: Path, entries: list | str | dict) -> bool:
     """Check all item 5 simulations, including source reports used only by models."""
-    manifest = root / "signoff" / "block-manifest.json"
-    try:
-        entries = json.loads(manifest.read_text())["evidence"].get("5", [])
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        fail(f"{manifest}: unreadable manifest ({exc})")
-        return False
     if not isinstance(entries, list):
         entries = [entries]
     verified = {}
@@ -1766,7 +1781,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.regen and not check_regen_grader(klt, observed):
         return 1
 
-    if not check_item5_rows(MANIFEST) or not check_sim_input_freshness():
+    if not check_item5_evidence(MANIFEST):
         return 1
     if args.regen and not regen_anchored_evidence():
         return 1

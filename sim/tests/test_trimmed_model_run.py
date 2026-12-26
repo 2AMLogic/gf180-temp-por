@@ -213,6 +213,26 @@ class BuildTests(unittest.TestCase):
                 result = bm.build(record, row)
                 self.assertEqual((json.dumps(result, indent=2) + "\n").encode(), path.read_bytes())
 
+    def test_both_models_record_all_fleet_jobs(self):
+        report = synthetic_report(lambda p, t, v: analyze_derived.K0 * (t + 273.15))
+        ids = ["klt-sim-first", "klt-sim-second"]
+        report["environment"]["remote"] = {
+            "job_ids": ids,
+            "fleet": [{"job_id": job_id, "runner_compatibility": "match"} for job_id in ids],
+        }
+        for row, count in ((bm.TRIM_ROW, 81), (bm.SUPPLY_ROW, 36)):
+            with self.subTest(row=row):
+                envelope, source = self.build(report, row)
+                self.assertEqual(envelope["status"], "pass")
+                self.assertEqual(envelope["corner_count"], count)
+                self.assertEqual(envelope["source_kind"], "klt sim envelope klt-sim-first, klt-sim-second")
+                self.assertEqual(envelope["provenance"]["input"]["content_hash"],
+                                 "sha256:" + hashlib.sha256(source.read_bytes()).hexdigest())
+
+        report["environment"]["remote"]["job_ids"] = ids[::-1]
+        with self.assertRaisesRegex(SystemExit, "job_ids differ from its fleet members"):
+            self.build(report)
+
     def test_the_envelope_cites_the_source_report_by_hash(self):
         envelope, report_path = self.build(synthetic_report(lambda p, t, v: 4.308842e-3 * (t + 273.15)))
         source = envelope["source"]

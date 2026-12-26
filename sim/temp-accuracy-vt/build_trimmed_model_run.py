@@ -25,6 +25,7 @@ REPO_ROOT = EXPERIMENT_DIR.parent.parent
 sys.path.insert(0, str(EXPERIMENT_DIR.parent))
 
 from harness import corners as _corners  # noqa: E402
+from harness import klt_batch  # noqa: E402
 
 sys.path.insert(0, str(EXPERIMENT_DIR))
 import analyze_derived  # noqa: E402
@@ -68,6 +69,10 @@ def build(record_id: str, row: str = TRIM_ROW) -> dict:
     report = json.loads(data)
     if report.get("status") != "pass":
         raise SystemExit(f"{report_path}: expected a passing fleet report")
+    try:
+        job_ids = klt_batch.archived_fleet_job_ids(report)
+    except klt_batch.BatchError as exc:
+        raise SystemExit(f"{report_path}: {exc}") from exc
     points = envelope_points(report)
     parsed = analyze_derived.parse_corner_ids(points)
 
@@ -129,7 +134,7 @@ def build(record_id: str, row: str = TRIM_ROW) -> dict:
         "status": "pass" if passing else "fail",
         "method": method,
         "source": rel,
-        "source_kind": f"klt sim envelope {report['environment']['remote']['job_id']}",
+        "source_kind": "klt sim envelope " + ", ".join(job_ids),
         "spec_row": row,
         "provenance": {
             "input": {

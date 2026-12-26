@@ -128,12 +128,11 @@ class Testbench:
 
     def required_grid(self) -> list[PvtPoint]:
         """The ratified corner-grid plus the experiment's additional axes."""
-        rails = supply_points(self.nominal_supply_v)
         experiment_rails = supply_points(self.nominal_supply_v, self.supply_tolerance)
         return build_grid(
             resolve_corners([DEFAULT_CORNER_SET, *self.corners]),
             sorted(set(DEFAULT_TEMPERATURES_C).union(self.temperatures_c)),
-            sorted(set(rails).union(experiment_rails)),
+            sorted(set(supply_points()).union(experiment_rails)),
         )
 
     def provenance(self) -> dict:

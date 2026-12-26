@@ -2205,6 +2205,12 @@ def _fleet_gate(report: dict, cfg: BatchConfig | None) -> tuple[str, list[dict]]
     return job_id, _models_lib_rows(jobs, client_hash, source, remedy)
 
 
+def archived_fleet_job_ids(report: dict) -> list[str]:
+    """Validate archived fleet provenance and return its member IDs in report order."""
+    _, jobs = _fleet_gate(report, cfg=None)
+    return [job["job_id"] for job in jobs]
+
+
 def _collect_group(
     units: Sequence[BatchUnit], report: dict, tolerate_absent: bool, cfg: BatchConfig
 ) -> list[UnitOutcome]:

@@ -2477,11 +2477,9 @@ class EnvelopeTests(BatchTestCase):
         }))
         self.records = self.root / "tb" / "records"
 
-    def envelope(self, *extra, full=True):
+    def envelope(self, *extra):
         args = cli.build_parser().parse_args([str(self.tb), "--envelope", *extra])
-        matrix = {"full": full, "missing": [] if full else ["temps"]}
         with mock.patch.object(cli, "find_pdk", return_value=self.pdk), \
-                mock.patch.object(cli.report, "matrix_conformance", return_value=matrix), \
                 contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()) as err:
             code = cli.cmd_envelope(args)
@@ -2498,11 +2496,11 @@ class EnvelopeTests(BatchTestCase):
         body = path.with_name("body.spice").read_text()
         self.assertEqual(body.splitlines()[1], f"* envelope request sha256: {digest}")
         corners = request["corners"]
-        self.assertEqual(corners["temperature_c"], [-40.0, 125.0])
+        self.assertEqual(corners["temperature_c"], [-40.0, 27.0, 125.0])
         self.assertEqual(corners["temperature_param"], "temp_c")
         self.assertEqual(
             len(corners["process"]) * len(corners["params"]["vdd_val"])
-            * len(corners["temperature_c"]), 2 * 3 * 2)
+            * len(corners["temperature_c"]), 81)
         self.assertNotIn("exclude", request)
         self.assertEqual(specs_of(request)["m_vout"],
                          ({"min": 1.0, "max": 2.0}, "por-vth-rise"))
@@ -2537,8 +2535,26 @@ class EnvelopeTests(BatchTestCase):
             klt_batch.check_envelope_input(report, body, json.dumps(request).encode())
 
     def test_a_subset_grid_is_not_recorded(self):
-        code, _ = self.envelope(full=False)
+        code, _ = self.envelope("--corner-set", "mos")
         self.assertEqual(code, cli.EXIT_ENVIRONMENT)
+        self.assertEqual(self.calls(), [])
+
+    def test_changed_nominal_adds_to_the_ratified_rails(self):
+        manifest = self.tb / "tb.json"
+        tb = json.loads(manifest.read_bytes())
+        tb.update(nominal_supply_v=3.0, corners=["full"], temperatures_c=[-40, 27, 125])
+        manifest.write_text(json.dumps(tb))
+
+        code, err = self.envelope("--supply", "3.0")
+        self.assertEqual(code, cli.EXIT_ENVIRONMENT)
+        self.assertIn("ff_-40c_2.97v", err)
+        self.assertEqual(self.calls(), [])
+
+        code, err = self.envelope("--emit-request", str(self.out))
+        self.assertEqual(code, cli.EXIT_OK, err)
+        path, = self.out.glob("requests/*/request.json")
+        request = json.loads(path.read_bytes())
+        self.assertEqual(request["corners"]["params"]["vdd_val"], [2.7, 2.97, 3.0, 3.3, 3.63])
         self.assertEqual(self.calls(), [])
 
     def test_a_sparse_or_uneven_grid_is_incompatible_not_truncated(self):
