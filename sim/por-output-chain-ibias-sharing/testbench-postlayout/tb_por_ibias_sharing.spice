@@ -4,7 +4,7 @@
 *   layout/postlayout/bias_core.spice  (sha256 bfec0a4ea1eb41d319a45de368a3f6baa89c2226ce5ec434730411ad5e255976)
 *   layout/postlayout/temp_core.spice  (sha256 22191b1f046816e03e29b286fa393b5340b446e8149e57076296b83b246095ea)
 *   layout/postlayout/por_comparator.spice  (sha256 ae2debcc92bdaf82efd98d4c4ff1c56b14cd8384ecdc5d129261292cdb3922c1)
-*   layout/postlayout/por_output_chain.spice  (sha256 50a1ffed1c582dc4e2cbe0d86f7b65da1a3cafe31ed83d9bb45819c915fc10a2)
+*   layout/postlayout/por_output_chain.spice  (sha256 4ed9cdf37446f1239ad21542ab82713c0270c2c1aff7d1b73f3c2de8d3e1e719)
 * Regenerate with:
 *   python3 sim/build_tb.py
 
@@ -1382,7 +1382,7 @@ Rvsubs_dctie VSS 0 1e+12
 *   One star per net: <net> is the hub, <net>__t<k> each device
 *   terminal on it, R<net>_t<k> the arm between them.
 *   klt 0.8.0, deck gf180mcu,
-*   GDS sha256 dca276b745b95d31...
+*   GDS sha256 4f8b77f1d1e5151c...
 * Net names are the schematic's, restored through klt lvs's own net
 *   correspondence -- match, 18/18 nets, every one paired.
 *

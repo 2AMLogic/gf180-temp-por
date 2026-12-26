@@ -59,6 +59,16 @@ class DrawnCellsKeepVia3OffEveryBottomPlate(unittest.TestCase):
                 self.assertFalse((metal4 & fuse).is_empty())
                 self.assertEqual(_offenders(b.cell, b._layer), 0)
 
+    def test_por_output_chain_bottom_plates_are_drawn_once(self):
+        b = bc.CellBuilder("por_output_chain")
+        bc.por_output_chain(b)
+        fuse = kdb.Region(b.cell.begin_shapes_rec(b._layer(bc.FUSETOP))).merged()
+        metal4 = kdb.Region(b.cell.begin_shapes_rec(b._layer(bc.METAL4)))
+        self.assertEqual(fuse.count(), 5)  # four XCTIM units and one XCDG
+        self.assertTrue((fuse - metal4).is_empty())
+        # min_wc=2 selects the area covered by at least two raw polygons.
+        self.assertTrue((fuse & metal4.merged(False, 2)).is_empty())
+
     def test_committed_streams_pass(self):
         # The streams the reports and the post-layout netlists are taken from.
         for name in ALL_CELLS:
@@ -139,7 +149,9 @@ class BottomPlateContactPlacement(unittest.TestCase):
 
     def _tab(self, tab_x=15.0):
         b = bc.CellBuilder("tab")
-        return b, bc._mim_bottom_tab(b, self.PLATE, tab_x)
+        bc._mim_cap(b, *self.PLATE[1:])
+        bc._mim_bottom_tab(b, self.PLATE, tab_x)
+        return b
 
     def _region(self, b, spec):
         return kdb.Region(b.cell.begin_shapes_rec(b._layer(spec))).merged()
@@ -148,24 +160,18 @@ class BottomPlateContactPlacement(unittest.TestCase):
         # MIMTM.5 asks 0.4 um between the top plate and a via that connects
         # the bottom plate, and the tab encloses the via by 0.4 um on every
         # side that is not the plate (MIMTM.2's figure).
-        b, (x, y) = self._tab()
-        half = bc.VIA_SIDE_UM / 2.0
-        via = kdb.DBox(x - half, y - half, x + half, y + half)
-        # The via stays clear of the top plate grown by the rule's 0.4 um.
-        fuse = self._region(b, bc.FUSETOP).sized(400)
-        self.assertTrue(kdb.Region(via.to_itype(b.layout.dbu)).overlapping(fuse).is_empty())
-        tab = self._region(b, bc.METAL4).bbox().to_dtype(b.layout.dbu)
-        for side in (via.left - tab.left, tab.right - via.right, via.bottom - tab.bottom):
-            self.assertGreaterEqual(side, 0.4)
-        via_region = kdb.Region(via.to_itype(b.layout.dbu))
-        self.assertEqual(self._region(b, bc.VIA4).inside(via_region).count(), 1)
-        self.assertEqual(
-            self._region(b, bc.VIA4).inside(self._region(b, bc.METAL5)).count(), 1
-        )
+        b = self._tab()
+        via = self._region(b, bc.VIA4)
+        fuse = self._region(b, bc.FUSETOP)
+        self.assertEqual(via.count(), 1)
+        self.assertEqual(fuse.count(), 1)
+        clearance = round(0.4 / b.layout.dbu)
+        self.assertTrue((via & fuse.sized(clearance)).is_empty())
+        self.assertTrue((via.sized(clearance) - self._region(b, bc.METAL4)).is_empty())
+        self.assertTrue((via - self._region(b, bc.METAL5)).is_empty())
 
     def test_the_tab_is_one_metal4_polygon_with_the_plate(self):
-        b, _ = self._tab()
-        bc._mim_cap(b, *self.PLATE[1:])
+        b = self._tab()
         self.assertEqual(self._region(b, bc.METAL4).count(), 1)
 
     def test_a_tab_outside_its_top_plate_is_refused(self):

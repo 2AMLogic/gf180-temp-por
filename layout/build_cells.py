@@ -817,7 +817,9 @@ MIM_TAB_TOP_UM = 0.3
 MIM_TAB_UM = VIA_SIDE_UM + 2 * MIM_BOT_VIA_CLEAR_UM
 
 
-def _mim_cap(b: CellBuilder, x0: float, y0: float, w: float, h: float) -> None:
+def _mim_cap(
+    b: CellBuilder, x0: float, y0: float, w: float, h: float, *, shared_bottom: bool = False
+) -> None:
     """One drawn MiM capacitor with its lower-left top-plate corner at x0, y0.
 
     Three coincident rectangles on ``FuseTop`` + ``CAP_MK`` + ``MIM_L_MK`` --
@@ -827,12 +829,14 @@ def _mim_cap(b: CellBuilder, x0: float, y0: float, w: float, h: float) -> None:
     :data:`MIM_ENCLOSURE_UM` on every side. The extracted capacitance is the two
     plates' overlap area times the deck's 2.0 fF/um^2, i.e. ``w * h`` exactly,
     which is what ``lvs_reference.build_cap_cards`` puts in the reference.
+    For units with a shared bottom plate the caller draws the column's Metal4 once.
     """
     b.box(FUSETOP, x0, y0, x0 + w, y0 + h)
     b.box(CAP_MK, x0, y0, x0 + w, y0 + h)
     b.box(MIM_L_MK, x0, y0, x0 + w, y0 + h)
-    edge = MIM_ENCLOSURE_UM
-    b.box(METAL4, x0 - edge, y0 - edge, x0 + w + edge, y0 + h + edge)
+    if not shared_bottom:
+        edge = MIM_ENCLOSURE_UM
+        b.box(METAL4, x0 - edge, y0 - edge, x0 + w + edge, y0 + h + edge)
 
 
 def _mim_tab_via_y(fuse_y0: float) -> float:
@@ -870,9 +874,8 @@ def _mim_bottom_tab(b: CellBuilder, plate: tuple, tab_x: float) -> tuple[float, 
     return (tab_x, via_y)
 
 
-def _mim_share_bottom_plates(b: CellBuilder, plates: list[tuple]) -> None:
-    """Join the bottom plates of every multi-row array in ``plates`` into one
-    ``Metal4`` plate per column.
+def _draw_shared_bottom_plates(b: CellBuilder, plates: list[tuple]) -> None:
+    """Draw one shared Metal4 bottom plate for each column of a single card.
 
     DRM rule ``MIMTM.11`` lets units on a common node share a bottom plate, and
     the units of a column already share one node (they are one card). Each
@@ -887,8 +890,6 @@ def _mim_share_bottom_plates(b: CellBuilder, plates: list[tuple]) -> None:
         _name, x, _y, w, _h = plate
         columns.setdefault((x, w), []).append(plate)
     for (x, w), units in columns.items():
-        if len(units) < 2:
-            continue
         b.box(
             METAL4,
             x - MIM_ENCLOSURE_UM,
@@ -2809,13 +2810,13 @@ def por_output_chain(b: CellBuilder) -> None:
     _draw_guard_ring(b, gx0, gy0, gx1, gy1)
 
     # --- MiM caps: drawn, not reserved (#92) -------------------------------
-    for _name, x, y, w, h in mim_plates:
-        _mim_cap(b, x, y, w, h)
+    for name, x, y, w, h in mim_plates:
+        _mim_cap(b, x, y, w, h, shared_bottom=(name == "XCTIM"))
     # ``XCTIM``'s two rows share a bottom plate per column (DRM ``MIMTM.11``):
     # the gap between the rows is narrower than a second row's own tab plus
     # its ``MIMTM.1`` clearance, so each column connects once, from its lower
     # unit.
-    _mim_share_bottom_plates(b, [p for p in mim_plates if p[0] == "XCTIM"])
+    _draw_shared_bottom_plates(b, [p for p in mim_plates if p[0] == "XCTIM"])
 
     # --- MiM plate routing (#264) -------------------------------------------
     # Both cards' plates, connected to the schematic nodes their golden cards

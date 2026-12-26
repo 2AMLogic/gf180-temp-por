@@ -9,7 +9,7 @@ artifacts. `klt drc`'s curated deck reports the same bytes `clean`.
 
 | | |
 |---|---|
-| Layout | `layout/cells/temp_por_top.gds`, sha256 `d4d7377b4c6021564376bdf031e77aee328720da67e5c850335b97c4a7081145` |
+| Layout | `layout/cells/temp_por_top.gds`, sha256 `e1197af320381b92ab5f1c750c2d9fd9817db9c964028fbf10ae17fac8dcc19c` |
 | Deck | `gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc`, open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (DR-032) |
 | Engine | KLayout application 0.30.12, driven by `klt` 0.8.0 (`--engine klayout`) |
 | Deck options | `variant=gf180mcuD decks=all threads=2` (deck defaults otherwise: `run_mode=deep`, 5LM, 11K top metal, MiM option B) |
