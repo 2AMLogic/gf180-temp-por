@@ -14,8 +14,8 @@
   "bbox_area_um2": 575086.25,
   "bbox_area_mm2": 0.57508625,
   "aspect_ratio": 1.5842323651452281,
-  "drawn_area_um2": 139866.7296,
-  "utilization": 0.24321000476015553,
+  "drawn_area_um2": 139866.9171,
+  "utilization": 0.24321033079820634,
   "tight_bbox_um": {
     "left": -44.25,
     "bottom": -394.25,
@@ -32,8 +32,8 @@
     "bottom": 0.0,
     "top": 100.417
   },
-  "whitespace_area_um2": 435219.52040000004,
-  "whitespace_fraction": 0.7567899952398445,
+  "whitespace_area_um2": 435219.33290000004,
+  "whitespace_fraction": 0.7567896692017937,
   "whitespace_grid": {
     "cols": 40,
     "rows": 25,
@@ -2471,8 +2471,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.7935119091814391,
-        "whitespace_fraction": 0.2064880908185609
+        "covered_fraction": 0.7936205862545586,
+        "whitespace_fraction": 0.20637941374544144
       },
       {
         "row": 4,
@@ -2485,8 +2485,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.8438864277637406,
-        "whitespace_fraction": 0.15611357223625943
+        "covered_fraction": 0.84399510483686,
+        "whitespace_fraction": 0.15600489516313998
       },
       {
         "row": 4,
@@ -10269,8 +10269,8 @@
           "width": 23.863,
           "height": 24.1
         },
-        "covered_fraction": 0.7424147315337222,
-        "whitespace_fraction": 0.25758526846627783
+        "covered_fraction": 0.7425234086068416,
+        "whitespace_fraction": 0.25747659139315837
       },
       {
         "row": 18,
@@ -14062,8 +14062,8 @@
         "width": 303.53000000000003,
         "height": 278.2
       },
-      "area_um2": 63628.739,
-      "fill_fraction": 0.7535196269403515
+      "area_um2": 63628.6765,
+      "fill_fraction": 0.7535188867877503
     },
     {
       "bbox_um": {
@@ -14179,8 +14179,8 @@
         "height": 286.2
       },
       "bbox_area_um2": 125098.02,
-      "drawn_area_um2": 31430.84,
-      "utilization": 0.25124970003522035
+      "drawn_area_um2": 31430.965,
+      "utilization": 0.2512506992516748
     },
     {
       "name": "temp_por_top_por_comparator",
@@ -14221,8 +14221,8 @@
         "height": 213.005
       },
       "bbox_area_um2": 121253.09625,
-      "drawn_area_um2": 30989.6124,
-      "utilization": 0.25557790570646977
+      "drawn_area_um2": 30989.6749,
+      "utilization": 0.2555784211572247
     }
   ],
   "row_utilization": null,
@@ -14236,11 +14236,11 @@
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.14",
+    "klayout_version": "0.30.12",
     "pdk": null,
     "deck": null,
     "input": {
-      "content_hash": "sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9",
+      "content_hash": "sha256:bfb6fb5d253f9676be5e429d586e044cc5034a00c1d55e4e61ea352d16d6a13b",
       "role": "layout"
     }
   }

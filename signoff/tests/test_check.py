@@ -32,6 +32,17 @@ REPORT = "layout/reports/temp_por_top/erc_supply.json"
 MANIFEST = "signoff/block-manifest.json"
 
 
+class LayoutCitationTest(unittest.TestCase):
+    def test_signoff_table_quotes_current_gds(self):
+        digest = check.sha256_file(REPO_ROOT / GDS)
+        verdict = (SIGNOFF_DIR / "README.md").read_text().split("## The current verdict", 1)[1]
+        table = verdict.split("## ", 1)[0].splitlines()
+        for item in (2, 3, 11):
+            with self.subTest(item=item):
+                row, = (line for line in table if line.startswith(f"| {item} |"))
+                self.assertIn(f"`{digest[:15]}…`", row)
+
+
 class ErcFreshnessTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())

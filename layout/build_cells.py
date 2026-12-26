@@ -882,6 +882,12 @@ def _mim_block(
 #: `VIA_SIDE_UM` via it always carries centred, so a future deck's
 #: ``metalN.enclosing.viaN`` (0.01 um, not live yet) is cleared too without
 #: needing to know that check exists.
+#: The pinned deck holds Metal5 to 0.28 um because it models only the 6K
+#: MetalTop, on a `53/0` layer this stack does not draw. Metal5 *is* the top
+#: metal here (11K), and the PDK's own deck holds it to 0.44 um width and
+#: 0.46 um spacing (`MT.1`, `MT.2a`; `make native-drc`). A 0.5 um straight
+#: run or filled L (:func:`_cap_wire`, #855) has 0.06 um of width margin.
+#: Spacing depends on the gap between metal edges.
 CAP_ROUTE_W_UM = 0.5
 #: Side of the free-standing Metal4 "escape island" a MiM top plate's route
 #: lands its second Via4 on (see :data:`VIA4`'s docstring), square. Every
@@ -925,6 +931,13 @@ def _cap_wire(
     below and ``temp_core``'s field routing alike are short chains of these,
     one per metal level, so a via at either end always lands inside the wire
     that carries it rather than needing its own separate pad.
+
+    The L's corner is a ``width``-square of its own, filling the outside of
+    the bend (#855). Two legs that each stop at the other's centreline
+    overlap in only a ``(width / 2)`` square, and a width rule measures the
+    concave corner across that square's diagonal: 0.354 um at
+    :data:`CAP_ROUTE_W_UM`, under the 0.44 um the PDK's deck holds Metal5
+    to (see :data:`CAP_ROUTE_W_UM`). Every L this file drew was on Metal5.
     """
     half = width / 2.0
     if x0 == x1 and y0 == y1:
@@ -936,6 +949,7 @@ def _cap_wire(
     else:
         b.box(spec, x0 - half, min(y0, y1), x0 + half, max(y0, y1))
         b.box(spec, min(x0, x1), y1 - half, max(x0, x1), y1 + half)
+        b.box(spec, x0 - half, y1 - half, x0 + half, y1 + half)
 
 
 def _cap_pad(b: CellBuilder, spec, x: float, y: float, size: float = CAP_ROUTE_W_UM) -> None:
