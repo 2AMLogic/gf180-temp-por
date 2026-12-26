@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """``sim/temp-accuracy-vt/build_trimmed_model_run.py`` -- the `model-run`
-envelope producer for ``temp-accuracy-trimmed``.
+envelope producer for gain trim and supply sensitivity.
 
 The envelope is graded by ``klt signoff`` like a ``klt sim`` report: every
 ``corners[]`` entry must carry its own ``pass``, and the one measurement must
@@ -13,6 +13,7 @@ model over a synthetic envelope report, and the fail path.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import sys
@@ -51,8 +52,12 @@ def synthetic_report(vptat_of) -> dict:
                 cid = klt_corner_id(process, temp, vdd)
                 pts.append({
                     "corner_id": cid,
+                    "process": "+".join(corners.CORNERS[process].sections),
+                    "temperature_c": temp,
+                    "params": {"temp_c": temp, "vdd_val": vdd},
+                    "status": "pass",
                     "measurements": [
-                        {"name": "s1.raw_m_vptat_v", "value": vptat_of(process, temp, vdd)},
+                        {"name": "s1.raw_m_vptat_v", "status": "pass", "value": vptat_of(process, temp, vdd)},
                         {"name": "s1.raw_m_vctat_v", "value": 0.65},
                     ],
                 })
@@ -65,31 +70,24 @@ def synthetic_report(vptat_of) -> dict:
     }
 
 
-class CornerIdTests(unittest.TestCase):
-    def test_every_bundle_maps_to_the_harness_corner_id(self):
-        for process in corners.CORNER_SETS["full"]:
-            for temp in (-40, 25, 125):
-                for vdd, spelled in ((2.97, "2.97"), (3.3, "3.30"), (3.63, "3.63")):
-                    with self.subTest(process=process, temp=temp, vdd=vdd):
-                        self.assertEqual(
-                            bm.harness_corner_id(klt_corner_id(process, temp, vdd)),
-                            f"{process}_{temp}c_{spelled}v",
-                        )
-
-    def test_an_unknown_shape_is_refused(self):
-        self.assertIsNone(bm.harness_corner_id("tt/novdd/27C"))
-        self.assertIsNone(bm.harness_corner_id("typical+nope/novdd/27C/params:temp_c=27,vdd_val=3.3"))
-
-
 class BuildTests(unittest.TestCase):
-    def build(self, report: dict):
-        tmp = Path(tempfile.mkdtemp())
+    def build(self, report: dict, row: str = bm.TRIM_ROW):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        tmp = Path(directory.name)
         records = tmp / "records"
         (records / f"{RECORD_ID}-envelope").mkdir(parents=True)
         (records / f"{RECORD_ID}-envelope" / "report.json").write_text(json.dumps(report))
         with mock.patch.object(bm, "RECORDS_DIR", records), \
              mock.patch.object(bm, "REPO_ROOT", tmp):
-            return bm.build(RECORD_ID), records / f"{RECORD_ID}-envelope" / "report.json"
+            return bm.build(RECORD_ID, row), records / f"{RECORD_ID}-envelope" / "report.json"
+
+    def test_equivalent_supply_spelling_identifies_the_same_point(self):
+        key = klt_corner_id("tt", 25, 3.30)
+        self.assertEqual(bm.harness_corner_id(key), "tt_25c_3.30v")
+        self.assertEqual(bm.harness_corner_id(key + "0"), "tt_25c_3.30v")
+        self.assertIsNone(bm.harness_corner_id(key + "1"))
+        self.assertIsNone(bm.harness_corner_id(key.replace("temp_c=25", "temp_c=27")))
 
     def test_the_envelope_agrees_with_analyze_derived_point_by_point(self):
         def vptat_of(process, temp, vdd):
@@ -149,38 +147,71 @@ class BuildTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.build(report)
 
-    def test_a_record_with_committed_logs_is_the_fallback_source(self):
-        vptat_of = lambda p, t, v: 4.308842e-3 * (t + 273.15)  # noqa: E731
-        tmp = Path(tempfile.mkdtemp())
-        records = tmp / "records"
-        records.mkdir()
-        derived = records / f"{RECORD_ID}-derived.md"
-        derived.write_text("# derived record\n")
-        log_dir = tmp / "corners" / RECORD_ID
-        log_dir.mkdir(parents=True)
-        with mock.patch.object(bm, "RECORDS_DIR", records), \
-             mock.patch.object(bm, "REPO_ROOT", tmp), \
-             mock.patch.object(analyze_derived, "CORNERS_DIR", tmp / "corners"), \
-             mock.patch.object(bm, "log_points", return_value=bm.envelope_points(synthetic_report(vptat_of))) as lp:
-            envelope = bm.build(RECORD_ID)
-        lp.assert_called_once_with(RECORD_ID)
-        self.assertEqual(envelope["source_kind"], "committed raw logs")
-        self.assertEqual(envelope["provenance"]["input"]["content_hash"], bm._sha256(derived))
-        self.assertEqual(envelope["status"], "pass")
+    def test_missing_binding_point_or_trim_reference_is_refused(self):
+        for temp in (125, 25):
+            with self.subTest(temp=temp):
+                report = synthetic_report(lambda p, t, v: 1.0)
+                key = klt_corner_id("res_ff", temp, 3.63)
+                report["corners"] = [c for c in report["corners"] if c["corner_id"] != key]
+                report["corner_count"] = len(report["corners"])
+                with self.assertRaisesRegex(SystemExit, f"res_ff_{temp}c_3.63v"):
+                    self.build(report)
 
-    def test_a_record_with_neither_source_is_refused(self):
-        tmp = Path(tempfile.mkdtemp())
-        with mock.patch.object(bm, "RECORDS_DIR", tmp / "records"), \
-             mock.patch.object(bm, "REPO_ROOT", tmp):
-            (tmp / "records").mkdir()
-            with self.assertRaises(SystemExit):
-                bm.build(RECORD_ID)
+    def test_replacing_a_corner_with_a_duplicate_is_refused_even_with_108_entries(self):
+        report = synthetic_report(lambda p, t, v: 1.0)
+        report["corners"][-1] = report["corners"][0]
+        with self.assertRaisesRegex(SystemExit, "duplicate corner"):
+            self.build(report)
+
+    def test_off_grid_and_inconsistent_coordinates_are_refused(self):
+        report = synthetic_report(lambda p, t, v: 1.0)
+        corner = report["corners"][0]
+        corner["params"]["vdd_val"] = 2.971  # used to round to the valid 2.97 V ID
+        with self.assertRaisesRegex(SystemExit, "coordinates disagree"):
+            self.build(report)
+        corner["corner_id"] = klt_corner_id("tt", -40, 2.971)
+        with self.assertRaisesRegex(SystemExit, "unexpected corner"):
+            self.build(report)
+
+    def test_local_logs_and_markdown_cannot_supply_model_provenance(self):
+        # This real record has both the 108 legacy logs and the Markdown derivation.
+        with self.assertRaisesRegex(SystemExit, "committed fleet report is required"):
+            bm.build("20260801-121458-660d016")
+
+    def test_opposite_rail_shifts_fail_the_full_window(self):
+        def vptat_of(process, temp, vdd):
+            shift = 0.0
+            if process == "ss" and temp == 125:
+                shift = {2.97: -0.20, 3.3: 0, 3.63: 0.20}[vdd]
+            return analyze_derived.K0 * (temp + 273.15 + shift)
+
+        envelope, _ = self.build(synthetic_report(vptat_of), bm.SUPPLY_ROW)
+        self.assertEqual(envelope["corner_count"], 36)
+        self.assertEqual(envelope["status"], "fail")
+        (m,) = envelope["measurements"]
+        self.assertEqual(m["status"], "fail")
+        self.assertEqual(m["spec_row"], "temp-supply-sensitivity")
+        self.assertEqual(m["limits"], {"max": 0.33})
+        self.assertEqual(m["worst_case"]["corner_id"], "ss_125c")
+        self.assertAlmostEqual(m["worst_case"]["value"], 0.40)
+        self.assertAlmostEqual(m["worst_case"]["margin"], -0.07)
+        failed = [c for c in envelope["corners"] if c["status"] == "fail"]
+        self.assertEqual([c["corner_id"] for c in failed], ["ss_125c"])
+
+    def test_committed_model_runs_reproduce_from_fleet_bytes(self):
+        for row in (bm.TRIM_ROW, bm.SUPPLY_ROW):
+            with self.subTest(row=row):
+                path = bm.MODEL_DIR / f"{row}.model-run.json"
+                committed = json.loads(path.read_bytes())
+                record = Path(committed["source"]).parent.name.removesuffix("-envelope")
+                result = bm.build(record, row)
+                self.assertEqual((json.dumps(result, indent=2) + "\n").encode(), path.read_bytes())
 
     def test_the_envelope_cites_the_source_report_by_hash(self):
         envelope, report_path = self.build(synthetic_report(lambda p, t, v: 4.308842e-3 * (t + 273.15)))
         source = envelope["source"]
         self.assertEqual(envelope["provenance"]["input"]["path"], {"path": source, "scope": "repo"})
-        self.assertEqual(envelope["provenance"]["input"]["content_hash"], bm._sha256(report_path))
+        self.assertEqual(envelope["provenance"]["input"]["content_hash"], "sha256:" + hashlib.sha256(report_path.read_bytes()).hexdigest())
         self.assertEqual(report_path.name, "report.json")
         self.assertIn("analyze_derived.py", envelope["method"])
 

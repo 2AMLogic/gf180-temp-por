@@ -3,7 +3,7 @@
 the prose-count guard that keeps the T1 verdict out of hand-written prose,
 and quoted LVS counts policed against the committed reports.
 
-No klt/PDK needed.
+The citation-removal control runs when klt is available. No PDK needed.
 
     python3 -m unittest discover -s signoff/tests -t signoff/tests
 """
@@ -11,6 +11,7 @@ No klt/PDK needed.
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import json
 import shutil
@@ -653,6 +654,99 @@ class CitationHashDriftTest(unittest.TestCase):
     def test_matching_hashes_pass(self):
         ok, _ = self.run_drift(self.report("sha256:aa"), self.report("sha256:aa"))
         self.assertTrue(ok)
+
+
+class Item5CoverageTest(unittest.TestCase):
+    def test_row_drift_fails_with_the_same_partial_verdict(self):
+        committed = json.loads(check.REPORT.read_bytes())
+        for field, value in (
+            ("uncovered_rows", ["test-row"]),
+            ("row_sources", {"test-row": "asserted"}),
+            ("declared_gaps", [{"id": "test-row", "gap": "unmeasured"}]),
+            ("failed_rows", ["test-row"]),
+        ):
+            with self.subTest(field=field):
+                graded = copy.deepcopy(committed)
+                item = next(item for item in graded["items"] if item["id"] == 5)
+                coverage = item["row_coverage"] if "row_coverage" in item else item["detail"]
+                coverage[field] = value
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertFalse(check.check_drift(graded))
+                self.assertIn(field, err.getvalue())
+
+    @unittest.skipUnless(shutil.which("klt"), "requires the signoff grader")
+    def test_removing_a_sole_citation_fails_drift(self):
+        for row in ("por-ramp-rate", "temp-supply-sensitivity"):
+            with self.subTest(row=row):
+                manifest = json.loads(check.MANIFEST.read_bytes())
+                entries = manifest["evidence"]["5"]
+                entries.remove(next(entry for entry in entries if entry["rows"] == [row]))
+                with tempfile.NamedTemporaryFile(mode="w", suffix=".json", dir=SIGNOFF_DIR) as handle:
+                    json.dump(manifest, handle)
+                    handle.flush()
+                    with mock.patch.object(check, "MANIFEST", Path(handle.name)):
+                        report, ran = check.run_grader()
+                self.assertTrue(ran)
+                item = next(item for item in report["items"] if item["id"] == 5)
+                self.assertEqual((item["status"], item["reason"]), ("unmet", "partial_coverage"))
+                self.assertIn(row, item["detail"]["uncovered_rows"])
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertFalse(check.check_drift(report))
+                self.assertIn("uncovered_rows", err.getvalue())
+                self.assertIn(row, err.getvalue())
+
+
+class SimInputFreshnessTest(unittest.TestCase):
+    """Exercise the same cited closure and byte mutations as the signoff gate."""
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        entry = next(e for e in manifest["evidence"]["5"] if e["rows"] == ["por-ramp-rate"])
+        (self.root / MANIFEST).parent.mkdir()
+        (self.root / MANIFEST).write_text(json.dumps({"evidence": {"5": [entry]}}))
+        self.report_path = self.root / entry["file"]
+        self.report_path.parent.mkdir(parents=True)
+        self.report = json.loads((REPO_ROOT / entry["file"]).read_bytes())
+        self.report_path.write_text(json.dumps(self.report))
+        self.closure = self.report["environment"]["netlist_closure"]
+        for member in self.closure:
+            path = self.root / member["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO_ROOT / member["path"], path)
+
+    def run_check(self):
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            ok = check.check_sim_input_freshness(self.root)
+        return ok, err.getvalue()
+
+    def test_each_recorded_input_is_bound(self):
+        self.assertEqual(self.run_check(), (True, ""))
+        for member in self.closure:
+            with self.subTest(path=member["path"]):
+                path = self.root / member["path"]
+                original = path.read_bytes()
+                path.write_bytes(original + b"\n")
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn(member["path"], err)
+                path.write_bytes(original)
+
+    def test_included_testbench_cannot_be_dropped_from_closure(self):
+        top = self.report["netlist"]["path"]
+        self.closure[:] = [e for e in self.closure if e["path"] == top]
+        self.report_path.write_text(json.dumps(self.report))
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("missing from netlist closure", err)
+
+    def test_missing_deck_is_refused(self):
+        (self.root / self.report["netlist"]["path"]).unlink()
+        self.assertFalse(self.run_check()[0])
 
 
 class GraderSelectionTest(unittest.TestCase):

@@ -1,0 +1,297 @@
+{
+  "schema_version": 1,
+  "kind": "model-run",
+  "status": "pass",
+  "method": "sim/temp-accuracy-vt/analyze_derived.py derive_supply_window: for each (process, temperature), divide the span of the three recorded PTAT voltages at 2.97, 3.30 and 3.63 V by the nominal PTAT slope K0.",
+  "source": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
+  "source_kind": "klt sim envelope klt-sim-3828f9139054",
+  "spec_row": "temp-supply-sensitivity",
+  "provenance": {
+    "input": {
+      "path": {
+        "path": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
+        "scope": "repo"
+      },
+      "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205"
+    }
+  },
+  "measurements": [
+    {
+      "name": "m_terr_supply_pp_c",
+      "limits": {
+        "max": 0.33
+      },
+      "unit": "C",
+      "spec_row": "temp-supply-sensitivity",
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "res_ss_125c",
+        "value": 0.12161040019568341,
+        "margin": 0.2083895998043166
+      },
+      "min": {
+        "corner_id": "res_ff_-40c",
+        "value": 0.019494796977928868
+      },
+      "max": {
+        "corner_id": "res_ss_125c",
+        "value": 0.12161040019568341
+      }
+    }
+  ],
+  "corner_count": 36,
+  "corners": [
+    {
+      "corner_id": "bjt_ff_-40c",
+      "status": "pass",
+      "value": 0.022743929807626625,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "bjt_ff_25c",
+      "status": "pass",
+      "value": 0.05871647185022304,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "bjt_ff_27c",
+      "status": "pass",
+      "value": 0.05987687643219905,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "bjt_ff_125c",
+      "status": "pass",
+      "value": 0.10698930246224965,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "bjt_ss_-40c",
+      "status": "pass",
+      "value": 0.022511848891190192,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "bjt_ss_25c",
+      "status": "pass",
+      "value": 0.05941271459942926,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "bjt_ss_27c",
+      "status": "pass",
+      "value": 0.060573119181405274,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "bjt_ss_125c",
+      "status": "pass",
+      "value": 0.11023843529189586,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "ff_-40c",
+      "status": "pass",
+      "value": 0.02088728247639285,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "ff_25c",
+      "status": "pass",
+      "value": 0.05268236802370038,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "ff_27c",
+      "status": "pass",
+      "value": 0.053610691689343036,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "ff_125c",
+      "status": "pass",
+      "value": 0.09236820472881588,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "fs_-40c",
+      "status": "pass",
+      "value": 0.022511848891190192,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "fs_25c",
+      "status": "pass",
+      "value": 0.05848439093378661,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "fs_27c",
+      "status": "pass",
+      "value": 0.059644795515814156,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "fs_125c",
+      "status": "pass",
+      "value": 0.10861386887709852,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "res_ff_-40c",
+      "status": "pass",
+      "value": 0.019494796977928868,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "res_ff_25c",
+      "status": "pass",
+      "value": 0.04943323519405416,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "res_ff_27c",
+      "status": "pass",
+      "value": 0.05036155885964528,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "res_ff_125c",
+      "status": "pass",
+      "value": 0.08401329173823813,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "res_ss_-40c",
+      "status": "pass",
+      "value": 0.024832658055245295,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "res_ss_25c",
+      "status": "pass",
+      "value": 0.06451849476030926,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "res_ss_27c",
+      "status": "pass",
+      "value": 0.06567889934233681,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "res_ss_125c",
+      "status": "pass",
+      "value": 0.12161040019568341,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "sf_-40c",
+      "status": "pass",
+      "value": 0.022976010723959987,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "sf_25c",
+      "status": "pass",
+      "value": 0.060805200097841704,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "sf_27c",
+      "status": "pass",
+      "value": 0.06196560467986926,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "sf_125c",
+      "status": "pass",
+      "value": 0.11371964903797852,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "ss_-40c",
+      "status": "pass",
+      "value": 0.02390433438960264,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "ss_25c",
+      "status": "pass",
+      "value": 0.0633580901782817,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "ss_27c",
+      "status": "pass",
+      "value": 0.06475057567669415,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "ss_125c",
+      "status": "pass",
+      "value": 0.12091415744647718,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "tt_-40c",
+      "status": "pass",
+      "value": 0.022511848891190192,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "tt_25c",
+      "status": "pass",
+      "value": 0.05918063368299283,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "tt_27c",
+      "status": "pass",
+      "value": 0.06010895734863548,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    },
+    {
+      "corner_id": "tt_125c",
+      "status": "pass",
+      "value": 0.1083817879606621,
+      "lo_at": "2.97",
+      "hi_at": "3.63"
+    }
+  ]
+}

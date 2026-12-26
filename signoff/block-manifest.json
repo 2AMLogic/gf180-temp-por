@@ -30,7 +30,7 @@
     },
     "9": {
       "file": "signoff/evidence/t1-item-9-testbenches.json",
-      "content_hash": "sha256:3a35c21edafd4a2357ab7509a527fcaf4f33f62d99d4b4f0e8efb82c30717471"
+      "content_hash": "sha256:22d61ad5d6bb66ce9236128119a67facacf6cd8cd0ee445d7f9f470c05579303"
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",
@@ -89,7 +89,6 @@
           "por-iq",
           "temp-accuracy-untrimmed",
           "temp-iq",
-          "temp-supply-sensitivity",
           "temp-vt-transfer"
         ]
       },
@@ -98,6 +97,13 @@
         "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
         "rows": [
           "temp-accuracy-trimmed"
+        ]
+      },
+      {
+        "file": "signoff/evidence/model-run/temp-supply-sensitivity.model-run.json",
+        "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
+        "rows": [
+          "temp-supply-sensitivity"
         ]
       }
     ]

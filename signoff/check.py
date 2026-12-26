@@ -12,10 +12,8 @@ manifest that cites `layout/reports/temp_por_top/drc.json` is a claim about
 claim moving with it, the committed verdict is a statement about a tree that
 no longer exists.
 
-This script is what stops that. It re-runs the grader and refuses to pass on
-any drift between what is committed and what the current tree actually
-grades to. Ten distinct checks, because `klt signoff` alone cannot cover
-all of them (see signoff/README.md, "What the grader cannot check"):
+This script is what stops that. It re-runs the grader and checks the
+committed evidence and verdict against the current tree (see signoff/README.md, "What the grader cannot check"):
 
 1. **Hand-rolled evidence is self-consistent.** A generic evidence envelope
    (`"kind": "generic"`) is written by hand, and so is the `content_hash`
@@ -36,7 +34,7 @@ all of them (see signoff/README.md, "What the grader cannot check"):
    a correct result. Exit 1/2 mean the manifest or the tiers doc is
    malformed, which is a real failure.
 4. **The committed report still matches the rendered one.** Compared on a
-   normalized projection (per-item `status`/`reason`, counts, tier), so a
+   normalized projection (per-item `status`/`reason`, item 5 row coverage, counts, tier), so a
    `klt` release that merely adds a field does not trip it -- but a citation
    going stale, a check starting to fail, or the T1 checklist itself growing
    an item all do.
@@ -83,6 +81,9 @@ all of them (see signoff/README.md, "What the grader cannot check"):
    was no longer in the tree. `check_pex_input_freshness` re-hashes the GDS
    the report names and requires the manifest's `evidence["7"]` pin to agree
    with the report's own recorded hash.
+
+11. **Item 5's simulation reports still describe the committed decks.**
+   Re-hash the staged netlist and each repo input in its recorded closure.
 
 Pure stdlib; no PDK, no xschem, no ngspice. Only `klt` on PATH
 (or `--klt EXE` / `--klt-pin`).
@@ -536,6 +537,78 @@ def check_lvs_prose_counts(root: Path = REPO_ROOT) -> bool:
                 f"ok   {doc_rel}: {quotes} quoted LVS counts match their bound "
                 f"reports ({shielded} allowlisted historical)"
             )
+    return ok
+
+
+def _repo_input(root: Path, descriptor: dict) -> Path:
+    """Resolve a report's repo-scoped input under the checkout."""
+    if not isinstance(descriptor, dict) or descriptor.get("scope") != "repo":
+        raise ValueError(f"expected a repo-scoped input: {descriptor!r}")
+    name = descriptor.get("path")
+    if not isinstance(name, str) or not name or Path(name).is_absolute():
+        raise ValueError(f"expected a repo-relative input path: {name!r}")
+    path = (root / name).resolve()
+    path.relative_to(root.resolve())
+    return path
+
+
+_SPICE_INCLUDE = re.compile(
+    r"""^[ \t]*\.inc(?:lude)?[ \t]+(?:"([^"\n]+)"|'([^'\n]+)'|(\S+))""",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _verify_sim_closure(root: Path, report: dict, pinned: str) -> None:
+    netlist = _repo_input(root, report["netlist"])
+    closure = report["environment"]["netlist_closure"]
+    if not isinstance(closure, list) or not closure:
+        raise ValueError("missing simulation netlist closure")
+    verified = {}
+    for member in closure:
+        path = _repo_input(root, member)
+        actual = sha256_file(path)
+        if actual != "sha256:" + member["sha256"]:
+            raise ValueError(f"{member['path']} changed since the simulation")
+        verified[path] = actual
+    # The harness stages local .include/.inc directives. A truncated closure
+    # could otherwise omit the very testbench whose bytes need checking.
+    for path in verified:
+        for match in _SPICE_INCLUDE.finditer(path.read_text()):
+            name = next(group for group in match.groups() if group is not None)
+            if (path.parent / name).resolve() not in verified:
+                raise ValueError(f"{path.name}: included file {name!r} missing from netlist closure")
+    if netlist not in verified:
+        raise ValueError("staged netlist missing from netlist closure")
+    recorded = report["provenance"]["input"]["content_hash"]
+    if verified[netlist] != recorded or pinned != recorded:
+        raise ValueError("staged netlist, provenance.input.content_hash and manifest pin disagree")
+
+
+def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
+    """Hash every member of every simulation deck cited by item 5."""
+    manifest = root / "signoff" / "block-manifest.json"
+    try:
+        entries = json.loads(manifest.read_text())["evidence"].get("5", [])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        fail(f"{manifest}: unreadable manifest ({exc})")
+        return False
+    if not isinstance(entries, list):
+        entries = [entries]
+    ok = True
+    for entry in entries:
+        rel = entry.get("file") if isinstance(entry, dict) else entry
+        try:
+            report = json.loads(_repo_input(root, {"path": rel, "scope": "repo"}).read_bytes())
+            if not isinstance(report, dict):
+                raise ValueError("expected a JSON report object")
+            if report.get("kind") == "model-run":
+                continue  # klt re-hashes the producer's explicit provenance.input.path
+            _verify_sim_closure(root, report, entry["content_hash"])
+        except (OSError, KeyError, ValueError, TypeError) as exc:
+            fail(f"item 5 citation {rel!r}: {exc}")
+            ok = False
+        else:
+            print(f"ok   {rel}: recorded netlist closure matches the committed deck")
     return ok
 
 
@@ -1115,6 +1188,20 @@ def run_grader(klt: str = "klt") -> tuple[dict, bool]:
         return {}, False
 
 
+def _item_verdict(item: dict) -> dict:
+    verdict = {key: item.get(key) for key in ("tier", "id", "partition", "status", "reason")}
+    if item.get("tier") == "T1" and item.get("id") == 5:
+        # klt reports coverage under detail for unmet, row_coverage for met.
+        coverage = item.get("row_coverage") or item.get("detail") or {}
+        for key in ("row_sources", "uncovered_rows", "failed_rows", "unratified_rows", "declared_gaps"):
+            verdict[key] = coverage.get(key)
+        verdict["citations_graded"] = [
+            {key: citation.get(key) for key in ("citation", "rows", "status", "reason")}
+            for citation in item.get("citations_graded", [])
+        ]
+    return verdict
+
+
 def projection(report: dict) -> dict:
     """The part of a tier report whose drift is a real, actionable change.
 
@@ -1122,7 +1209,8 @@ def projection(report: dict) -> dict:
     release that adds a citation field (e.g. issue #2002's DRC `coverage`
     block) is not rot, and should not fail this gate. Per-item
     `status`/`reason`, the item set itself, and the counts are what a reader
-    of signoff/tier-report.json is relying on.
+    of signoff/tier-report.json is relying on. Item 5 also publishes which
+    rows each citation covers and which rows are failed, missing or declared gaps.
     """
     return {
         "block": report.get("block"),
@@ -1130,16 +1218,7 @@ def projection(report: dict) -> dict:
         "tier": report.get("tier"),
         "t1_item_count": report.get("t1_item_count"),
         "t1_met_count": report.get("t1_met_count"),
-        "items": [
-            {
-                "tier": item.get("tier"),
-                "id": item.get("id"),
-                "partition": item.get("partition"),
-                "status": item.get("status"),
-                "reason": item.get("reason"),
-            }
-            for item in report.get("items", [])
-        ],
+        "items": [_item_verdict(item) for item in report.get("items", [])],
     }
 
 
@@ -1233,11 +1312,12 @@ def check_drift(report: dict) -> bool:
                 file=sys.stderr,
             )
         elif old != item:
-            print(
-                f"     ~ {key}: committed {old['status']}/{old['reason']}"
-                f" -> now {item['status']}/{item['reason']}",
-                file=sys.stderr,
-            )
+            for field, value in item.items():
+                if old.get(field) != value:
+                    print(
+                        f"     ~ {key} {field}: committed {old.get(field)!r} -> now {value!r}",
+                        file=sys.stderr,
+                    )
     for key in by_id:
         print(f"     - checklist row {key} no longer rendered", file=sys.stderr)
     for field in ("block", "kind", "tier", "t1_item_count", "t1_met_count"):
@@ -1316,6 +1396,7 @@ def main(argv: list[str] | None = None) -> int:
     ok = check_generic_envelopes()
     ok = check_anchored_evidence() and ok
     ok = check_committed_report_hashes() and ok
+    ok = check_sim_input_freshness() and ok
     ok = check_erc_supply_freshness() and ok
     ok = check_lvs_prose_counts() and ok
     ok = check_pex_input_freshness() and ok

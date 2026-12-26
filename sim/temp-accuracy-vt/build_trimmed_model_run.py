@@ -1,36 +1,14 @@
 #!/usr/bin/env python3
-"""Build the `model-run` envelope for spec/target-spec.md#temp-accuracy-trimmed
-from a committed `klt sim` envelope of this experiment.
+"""Build item 5 temperature model runs from a committed temp-accuracy-vt fleet report.
 
-    python3 sim/temp-accuracy-vt/build_trimmed_model_run.py <record-id> [--write]
+    python3 sim/temp-accuracy-vt/build_trimmed_model_run.py <record-id> [--row ROW] [--write]
 
-`<record-id>` names either a committed `klt sim` envelope of this experiment
-(`records/<record-id>-envelope/report.json`, the preferred source: fleet-run,
-hash-pinned) or, when no envelope exists yet, a record whose raw per-point
-logs are committed under `corners/<record-id>/` (pre-DR-030 evidence), read
-through the same `harness.runner.load_points` the Markdown derivation uses.
-
-`temp-accuracy-trimmed` is the one measured row no single `klt sim` unit can
-express: "error after a one-point 25 C gain trim" relates each point's PTAT
-reading to the same (process, supply) group's 25 C reading, and `.temp` is
-one global value per ngspice run (sim/temp-accuracy-vt/analyze_derived.py,
-"WHY THIS EXISTS"). `klt signoff`'s item 5 accepts a committed `model-run`
-envelope for exactly that shape of row -- an analytical model applied to
-recorded evidence, which klt does not execute -- under the same per-row,
-limits-bearing coverage rule as a `sim` envelope.
-
-This script is that envelope's producer. It reads the per-corner `vptat_v`
-values (the 108-point grid: the 81 mandated points plus the 25 C
-trim-reference plane), runs `analyze_derived.derive_trimmed`
--- the one copy of the 25 C gain-trim model, shared with the Monte Carlo path
-through `harness/montecarlo.temp_trim_terms` -- and writes one `corners[]`
-entry per non-25 C point with its pass/fail against the row's +/-1.5 C bound.
-
-The output is byte-reproducible from its inputs (no timestamp is written).
-The result is the systematic/corner share of the row plus the trim ladder's
-own quantisation. The row is [3 sigma]; its local-mismatch share is the
-Monte Carlo record's (sim/temp-accuracy-mc/), which reads far outside the
-bound (DR-029). Nothing here changes that verdict.
+The default row is temp-accuracy-trimmed. Its 81 corner results use the 25 C
+gain reference for each process and supply. For temp-supply-sensitivity the
+36 process/temperature groups each use all three rails. Both models require
+the same 108 distinct PTAT readings and pin the report bytes they consume.
+The trim results describe systematic error and ladder quantisation. See the
+Monte Carlo record in sim/temp-accuracy-mc/ for local mismatch (DR-029).
 """
 
 from __future__ import annotations
@@ -38,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -47,128 +26,84 @@ REPO_ROOT = EXPERIMENT_DIR.parent.parent
 sys.path.insert(0, str(EXPERIMENT_DIR.parent))
 
 from harness import corners as _corners  # noqa: E402
-from harness.runner import load_points  # noqa: E402
 
 sys.path.insert(0, str(EXPERIMENT_DIR))
 import analyze_derived  # noqa: E402
 
 RECORDS_DIR = EXPERIMENT_DIR / "records"
-OUTPUT = REPO_ROOT / "signoff" / "evidence" / "model-run" / "temp-accuracy-trimmed.model-run.json"
+MODEL_DIR = REPO_ROOT / "signoff" / "evidence" / "model-run"
+TRIM_ROW = "temp-accuracy-trimmed"
+SUPPLY_ROW = "temp-supply-sensitivity"
 
-SPEC_ROW = "temp-accuracy-trimmed"
-MEASUREMENT = "m_terr_trimmed_c"
-LIMIT_C = analyze_derived.TARGET_TRIMMED_C
+# Match klt's complete coordinate, including the deck temperature parameter.
+# The 25 C plane supplements the mandated grid with one anchor per group.
+GRID = {
+    ("+".join(p.corner.sections), p.temp_c, p.vdd): p.corner_id
+    for p in _corners.build_grid(
+        _corners.resolve_corners(["full"]),
+        (*_corners.DEFAULT_TEMPERATURES_C, 25),
+        _corners.supply_points(),
+    )
+}
 
-#: klt's corner id -> the harness's `<process>_<temp>c_<supply>v` id, so the
-#: derivation groups points exactly as it does over a local record's logs.
-_KLT_CORNER_RE = re.compile(
-    r"(?P<sections>[a-z_+]+)/novdd/(?P<temp>-?\d+)C/params:temp_c=(?P<t>-?[\d.]+),vdd_val=(?P<v>[\d.]+)"
+
+_KLT_CORNER = re.compile(
+    r"([a-z_+]+)/novdd/(-?\d+)C/params:temp_c=(-?\d+(?:\.\d+)?),vdd_val=(\d+(?:\.\d+)?)"
 )
-_BUNDLE = {"+".join(_corners.CORNERS[n].sections): n for n in _corners.CORNER_SETS["full"]}
 
 
-def _sha256(path: Path) -> str:
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def harness_corner_id(corner_id: str) -> str | None:
-    m = _KLT_CORNER_RE.match(corner_id)
-    if not m or m.group("sections") not in _BUNDLE:
+def harness_corner_id(key: str) -> str | None:
+    match = _KLT_CORNER.fullmatch(key)
+    if match is None:
         return None
-    return f"{_BUNDLE[m.group('sections')]}_{int(m.group('temp'))}c_{float(m.group('v')):.2f}v"
+    sections, temperature, deck_temperature, supply = match.groups()
+    if float(temperature) != float(deck_temperature):
+        return None
+    return GRID.get((sections, float(temperature), float(supply)))
 
 
 def envelope_points(report: dict) -> dict[str, dict[str, float]]:
-    """`{corner_id: {"vptat_v": ...}}` from the report's per-corner values."""
+    """Validate the complete PVT grid before either cross-corner derivation."""
     points: dict[str, dict[str, float]] = {}
-    for corner in report.get("corners", []):
-        cid = harness_corner_id(corner.get("corner_id", ""))
+    for corner in report["corners"]:
+        key = corner["corner_id"]
+        cid = harness_corner_id(key)
         if cid is None:
-            raise SystemExit(f"unrecognised corner id: {corner.get('corner_id')!r}")
-        value = next(
-            (m.get("value") for m in corner.get("measurements", []) if m.get("name") == "s1.raw_m_vptat_v"),
-            None,
-        )
-        if value is None:
-            raise SystemExit(f"{cid}: the report carries no vptat_v value")
-        points[cid] = {"vptat_v": float(value)}
+            raise SystemExit(f"unexpected corner: {key}")
+        if cid in points:
+            raise SystemExit(f"duplicate corner: {cid}")
+        params = corner["params"]
+        coordinates = (corner["process"], corner["temperature_c"], params["vdd_val"])
+        if GRID.get(coordinates) != cid or params["temp_c"] != corner["temperature_c"]:
+            raise SystemExit(f"{cid}: reported PVT coordinates disagree with corner_id")
+        readings = [m for m in corner["measurements"] if m["name"] == "s1.raw_m_vptat_v"]
+        if corner["status"] != "pass" or len(readings) != 1 or readings[0]["status"] != "pass":
+            raise SystemExit(f"{cid}: expected one passing vptat_v measurement at a passing corner")
+        value = readings[0]["value"]
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise SystemExit(f"{cid}: invalid vptat_v measurement {value!r}")
+        points[cid] = {"vptat_v": value}
+    missing = set(GRID.values()) - points.keys()
+    if missing:
+        raise SystemExit(f"incomplete PTAT grid, missing corners: {', '.join(sorted(missing))}")
+    if report["corner_count"] != len(points):
+        raise SystemExit("corner_count disagrees with the measured PTAT grid")
     return points
 
 
-def log_points(record_id: str) -> dict[str, dict[str, float]]:
-    """`{corner_id: {"vptat_v": ...}}` from a record's committed raw logs."""
-    points = load_points(analyze_derived.CORNERS_DIR, record_id)
-    return {cid: {"vptat_v": p["vptat_v"]} for cid, p in points.items()}
-
-
-def source_for(record_id: str) -> tuple[dict[str, dict[str, float]], str, Path, str]:
-    """``(points, source label, pinned artifact, origin)`` for a record id.
-
-    An envelope report is preferred; a record with committed raw logs is the
-    fallback. The pinned artifact is the file whose bytes the model read (the
-    envelope report) or, for the logs fallback, the committed Markdown record
-    that publishes the same derivation over the same logs -- a single file the
-    grader can re-hash, where the logs themselves are a directory.
-    """
+def build(record_id: str, row: str = TRIM_ROW) -> dict:
     report_path = RECORDS_DIR / f"{record_id}-envelope" / "report.json"
-    if report_path.is_file():
-        report = json.loads(report_path.read_text())
-        if report.get("status") != "pass":
-            raise SystemExit(
-                f"{report_path}: status {report.get('status')!r}; only a passing envelope is derived from"
-            )
-        return (
-            envelope_points(report),
-            report_path.relative_to(REPO_ROOT).as_posix(),
-            report_path,
-            f"klt sim envelope {report['environment']['remote'].get('job_id')}",
-        )
-    log_dir = analyze_derived.CORNERS_DIR / record_id
-    derived = RECORDS_DIR / f"{record_id}-derived.md"
-    if not log_dir.is_dir() or not derived.is_file():
-        raise SystemExit(
-            f"{record_id}: neither records/{record_id}-envelope/report.json nor "
-            f"corners/{record_id}/ with records/{record_id}-derived.md exists"
-        )
-    return (
-        log_points(record_id),
-        log_dir.relative_to(REPO_ROOT).as_posix(),
-        derived,
-        "committed raw logs",
-    )
-
-
-def build(record_id: str) -> dict:
-    points, rel, pinned, origin = source_for(record_id)
+    if not report_path.is_file():
+        raise SystemExit(f"{report_path}: a committed fleet report is required")
+    data = report_path.read_bytes()
+    report = json.loads(data)
+    if report.get("status") != "pass":
+        raise SystemExit(f"{report_path}: expected a passing fleet report")
+    points = envelope_points(report)
     parsed = analyze_derived.parse_corner_ids(points)
-    dropped = sorted(set(points) - set(parsed))
-    if dropped:
-        raise SystemExit(f"corner ids the harness cannot place on the grid: {dropped}")
-    rows = analyze_derived.derive_trimmed(points, parsed)
-    unable = [r for r in rows if "trimmed_error_c" not in r]
-    if unable:
-        raise SystemExit(f"points the model could not derive: {unable}")
-    corners = [
-        {
-            "corner_id": r["corner_id"],
-            "status": "pass" if str(r["status"]) == "PASS" else "fail",
-            "value": r["trimmed_error_c"],
-            "curvature_c": r["curvature_c"],
-            "quant_c": r["quant_c"],
-            "k25_mvk": r["k25_mvk"],
-        }
-        for r in rows
-    ]
-    values = [c["value"] for c in corners]
-    worst = max(corners, key=lambda c: abs(c["value"]))
-    low = min(corners, key=lambda c: c["value"])
-    high = max(corners, key=lambda c: c["value"])
-    passing = all(c["status"] == "pass" for c in corners)
-    return {
-        "schema_version": 1,
-        "kind": "model-run",
-        "status": "pass" if passing else "fail",
-        "method": (
+
+    if row == TRIM_ROW:
+        method = (
             "sim/temp-accuracy-vt/analyze_derived.py derive_trimmed: for each (process, supply) "
             "group of the source envelope's 108-point grid, K25 = V(PTAT, 25 C) / 298.15 K on that "
             "group's own 25 C point; T_hat(T) = V(PTAT, T) / K25; the trimmed error at every other "
@@ -176,27 +111,74 @@ def build(record_id: str) -> dict:
             "quantisation (harness/montecarlo.py temp_trim_terms, TRIM_LSB_FRAC), summed in the worse "
             "direction. The systematic/corner share of the row; the [3 sigma] local-mismatch share is "
             "sim/temp-accuracy-mc/'s (DR-029). klt does not execute this model."
-        ),
+        )
+        limit = analyze_derived.TARGET_TRIMMED_C
+        limits = {"min": -limit, "max": limit}
+        measurement = "m_terr_trimmed_c"
+        corners = []
+        for r in analyze_derived.derive_trimmed(points, parsed):
+            if "trimmed_error_c" not in r:
+                raise SystemExit(f"could not derive trimmed error: {r}")
+            corners.append({
+                "corner_id": r["corner_id"],
+                "status": "pass" if r["status"] == "PASS" else "fail",
+                "value": r["trimmed_error_c"],
+                "curvature_c": r["curvature_c"],
+                "quant_c": r["quant_c"],
+                "k25_mvk": r["k25_mvk"],
+            })
+    elif row == SUPPLY_ROW:
+        method = (
+            "sim/temp-accuracy-vt/analyze_derived.py derive_supply_window: for each "
+            "(process, temperature), divide the span of the three recorded PTAT "
+            "voltages at 2.97, 3.30 and 3.63 V by the nominal PTAT slope K0."
+        )
+        limit = analyze_derived.TARGET_SUPPLY_C
+        limits = {"max": limit}
+        measurement = "m_terr_supply_pp_c"
+        corners = [
+            {
+                "corner_id": f"{r['process']}_{r['temp_c']:g}c",
+                "status": "pass" if r["status"] == "PASS" else "fail",
+                "value": r["pp_c"],
+                "lo_at": r["lo_at"],
+                "hi_at": r["hi_at"],
+            }
+            for r in analyze_derived.derive_supply_window(points, parsed)
+        ]
+    else:
+        raise ValueError(f"unknown model row: {row}")
+
+    worst = max(corners, key=lambda c: abs(c["value"]))
+    low = min(corners, key=lambda c: c["value"])
+    high = max(corners, key=lambda c: c["value"])
+    passing = all(c["status"] == "pass" for c in corners)
+    rel = report_path.relative_to(REPO_ROOT).as_posix()
+    return {
+        "schema_version": 1,
+        "kind": "model-run",
+        "status": "pass" if passing else "fail",
+        "method": method,
         "source": rel,
-        "source_kind": origin,
-        "spec_row": SPEC_ROW,
+        "source_kind": f"klt sim envelope {report['environment']['remote']['job_id']}",
+        "spec_row": row,
         "provenance": {
             "input": {
-                "path": {"path": pinned.relative_to(REPO_ROOT).as_posix(), "scope": "repo"},
-                "content_hash": _sha256(pinned),
+                "path": {"path": rel, "scope": "repo"},
+                "content_hash": "sha256:" + hashlib.sha256(data).hexdigest(),
             }
         },
         "measurements": [
             {
-                "name": MEASUREMENT,
-                "limits": {"min": -LIMIT_C, "max": LIMIT_C},
+                "name": measurement,
+                "limits": limits,
                 "unit": "C",
-                "spec_row": SPEC_ROW,
+                "spec_row": row,
                 "status": "pass" if passing else "fail",
                 "worst_case": {
                     "corner_id": worst["corner_id"],
                     "value": worst["value"],
-                    "margin": LIMIT_C - abs(worst["value"]),
+                    "margin": limit - abs(worst["value"]),
                 },
                 "min": {"corner_id": low["corner_id"], "value": low["value"]},
                 "max": {"corner_id": high["corner_id"], "value": high["value"]},
@@ -209,19 +191,21 @@ def build(record_id: str) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("record_id", help="a temp-accuracy-vt envelope or a record with committed raw logs")
-    parser.add_argument("--write", action="store_true", help=f"write {OUTPUT.relative_to(REPO_ROOT)}")
+    parser.add_argument("record_id", help="a committed temp-accuracy-vt fleet envelope")
+    parser.add_argument("--row", choices=(TRIM_ROW, SUPPLY_ROW), default=TRIM_ROW)
+    parser.add_argument("--write", action="store_true", help="write signoff/evidence/model-run/<row>.model-run.json")
     args = parser.parse_args(argv)
-    envelope = build(args.record_id.removesuffix("-envelope"))
+    envelope = build(args.record_id.removesuffix("-envelope"), args.row)
     text = json.dumps(envelope, indent=2) + "\n"
     if not args.write:
         sys.stdout.write(text)
         return 0
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text(text)
+    output = MODEL_DIR / f"{args.row}.model-run.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(text)
     m = envelope["measurements"][0]
-    print(f"wrote {OUTPUT.relative_to(REPO_ROOT)}")
-    print(f"  {SPEC_ROW}: {m['status']}  worst {m['worst_case']['value']} C at {m['worst_case']['corner_id']}"
+    print(f"wrote {output.relative_to(REPO_ROOT)}")
+    print(f"  {args.row}: {m['status']}  worst {m['worst_case']['value']} C at {m['worst_case']['corner_id']}"
           f"  (min {m['min']['value']} at {m['min']['corner_id']}, max {m['max']['value']} at {m['max']['corner_id']})")
     return 0 if envelope["status"] == "pass" else 1
 

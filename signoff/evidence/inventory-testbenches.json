@@ -964,7 +964,7 @@
         },
         {
           "path": "sim/temp-accuracy-vt/testbench/tb.json",
-          "sha256": "sha256:b5dce18fb9b1aaec1d402ffff26bda4c0ce5ea329780ba6cf2b7655836cd2117"
+          "sha256": "sha256:136cc4a7bd9732a775265f12439e2057ca4242d8c478599b28477d14fd8dd01a"
         },
         {
           "path": "sim/temp-accuracy-vt/testbench/tb_temp_accuracy_vt.spice",

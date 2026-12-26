@@ -2,8 +2,8 @@
 
 `klt sim` report for `sim/temp-accuracy-vt/` (schematic netlist) over the
 9 × 3 × 4 = 108-point grid (the 81 mandated points plus the 25 °C
-trim-reference plane), graded against the ratified limits of
-`temp-vt-transfer`, `temp-accuracy-untrimmed`, `temp-supply-sensitivity`,
+trim-reference plane). It supplies the item 5 measurements for
+`temp-vt-transfer`, `temp-accuracy-untrimmed`,
 `temp-iq`, `por-iq` and `iq-total` in `spec/target-spec.md`. Deterministic
 corners only; the Monte Carlo share of the `[3σ]` accuracy row is not covered
 here.
@@ -19,7 +19,7 @@ All 108 corners pass.
 | `temp-vt-transfer` | `vctat_v` | 0.4 to 0.85 V | `bjt_ff`, 125 C, 2.97 V | 0.4605074 V | 0.0605074 V |
 | `temp-vt-transfer` | `vout_margin_v` | >= 0 V | `bjt_ff`, 125 C, 2.97 V | 0.2605074 V | 0.2605074 V |
 | `temp-accuracy-untrimmed` | `terr_untrim_c` | -3 to 3 C | `ff`, 25 C, 2.97 V | -0.3347169 C | 2.6652831 C |
-| `temp-supply-sensitivity` | `terr_supply_c` | -0.33 to 0.33 C | `res_ss`, 125 C, 2.97 V | -0.0893512 C | 0.2406488 C |
+| per-point supply shift from nominal | `terr_supply_c` | -0.33 to 0.33 C | `res_ss`, 125 C, 2.97 V | -0.0893512 C | 0.2406488 C |
 | `temp-iq` | `temp_iq_ua` | <= 20 uA | `ff`, 125 C, 3.63 V | 15.903167 uA | 4.096833 uA |
 | `por-iq` | `iq_por_ua` | <= 3.0 uA | `ff`, 125 C, 3.63 V | 2.384693 uA | 0.615307 uA |
 | `iq-total` | `iq_total_ua` | <= 21 uA | `ff`, 125 C, 3.63 V | 18.28786 uA | 2.71214 uA |
@@ -38,9 +38,12 @@ pre-DR-018 1.0 µA ceiling, is graded here against the spec table's current
 Three untagged liveness and sanity checks (both `RESETn` released-high
 readings and `t_release_ms` within 1–25 ms) pass as well.
 
-`temp-accuracy-trimmed` is derived from this report by
-`sim/temp-accuracy-vt/build_trimmed_model_run.py`, whose `model-run` envelope
-is committed as `signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json`.
+The PTAT readings also supply two item 5 model runs under
+`signoff/evidence/model-run/`. The trim model uses each group's 25 °C
+reference. The supply-sensitivity model uses the peak-to-peak shift over
+all three rails at each process and temperature. Its maximum is 0.1216104 °C
+at `res_ss`, 125 °C, against the 0.33 °C full-window limit. The original
+`terr_supply_c` tag above measures only the shift from nominal.
 
 ## Agreement with `records/20260801-121458-660d016.md`
 
