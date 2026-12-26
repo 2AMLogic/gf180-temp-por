@@ -93,6 +93,56 @@ class ParsingTest(unittest.TestCase):
             ["VDD", "VSS", "IBIAS", "VREF", "BIAS_OK"],
         )
 
+    def test_subckt_ports_end_at_the_parameter_section(self):
+        for suffix in ("params: trim=1", "PaRaMs:trim = 1", "trim = 1",
+                       "trim={1 + 2}", "\n+ params: trim=1"):
+            with self.subTest(suffix=suffix):
+                text = f".subckt bias_core VDD VSS {suffix}\n.ends\n"
+                self.assertEqual(lr.subckt_ports(text, "bias_core"), ["VDD", "VSS"])
+
+    def test_subckt_ports_mix_backslash_and_plus_continuations(self):
+        text = (
+            "* comment ending in two backslashes \\\\\n"
+            ".subckt bias_core VDD\\\\  \r\n"
+            "  VSS \\\\\n"
+            "IBIAS ; comment\n"
+            "+ VREF BIAS_OK m=1\n"
+            ".ends\n"
+        )
+        self.assertEqual(lr.subckt_ports(text, "bias_core"),
+                         ["VDD", "VSS", "IBIAS", "VREF", "BIAS_OK"])
+
+    def test_subckt_ports_reject_an_unfinished_continuation(self):
+        with self.assertRaises(lr.ReferenceError):
+            lr.subckt_ports(".subckt bias_core VDD \\\\", "bias_core")
+
+    def test_subckt_ports_strip_inline_comments_before_joining_continuations(self):
+        for comment in ("; comment", "// comment", "$ comment"):
+            with self.subTest(comment=comment):
+                text = (f".subckt bias_core VDD {comment}\n"
+                        f"+ VSS BIAS$1 {comment}\n.ends\n")
+                self.assertEqual(lr.subckt_ports(text, "bias_core"),
+                                 ["VDD", "VSS", "BIAS$1"])
+
+    def test_subckt_ports_treat_parentheses_and_commas_as_delimiters(self):
+        for header in ("(VDD VSS BIAS$1)", "( VDD VSS BIAS$1 )",
+                       "VDD,VSS,BIAS$1", "(VDD,VSS,BIAS$1)",
+                       "(VDD,VSS,BIAS$1)params: trim={1 + 2}",
+                       "(VDD VSS\n+ BIAS$1) trim=1",
+                       "(VDD,VSS,$ comment\n+ BIAS$1)"):
+            with self.subTest(header=header):
+                text = f".subckt bias_core {header}\n.ends\n"
+                self.assertEqual(lr.subckt_ports(text, "bias_core"),
+                                 ["VDD", "VSS", "BIAS$1"])
+
+    def test_subckt_ports_without_any_ports(self):
+        for suffix in ("", " params: trim=1", " ; comment", "\n+ trim = 1",
+                       " ()", " ( )", " (,)", " () params: trim=1",
+                       " (\n+ ) ; comment", " (,$ comment\n+ )"):
+            with self.subTest(suffix=suffix):
+                text = f".subckt bias_core{suffix}\n.ends\n"
+                self.assertEqual(lr.subckt_ports(text, "bias_core"), [])
+
     def test_dimension_units(self):
         self.assertAlmostEqual(lr.to_um("0.5u"), 0.5)
         self.assertAlmostEqual(lr.to_um("2u"), 2.0)
