@@ -650,7 +650,11 @@ manifest pin to the report's `provenance.input.content_hash`.
 `signoff/check.py` re-hashes the staged `body.spice` and every included
 testbench in `environment.netlist_closure` against the recorded digests.
 Each direct simulation citation pins the sibling `request.json` bytes in
-`request_content_hash`. The gate rebuilds the envelope from the live `tb.json`
+`request_content_hash`. New envelopes also embed the finalized request's
+SHA-256 in `body.spice`, binding the request to the deck digest in the fleet
+report. The four records listed below predate this format. The gate checks
+them against the reviewed request/report pairs using independent byte
+digests. The gate rebuilds the envelope from the live `tb.json`
 with the same harness code as `--envelope` and the PDK settings embedded
 in the archived deck. Both the read-only gate and `--regen` compare the
 executable SPICE cards, including stimulus parameters and solver options,
@@ -665,8 +669,10 @@ The gate matches the distinct coordinates in each report to the full process,
 temperature and supply grid, including the four passive corners and any
 additional temperature planes the experiment declares. Every requested
 output and published step measurement must have one finite reading per
-coordinate. Its limits, extrema and binding coordinates must agree with the
-request and readings. Signoff applies the harness's grid-wide spread bounds
+coordinate. Its limits and extrema must agree with the request and readings.
+For each limited measurement, the reported binding corner must have the
+recorded value and attain the smallest signed margin in the grid. Any tied
+corner is valid. Signoff applies the harness's grid-wide spread bounds
 to those readings, including the pulse, PTAT and CTAT spread floors. It
 also runs the producer's fleet acceptance checks using the archived client
 model-library digest for the comparison with each runner.

@@ -717,8 +717,8 @@ class SimInputFreshnessTest(unittest.TestCase):
         (self.root / MANIFEST).write_text(json.dumps({"evidence": {"5": [entry]}}))
         self.report_path = self.root / entry["file"]
         self.report_path.parent.mkdir(parents=True, exist_ok=True)
-        self.report = json.loads((REPO_ROOT / entry["file"]).read_bytes())
-        self.report_path.write_text(json.dumps(self.report))
+        shutil.copy(REPO_ROOT / entry["file"], self.report_path)
+        self.report = json.loads(self.report_path.read_bytes())
         self.request_path = self.report_path.with_name("request.json")
         shutil.copy((REPO_ROOT / entry["file"]).with_name("request.json"), self.request_path)
         self.closure = self.report["environment"]["netlist_closure"]
@@ -793,16 +793,20 @@ class SimInputFreshnessTest(unittest.TestCase):
                 corner = next(c for c in self.report["corners"] if c["corner_id"] == rollup["max"]["corner_id"])
                 reading = next(m for m in corner["measurements"] if m["name"] == rollup["name"])
                 below = math.nextafter(ceiling, -math.inf)
-                for value in (ceiling, below):
-                    reading["value"] = rollup["max"]["value"] = value
-                    self.report_path.write_text(json.dumps(self.report))
-                    ok, err = self.run_check()
-                    if value == ceiling:
-                        self.assertFalse(ok)
-                        self.assertIn(f"{row} at ff_125c_3.63v", err)
-                        self.assertIn(f"<{ceiling:g} µA", err)
-                    else:
-                        self.assertTrue(ok, err)
+                reading["value"] = rollup["max"]["value"] = ceiling
+                self.report_path.write_text(json.dumps(self.report))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn(f"{row} at ff_125c_3.63v", err)
+                self.assertIn(f"<{ceiling:g} µA", err)
+
+                # Exercise the passing boundary without editing the legacy pair.
+                reading["value"] = rollup["max"]["value"] = below
+                rollup["worst_case"] = {**rollup["max"], "margin": ceiling - below}
+                grid = check.testbench.load(self.tb_path).required_grid()
+                indexed = check.corners.index_envelope_corners(self.report, grid)
+                self.assertEqual(check._verify_measurement(self.report, indexed, rollup, ceiling)["max"],
+                                 below)
 
     def test_passing_rollup_cannot_hide_an_at_limit_corner(self):
         self.cite("temp-iq")
@@ -905,6 +909,35 @@ class SimInputFreshnessTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("por-reset-pulse at ff_-40c_2.97v", err)
         self.assertIn(pulse, err)
+
+    def test_binding_pulse_corner_must_match_the_reading_and_the_least_margin(self):
+        self.cite("por-reset-pulse")
+        pulse = next(m for m in self.report["measurements"] if m["name"] == "m_tpulse_1x_ms")
+        original = pulse["worst_case"]
+        longest = pulse["max"]
+        for wrong in (None, {**longest, "margin": longest["value"] - 1.0},
+                      {**original, "value": longest["value"]},
+                      {**original, "margin": original["margin"] + 1.0}):
+            with self.subTest(worst_case=wrong):
+                pulse["worst_case"] = wrong
+                self.report_path.write_text(json.dumps(self.report))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn("m_tpulse_1x_ms", err)
+                self.assertIn("worst_case", err)
+
+    def test_binding_corner_can_tie_at_the_other_limit(self):
+        indexed = {cid: {"corner_id": cid, "status": "pass",
+                         "measurements": [{"name": "sample", "value": value, "status": "pass"}]}
+                   for cid, value in (("low", 2.0), ("high", 8.0))}
+        minimum = {"corner_id": "low", "value": 2.0}
+        maximum = {"corner_id": "high", "value": 8.0}
+        summary = {"name": "sample", "status": "pass", "limits": {"min": 1.0, "max": 9.0},
+                   "min": minimum, "max": maximum}
+        for point in (minimum, maximum):
+            with self.subTest(point=point):
+                summary["worst_case"] = {**point, "margin": 1.0}
+                check._verify_measurement({"status": "pass"}, indexed, summary, None)
 
     def test_every_tagged_sibling_needs_one_finite_reading(self):
         name = "m_resetn_at_1v_1vs_mv"  # one of three por-ramp-rate checks
@@ -1051,6 +1084,56 @@ class SimInputFreshnessTest(unittest.TestCase):
         ok, err = self.run_check()
         self.assertFalse(ok)
         self.assertIn("request_content_hash", err)
+
+    def test_repinning_a_restaged_request_cannot_reuse_the_fleet_report(self):
+        for legacy in (True, False):
+            with self.subTest(legacy=legacy):
+                self.cite("por-reset-pulse")
+                manifest_path = self.root / MANIFEST
+                manifest = json.loads(manifest_path.read_bytes())
+                entry = manifest["evidence"]["5"][0]
+                request = json.loads(self.request_path.read_bytes())
+                body = self.root / self.report["netlist"]["path"]
+                tb = check.testbench.load(self.tb_path)
+                grid = tb.required_grid()
+                if not legacy:
+                    # An otherwise identical result in the new archive format.
+                    replay = check._replay_sim_request(tb, grid, body, request)
+                    unit = replay.units[0]
+                    record = body.parent.with_name("request-bound-envelope")
+                    self.request_path = check.klt_batch._write_staged_request(
+                        unit.body, request, record, host_init=unit.host_init)
+                    self.report_path = record / "report.json"
+                    deck_member = next(m for m in self.closure if m["path"] == self.report["netlist"]["path"])
+                    body = record / "body.spice"
+                    deck_member["path"] = self.report["netlist"]["path"] = str(body.relative_to(self.root))
+                    digest = check.sha256_file(body)
+                    deck_member["sha256"] = digest.removeprefix("sha256:")
+                    entry["content_hash"] = self.report["provenance"]["input"]["content_hash"] = digest
+                    entry["file"] = str(self.report_path.relative_to(self.root))
+                    entry["request_content_hash"] = check.sha256_file(self.request_path)
+                    self.report_path.write_text(json.dumps(self.report))
+                    manifest_path.write_text(json.dumps(manifest))
+                self.assertEqual(self.run_check(), (True, ""))
+
+                # Change only the sample time. The executable deck still
+                # matches and the replacement request agrees with the bench.
+                analysis = "meas tran vasrt1 find v(resetn1) at=0.9m"
+                self.tb_path.write_text(self.tb_path.read_text().replace(analysis, analysis.replace("0.9m", "19.5m")))
+                replay = check._replay_sim_request(check.testbench.load(self.tb_path), grid, body, request)
+                self.assertNotEqual(request["analysis_steps"], replay.request["analysis_steps"])
+                self.request_path.write_text(json.dumps(replay.request, indent=2) + "\n")
+                entry["request_content_hash"] = check.sha256_file(self.request_path)
+                manifest_path.write_text(json.dumps(manifest))
+                ok, err = self.run_check()
+                self.assertFalse(ok)
+                self.assertIn("reviewed legacy pair" if legacy else "executed request.json digest", err)
+
+    def test_legacy_pair_binds_the_reviewed_report_bytes(self):
+        self.report_path.write_bytes(self.report_path.read_bytes() + b"\n")
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("reviewed legacy pair", err)
 
     def test_live_sampling_window_and_measurement_expression_must_match(self):
         self.cite("por-iq")
@@ -1364,6 +1447,23 @@ class GraderSelectionTest(unittest.TestCase):
         report.write_text.assert_not_called()
         self.assertEqual(pin_reads.call_count, 1)
         self.assertEqual(self.launches(stub), 0)
+
+    def test_main_regen_refuses_invalid_simulation_evidence_before_writing(self):
+        pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
+        regen = mock.Mock(return_value=True)
+        grader = mock.Mock(return_value=({}, True))
+        report = mock.MagicMock()
+        ret, _ = self.run_main(
+            ["--klt", self.stub(pinned), "--regen"],
+            check_sim_input_freshness=lambda: False,
+            regen_anchored_evidence=regen,
+            run_grader=grader,
+            REPORT=report,
+        )
+        self.assertEqual(ret, 1)
+        regen.assert_not_called()
+        grader.assert_not_called()
+        report.write_text.assert_not_called()
 
     def test_main_regen_reaches_the_write_with_the_pinned_grader(self):
         pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]

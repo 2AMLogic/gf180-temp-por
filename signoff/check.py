@@ -603,6 +603,27 @@ def _verify_sim_closure(root: Path, report: dict, pinned: str) -> testbench.Test
 
 _CURRENT_ROWS = {"por-iq", "temp-iq", "iq-total"}
 
+# These four reviewed, append-only reports predate the in-deck request digest.
+# Keep their original request and report SHA-256s independent of citation pins.
+_LEGACY_SIM_PAIRS = {
+    "sim/por-vth/records/20261225-132634-9a4235b-envelope/report.json": (
+        "69aa8956823139a37beabb2332ab92f3b4470ebe5bce2ebee011ec9cdff24e4a",
+        "3c02e7f0973a5b46c03f1c30764563acd5ece692ecbe279cd7eecd2579fbfc1d",
+    ),
+    "sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/report.json": (
+        "5351d581e9d9673c2acd62bbd9d6cc157ea68d85ffeafce40f47e091b89a0f83",
+        "614ddadaec400c552e9b8b4175ed5c9b8664a53dfc88a6ec006f1aab59dfdbec",
+    ),
+    "sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/report.json": (
+        "b91aca37f60885978c7c9d25e25ba767c5ec1e0792492fb62c47f9e77f9ccca5",
+        "5ca0f6fee8395f6627b904b61aa81e8e5ba5268627f735f65052c628aa778a37",
+    ),
+    "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json": (
+        "5bafe7380d449aced51aa1f3eabdac969274cbd0bcd022b9f943ad3ff0e54552",
+        "f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
+    ),
+}
+
 
 def _current_ceiling_ua(spec: str, row: str) -> float:
     """Read the strict ceiling from the Target cell, ahead of any historical limit."""
@@ -679,19 +700,10 @@ def _replay_sim_request(
 
 
 def _verify_sim_request(
-    root: Path, report_path: Path, report: dict, entry: dict, tb: testbench.Testbench,
-    grid: list[corners.PvtPoint],
+    root: Path, request: dict, netlist: Path, report: dict, entry: dict,
+    tb: testbench.Testbench, grid: list[corners.PvtPoint],
 ) -> tuple[klt_batch.StagedRequest, list[dict], dict[str, float]]:
-    """Bind the append-only request to the citation, its deck and the live bench."""
-    path = report_path.with_name("request.json")
-    data = path.read_bytes()
-    if "sha256:" + hashlib.sha256(data).hexdigest() != entry.get("request_content_hash"):
-        raise ValueError("request.json disagrees with the citation's request_content_hash")
-    request = json.loads(data)
-    netlist = _repo_input(root, report["netlist"])
-    if (path.parent / request["netlist"]).resolve() != netlist:
-        raise ValueError("request.json and the simulation report name different netlists")
-
+    """Verify the archived request's executable deck and measurements against the live bench."""
     staged = _replay_sim_request(tb, grid, netlist, request, entry.get("host_ngspice_init"))
     live = staged.request
     manifest = (tb.directory / testbench.MANIFEST_NAME).relative_to(root.resolve())
@@ -747,6 +759,8 @@ def _verify_measurement(report: dict, indexed: dict, measurement: dict, ceiling:
     name = measurement["name"]
     row = measurement.get("spec_row")
     limits = measurement["limits"] or {}
+    lower = limits.get("min", -math.inf)
+    upper = limits.get("max", math.inf)
     values = {}
     for cid, corner in indexed.items():
         location = f"{row} at {cid}" if row else cid
@@ -763,7 +777,7 @@ def _verify_measurement(report: dict, indexed: dict, measurement: dict, ceiling:
             continue
         if ceiling is not None and value >= ceiling:
             raise ValueError(f"{location}: {value:g} µA violates the <{ceiling:g} µA ceiling")
-        if not limits.get("min", -math.inf) <= value <= limits.get("max", math.inf):
+        if not lower <= value <= upper:
             raise ValueError(f"{location}: {name} reading {value:g} violates {limits}")
         if reading["status"] != "pass":
             raise ValueError(f"{location}: {name} reading has status {reading['status']!r}")
@@ -774,6 +788,24 @@ def _verify_measurement(report: dict, indexed: dict, measurement: dict, ceiling:
         recorded = measurement[label]
         if recorded["value"] != extreme or values.get(recorded["corner_id"]) != extreme:
             raise ValueError(f"{name}: reported {label} disagrees with per-corner readings")
+    if limits:
+        worst = measurement.get("worst_case")
+        if not isinstance(worst, dict):
+            raise ValueError(f"{name}: missing worst_case for a limited measurement")
+        cid = worst.get("corner_id")
+        value = values.get(cid)
+        if value is None or type(worst.get("value")) not in (int, float) or worst["value"] != value:
+            raise ValueError(f"{name}: reported worst_case value disagrees with the reading at {cid}")
+        # The least distance from a limit is attained at the low or high
+        # endpoint. Accept every corner attaining that signed margin.
+        binding = min(stats["min"] - lower, upper - stats["max"])
+        corner_margin = min(value - lower, upper - value)
+        margin = worst.get("margin")
+        if type(margin) not in (int, float) or margin != corner_margin or margin != binding:
+            raise ValueError(
+                f"{name}: reported worst_case margin {margin!r} at {cid} "
+                f"must match the corner's margin {corner_margin:g} and grid minimum {binding:g}"
+            )
     return stats
 
 
@@ -823,17 +855,32 @@ def check_sim_input_freshness(root: Path = REPO_ROOT) -> bool:
         rel = entry.get("file") if isinstance(entry, dict) else entry
         try:
             report_path = _repo_input(root, {"path": rel, "scope": "repo"})
-            report = json.loads(report_path.read_bytes())
+            legacy = _LEGACY_SIM_PAIRS.get(report_path.relative_to(root.resolve()).as_posix())
+            report_bytes = report_path.read_bytes()
+            report = json.loads(report_bytes)
             if not isinstance(report, dict):
                 raise ValueError("expected a JSON report object")
-            if report.get("kind") == "model-run":
+            if legacy is None and report.get("kind") == "model-run":
                 continue  # klt re-hashes the producer's explicit provenance.input.path
             tb = _verify_sim_closure(root, report, entry["content_hash"])
             grid = tb.required_grid()
             indexed = corners.index_envelope_corners(report, grid)
-            staged, requested, ceilings = _verify_sim_request(root, report_path, report, entry, tb, grid)
+            request_path = report_path.with_name("request.json")
+            request_bytes = request_path.read_bytes()
+            request_hash = hashlib.sha256(request_bytes).hexdigest()
+            if "sha256:" + request_hash != entry.get("request_content_hash"):
+                raise ValueError("request.json disagrees with the citation's request_content_hash")
+            request = json.loads(request_bytes)
+            netlist = _repo_input(root, report["netlist"])
+            if (request_path.parent / request["netlist"]).resolve() != netlist:
+                raise ValueError("request.json and the simulation report name different netlists")
+            staged, requested, ceilings = _verify_sim_request(root, request, netlist, report, entry, tb, grid)
             _verify_cited_measurements(report, indexed, requested, ceilings, tb.checks)
             klt_batch.check_envelope(report, staged, cfg=None)
+            if legacy is None:
+                klt_batch.check_envelope_input(report, netlist.read_bytes(), request_bytes)
+            elif (request_hash, hashlib.sha256(report_bytes).hexdigest()) != legacy:
+                raise ValueError("request.json and report.json must match the reviewed legacy pair")
         except (OSError, KeyError, ValueError, TypeError, AttributeError, klt_batch.BatchError) as exc:
             fail(f"item 5 citation {rel!r}: {exc}")
             ok = False
@@ -1642,13 +1689,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.regen and not check_regen_grader(klt, observed):
         return 1
 
-    if args.regen and not regen_anchored_evidence():
+    sim_ok = check_sim_input_freshness()
+    if args.regen and (not sim_ok or not regen_anchored_evidence()):
         return 1
 
     ok = check_generic_envelopes()
     ok = check_anchored_evidence() and ok
     ok = check_committed_report_hashes() and ok
-    ok = check_sim_input_freshness() and ok
+    ok = sim_ok and ok
     ok = check_erc_supply_freshness() and ok
     ok = check_lvs_prose_counts() and ok
     ok = check_pex_input_freshness() and ok

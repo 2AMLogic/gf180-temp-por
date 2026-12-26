@@ -682,6 +682,7 @@ def _resolve_analysis_args(
 
 
 _HOST_INIT_PREFIX = "* envelope host ngspice_init: "
+_REQUEST_HASH_PREFIX = "* envelope request sha256: "
 _DESIGN_PREFIX = "* ---- design.ngspice inlined from the PDK"
 _DESIGN_END = "* ---- end design.ngspice ----"
 
@@ -1428,15 +1429,30 @@ def staged_body(body: str, stage: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _stage(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig, name: str,
-           request_name: str = "request.json", body_header: str = "") -> tuple[Path, dict]:
-    stage = cfg.stage_root / name
+def _write_staged_request(
+    body: str, request: dict, stage: Path, request_name: str = "request.json",
+    *, host_init: tuple[str, ...] | None = None,
+) -> Path:
+    data = (json.dumps(request, indent=2) + "\n").encode("utf-8")
+    deck = staged_body(body, stage)
+    if host_init is not None:
+        # The report hashes this deck. Include the final request's digest so
+        # its analysis, sampling, options and grid are bound to that report.
+        deck = (_HOST_INIT_PREFIX + json.dumps(host_init) + "\n"
+                + _REQUEST_HASH_PREFIX + hashlib.sha256(data).hexdigest() + "\n"
+                + deck)
     stage.mkdir(parents=True, exist_ok=True)
-    (stage / "body.spice").write_text(body_header + staged_body(units[0].body, stage))
+    (stage / request["netlist"]).write_text(deck)
+    path = stage / request_name
+    path.write_bytes(data)
+    return path
+
+
+def _stage(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig, name: str,
+           request_name: str = "request.json") -> tuple[Path, dict]:
     request = _build_request(units, pdk, cfg)
-    req_path = stage / request_name
-    req_path.write_text(json.dumps(request, indent=2) + "\n")
-    return req_path, request
+    path = _write_staged_request(units[0].body, request, cfg.stage_root / name, request_name)
+    return path, request
 
 
 @dataclass(frozen=True)
@@ -1527,14 +1543,26 @@ def stage_envelope(units: list[BatchUnit], cfg: BatchConfig, name: str) -> Stage
     if not len(units) == len(cells) == len(points) * len(temps):
         raise BatchIncompatible("units are not a full process x supply x temperature grid")
 
-    # A host command can also occur in the deck. The first-occurrence merge in
-    # translate_deck loses their boundary, so bind the input to the netlist hash.
-    header = _HOST_INIT_PREFIX + json.dumps(units[0].host_init) + "\n"
-    path, request = _stage(units, cfg.pdk, cfg, name, body_header=header)
+    request = _build_request(units, cfg.pdk, cfg)
     request["corners"]["temperature_c"] = temps
     request["corners"]["temperature_param"] = _TEMP_PARAM
-    path.write_text(json.dumps(request, indent=2) + "\n")
+    # Preserve the host settings before deduplication with deck commands.
+    path = _write_staged_request(
+        units[0].body, request, cfg.stage_root / name, host_init=units[0].host_init)
     return StagedRequest(name, path, request, tuple(units), tuple(range(len(units))))
+
+
+def check_envelope_input(report: dict, body: bytes, request: bytes) -> None:
+    """Verify both links from the fleet report to the exact submitted request."""
+    try:
+        recorded = report["provenance"]["input"]["content_hash"]
+    except (KeyError, TypeError) as exc:
+        raise BatchResultError("report is missing provenance.input.content_hash") from exc
+    if recorded != "sha256:" + hashlib.sha256(body).hexdigest():
+        raise BatchResultError("report provenance.input.content_hash disagrees with body.spice")
+    header = _REQUEST_HASH_PREFIX + hashlib.sha256(request).hexdigest()
+    if body.splitlines()[1:2] != [header.encode("ascii")]:
+        raise BatchResultError("body.spice is missing or disagrees with the executed request.json digest")
 
 
 def check_envelope(report: dict, staged: StagedRequest, cfg: BatchConfig | None) -> None:
@@ -1576,6 +1604,8 @@ def submit_envelope(staged: StagedRequest, cfg: BatchConfig, workdir: Path) -> d
                         poll + cfg.wait_for_capacity_s + cfg.client_slack_s,
                         extra_args=("--portable-paths",))
     check_envelope(report, staged, cfg)
+    body = staged.path.with_name(staged.request["netlist"])
+    check_envelope_input(report, body.read_bytes(), staged.path.read_bytes())
     staged.report_path.write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
     return report
 
