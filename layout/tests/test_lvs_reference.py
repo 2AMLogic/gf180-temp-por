@@ -182,10 +182,16 @@ class ParsingTest(unittest.TestCase):
             lr.cap_units({"params": {"m": "1.5"}})
 
 
-class BuildTest(unittest.TestCase):
+class ManifestReferenceTests:
+    """Compare a simple or composed cell's fresh build with its committed reference."""
+
     def test_reference_matches_the_committed_file(self):
-        committed = (LAYOUT_DIR / "cells" / f"{CELL}.reference.spice").read_text()
-        self.assertEqual(lr.build(CELL), committed)
+        committed = (LAYOUT_DIR / "cells" / f"{self.CELL}.reference.spice").read_text()
+        self.assertEqual(lr.build(self.CELL), committed)
+
+
+class BuildTest(ManifestReferenceTests, unittest.TestCase):
+    CELL = CELL
 
     def test_form_change_leaves_every_body_on_its_schematic_net(self):
         # Through #515 this cell was the living demonstration of both body
@@ -258,18 +264,6 @@ class ControlTest(unittest.TestCase):
     def test_unknown_corruption_is_an_error(self):
         with self.assertRaises(lr.ReferenceError):
             lr.build(CELL, corrupt="vibes")
-
-
-class ManifestReferenceTests:
-    """Mixed into a CELL-carrying manifest ``TestCase`` (not a ``TestCase``
-    itself, so it is never collected and run standalone): the check that a
-    fresh ``lr.build(CELL)`` still matches the committed reference. Identical
-    across every simple (non-composed) manifest entry, so it lives here once
-    instead of once per subclass."""
-
-    def test_reference_matches_the_committed_file(self):
-        committed = (LAYOUT_DIR / "cells" / f"{self.CELL}.reference.spice").read_text()
-        self.assertEqual(lr.build(self.CELL), committed)
 
 
 class TopologyControlManifestTests:
@@ -1434,7 +1428,12 @@ class TempCoreTest(
         self.assertEqual(set(bc._TEMP_CORE_NETS), set(spec["ports"]))
 
 
-class TempPorTopAssemblyTest(ControlCoverageTests, GoldenNetlistTests, unittest.TestCase):
+class TempPorTopAssemblyTest(
+    ManifestReferenceTests,
+    ControlCoverageTests,
+    GoldenNetlistTests,
+    unittest.TestCase,
+):
     """``temp_por_top`` (#72) is the one manifest entry with no devices of its
     own: it is composed from the four sub-cells and from the golden top-level
     netlist's own instance lines. These cover the composition, because a
@@ -1449,10 +1448,6 @@ class TempPorTopAssemblyTest(ControlCoverageTests, GoldenNetlistTests, unittest.
             for line in (text or lr.build(self.CELL)).splitlines()
             if line[:1] == "M"
         ]
-
-    def test_reference_matches_the_committed_file(self):
-        committed = (LAYOUT_DIR / "cells" / f"{self.CELL}.reference.spice").read_text()
-        self.assertEqual(lr.build(self.CELL), committed)
 
     def test_pin_list_is_the_ratified_pinout_in_the_ratified_order(self):
         # The same assertion design/netlist.py --check makes at the schematic
