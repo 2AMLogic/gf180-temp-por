@@ -30,7 +30,7 @@
     {
       "layer": 62,
       "datatype": 0,
-      "shapes": 227
+      "shapes": 3
     },
     {
       "layer": 110,
@@ -792,10 +792,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:e6e5601250e6c78e25511fe5eb3c669dcd3c5fbe08f577766490571e142533e3",
+      "content_hash": "sha256:a378afd963230e4518cd00919e8ad03d76bfa3df5fe6c073a04e239e3b05bc96",
       "role": "layout"
     },
-    "gds_sha256": "e6e5601250e6c78e25511fe5eb3c669dcd3c5fbe08f577766490571e142533e3"
+    "gds_sha256": "a378afd963230e4518cd00919e8ad03d76bfa3df5fe6c073a04e239e3b05bc96"
   },
   "parasitics": null,
   "spef_path": null,
@@ -808,13 +808,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.032,
+      "device_extraction": 0.028,
       "diagnostics": 0.0,
-      "netlist_write": 0.001,
+      "netlist_write": 0.0,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.0
     },
-    "total_seconds": 0.11,
-    "unattributed_seconds": 0.075
+    "total_seconds": 0.097,
+    "unattributed_seconds": 0.067
   }
 }

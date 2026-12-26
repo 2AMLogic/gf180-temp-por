@@ -3,7 +3,7 @@
   "cell": "bias_core",
   "note": "recorded by layout/postlayout.py --extract; the committed extracted.spice/extract.json of the DRC/LVS flow are not touched by this run",
   "netlist_path": "layout/reports/bias_core/extracted-parasitics.spice",
-  "netlist_sha256": "02068c3d5b085c8b6278e9f6e81d6a66b34b85b7ae5cb83f10c58f4858707cb0",
+  "netlist_sha256": "3db07fbd318df88e21eff4c977dbdab062b561033dd32338fa6a9837665c97a9",
   "top_cell_pins": false,
   "device_count": 70,
   "device_counts": {
@@ -91,8 +91,8 @@
     "nets_total": 47,
     "nets_with_parasitics": 47,
     "fraction": 1.0,
-    "total_resistance_ohm": 126885.0583,
-    "total_capacitance_ff": 1932.136984,
+    "total_resistance_ohm": 126888.7443,
+    "total_capacitance_ff": 1932.115644,
     "coupling_capacitance_ff": 0.378755,
     "distributed_rc": false,
     "critical_nets": []
@@ -120,7 +120,7 @@
       },
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
-    "gds_sha256": "13234269e991c8d1fb901f97d630965a3c218a0982192c2abd4d3fb014d64836"
+    "gds_sha256": "e0ed40fdf1c80442794932013e7d34db4924dc5a355089c49a1e65e660ed2d64"
   },
   "lvs": {
     "status": "match",

@@ -1,15 +1,15 @@
 # The PDK's native DRC deck on `temp_por_top`
 
 Triage for [#845](https://github.com/2AMLogic/gf180-temp-por/issues/845).
-**The native deck does not pass this block.** 23 rules fire with 2548 markers:
-13 show real layout defects, 8 are die-level density rules and 2 are deck
+**The native deck does not pass this block.** 20 rules fire with 2472 markers:
+10 show real layout defects, 8 are die-level density rules and 2 are deck
 artifacts. `klt drc`'s curated deck reports the same bytes `clean`.
 
 ## What was run
 
 | | |
 |---|---|
-| Layout | `layout/cells/temp_por_top.gds`, sha256 `fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9` |
+| Layout | `layout/cells/temp_por_top.gds`, sha256 `32ff1afacd7b25780dbbea3ddb54a17ca3350aa30fba57ff3a07da2a755c33fe` |
 | Deck | `gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc`, open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (DR-032) |
 | Engine | KLayout application 0.30.12, driven by `klt` 0.8.0 (`--engine klayout`) |
 | Deck options | `variant=gf180mcuD decks=all threads=2` (deck defaults otherwise: `run_mode=deep`, 5LM, 11K top metal, MiM option B) |
@@ -43,9 +43,6 @@ Locations are one representative marker, in um, **local to the named cell**
 
 | Rule | Markers | Cell and location | Reason | Follow-up |
 |---|---|---|---|---|
-| `HRES.4` | 4 | `bias_core` (87.78, 64.30)-(92.78, 79.05) | RESISTOR (62/0) ends flush with the poly; rule 0.4 um past it | #849 |
-| `HRES.9` | 48 | `bias_core` (87.53, 68.17)-(87.78, 77.18) | SAB overhang 0.25 um, rule 0.28 um | #849 |
-| `HRES.10` | 24 | `bias_core` (87.78, 68.30)-(89.78, 77.05) | Pplus covers the whole high-sheet body; rule allows only a 0.1 um overlap of SAB at the heads | #849 |
 | `HRES.12b` | 15 of 673 | `por_comparator`, large body at top-cell (531, -223)-(683, -69.1) | 15795 um2 mark is 6 um from the next; rule 20 um. The other 658 markers are a deck artifact (below) | #850 |
 | `PRES.5` | 50 | `temp_core` (305.80, 61.80)-(308.20, 123.94) | Pplus overlap 0.2 um, rule 0.3 um | #851 |
 | `PRES.6` | 100 | `temp_core` (305.75, 62.67)-(306.00, 123.06) | SAB overlap 0.25 um, rule 0.28 um | #851 |
@@ -56,6 +53,18 @@ Locations are one representative marker, in um, **local to the named cell**
 | `MIMTM.10` | 8 | `bias_core` (277.92, 77.57)-(278.18, 77.83) | Via3 lands on the MiM bottom plate under FuseTop | #854 |
 | `MT.1` | 6 | `bias_core` (278.19, 64.55)-(278.66, 64.80) | Metal5 (top metal) neck 0.354 um, rule 0.44 um | #855 |
 | `BJT.2` | 19 | `bias_core` (274.1, 11.5)-(287.1, 24.5) | DRC_BJT boxes hold no p+ collector diffusion; the PDK device has a ring under one box | #856 |
+
+### Resolved since the first run
+
+[#849](https://github.com/2AMLogic/gf180-temp-por/issues/849) redrew the seven
+`ppolyf_u_3k` bodies to the DRM's high-sheet geometry: Pplus at the heads
+only, with the 0.1 um overlap of SAB; SAB 0.28 um past the Poly2; RES_MK
+ending on the Pplus edge; RESISTOR (62/0) covering the whole island. That
+removed the 76 markers of `HRES.4`, `HRES.9` and `HRES.10`, and the three
+`por_comparator` bodies, which no longer skip the rules, report nothing under
+`HRES.1`-`HRES.12a`. The report went from 23 rules and 2548 markers to 20 and
+2472; every other rule's marker list is unchanged. The recognised bodies did
+not move, so no extracted resistor value changed.
 
 ### Density rules that apply to a whole die
 
@@ -96,11 +105,13 @@ deck. Those lists are not the whole gap:
 - **Rules the curated 0.8.0 deck neither runs nor lists.** `HRES.*`, `PRES.*`,
   `LRES.*`, `CO.7`, `MIMTM.10` and `BJT.2` are examples, and they hold most of
   the defects above. Newer `klt` builds list many more ids as unmodeled.
-- **High-sheet heads with no Pplus.** None of the 14 contacts on the 7
-  high-sheet bodies has Pplus (`HRES.7` asks 0.2 um overlap). Neither deck
-  reports it: the native deck selects a high-sheet resistor by its Pplus, so
-  the three `por_comparator` bodies skip `HRES.1`-`HRES.10` entirely. Included
-  in #849; tool gap filed as
+- **A high-sheet body that carries no Pplus is invisible to `HRES.*`.** The
+  native deck selects a high-sheet resistor by its Pplus, so until #849 the
+  three `por_comparator` bodies skipped `HRES.1`-`HRES.10` and none of the 14
+  head contacts was reported without its Pplus. The seven bodies now carry
+  it, and `layout/tests/test_hres.py` measures each rule's number on every
+  one, because a clean deck run cannot show that a body is selected. Tool
+  gap filed as
   [klayout-tools#11185](https://github.com/2AMLogic/klayout-tools/issues/11185).
 - A declared category says the rule ran, not that it found anything to measure.
 
@@ -114,6 +125,6 @@ curated report. Real defects were found, so the proposal is:
 2. After #849-#856 are resolved, rerun `make native-drc` and decide whether
    item 3 should cite the native report, with the density rules waived.
 
-#849 comes first: it can change the value of four bias resistors, so
-simulation evidence that depends on them may not describe the drawn devices.
-Rerun the target after the `temp_core` redraw (#458).
+#849 did not move the value of the four `bias_core` resistors: each marked
+body is the rectangle it was, and both cells' `extracted.spice` is
+byte-identical. Rerun the target after the `temp_core` redraw (#458).

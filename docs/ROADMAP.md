@@ -77,12 +77,14 @@ In progress today. Each is held on a named run or receipt, not on design work.
    measurements, ladder classifications and derived bounds. Post-layout
    equivalence remains open until #324 supplies a matching baseline.
    Completing #336 gates #331, #388, #389 and #417.
-2. **#551, re-run the `temp_por_top` PEX grid on the committed GDS.** PR #807
-   carries the regenerated report and an input-freshness guard for item 7;
-   item 7 stays unmet under it, with the same eight `por-brownout` corners
-   errored. The batch receipts were recovered from the job store
-   ([receipt](../layout/reports/temp_por_top/pex-receipts.md), #808); the PR
-   awaits review.
+2. **Re-run the `temp_por_top` PEX grid after the layout redraws.** PR #807
+   added the item 7 freshness check and the report for `fec5706f…`, whose
+   [batch receipts](../layout/reports/temp_por_top/pex-receipts.md) cover
+   that GDS. The high-sheet resistor redraw in #849 moves the top cell to
+   `32ff1afa…` and needs a fresh PEX grid on it before merge; the grid was
+   started through the batch fleet and did not get enough capacity to
+   finish. #850 and #851 move the same GDS, so whichever lands last must
+   measure the combined layout.
 3. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
    full-grid PVT records for the revised (two-pole filter) schematic:
    designer check, startup, loop stability and top-level reset release.
@@ -137,9 +139,10 @@ Direction, each with the question to answer first.
   question can be put?
 - **DRC coverage.** The curated deck skips 32 rules and does not model 97
   upstream rule ids (`signoff/README.md`, item 3). The PDK's own deck was run
-  for #845 and **does not pass the block**: 13 rules show real defects
-  (#849-#856, the high-sheet resistors first), 8 are die-level density and 2
-  are deck artifacts. Of the 97 and 32, only `MSLOT.6` is checked by neither
+  for #845 and **does not pass the block**: 10 rules show real defects
+  (13 did until #849 cleared the three `HRES` rules on the high-sheet
+  resistors; #850-#856 cover the rest), 8 are die-level density and 2 are
+  deck artifacts. Of the 97 and 32, only `MSLOT.6` is checked by neither
   deck ([triage](../layout/native-drc-triage.md)). Open: should item 3 cite
   the native report once those are fixed?
 - **5.0 V rail.** `docs/chipalooza/challenge-3-proposal.md` marks its rows
