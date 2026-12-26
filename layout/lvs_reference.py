@@ -23,68 +23,37 @@ layout bug. So the transform below is mandatory, and it is done here, once,
 mechanically, from the committed golden netlist rather than by hand-typing device
 sizes into a second copy of the truth.
 
-Several deck-imposed rewrites happen alongside the form change, forced by
-documented limits of ``klt``'s curated ``gf180mcu`` extraction deck (see
-``layout/README.md`` -> "Known deck limits"). Three of them -- NMOS body, BJT
-collector/base, and poly-resistor bulk -- are **conditional on the compared
-cell**, not universal, since #312: the v0.2.0 deck drew no substrate/pwell tap
-layer at all, so they applied everywhere; the v0.6.0 deck resolves a *drawn*
-tap, and :data:`BODY_TIES_RESOLVED_CELLS` names the cells whose own drawn taps
-(or, for the one assembled block, its own seam-ring tie) resolve them for
-real -- which, since #516 drew the taps' implants, is every always-on cell
-with a ring or strap. The fourth -- the PMOS body -- was unconditional until
-#516 gave some cells a drawn Nwell tie; it is now conditional per *well*
-(see its own bullet below). On every cell and well the rewrites still apply
-exactly as before.
+Every node a card names is the node the golden netlist names
+-------------------------------------------------------------------
+Body terminals included: an NMOS body, a pfet body, a poly resistor's bulk
+and a bipolar's collector and base are all declared verbatim. Every cell in
+this block draws the taps that carry each of them to the schematic's own net
+(the substrate and well ties since #516/#532, ``temp_core``'s since #93), and
+``build_cells.py``'s ``_assert_tap_coverage`` refuses to build a cell that
+draws a transistor with no contacted, tied tap for its body. A clean compare
+therefore proves each tie reaches the net the schematic names.
 
-* **NMOS body** -- on a cell *not* in :data:`BODY_TIES_RESOLVED_CELLS`, the
-  deck finds no substrate/pwell tap, so every extracted NMOS body lands on the
-  global substrate net and the schematic's body node (``VSS``) is rewritten to
-  match. On a cell *in* :data:`BODY_TIES_RESOLVED_CELLS`, the layout's own
-  drawn tap resolves the body to the real ``VSS`` net already, so no rewrite
-  happens at all -- the schematic's own body node is declared verbatim.
-* **PMOS body** -- was **unconditional, on every cell** through #515: the
-  deck has no well-*label* layer, so an untied drawn Nwell still extracts as
-  an anonymous net carrying only the body terminals inside it, and the
-  schematic's body node (``VDD``) was rewritten to a per-well net named by
-  the manifest. What a drawn well *can* have since #516 is a tie the deck
-  recognises: an ``Nplus``-covered COMP strap inside the well (#516's own
-  subject) connects the well to its rail through the deck's n-type
-  connectivity, and the well then resolves to the real net. Each manifest
-  therefore names its own resolved wells in ``resolved_wells`` -- a
-  per-well fact, because one cell can draw ties into some of its wells and
-  not others. Through #515 that was every cell's state somewhere; as of #532
-  every drawn well in this block carries its own tie -- the two rail wells
-  since #516, and since #532 the instanced inverter's well (inside
-  ``por_comparator``) plus both of ``temp_core``'s wells, whose NW2 rides
-  the input pair's tail node ``NT`` rather than VDD (see ``well_ties``).
-  A pfet in a well named there gets its schematic body node verbatim; any
-  other pfet body is still rewritten to the anonymous per-well net.
-* **Poly resistor bulk** -- parallel to the NMOS body rewrite above and
-  conditional the same way: unresolved, the deck ties a drawn resistor's bulk
-  to the substrate global and the schematic's ``VSS`` bulk node is rewritten
-  to match; resolved, the layout's own tap carries it to the real ``VSS`` net
-  and the schematic's own node is declared verbatim.
-* **Bipolar collector and base** -- the deck recognises a vertical bipolar as
-  ``Nwell`` ∩ ``DRC_BJT`` (base) with a ``Comp`` emitter inside it and *no
-  drawn collector*: the collector is the substrate. Unresolved, that lands the
-  collector on the same global substrate net the NMOS body rewrite uses, and
-  the anonymous base well has no tap or label either, so the base is rewritten
-  to the manifest's ``bjt_well`` net -- a clean compare then proves the
-  emitter's connectivity and both devices' drawn areas, **not** that the base
-  is tied to the rail the schematic puts it on. Resolved, the layout's own
-  taps (or seam-ring tie) carry *both* the collector and the base to the same
-  real ``VSS`` net the schematic already names for each, so neither is
-  rewritten -- which for this block's diode-connected substrate PNPs
-  (collector and base schematic nodes already identical) also dissolves the
-  manifest's ``bjt_well`` net into ``VSS``, a real topology change the compare
-  now has to see as a net merge rather than two still-separate nets.
+A cell whose taps are *not* drawn extracts those terminals onto the deck's
+synthetic nets -- the substrate global (:data:`SUBSTRATE_NET`), or an
+anonymous net per drawn well -- and fails its compare. That is the intended
+answer for an untied body. Until #839 this module instead rewrote such a
+cell's reference to match, behind a per-cell list
+(``BODY_TIES_RESOLVED_CELLS`` / ``BJT_WELL_RESOLVED_CELLS`` / per-manifest
+``resolved_wells``) and a ``resolve_body`` parameter threaded through the
+builders. Every cell had been on all three lists since #532, so no rewrite
+ran -- but a new cell got the wrong reference unless its author knew to add
+it, which is why the fallback is gone (``git log -S BODY_TIES_RESOLVED_CELLS``
+finds the old transform). The one untied shape no build-time check refuses is
+a cell drawing nothing but resistors; its reference would name ``VSS`` where
+the extraction has the substrate global, and it would fail its compare the
+same way.
 
-Two further rewrites apply to the non-MOS device classes the deck now models,
-independent of :data:`BODY_TIES_RESOLVED_CELLS` -- the drawn vertical bipolar
-(``bipolars``) and the drawn poly resistor (``resistors``) in the manifest
-below; the drawn MiM capacitor (``caps``) needs none any more, and the first
-bullet below records why:
+Deck-imposed rewrites
+---------------------
+Two further limits of ``klt``'s curated ``gf180mcu`` extraction deck shape
+the non-MOS cards (see ``layout/README.md`` -> "Known deck limits"). The
+first is a rewrite that no longer happens, recorded because it explains why
+every MiM card names its own schematic nodes:
 
 * **MiM plates** -- no rewrite any more, and that is the point. ``klt`` used to
   register a recognised capacitor's two plate regions as their own
@@ -112,13 +81,13 @@ bullet below records why:
 All of these are *deliberate fidelity loss*: they make the reference describe
 what the deck can actually see. A clean LVS here therefore proves device
 count, device sizing, MiM plate area and geometry (hence capacitance) and the
-nets both of a MiM's plates land on, drawn resistor and bipolar geometry, and
-signal-net topology -- on a cell in :data:`BODY_TIES_RESOLVED_CELLS`, it also
-proves the NMOS body, BJT collector/base and resistor-bulk ties are correct,
-for real, because the layout's own drawn geometry (not a deck-synthesized
-stand-in) is what the compare now runs against; on every other cell it still
-does **not** prove any of that -- wells are never proven on any cell in this
-block. Filed upstream as tool friction; tracked in ``layout/README.md``.
+nets both of a MiM's plates land on, drawn resistor and bipolar geometry,
+signal-net topology -- and, because the body terminals are declared verbatim
+against cells that draw their own taps, that every NMOS body, pfet body,
+resistor bulk and bipolar collector and base reaches the net the schematic
+names. What it does **not** prove is that a ring or strap is continuous, or
+that the net is the right one to tie to: a broken ring is still DRC-clean and
+LVS-match. Filed upstream as tool friction; tracked in ``layout/README.md``.
 """
 
 from __future__ import annotations
@@ -162,112 +131,14 @@ def pinned_deck_hash(path: Path = TOOLCHAIN_PATH) -> str:
     return toolchain(path)["deck"]["content_hash"]
 
 
-#: The deck ties every extracted NMOS body to this global net -- except on a
-#: cell in :data:`BODY_TIES_RESOLVED_CELLS`, where it ties to nothing at all
-#: any more (see that data's own docstring).
+#: The deck's synthetic substrate global: the net an extracted body, bulk or
+#: collector lands on when the layout draws no tap to resolve it. No card
+#: this module builds names it -- every cell draws its taps, so every such
+#: terminal is declared as the schematic names it (see the module header).
+#: The name stays because the parasitic model's own ground reference uses it:
+#: ``layout/postlayout.py``'s ``net_map`` and ``sim/pex/measure.py`` read it
+#: from here.
 SUBSTRATE_NET = "vsubs"
-
-#: Cells whose own ``build(cell)`` compare proves NMOS body ties, BJT
-#: **collector** ties and poly-resistor bulk ties **for real**, because this
-#: compared GDS's own drawn substrate taps (or, for an assembled block, its
-#: enclosing seam-ring tie) carry every one of those terminals to the real
-#: ``VSS`` net instead of the deck's synthetic substrate global (``vsubs``).
-#: #312: at ``klt`` 0.2.0 the deck drew no tap layer at all, so this rewrite
-#: applied unconditionally to every cell; the 0.6.0 deck resolves a *drawn*
-#: tap, and whether one is drawn is a fact about the GDS, not about the device
-#: class, so the declaration below is per compared cell, not a global switch.
-#:
-#: **This flag is about the shared P+ substrate tie only -- not about the BJT
-#: base.** A vertical bipolar's base sits in its own local Nwell, tied to VSS
-#: (if at all) by a *separate*, local Nwell-to-tap connection that has nothing
-#: to do with the substrate ring this flag names; see
-#: :data:`BJT_WELL_RESOLVED_CELLS` for that one, declared independently
-#: because the two are checked differently (per built sub-cell vs per
-#: top-level ``build`` call) and have moved independently before. The
-#: measured proof of that split, pre-#516: ``bias_core`` instanced inside
-#: ``temp_por_top`` had its BJT **collector** resolve to the real ``VSS``
-#: (the assembly's seam ring reaches it, like every other substrate-tied
-#: terminal) while its BJT **base** stayed the anonymous, deck-synthesized
-#: well net -- ``layout/reports/temp_por_top/extracted.spice``'s
-#: ``Q$136 VSS $52 ...`` was collector-then-base-then-emitter, collector
-#: real, base still ``$52``. Collapsing the two into one flag reproduced
-#: that finding as a false ``device.unmatched`` x10 / ``net.split`` pair
-#: the first time it was tested end to end against ``klt lvs`` -- caught by
-#: that live run, not by the stdlib unit suite, which has no way to know a
-#: geometric fact like this one. #516 redrew the implant layer the deck's
-#: tap recognition needs, so more cells resolve from their own drawn
-#: geometry now (see below); the two flags still name their cells
-#: independently, on separate evidence.
-#:
-#: This is a property of **this build's own compared layout**, not of a
-#: sub-cell's identity. #312's split -- cells resolving only inside the
-#: assembly vs cells resolving standalone -- was load-bearing while the
-#: deck could only see ``temp_core``'s collector ring (#93) and the
-#: assembly's seam-ring tie: ``bias_core``, ``por_comparator`` and
-#: ``por_output_chain`` drew guard rings and substrate straps all along,
-#: but with no implant on them the deck recognised no tap, so standalone
-#: their NMOS bodies/BJT collectors/resistor bulks still landed on the
-#: synthetic net (confirmed then, empirically: zero ``VSS`` substitutions,
-#: nonzero ``device.body_unverified``, in ``layout/reports/bias_core/
-#: lvs.json``) and only the assembly's compare resolved them. #516 put
-#: ``Pplus`` on those rings and straps, and each cell's own drawn tie is
-#: now a recognised one -- all five resolve standalone, which is why they
-#: are all named here. The one cell still rewritten is
-#: ``por_comparator_bias_okb_inv``: two MOS and no tap structure at all, so
-#: its NMOS body stays on ``vsubs`` standalone and resolves only inside
-#: ``por_comparator``'s own compare -- :func:`build` and
-#: :func:`build_assembly` pass one ``resolve_body`` value for *everything*
-#: a given top-level ``build(cell)`` call emits (every sub-cell it composes,
-#: not each sub-cell's own standalone declaration), which is what keeps
-#: that distinction possible without a second, disagreeing flag on each
-#: sub-cell's own manifest entry.
-#:
-#: PMOS wells are **not** affected and are not what this flag is about: the
-#: deck still has no well-label or tap layer for an Nwell body tie, drawn or
-#: not, so every PMOS body is an anonymous well net on every cell in this
-#: block, resolved cell included -- confirmed by ``device.body_unverified``
-#: still naming every drawn ``pfet`` on ``temp_core``/``temp_por_top``, same
-#: as before #312, while the ``nfet`` entry that used to sit beside it is
-#: simply gone. A clean LVS on a cell named here therefore proves NMOS body,
-#: BJT collector and resistor-bulk ties for real, on top of everything a
-#: clean LVS already proved before #312 (device count, sizing, MiM
-#: capacitance/connectivity, signal-net topology) -- it still does not prove a
-#: PMOS well tie (stays a design-review claim on every cell in this block)
-#: and, on its own, does not prove a BJT base tie either -- see
-#: :data:`BJT_WELL_RESOLVED_CELLS`.
-BODY_TIES_RESOLVED_CELLS = frozenset(
-    {
-        "temp_core",
-        "temp_por_top",
-        "bias_core",
-        "por_comparator",
-        "por_output_chain",
-        # #532: the smallest cell in the block joined last -- its own drawn
-        # p+ substrate tap (below the NMOS comp) resolves MENN's body to the
-        # real VSS standalone, where before #532 it was the one cell left
-        # on the anonymous VSUBS rewrite.
-        "por_comparator_bias_okb_inv",
-    }
-)
-
-#: Cells whose own **bipolar array** draws a local Nwell-to-tap connection
-#: resolving its shared base to the real ``VSS`` net, independent of
-#: :data:`BODY_TIES_RESOLVED_CELLS` above (the substrate/collector tie) and
-#: independent of assembly context -- checked against the sub-cell actually
-#: being built (``build_passive_cards``'s own ``cell`` argument, the same one
-#: in every call site whether standalone or from inside
-#: :func:`build_assembly`), never against the top-level cell the way
-#: :data:`BODY_TIES_RESOLVED_CELLS` is. ``temp_core`` draws this tap (#93) and
-#: its base resolves everywhere it is built, standalone or as
-#: ``temp_por_top``'s ``xtemp`` instance. ``bias_core`` joined with #516:
-#: its PNP array's Nwell tap ring was COMP+metal all along, but only once
-#: #516 put ``Nplus`` on it did the deck recognise the Nwell-to-tap
-#: connection -- its ten PNPs' shared base now resolves to the real
-#: ``VSS`` standalone, and the manifest's anonymous ``bjt_well`` net
-#: (``NWQ``) dissolves into ``VSS`` in its own compare, the same net merge
-#: ``temp_core``'s compare has shown since #312. A cell with no
-#: ``bipolars`` at all is vacuously excluded.
-BJT_WELL_RESOLVED_CELLS = frozenset({"temp_core", "bias_core"})
 
 #: gf180mcu PDK device subcircuit -> the curated deck's device class. The deck
 #: draws one generic ``nfet``/``pfet`` class per polarity with no voltage-flavor
@@ -353,8 +224,8 @@ MIM_PERIM_CAP_F_UM = 2.383e-16
 #:   variant string "2fF MiM + 1k high sheet rho poly"). So the *drawn* device
 #:   is the schematic's, at the schematic's own ``r_width``/``r_length``; only
 #:   the sheet resistance the deck attributes to it is the PDK default rather
-#:   than the 3k option -- a deliberate fidelity loss in the same spirit as the
-#:   NMOS/PMOS body rewrites above. Known and documented in
+#:   than the 3k option -- a deliberate fidelity loss in the same spirit as
+#:   the MiM stack substitution above. Known and documented in
 #:   klayout-tools#299's own non-goals and filed as klayout-tools#323;
 #:   ``layout/README.md`` -> "Known deck limits" carries it.
 #:
@@ -442,16 +313,20 @@ BIPOLAR_BASE_MARGIN_UM = 1.64
 #: the cell's remaining nets -- unlabelled in the layout, so anonymous in the
 #: extracted netlist and matched by topology alone, but still spelled out here
 #: so the undeclared-net guard below stays a real check rather than a rubber
-#: stamp. ``wells`` groups the PMOS devices that share one drawn Nwell onto one
-#: body net. ``caps`` (optional) lists the drawn MiM capacitors, in emission
+#: stamp. ``wells`` groups the PMOS devices that share one drawn Nwell. It
+#: names no net a card emits -- every pfet's body is its schematic node,
+#: because every drawn well carries a tie -- but every pfet must be in one,
+#: and ``layout/postlayout.py`` reads the grouping for a well's schematic
+#: bulk. ``caps`` (optional) lists the drawn MiM capacitors, in emission
 #: order; their plate nets are the golden card's own two nodes, because every
 #: drawn plate in this block is routed onto them (see :func:`cap_plate_nets`).
 #:
 #: The two remaining drawn classes follow the same pattern. ``resistors`` and
 #: ``bipolars`` (both optional) list the cell's poly resistors and vertical
 #: bipolars in emission order; ``bjt_well`` names the one drawn Nwell every
-#: bipolar's base lands on (anonymous in the extraction, exactly like
-#: ``wells``); ``resistor_fold`` (optional, default :data:`DEFAULT_RESISTOR_FOLD`)
+#: bipolar's base lands on (read by ``layout/postlayout.py`` the same way
+#: ``wells`` is, and likewise never emitted); ``resistor_fold`` (optional,
+#: default :data:`DEFAULT_RESISTOR_FOLD`)
 #: is how that cell draws a long resistor -- serpentined into one body, or cut
 #: into a string of legs at its own ceiling/target (:func:`resistor_segments`).
 #: Every
@@ -469,17 +344,12 @@ CELLS = {
         # design/por_comparator.md, device table: "MENP / MENN -- local
         # inverter producing BIAS_OKB".
         "devices": ["XMENN", "XMENP"],
-        # #532: SUBSTRATE_NET is NOT declared any more. The cell's own p+
-        # substrate tap strap resolves every body to the real VSS, so
-        # `klt extract`'s pin list has no `vsubs` pin -- see temp_core's
-        # #312 note above for why a card-less formal port must not be
-        # declared.
+        # No substrate port: the cell's own p+ substrate tap resolves every
+        # body to the real VSS, so `klt extract`'s pin list has no `vsubs`
+        # pin -- and a formal port no card touches must not be declared
+        # (#312; see temp_core's own "ports" list).
         "ports": ["BIAS_OK", "BIAS_OKB", "VDD", "VSS"],
         "wells": {"NW1": ["XMENP"]},
-        # #532 drew the cell's own n+ well tie strap (to the VDD strap)
-        # inside the Nwell it extended to hold it, so the well resolves
-        # and the pfet body declares verbatim.
-        "resolved_wells": ["NW1"],
     },
     "por_comparator": {
         "source": "por_comparator.spice",
@@ -535,11 +405,9 @@ CELLS = {
             "VDD",
             "VREF",
             "VSS",
-            # #516: NOT declared any more. This cell's own guard ring and
-            # substrate strap carry p+ now, so the deck resolves every body
-            # and bulk to the real VSS and `klt extract`'s pin list has no
-            # `vsubs` pin -- see temp_core's #312 note above for why a
-            # card-less formal port must not be declared.
+            # No substrate port -- same as por_comparator_bias_okb_inv: the
+            # cell's own guard ring and substrate strap carry p+ (#516), so
+            # every body and bulk resolves to the real VSS.
         ],
         # SNS and SNSB are the sense divider's taps -- internal nets, unlabeled
         # in the layout, matched by topology alone: each now has two device
@@ -549,23 +417,18 @@ CELLS = {
         "internal": ["NBG", "SNS", "SNSB", "N1", "TN", "NA", "CMPO", "VDDA"],
         # Two drawn Nwells: one holds the parent cell's whole PMOS row, the
         # other is the one inside the instanced por_comparator_bias_okb_inv.
+        # Each carries its own n+ tie to VDD (NW1 since #516, NW2 -- the
+        # instanced inverter's -- since #532), so both resolve to the real
+        # net and every pfet body declares verbatim.
         "wells": {
             "NW1": ["XMLA", "XMLB", "XMENSRC", "XMI1P", "XMI2P"],
             "NW2": ["XMENP"],
         },
-        # NW1 is tied to VDD by the cell's own drawn n+ tie strap (#516), so
-        # its pfet bodies resolve to the real net; NW2 -- the well inside the
-        # instanced por_comparator_bias_okb_inv -- carries its own drawn tie
-        # since #532 (the inverter draws an n+ strap to its VDD rail inside
-        # the well it extends to hold it), so its one pfet resolves too.
-        "resolved_wells": ["NW1", "NW2"],
         # design/netlist/por_comparator.spice's own node order for each card
         # (VDD end first, design/por_comparator.md "Sense divider"): XRTOP
         # SNS VDD VSS, XRBOT SNSB SNS VSS, XRHYS VSS SNSB VSS. The third
-        # (bulk) node resolves to the schematic's own VSS now that this
-        # cell's drawn substrate tie is a recognised p+ tap (#516; see
-        # build_passive_cards' bulk_net), and only rewrites to
-        # SUBSTRATE_NET where the compared cell has no resolving tap.
+        # (bulk) node is the schematic's own VSS, which the cell's drawn
+        # substrate tie (#516) carries every drawn resistor's bulk to.
         "resistors": ["XRTOP", "XRBOT", "XRHYS"],
         # ...each drawn as one continuous serpentined body rather than a
         # string of separate ones, so each is a single extracted device (#91;
@@ -625,9 +488,10 @@ CELLS = {
         "bipolars": ["XQ1", "XQ8A", "XQ8B", "XQ8C", "XQ8D", "XQ8E", "XQ8F",
                      "XQ8G", "XQ8H", "XQR"],
         # The Nwell every drawn PNP's base lands on. All ten share one drawn
-        # well (their bases are one node in the schematic), and gf180mcu's
-        # curated deck has no well-label layer, so it is anonymous in the
-        # extraction and matched by topology -- exactly like `wells` below.
+        # well (their bases are one node in the schematic). The deck has no
+        # well-label layer, but the array's own Nplus tap ring (#516) ties it
+        # to VSS, so the base resolves to the schematic's node and no card
+        # names this net; it is read by layout/postlayout.py.
         "bjt_well": "NWQ",
         # The 4 poly resistors, in emission order. Each is drawn as a folded
         # string, so each contributes `resistor_segments()` legs in series
@@ -644,10 +508,9 @@ CELLS = {
         # golden cards name (#264), so they prove connectivity as well as
         # capacitance -- see `cap_plate_nets`.
         "caps": ["XCC", "XCOK"],
-        # #516: NOT declared any more -- see por_comparator's own ports note.
-        # This cell's guard ring and substrate strap carry p+ now, so every
-        # body/bulk resolves to the real VSS and the extraction has no
-        # `vsubs` pin.
+        # No substrate port -- same as por_comparator_bias_okb_inv: this
+        # cell's guard ring and substrate strap carry p+ (#516), so every
+        # body and bulk resolves to the real VSS.
         "ports": ["BIAS_OK", "IBIAS", "VDD", "VREF", "VSS"],
         "internal": [
             "PG",
@@ -677,8 +540,9 @@ CELLS = {
             "ER",
             "NZ",
         ],
-        # One drawn Nwell holds the whole PMOS row, so every pfet body lands on
-        # the same anonymous well net.
+        # One drawn Nwell holds the whole PMOS row. It is tied to VDD by the
+        # cell's own drawn n+ tie strap (#516), so the well resolves and every
+        # pfet body declares verbatim.
         "wells": {
             "NW1": [
                 "XMP1",
@@ -699,10 +563,6 @@ CELLS = {
                 "XMO1P",
             ]
         },
-        # The one drawn Nwell holds every pfet and is tied to VDD by the
-        # cell's own drawn n+ tie strap (#516), so the pfet bodies resolve
-        # to the real net.
-        "resolved_wells": ["NW1"],
     },
     # temp_core: every device of design/netlist/temp_core.spice. The vertical
     # PNPs (XQ1/XQ8A..H) and the poly resistors (XR1/XR2*/XRISO/XRZ) used to be
@@ -819,15 +679,15 @@ CELLS = {
             "XQ8G",
             "XQ8H",
         ],
-        # #312: vestigial. temp_core is in BODY_TIES_RESOLVED_CELLS -- its own
-        # drawn p+ taps resolve the base ring's VSS tie for real (the base and
-        # VSS collapse into one net in a fresh extraction: see
-        # BODY_TIES_RESOLVED_CELLS's own docstring), so build_passive_cards no
-        # longer rewrites the base to this name at all. Left declared (rather
-        # than deleted) as the historical name of the net this cell's base
-        # ring collapses into under the v0.2.0 deck's synthetic rewrite, which
-        # layout/postlayout.py's leaf_body_ties() still reads for cells whose
-        # own committed extracted-parasitics.spice predates this pin move.
+        # #312: vestigial as a card net. temp_core's own drawn p+ taps
+        # resolve the base ring's VSS tie for real (the base and VSS collapse
+        # into one net in a fresh extraction), so build_passive_cards declares
+        # the schematic's base node and never this name. Left declared
+        # (rather than deleted) as the historical name of the net this cell's
+        # base ring collapses into under the v0.2.0 deck's synthetic rewrite,
+        # which layout/postlayout.py's leaf_body_ties() still reads for cells
+        # whose own committed extracted-parasitics.spice predates this pin
+        # move.
         "bjt_well": "NWQ",
         # The cell's one MiM cap, drawn and routed onto its own golden nodes
         # (PG/NZ) since #259 -- see the note above this manifest.
@@ -867,14 +727,12 @@ CELLS = {
             # plate onto it, one before.
             "NC",
             "NZ",
-            # #312: NOT declared here, deliberately. temp_core is in
-            # BODY_TIES_RESOLVED_CELLS -- no card this cell builds ever emits
-            # SUBSTRATE_NET any more (every NMOS body, BJT collector/base and
-            # resistor bulk resolves to the schematic's own real net
-            # instead), and the real extracted netlist confirms it: `klt
+            # No substrate port, deliberately. No card this cell builds names
+            # the deck's synthetic substrate global: every NMOS body, BJT
+            # collector/base and resistor bulk is the schematic's own real
+            # net, and the real extracted netlist confirms it -- `klt
             # extract`'s own pin list for this cell's committed GDS has no
-            # `vsubs` pin at all. Declaring it anyway -- true of every other
-            # cell in this manifest, all unresolved -- produced a reference
+            # `vsubs` pin at all. Declaring it anyway produced a reference
             # with one formal port no card inside it ever touches, which
             # `klt lvs` paired against an unrelated isolated layout net and
             # reported as a name conflict once this cell was itself instanced
@@ -902,24 +760,20 @@ CELLS = {
             ],
             "NW2": ["XMI1", "XMI2"],
         },
-        # NOT in resolved_wells before #532: temp_core drew no Nwell tie at
-        # all (#516's curation measured this -- no guard ring, no tap strap,
-        # no well tie; filed as #532), so its drawn wells stayed anonymous
-        # and its pfet bodies stayed the per-well rewrite. #532 drew one n+
-        # tie strap per equal-depth run above the PMOS row, inside each
-        # well, each carried to that well's own bias net -- so both wells
-        # now resolve, and the compare proves the tie for real: NW2's strap
-        # lands on the NT track, so a strap that reached VDD instead would
-        # surface as an NT/VDD topology mismatch, not a silent pass.
-        "resolved_wells": ["NW1", "NW2"],
-        # Which net each resolved well's tie reaches -- the body a *drawn
-        # dummy* finger declares, whose well-biased body has no schematic
-        # card to read it from. NW1 rides the VDD rail like every pfet
-        # bulk in this block; NW2 rides NT, the input pair's tail node,
-        # because the schematic bulk of the pair is NT (design/netlist/
-        # temp_core.spice declares it so) and the drawn tie must follow the
-        # bulk the circuit was simulated with; a VDD tie would change the
-        # pair's body bias, not just its name.
+        # One n+ tie strap per equal-depth run above the PMOS row, inside
+        # each well, each carried to that well's own bias net (#532), so
+        # both wells resolve and the compare proves the tie for real: NW2's
+        # strap lands on the NT track, so a strap that reached VDD instead
+        # would surface as an NT/VDD topology mismatch, not a silent pass.
+        #
+        # Which net each well's tie reaches -- the body a *drawn dummy*
+        # finger declares, whose well-biased body has no schematic card to
+        # read it from. NW1 rides the VDD rail like every pfet bulk in this
+        # block; NW2 rides NT, the input pair's tail node, because the
+        # schematic bulk of the pair is NT (design/netlist/temp_core.spice
+        # declares it so) and the drawn tie must follow the bulk the circuit
+        # was simulated with; a VDD tie would change the pair's body bias,
+        # not just its name.
         "well_ties": {"NW1": "VDD", "NW2": "NT"},
     },
     "por_output_chain": {
@@ -971,7 +825,9 @@ CELLS = {
         # plate nodes (NDG, TIM) also carry MOS terminals, so no net depends on
         # them.
         "caps": ["XCDG", "XCTIM"],
-        # #516: NOT declared any more -- see por_comparator's own ports note.
+        # No substrate port -- same as por_comparator_bias_okb_inv: this
+        # cell's guard ring and substrate strap carry p+ (#516), so every
+        # body and bulk resolves to the real VSS.
         "ports": ["IBIAS", "POR_RAW", "RESETn", "VDD", "VSS"],
         "internal": [
             "PDN",
@@ -988,7 +844,9 @@ CELLS = {
             "NNAND",
             "RSTB",
         ],
-        # One drawn Nwell holds the whole PMOS row, XMOP included.
+        # One drawn Nwell holds the whole PMOS row, XMOP included. It is tied
+        # to VDD by the cell's own drawn n+ tie strap (#516), so the well
+        # resolves and the pfet bodies declare verbatim.
         "wells": {
             "NW1": [
                 "XMPD",
@@ -1007,9 +865,6 @@ CELLS = {
                 "XMOP",
             ]
         },
-        # Tied to VDD by the cell's own drawn n+ tie strap (#516), so its
-        # pfet bodies resolve to the real net.
-        "resolved_wells": ["NW1"],
     },
 }
 
@@ -1042,15 +897,14 @@ CELLS["temp_por_top"] = {
     # assertion design/netlist.py --check makes at the schematic level -- so
     # this list cannot silently drift from the spec.
     #
-    # #312: no SUBSTRATE_NET entry here, deliberately -- see temp_core's own
-    # "ports" list for the full explanation. temp_por_top is in
-    # BODY_TIES_RESOLVED_CELLS too (its own seam-ring tie resolves every
-    # instanced sub-cell's NMOS bodies/BJT ties/resistor bulks the same way,
-    # confirmed by `klt extract`'s own pin list on the committed GDS: no
-    # `vsubs` pin), and this is the one cell where declaring a card-less
-    # formal port actually broke `klt lvs` (a false topology conflict against
-    # an unrelated isolated layout net), not merely a cosmetic mismatch from
-    # the single-cell case.
+    # No substrate port, deliberately -- see temp_core's own "ports" list
+    # for the full explanation. Every instanced sub-cell brings its own
+    # resolving taps (#516) and the seam ring covers the rest, and `klt
+    # extract`'s own pin list on the committed GDS has no `vsubs` pin. This
+    # is the one cell where declaring a card-less formal port actually broke
+    # `klt lvs` (a false topology conflict against an unrelated isolated
+    # layout net, #312), not merely a cosmetic mismatch from the single-cell
+    # case.
     "ports": ["VDD", "VSS", "PTAT", "CTAT", "RESETn"],
     # The four nets that cross between instances and stay inside the block.
     "internal": ["IBIAS", "VREF", "BIAS_OK", "POR_RAW"],
@@ -1359,36 +1213,22 @@ def mos_card(prefix: str, klass: str, nodes: list[str], length_um: float, width_
     )
 
 
-def build_cards(cell: str, rename=None, resolve_body: bool = False) -> list[Card]:
+def build_cards(cell: str, rename=None) -> list[Card]:
     """Every device card one manifest entry contributes, before numbering.
 
     ``rename`` (used only by :func:`build_assembly`) maps this cell's own net
     names into the enclosing cell's. It is applied *after* the undeclared-net
     guard below, so a sub-cell's manifest still has to declare every net its
     own devices touch -- assembling it cannot launder an undeclared net.
-
-    ``resolve_body`` (see :data:`BODY_TIES_RESOLVED_CELLS`) is a property of
-    the *top-level* ``build(cell)`` call this one serves, not of this
-    particular ``cell`` argument's own identity -- :func:`build_assembly`
-    passes its own caller's value straight through to every sub-cell it
-    composes, so ``bias_core`` built standalone and ``bias_core`` built as
-    ``temp_por_top``'s ``xbias`` instance can answer this differently without
-    either one's manifest entry disagreeing with itself.
     """
     spec = CELLS[cell]
     source = NETLIST_DIR / spec["source"]
     devices = parse_devices(subckt_body(source.read_text(), spec["subckt"]))
 
-    # Wells whose drawn n+ tie (#516) resolves their pfet bodies to the real
-    # schematic net. Unlike the substrate tie this is always the cell's own
-    # drawn geometry -- a well is local, an enclosing assembly cannot tie it
-    # -- so it needs no build()-call parameter, only this per-manifest
-    # declaration. See the PMOS-body bullet in this module's header.
-    resolved_wells = set(spec.get("resolved_wells", ()))
-    # The net each resolved well's tie reaches, for dummy fingers (below) --
+    # The net each drawn well's tie reaches, for dummy fingers (below) --
     # a source-following well like temp_core's NW2 rides its devices' own
     # source net, not VDD (#532). Wells absent here tie to VDD, which every
-    # other resolved well in this block does.
+    # other well in this block does.
     well_ties = spec.get("well_ties", {})
 
     well_of: dict[str, str] = {}
@@ -1425,30 +1265,15 @@ def build_cards(cell: str, rename=None, resolve_body: bool = False) -> list[Card
                     "deck models only single-finger, unmultiplied devices"
                 )
 
+        # Every terminal is declared as the golden netlist wrote it, body
+        # included: this block's cells draw the tap that carries each body
+        # to the net the schematic names (the module header says what a cell
+        # without one gets instead). The `wells` grouping names no card net;
+        # requiring every pfet to be in one only keeps that grouping -- which
+        # layout/postlayout.py reads -- complete.
         drain, gate, source_node, body = device["nodes"]
-        if klass == "nfet":
-            # schematic `body` is already the right net to declare once this
-            # cell's own drawn taps resolve it for real (resolve_body) --
-            # leave it as the golden netlist wrote it rather than rewriting
-            # to the deck's synthetic substrate global. See
-            # BODY_TIES_RESOLVED_CELLS for why this is a build()-call
-            # parameter, not a property of `cell` alone.
-            if not resolve_body:
-                body = SUBSTRATE_NET
-        else:
-            if name not in well_of:
-                raise ReferenceError(f"{cell}: {name} is not assigned to a well")
-            # Same shape as the nfet branch, per well instead of per cell:
-            # a well named in the manifest's `resolved_wells` has a drawn
-            # n+ tie (#516) that carries it to the real schematic net, so
-            # the golden body node declares verbatim; every other well is
-            # still an anonymous, deck-synthesized net (see the PMOS-body
-            # bullet in this module's header).
-            body = (
-                device["nodes"][3]
-                if well_of[name] in resolved_wells
-                else well_of[name]
-            )
+        if klass == "pfet" and name not in well_of:
+            raise ReferenceError(f"{cell}: {name} is not assigned to a well")
 
         nodes = [drain, gate, source_node, body]
         require_declared_nets(cell, name, nodes, known_nets)
@@ -1475,21 +1300,16 @@ def build_cards(cell: str, rename=None, resolve_body: bool = False) -> list[Card
     for dummy in spec.get("dummies", []):
         klass = dummy["class"]
         drain, gate, source_node = dummy["nets"]
+        # A dummy finger is drawn-only -- there is no schematic device to
+        # read a body node from -- so it takes the net its own tap carries a
+        # body to: VSS, where every NMOS in this block ties its body, or for
+        # a pfet the net its well's tie strap reaches -- VDD for every rail
+        # well, and the pair's tail node for temp_core's source-following
+        # NW2 (#532's well_ties).
         if klass == "nfet":
-            # A dummy finger is drawn-only -- there is no schematic device to
-            # read a body node from -- but it shares the same local tap
-            # geometry as every real NMOS in this cell, so on a resolved cell
-            # (see BODY_TIES_RESOLVED_CELLS) it resolves the same way every
-            # other NMOS body here does: to the real "VSS" every schematic
-            # instance in this block ties its own body to.
-            body = "VSS" if resolve_body else SUBSTRATE_NET
-        elif dummy["well"] in resolved_wells:
-            # Same story in a resolved well: to the net the well's own tie
-            # strap reaches -- VDD for every rail well, and the pair's tail
-            # node for temp_core's source-following NW2 (#532's well_ties).
-            body = well_ties.get(dummy["well"], "VDD")
+            body = "VSS"
         else:
-            body = dummy["well"]
+            body = well_ties.get(dummy["well"], "VDD")
         nodes = [drain, gate, source_node, body]
         cards.append(
             mos_card(
@@ -1501,14 +1321,12 @@ def build_cards(cell: str, rename=None, resolve_body: bool = False) -> list[Card
             )
         )
 
-    cards.extend(build_passive_cards(cell, known_nets, out, resolve_body))
+    cards.extend(build_passive_cards(cell, known_nets, out))
     cards.extend(build_cap_cards(cell, out, known_nets))
     return cards
 
 
-def build_passive_cards(
-    cell: str, known_nets: set[str], out, resolve_body: bool = False
-) -> list[Card]:
+def build_passive_cards(cell: str, known_nets: set[str], out) -> list[Card]:
     """The resistor and bipolar cards one manifest entry contributes.
 
     Both device classes were outside the curated deck when these cells were
@@ -1516,28 +1334,17 @@ def build_passive_cards(
     layout owns, and what this function mirrors, is the *marker* geometry that
     makes the deck recognise them.
 
-    Two deck-imposed rewrites used to happen here unconditionally, exactly
-    parallel to the MOS body rewrite at the top of this module -- and, like
-    that one, now conditional on ``resolve_body`` (see
-    :data:`BODY_TIES_RESOLVED_CELLS`):
-
-    * a poly resistor's bulk terminal goes to the substrate global, because the
-      deck extracts it with ``'W' => sub`` and there was no drawn tap to derive
-      anything else from;
-    * a vertical bipolar's **collector** goes to the same global (the DRM's
-      vertical device has no drawn collector layer -- its collector *is* the
-      substrate), and its **base** goes to the anonymous net of the drawn
-      Nwell it sits in, because the deck never joined ``Nwell`` to ``Contact``
-      and so could not see the base ring's tie.
-
-    The schematic ties both to ``VSS``, and on a resolved cell the layout now
-    does too, for real -- a drawn tap (or, for an assembled block, its own
-    seam-ring tie) carries the resistor bulk, the bipolar collector *and* the
-    bipolar base to the same real ``VSS`` net the schematic names, so
-    ``resolve_body=True`` simply declares the schematic's own nodes verbatim
-    instead of rewriting them. On an unresolved cell nothing has changed: the
-    layout still ties both to a global no check in this flow proves, and the
-    rewrite below still describes that.
+    Every terminal is declared as the golden netlist names it. The deck ties
+    a drawn resistor's bulk to its substrate global (``'W' => sub``), gives a
+    vertical bipolar no drawn collector layer (its collector *is* the
+    substrate) and no well label for its base -- but every cell that draws
+    these devices also draws the taps that carry the substrate and the
+    bipolar well to the schematic's own net (#516), so the extracted bulk,
+    collector and base are those nodes and the reference says the same. A
+    clean compare therefore answers for the bulk, collector and base ties,
+    which the unconditional rewrite this replaced never could. A resistor
+    whose schematic bulk is not the substrate rail is still refused: the deck
+    can only ever extract it there.
 
     A resistor is drawn one of two ways, and the cell's own
     :data:`ResistorFold` decides which (not the schematic model -- both models
@@ -1588,13 +1395,12 @@ def build_passive_cards(
             raise ReferenceError(f"{cell}: {name} is not a 3-terminal resistor")
         require_unit_multiplier(cell, name, device)
         head, tail, bulk = device["nodes"]
-        require_declared_nets(cell, name, (head, tail), known_nets)
         if bulk != "VSS":
             raise ReferenceError(
                 f"{cell}: {name}'s bulk node is {bulk!r}; the deck ties every "
                 "drawn resistor's bulk to its substrate global"
             )
-        bulk_net = bulk if resolve_body else SUBSTRATE_NET
+        require_declared_nets(cell, name, (head, tail, bulk), known_nets)
         width = to_um(device["params"]["r_width"])
         length_um = to_um(device["params"]["r_length"])
         # One card per drawn recognised body: a serpentine is one body, a
@@ -1610,7 +1416,7 @@ def build_passive_cards(
                 Card(
                     "R",
                     klass,
-                    [out(nets[index]), out(nets[index + 1]), out(bulk_net)],
+                    [out(nets[index]), out(nets[index + 1]), out(bulk)],
                     f"{length / width * sheet_rho:.10g}",
                 )
             )
@@ -1623,37 +1429,17 @@ def build_passive_cards(
             raise ReferenceError(f"{cell}: {name} is not a 3-terminal bipolar")
         require_unit_multiplier(cell, name, device)
         collector, base, emitter = device["nodes"]
-        require_declared_nets(cell, name, (emitter,), known_nets)
-        # Collector (substrate tie) and base (local Nwell tie) resolve
-        # independently of each other -- two different pieces of drawn
-        # geometry, two different flags. See BODY_TIES_RESOLVED_CELLS's own
-        # docstring for the measured case (bias_core inside temp_por_top,
-        # pre-#516) where one resolved and the other did not.
-        if resolve_body:
-            collector_net = collector
-        else:
-            if collector != "VSS":
-                raise ReferenceError(
-                    f"{cell}: {name}'s collector is {collector!r}; the deck "
-                    "draws no collector layer and ties every bipolar's "
-                    "collector to its substrate global"
-                )
-            collector_net = SUBSTRATE_NET
-        if cell in BJT_WELL_RESOLVED_CELLS:
-            base_net = base
-        else:
-            well = spec.get("bjt_well")
-            if well is None:
-                raise ReferenceError(
-                    f"{cell}: {name} needs a bjt_well in the manifest"
-                )
-            base_net = well
+        # Collector (the substrate tie) and base (the bipolar well's own tie)
+        # are two different pieces of drawn geometry, and the schematic may
+        # name a different node for each -- so all three terminals are
+        # checked against the manifest, not only the emitter.
+        require_declared_nets(cell, name, (collector, base, emitter), known_nets)
         area = emitter_area_um2(device["model"])
         cards.append(
             Card(
                 "Q",
                 BIPOLAR_CLASS,
-                [out(collector_net), out(base_net), out(emitter)],
+                [out(collector), out(base), out(emitter)],
                 None,
                 (("AE", f"{area:.10g}P"),),
             )
@@ -1900,10 +1686,10 @@ def instance_renames(cell: str) -> list[tuple[str, str, Callable[[str], str]]]:
     * a sub-circuit's formal port maps to whatever the top-level instance line
       wires it to (``xbias VDD VSS IBIAS VREF BIAS_OK bias_core`` ->
       ``bias_core``'s ``IBIAS`` *is* the block's ``IBIAS``),
-    * every other net of that sub-circuit -- internal nodes, and the
-      per-drawn-well body nets -- is prefixed with the instance name, so two
-      instances that both have a net called ``PG`` keep two distinct nets,
-    * the deck's substrate global is never renamed; it is global.
+    * every other net of that sub-circuit -- its internal nodes, and the
+      per-drawn-well names ``layout/postlayout.py`` passes through the same
+      function -- is prefixed with the instance name, so two instances that
+      both have a net called ``PG`` keep two distinct nets.
 
     Also asserts the assembled cell's own pin list against the golden
     netlist's ``.subckt`` line -- the same ratified-pinout check
@@ -1923,7 +1709,7 @@ def instance_renames(cell: str) -> list[tuple[str, str, Callable[[str], str]]]:
     text = (NETLIST_DIR / spec["source"]).read_text()
 
     ratified = subckt_ports(text, spec["subckt"])
-    declared = [port for port in spec["ports"] if port != SUBSTRATE_NET]
+    declared = list(spec["ports"])
     if declared != ratified:
         raise ReferenceError(
             f"{cell}: manifest ports {declared} do not match the ratified "
@@ -1966,42 +1752,32 @@ def instance_renames(cell: str) -> list[tuple[str, str, Callable[[str], str]]]:
         mapping = dict(zip(formal, actual))
 
         def rename(net: str, mapping=mapping, inst=inst) -> str:
-            if net == SUBSTRATE_NET:
-                return net
             return mapping.get(net, f"{inst}.{net}")
 
         renames.append((inst, sub_cell, rename))
     return renames
 
 
-def build_assembly(cell: str, resolve_body: bool = False) -> list[Card]:
+def build_assembly(cell: str) -> list[Card]:
     """Compose an assembly cell's cards from the cells it instances.
 
     Each sub-cell's own manifest supplies its devices, sizes, wells,
     dummy fingers and drawn MiM caps unchanged; the only thing this adds is
     the net renaming :func:`instance_renames` derives.
-
-    ``resolve_body`` is the *assembly's own* declaration (see
-    :data:`BODY_TIES_RESOLVED_CELLS`), passed straight through to every
-    sub-cell's own :func:`build_cards` -- never each sub-cell's own standalone
-    value, which may disagree (``por_comparator_bias_okb_inv`` built on its
-    own never resolves -- it draws no tap of its own (#516); built inside
-    ``por_comparator``'s compare it always does).
     """
     cards: list[Card] = []
     for _inst, sub_cell, rename in instance_renames(cell):
-        cards.extend(build_cards(sub_cell, rename=rename, resolve_body=resolve_body))
+        cards.extend(build_cards(sub_cell, rename=rename))
     return cards
 
 
 def build(cell: str, corrupt: str | None = None) -> str:
     spec = CELLS[cell]
     ports = list(spec["ports"])
-    resolve_body = cell in BODY_TIES_RESOLVED_CELLS
     if "assembly" in spec:
-        cards = build_assembly(cell, resolve_body=resolve_body)
+        cards = build_assembly(cell)
     else:
-        cards = build_cards(cell, resolve_body=resolve_body)
+        cards = build_cards(cell)
 
     # Both controls perturb the first two cards, which are always MOS: every
     # manifest lists its schematic MOS devices first and the passives are

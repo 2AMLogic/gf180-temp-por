@@ -5508,8 +5508,8 @@ def _assert_tap_coverage(b: CellBuilder, cell: str) -> None:
       ``VSS`` net. The *named* net a well tap reaches (VDD for a rail well,
       the tail node for a source-following well) is proven one level up: a
       resolved well participates in the LVS net compare, so a mis-tied well
-      is a topology mismatch, not a silent pass --
-      ``layout/lvs_reference.py``'s ``resolved_wells`` names them.
+      is a topology mismatch, not a silent pass -- and since #532 every
+      well a cell draws carries one, so every well takes part.
     """
     import klayout.db as kdb
 

@@ -5,9 +5,9 @@
 
 The end-to-end proof that the DRC/LVS flow works lives in
 ``layout/run_checks.sh`` (which needs ``klt``). These tests cover the pure-python
-transform underneath it: the netlist-form conversion, the deck-imposed body-net
-rewrites, and the guards that are supposed to fail loudly rather than quietly
-emit a reference the layout can never match.
+transform underneath it: the netlist-form conversion, the body terminals every
+card declares as the schematic names them, and the guards that are supposed to
+fail loudly rather than quietly emit a reference the layout can never match.
 """
 
 from __future__ import annotations
@@ -33,17 +33,19 @@ import lvs_reference as lr  # noqa: E402
 CELL = "por_comparator_bias_okb_inv"
 
 
-def substrate_suffix(cell: str) -> set[str]:
-    """The synthetic substrate net's contribution to a declared-net set.
+def card_nets(text: str) -> set[str]:
+    """Every node every card in a built reference names, ``.SUBCKT`` aside.
 
-    Only a cell whose own substrate is still synthetic declares
-    ``SUBSTRATE_NET``: #516 put implants on the three always-on cells' rings
-    and straps, so bias_core/por_comparator/por_output_chain resolve every
-    body and bulk to the real VSS and no longer declare it, exactly as
-    temp_core/temp_por_top have not since #312. The one cell left is the
-    tap-less inverter.
+    Read off the emitted text rather than off ``Card`` objects, so what it
+    checks is what ``klt lvs`` reads.
     """
-    return set() if cell in lr.BODY_TIES_RESOLVED_CELLS else {lr.SUBSTRATE_NET}
+    nodes = {"M": 4, "Q": 3, "R": 3, "C": 2}
+    nets: set[str] = set()
+    for line in text.splitlines():
+        fields = line.split()
+        if fields and fields[0][:1] in nodes:
+            nets.update(fields[1 : 1 + nodes[fields[0][0]]])
+    return nets
 
 
 class ParsingTest(unittest.TestCase):
@@ -135,13 +137,14 @@ class BuildTest(unittest.TestCase):
         committed = (LAYOUT_DIR / "cells" / f"{CELL}.reference.spice").read_text()
         self.assertEqual(lr.build(CELL), committed)
 
-    def test_form_and_body_rewrites(self):
+    def test_form_change_leaves_every_body_on_its_schematic_net(self):
         # Through #515 this cell was the living demonstration of both body
         # rewrites -- vsubs for the NMOS, the anonymous NW1 for the pfet.
-        # #532 drew its own substrate tap and well tie, so it joined
-        # BODY_TIES_RESOLVED_CELLS and its well resolved: both bodies now
-        # declare verbatim and the card-less vsubs port is gone (a resolving
-        # cell must not declare one -- #312).
+        # #532 drew its own substrate tap and well tie, so both bodies
+        # declare verbatim, and since #839 every cell's do: nothing in
+        # lvs_reference rewrites a body on to a synthetic net. The card-less
+        # vsubs port is gone too (a port no card touches must not be
+        # declared -- #312).
         lines = [
             line
             for line in lr.build(CELL).splitlines()
@@ -427,7 +430,10 @@ class BiasCoreManifestTest(
             | set(bc.BIAS_CORE_PASSIVE_TRACKS)
             | {"VDD", "VSS"}
         )
-        self.assertEqual(routed | substrate_suffix(self.CELL), declared)
+        # Bare equality: no synthetic substrate net is declared on any cell,
+        # because no card names one -- every body and bulk is the schematic's
+        # own net, which the routed tracks already include.
+        self.assertEqual(routed, declared)
 
     def passives(self, kind=None):
         golden = self.golden_text()
@@ -439,9 +445,7 @@ class BiasCoreManifestTest(
     def res_cards(self):
         return [
             card
-            for card in lr.build_cards(
-                self.CELL, resolve_body=self.CELL in lr.BODY_TIES_RESOLVED_CELLS
-            )
+            for card in lr.build_cards(self.CELL)
             if card.prefix == "R"
         ]
 
@@ -635,7 +639,7 @@ class PorComparatorManifestTest(
         spec = lr.CELLS[self.CELL]
         declared = set(spec["ports"]) | set(spec["internal"])
         routed = set(bc.POR_COMPARATOR_TRACKS) | {"VDD", "VSS"}
-        self.assertEqual(routed | substrate_suffix(self.CELL), declared)
+        self.assertEqual(routed, declared)
 
     def test_bias_okb_is_a_pin_because_the_instanced_sub_cell_labels_it(self):
         # Not cosmetic: the sub-cell is reused as-is, labels included, so the
@@ -786,7 +790,7 @@ class PorOutputChainManifestTest(
         declared = set(lr.CELLS[self.CELL]["ports"]) | set(
             lr.CELLS[self.CELL]["internal"]
         )
-        self.assertEqual(mos_nets | substrate_suffix(self.CELL), declared)
+        self.assertEqual(mos_nets, declared)
 
     def test_the_always_on_ibias_diode_is_ungated(self):
         # DR-010: at least one always-on diode-connected input must remain on
@@ -844,7 +848,7 @@ class PorOutputChainManifestTest(
         spec = lr.CELLS[self.CELL]
         declared = set(spec["ports"]) | set(spec["internal"])
         routed = set(bc.POR_OUTPUT_CHAIN_TRACKS) | {"VDD", "VSS"}
-        self.assertEqual(routed | substrate_suffix(self.CELL), declared)
+        self.assertEqual(routed, declared)
 
     def test_the_drawn_mim_plates_are_the_golden_plate_sizes(self):
         # Plate area *is* the capacitance, so a plate drawn at a size the
@@ -911,9 +915,12 @@ class GuardTest(unittest.TestCase):
             lr.build(CELL)
 
     def test_undeclared_net_is_an_error(self):
-        lr.CELLS[CELL] = {**self.spec, "ports": ["BIAS_OK", lr.SUBSTRATE_NET]}
-        with self.assertRaises(lr.ReferenceError):
+        # A port list with VDD, VSS and BIAS_OKB dropped, which the cell's two
+        # devices touch.
+        lr.CELLS[CELL] = {**self.spec, "ports": ["BIAS_OK", "NOWHERE"]}
+        with self.assertRaises(lr.ReferenceError) as caught:
             lr.build(CELL)
+        self.assertIn("undeclared net", str(caught.exception))
 
     def test_undeclared_cap_plate_net_is_an_error(self):
         # Until #269 a drawn cap's plates were synthetic per-instance nets,
@@ -986,12 +993,157 @@ class GuardTest(unittest.TestCase):
         lr.CELLS[CELL] = {
             **self.spec,
             "devices": ["XM1"],
-            "ports": ["d", "g", "s", lr.SUBSTRATE_NET],
+            "ports": ["d", "g", "s", "b"],
             "wells": {},
         }
         with self.assertRaises(lr.ReferenceError) as caught:
             lr.build(CELL)
         self.assertIn("nf=2", str(caught.exception))
+
+    def test_an_undeclared_bipolar_terminal_is_an_error(self):
+        # A bipolar's collector, base and emitter are all declared as the
+        # schematic names them, so all three are held to the manifest. Until
+        # #839 only the emitter was: the other two were rewritten, or -- on a
+        # cell the old per-cell lists named -- passed through unchecked.
+        spec = lr.CELLS["temp_core"]
+        real = lr.parse_passives
+        for position, terminal in enumerate(("collector", "base", "emitter")):
+            with self.subTest(terminal=terminal):
+
+                def moved(body, position=position):
+                    passives = real(body)
+                    nodes = list(passives["XQ1"]["nodes"])
+                    nodes[position] = "NOWHERE"
+                    passives["XQ1"] = {**passives["XQ1"], "nodes": nodes}
+                    return passives
+
+                with unittest.mock.patch.object(lr, "parse_passives", moved):
+                    with self.assertRaises(lr.ReferenceError) as caught:
+                        lr.build_passive_cards(
+                            "temp_core", lr.declared_nets(spec), lambda net: net
+                        )
+                self.assertIn("XQ1", str(caught.exception))
+                self.assertIn("NOWHERE", str(caught.exception))
+
+    def test_a_resistor_bulk_is_the_declared_substrate_rail(self):
+        # A drawn resistor's bulk only ever extracts on the substrate, so a
+        # schematic bulk on any other net can never match and is refused by
+        # name; and the bulk a card does name is held to the manifest like
+        # every other terminal.
+        cell = "por_comparator"
+        spec = lr.CELLS[cell]
+        real = lr.parse_passives
+        golden = (REPO_ROOT / "design" / "netlist" / spec["source"]).read_text()
+        passives = real(lr.subckt_body(golden, spec["subckt"]))
+        for bulk, message in (("VDD", "bulk node is 'VDD'"), ("NOWHERE", "NOWHERE")):
+            with self.subTest(bulk=bulk):
+                moved = {
+                    **passives,
+                    "XRTOP": {**passives["XRTOP"], "nodes": ["SNS", "VDD", bulk]},
+                }
+                with unittest.mock.patch.object(
+                    lr, "parse_passives", lambda _body, moved=moved: moved
+                ):
+                    with self.assertRaises(lr.ReferenceError) as caught:
+                        lr.build_passive_cards(
+                            cell, lr.declared_nets(spec), lambda net: net
+                        )
+                self.assertIn("XRTOP", str(caught.exception))
+                self.assertIn(message, str(caught.exception))
+        # ... and a manifest that stops declaring VSS fails on the resistor,
+        # not only on the MOS cards that share the rail.
+        with self.assertRaises(lr.ReferenceError) as caught:
+            lr.build_passive_cards(
+                cell, lr.declared_nets(spec) - {"VSS"}, lambda net: net
+            )
+        self.assertIn("XRTOP", str(caught.exception))
+        self.assertIn("undeclared net(s) VSS", str(caught.exception))
+
+
+class VerbatimBodyNetsTest(unittest.TestCase):
+    """``lvs_reference`` has one rule for every terminal: a card names the
+    node the golden netlist names, body terminals included.
+
+    Until #839 that was conditional -- a per-cell list and a ``resolve_body``
+    parameter decided whether a body, bulk, collector or base was declared as
+    the schematic wrote it or rewritten on to a synthetic net, and a cell had
+    to be added to the list by hand to get the first. These two checks run
+    over every manifest entry, so a new cell is held to the same rule with
+    nothing to remember.
+    """
+
+    def synthetic_nets(self, cell: str) -> set[str]:
+        """The substrate global and every isolated-well net ``cell`` could name."""
+        spec = lr.CELLS[cell]
+
+        def wells(entry: dict) -> set[str]:
+            return set(entry.get("wells", {})) | set(
+                filter(None, [entry.get("bjt_well")])
+            )
+
+        synthetic = {lr.SUBSTRATE_NET} | wells(spec)
+        if "assembly" in spec:
+            for _inst, sub_cell, rename in lr.instance_renames(cell):
+                synthetic |= {rename(well) for well in wells(lr.CELLS[sub_cell])}
+        return synthetic
+
+    def test_no_card_names_a_synthetic_net(self):
+        for cell in lr.CELLS:
+            with self.subTest(cell=cell):
+                self.assertFalse(card_nets(lr.build(cell)) & self.synthetic_nets(cell))
+
+    def test_every_schematic_terminal_is_declared_verbatim(self):
+        for cell, spec in lr.CELLS.items():
+            if "assembly" in spec:
+                continue  # composed from its sub-cells; checked per sub-cell
+            with self.subTest(cell=cell):
+                text = (REPO_ROOT / "design" / "netlist" / spec["source"]).read_text()
+                body = lr.subckt_body(text, spec["subckt"])
+                devices = lr.parse_devices(body)
+                passives = lr.parse_passives(body)
+                cards = lr.build_cards(cell)
+
+                # A multi-finger device is one card per finger, all four of
+                # the schematic's own nodes on each; the drawn-only dummy
+                # fingers are extra cards, not schematic ones.
+                expected: collections.Counter = collections.Counter()
+                for name in spec["devices"]:
+                    fingers = int(spec.get("fingers", {}).get(name, 1))
+                    expected[tuple(devices[name]["nodes"])] += fingers
+                drawn = collections.Counter(
+                    tuple(card.nodes) for card in cards if card.prefix == "M"
+                )
+                self.assertFalse(expected - drawn, "a MOS card lost a node")
+
+                emitted = collections.Counter(
+                    tuple(card.nodes) for card in cards if card.prefix == "Q"
+                )
+                self.assertEqual(
+                    emitted,
+                    collections.Counter(
+                        tuple(passives[name]["nodes"])
+                        for name in spec.get("bipolars", [])
+                    ),
+                )
+
+                # Each resistor is a chain of cards between its own two
+                # terminal nets, every card of it on the schematic's own bulk.
+                chains = [card for card in cards if card.prefix == "R"]
+                index = 0
+                for name in spec.get("resistors", []):
+                    head, tail, bulk = passives[name]["nodes"]
+                    count = len(
+                        lr.resistor_segments(
+                            lr.to_um(passives[name]["params"]["r_length"]),
+                            lr.resistor_fold(cell),
+                        )
+                    )
+                    chain = chains[index : index + count]
+                    index += count
+                    self.assertEqual(chain[0].nodes[0], head, name)
+                    self.assertEqual(chain[-1].nodes[1], tail, name)
+                    self.assertEqual({card.nodes[2] for card in chain}, {bulk}, name)
+                self.assertEqual(index, len(chains))
 
 
 class TempCoreTest(
@@ -1150,9 +1302,10 @@ class TempCoreTest(
             for before, after in zip(chain, chain[1:]):
                 self.assertEqual(before[2], after[1], name)
             for card, segment in zip(chain, segments):
-                # temp_core is in BODY_TIES_RESOLVED_CELLS (#312): its own
-                # drawn taps resolve the bulk to the real `bulk` (VSS) net the
-                # schematic names, not the deck's synthetic substrate global.
+                # temp_core's own drawn taps carry the bulk to the real
+                # `bulk` (VSS) net the schematic names (#312), which every
+                # card declares verbatim since #839 -- never the deck's
+                # synthetic substrate global.
                 self.assertEqual(card[3], bulk)
                 self.assertEqual(card[5], "ppolyf_u")
                 self.assertAlmostEqual(
@@ -1175,10 +1328,10 @@ class TempCoreTest(
         for card, name in zip(cards, names):
             collector, base, emitter = passives[name]["nodes"]
             area = lr.emitter_area_um2(passives[name]["model"])
-            # temp_core is in BODY_TIES_RESOLVED_CELLS (#312): its own drawn
-            # taps resolve both the collector and the base to the real nets
-            # the schematic names for each -- here, both are VSS, which is
-            # also why the manifest's bjt_well ("NWQ") no longer appears.
+            # temp_core's own drawn taps (#312) carry both the collector and
+            # the base to the real nets the schematic names for each -- here,
+            # both are VSS -- and the card says so verbatim, which is also
+            # why the manifest's bjt_well ("NWQ") never appears.
             self.assertEqual(card[1], collector)
             self.assertEqual(card[2], base)
             self.assertEqual(card[3], emitter)
@@ -1263,11 +1416,10 @@ class TempCoreTest(
         # (_Channel.draw), so the manifest has to declare all of them. Nothing
         # compared the two lists before #499: a net added to one and not the
         # other surfaced only as a `klt lvs` pin mismatch after a full GDS
-        # build and extraction. Unlike the sibling cells' versions, this is a
-        # bare set equality -- no `| {lr.SUBSTRATE_NET}` and no
-        # `spec["internal"]`: temp_core is in BODY_TIES_RESOLVED_CELLS and
-        # #312 deliberately leaves vsubs undeclared, and the manifest entry
-        # has no "internal" key at all.
+        # build and extraction. This is a bare set equality, like the sibling
+        # cells' versions: no synthetic substrate net is declared on any cell
+        # (#312, #532), and this manifest entry has no "internal" key at all
+        # -- every internal net here is a labelled track, and so a port.
         spec = lr.CELLS[self.CELL]
         self.assertEqual(set(bc._TEMP_CORE_NETS), set(spec["ports"]))
 
@@ -1299,9 +1451,7 @@ class TempPorTopAssemblyTest(ControlCoverageTests, GoldenNetlistTests, unittest.
         # pass (CLAUDE.md).
         ratified = lr.subckt_ports(self.golden_text(), "temp_por_top")
         self.assertEqual(ratified, ["VDD", "VSS", "PTAT", "CTAT", "RESETn"])
-        declared = [
-            port for port in lr.CELLS[self.CELL]["ports"] if port != lr.SUBSTRATE_NET
-        ]
+        declared = list(lr.CELLS[self.CELL]["ports"])
         self.assertEqual(declared, ratified)
         self.assertEqual(bc.TOP_PINOUT, tuple(ratified))
         header = next(
@@ -1309,9 +1459,9 @@ class TempPorTopAssemblyTest(ControlCoverageTests, GoldenNetlistTests, unittest.
             for line in lr.build(self.CELL).splitlines()
             if line.upper().startswith(".SUBCKT")
         )
-        # #312: no trailing SUBSTRATE_NET pin here -- temp_por_top is in
-        # BODY_TIES_RESOLVED_CELLS, so no card this cell builds ever emits
-        # it, and the real extracted netlist has no such pin either.
+        # #312: no trailing substrate pin here -- no card this cell builds
+        # names the deck's synthetic substrate global, and the real extracted
+        # netlist has no such pin either.
         self.assertEqual(header.split()[2:], ratified)
 
     def test_every_sub_cell_device_is_carried_into_the_assembly(self):
@@ -1329,12 +1479,8 @@ class TempPorTopAssemblyTest(ControlCoverageTests, GoldenNetlistTests, unittest.
         # Extraction is flat, so a sub-cell's drawn resistors, bipolars and MiM
         # caps land in this cell's compare too. Assert the composed reference
         # carries exactly as many of each as the sub-cells' own manifests build.
-        # temp_por_top is in BODY_TIES_RESOLVED_CELLS (#312), so both sides
-        # below are built with resolve_body=True -- the same value build()
-        # computes once for this cell and threads into every sub-cell it
-        # composes, not each sub-cell's own standalone declaration.
         composed = collections.Counter(
-            card.prefix for card in lr.build_assembly(self.CELL, resolve_body=True)
+            card.prefix for card in lr.build_assembly(self.CELL)
         )
         expected = collections.Counter()
         for _inst, sub in lr.CELLS[self.CELL]["assembly"]:
@@ -1346,9 +1492,7 @@ class TempPorTopAssemblyTest(ControlCoverageTests, GoldenNetlistTests, unittest.
             )
             expected.update(
                 card.prefix
-                for card in lr.build_passive_cards(
-                    sub, known, lambda net: net, resolve_body=True
-                )
+                for card in lr.build_passive_cards(sub, known, lambda net: net)
             )
             expected.update(card.prefix for card in lr.build_cap_cards(sub))
         for prefix in "RQC":
@@ -1393,18 +1537,16 @@ class TempPorTopAssemblyTest(ControlCoverageTests, GoldenNetlistTests, unittest.
                 self.assertEqual(rename(port), _plain[2](port), f"{inst}.{port}")
 
     def test_bjt_collector_and_base_resolve_independently(self):
-        # #312: BODY_TIES_RESOLVED_CELLS (the substrate/collector tie) and
-        # BJT_WELL_RESOLVED_CELLS (the local Nwell/base tie) are independent
-        # facts about the drawn geometry, not one flag -- they are checked
-        # differently (per built sub-cell vs per top-level build call) and
-        # moved independently for years: pre-#516 this cell was the measured
-        # proof, bias_core's collector resolving through the seam ring while
-        # its base stayed the anonymous bjt_well net. #516 put implants on
-        # the drawn taps, and bias_core's own array ring now carries Nplus,
-        # so it resolves its base the way temp_core always has
-        # (BJT_WELL_RESOLVED_CELLS names both) -- every bipolar in this
-        # compare resolves collector and base to the same real VSS, and the
-        # manifest's NWQ net is gone from it.
+        # A bipolar's collector (the substrate tie) and base (its own Nwell's
+        # tie) are two different pieces of drawn geometry, and they did move
+        # independently for years: pre-#516 this cell was the measured proof,
+        # bias_core's collector resolving through the assembly's seam ring
+        # while its base stayed the anonymous bjt_well net. #516 put implants
+        # on the drawn taps, and bias_core's own array ring now carries
+        # Nplus, so it resolves its base the way temp_core always has. Since
+        # #839 the cards simply name the schematic's collector and base, so
+        # this pins that both resolve on every bipolar in the assembly -- the
+        # same real VSS for each -- and that the manifest's NWQ net is gone.
         q_cards = [
             line.split()
             for line in lr.build(self.CELL).splitlines()
@@ -1422,6 +1564,7 @@ class TempPorTopAssemblyTest(ControlCoverageTests, GoldenNetlistTests, unittest.
             self.assertEqual(card[1], "VSS", card)
             self.assertEqual(card[2], "VSS", card)
         self.assertNotIn("xbias.NWQ", {n for c in q_cards for n in c[1:4]})
+        self.assertNotIn("xtemp.NWQ", {n for c in q_cards for n in c[1:4]})
 
     def test_shared_nets_are_one_net_across_instances(self):
         # The whole point of the assembly: IBIAS is one node all four
@@ -1479,23 +1622,23 @@ class TempPorTopAssemblyTest(ControlCoverageTests, GoldenNetlistTests, unittest.
         ):
             self.assertNotIn(resolved, nodes)
 
-    def test_substrate_global_is_never_prefixed(self):
-        # temp_por_top is in BODY_TIES_RESOLVED_CELLS (#312): every instanced
-        # sub-cell's own NMOS bodies, BJT ties and resistor bulks resolve to
-        # the real VSS net this block's own seam-ring tie carries them to, so
-        # the deck's synthetic substrate global no longer appears in this
-        # cell's own compare at all -- not merely unprefixed.
-        nodes = {node for card in self.cards() for node in card[1:5]}
-        self.assertNotIn(lr.SUBSTRATE_NET, nodes)
-        for node in nodes:
-            self.assertFalse(node.endswith(f".{lr.SUBSTRATE_NET}"))
+    def test_no_card_names_the_decks_substrate_global(self):
+        # #312: every instanced sub-cell's own NMOS bodies, BJT ties and
+        # resistor bulks resolve to the real VSS net the block's own seam-ring
+        # tie carries them to, so the deck's synthetic substrate global does
+        # not appear in this cell's compare at all -- not merely unprefixed.
+        # Read off every card class, not only the MOS cards.
+        nets = card_nets(lr.build(self.CELL))
+        self.assertNotIn(lr.SUBSTRATE_NET, nets)
+        for net in nets:
+            self.assertFalse(net.endswith(f".{lr.SUBSTRATE_NET}"), net)
 
     def test_a_wrong_pinout_is_an_error_not_a_quietly_different_block(self):
         spec = dict(lr.CELLS[self.CELL])
         self.addCleanup(lr.CELLS.__setitem__, self.CELL, lr.CELLS[self.CELL])
         lr.CELLS[self.CELL] = {
             **spec,
-            "ports": ["VSS", "VDD", "PTAT", "CTAT", "RESETn", lr.SUBSTRATE_NET],
+            "ports": ["VSS", "VDD", "PTAT", "CTAT", "RESETn", "EXTRA"],
         }
         with self.assertRaises(lr.ReferenceError):
             lr.build(self.CELL)
