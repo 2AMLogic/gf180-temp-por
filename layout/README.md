@@ -1622,9 +1622,10 @@ is 0.5 µm wide, COMP edge to gate edge, and a 0.22 µm contact centred in it
 sat 0.14 µm from the gate — under CO.7's 0.15 µm, a rule the curated deck
 neither runs nor lists, so only the PDK's native deck could report it
 ([`native-drc-triage.md`](native-drc-triage.md)). Each source contact now
-sits 0.10 µm inside the COMP edge and 0.18 µm from the gate, with CO.4's
-0.07 µm kept on the other side; `layout/tests/test_contact_gate_space.py`
-replays the rule headless on every built cell.
+sits 0.10 µm inside the COMP edge (CO.4 asks 0.07) and 0.18 µm from the gate
+(CO.7 asks 0.15), the middle of the span that keeps both;
+`layout/tests/test_contact_gate_space.py` replays the rule headless on every
+built cell.
 
 Recorded result (`layout/reports/por_comparator_bias_okb_inv/`):
 
