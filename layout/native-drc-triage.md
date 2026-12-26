@@ -77,7 +77,7 @@ assembly, which is out of scope for a block.
 
 | Rule | Markers | Cell and location | Reason |
 |---|---|---|---|
-| `HRES.12b` | 658 | `por_comparator` (83.0, -3.5)-(84.0, 148.4) | The 20 um is measured from `XRTOP`'s long legs to **all** RES_MK edges, its own next leg included. Every pair is one leg against the next 1 um away inside the one mark over 15000 um2 |
+| `HRES.12b` | 658 | `por_comparator` (83.0, -3.5)-(84.0, 148.4) | The deck compares the long edges of `XRTOP` with every RES_MK edge within 20 um. All 658 pairs are between legs of the same mark. |
 | `PRES.9b` | 658 | same | Applies to every RES_MK, not only p+ resistors. The body here is high-sheet |
 | `LRES.9b` | 658 | same | As above, for n+ resistors. There is no n+ poly resistor in the block |
 
@@ -86,8 +86,11 @@ unfiltered `res_mk` layer, hence three counts of 658. All three were 673
 before [#850](https://github.com/2AMLogic/gf180-temp-por/issues/850): the
 other 15 paired `XRTOP`'s right-hand legs with `XRBOT`, then 6 um away. The
 generator now holds the two strings 20 um apart, the rule's own spacing, and
-reports no marker between `XRTOP` and another polygon. The 658 that remain
-pair a serpentine with itself; no spacing of separate marks removes them.
+the native deck reports zero markers between `XRTOP` and another polygon.
+Of the 658 markers inside `XRTOP`, 100 span the 1 um gap between adjacent
+legs. The other 558 reach farther legs of the same serpentine. Their spans
+are 4 um (98 markers), 7 um (96), 10 um (94), 13 um (92), 16 um (90)
+and 19 um (88).
 
 ## What neither list covers
 

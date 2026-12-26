@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Geometry-invariant guards for layout/build_cells.py. No PDK, no klayout, no klt required.
+"""Geometry-invariant guards for layout/build_cells.py. The committed-GDS
+spacing check runs when the KLayout Python module is installed.
 
     python3 -m unittest discover -s layout/tests -v
 
@@ -148,6 +149,31 @@ class DividerFoldTest(unittest.TestCase):
             self.assertAlmostEqual(marked_length(plan), self.lengths["XRHYS"], places=6)
         with self.assertRaises(ValueError):
             bc._resistor_leg_plan(self.lengths["XRHYS"], self.leg_w, max_width_um=1.9)
+
+
+class CommittedDividerTest(unittest.TestCase):
+    def test_hres12b_between_distinct_marks(self):
+        try:
+            import klayout.db as kdb
+        except ImportError:
+            self.skipTest("requires klayout.db to read the committed GDS")
+
+        layout = kdb.Layout()
+        layout.read(str(LAYOUT_DIR / "cells" / "temp_por_top.gds"))
+        cell = layout.cell("temp_por_top_por_comparator")
+        marks = kdb.Region(cell.begin_shapes_rec(layout.layer(*bc.RES_MK))).merged()
+        self.assertEqual(marks.count(), 3)
+
+        # Apply the native deck's area and edge-length cuts. Comparing each
+        # qualifying mark with the other marks excludes internal leg pairs.
+        for mark in marks.each():
+            if mark.area() * layout.dbu**2 <= 15_000:
+                continue
+            body = kdb.Region(mark)
+            long_edges = body.edges().with_length(round(80 / layout.dbu) + 1, None, False)
+            others = (marks - body).edges()
+            pairs = long_edges.separation_check(others, round(20 / layout.dbu))
+            self.assertEqual(pairs.count(), 0, f"HRES.12b at {mark.bbox()}")
 
 
 if __name__ == "__main__":

@@ -2816,9 +2816,8 @@ DIVIDER_STRING_GAP_UM = 6.0
 #: other ``RES_MK`` edge. A string's mark is its ``r_length`` x ``r_width``
 #: (:func:`_resistor_string`), and ``XRTOP``'s 15795 um2 is 5 % over, so
 #: ``XRTOP`` gets this gap to ``XRBOT`` (#850). The same rule also pairs a
-#: serpentine's long legs with its own next leg 1 um away; nothing can be
-#: spaced out of that, and it stays classified in
-#: ``layout/native-drc-triage.md``.
+#: serpentine's long legs with other legs of the same mark within 20 um.
+#: See ``layout/native-drc-triage.md`` for those internal markers.
 HRES12B_MARK_AREA_UM2 = 15_000.0
 HRES12B_SPACE_UM = 20.0
 #: What the three strings and their gaps occupy, from ``XRTOP``'s left edge
