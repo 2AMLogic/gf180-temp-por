@@ -50,7 +50,10 @@ FINGERS = [entry for entry in bc._TEMP_CORE_ROW if entry[0] != "gap"]
 #: Row-table entries whose width puts the in-row contact pitch's last contact
 #: exactly 0.3 um from the comp edge. There ``width - 0.15`` alone would leave
 #: the same 0.04 um at a column's far end.
-TIGHT = [("n", 0.5, width, "VSS", "VSS", "VSS", None) for width in (1.6, 2.6, 3.6)]
+TIGHT = [
+    ("n", 0.5, 0.6 + pitches * bc._CONTACT_PITCH, "VSS", "VSS", "VSS", None)
+    for pitches in (1, 2, 3)
+]
 
 
 class RecordingBuilder:

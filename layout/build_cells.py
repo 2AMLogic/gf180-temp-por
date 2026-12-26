@@ -3416,7 +3416,8 @@ _LANDING = 0.6  # comp edge -> the poly crossunder's landing contact
 #: source/drain column. CO.6a asks 0.06 um of Metal1 beyond the end of a
 #: contact on a line no wider than 0.34 um, and a column (0.32 um wide) is
 #: such a line, so the least that clears it is the contact's 0.11 um
-#: half-side plus 0.06. The 0.15 this replaces left 0.04 (#852).
+#: half-side plus 0.06 (0.17); the further 0.01 is margin, so 0.07 is drawn.
+#: The 0.15 this replaces left 0.04 (#852).
 _COL_PAST_CONTACT = 0.18
 _SLOT_GAP = 0.5  # x gap between adjacent device slots
 _WELL_MARGIN = 0.5  # Nwell beyond the comp it holds (>= DF.4d's 0.12)

@@ -76,9 +76,6 @@ jobs:
       - name: layout/tests (lvs_reference.py transform unit tests, no PDK/klt)
         run: python3 -m unittest discover -s layout/tests -t layout/tests
 
-      - name: signoff/tests (ERC freshness gate unit tests, no PDK/klt)
-        run: python3 -m unittest discover -s signoff/tests -t signoff/tests
-
       - name: scripts/tests (artifact-manifest check unit tests, no broker/klt)
         run: python3 -m unittest discover -s scripts/tests -t scripts/tests
 
@@ -150,18 +147,27 @@ jobs:
         # stats.json records, bound to the same GDS the way that number is.
         run: python3 layout/area_breakdown.py --check
 
-      - name: signoff/check.py (re-grade the T1 manifest; fail on evidence rot)
+      - name: signoff/yield_samples.py --check (item 6 sample sets match the committed MC logs)
         if: matrix.python-version == '3.11'
+        run: python3 signoff/yield_samples.py --check
+
+      # The two signoff steps grade committed evidence, which can be knowingly
+      # stale for a while (a long re-run tracked by its own issue). A failed
+      # step skips every later one, so they stay LAST: a stale report still
+      # turns the job red without hiding the other gates.
+      # scripts/tests/test_ci_step_order.py holds this order.
+      - name: signoff/tests (ERC freshness gate unit tests, no PDK/klt)
+        run: python3 -m unittest discover -s signoff/tests -t signoff/tests
+
+      - name: signoff/check.py (re-grade the T1 manifest; fail on evidence rot)
+        # !cancelled(): a signoff/tests failure must not hide this report.
+        if: ${{ !cancelled() && matrix.python-version == '3.11' }}
         # #301. Re-grades signoff/block-manifest.json with `klt signoff
         # --manifest` and fails on any drift from the committed
         # signoff/tier-report.json. Needs `klt` on PATH (the grader pin
         # installed above) but NO PDK: --manifest only reads committed JSON
         # envelopes, it never runs a layout tool.
         run: python3 signoff/check.py
-
-      - name: signoff/yield_samples.py --check (item 6 sample sets match the committed MC logs)
-        if: matrix.python-version == '3.11'
-        run: python3 signoff/yield_samples.py --check
 
   pdk-checks:
     name: pdk-checks (netlist export + full PVT smoke)
