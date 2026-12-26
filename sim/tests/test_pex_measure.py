@@ -802,5 +802,35 @@ class ReportCache(unittest.TestCase):
         self.assertIn("boom", err)
 
 
+class CommittedTopPexGridTest(unittest.TestCase):
+    def test_report_covers_every_staged_measurement_on_both_legs(self):
+        reports = REPO / "layout" / "reports" / TOP
+        requests = list((reports / "pex-requests").glob("*/req/*/request.json"))
+        self.assertEqual(
+            {path.parents[2].name for path in requests},
+            {"por-vth", "por-brownout", "por-ramp-rate", "temp-accuracy-vt"},
+        )
+        expected = set()
+        for path in requests:
+            request = json.loads(path.read_text())
+            supply = path.parent.name.split("_")[1]
+            prefix = f"{path.parents[2].name}/{supply}"
+            expected.update(
+                (f"{prefix}/{corner}", name)
+                for corner in measure.expected_corner_ids(request)
+                for name in measure.expected_measurements(request)
+            )
+
+        report = json.loads((reports / "pex.json").read_text())
+        corner_count = len({corner for corner, _ in expected})
+        for leg in ("schematic", "extracted"):
+            with self.subTest(leg=leg):
+                side = report["measurement"]["sides"][leg]
+                self.assertEqual(side["exit_status"], 0)
+                self.assertEqual(side["corner_count"], corner_count)
+        actual = [(row["corner_id"], row["spec_row"]) for row in report["delta"]]
+        self.assertCountEqual(actual, expected)
+
+
 if __name__ == "__main__":
     unittest.main()
