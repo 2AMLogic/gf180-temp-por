@@ -105,6 +105,14 @@
         ]
       },
       {
+        "file": "sim/por-output-chain-floor/records/20261226-214406-af01374-envelope/report.json",
+        "content_hash": "sha256:18a4bebb022f443f1a5185984a26b476da1cee3b377d4bc6acb66bf63b28d521",
+        "request_content_hash": "sha256:fb20c5c72197e7a7030227ff00f1d4c5bb3523ea3f4747f06ad882a69bb476b8",
+        "rows": [
+          "por-reset-valid-floor"
+        ]
+      },
+      {
         "file": "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
         "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
         "rows": [
@@ -141,8 +149,7 @@
         "id": "por-reset-pulse"
       },
       {
-        "id": "por-reset-valid-floor",
-        "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
+        "id": "por-reset-valid-floor"
       },
       {
         "id": "por-vth-fall"

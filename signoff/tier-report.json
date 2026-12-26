@@ -239,6 +239,14 @@
           "reason": null
         },
         {
+          "citation": "sim/por-output-chain-floor/records/20261226-214406-af01374-envelope/report.json",
+          "rows": [
+            "por-reset-valid-floor"
+          ],
+          "status": "met",
+          "reason": null
+        },
+        {
           "citation": "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
           "rows": [
             "temp-accuracy-trimmed"
@@ -260,10 +268,6 @@
         "uncovered_rows": [],
         "declared_gaps": [
           {
-            "id": "por-reset-valid-floor",
-            "gap": "no klt sim envelope yet: the deck translates and its request validates, but every batch submit was refused on the fleet's shared vCPU budget (capacity wait of 600 s exhausted) -- submit `python3 sim/run_corners.py <testbench> --envelope` once the fleet has capacity; tracked in #880"
-          },
-          {
             "id": "temp-trim-strategy",
             "gap": "no klt sim envelope: the row states a trim mechanism and its measured LSB and range but no pass/fail limit, and sim/temp-core-designer-check/'s rtrim_lsb_pct / rtrim_range_pct bounds are design-intent windows rather than a ratified target, so there is no limit for an envelope to grade -- tracked in #879"
           }
@@ -276,6 +280,7 @@
           "por-iq": "derived",
           "por-ramp-rate": "derived",
           "por-reset-pulse": "derived",
+          "por-reset-valid-floor": "derived",
           "por-vth-fall": "derived",
           "por-vth-rise": "derived",
           "temp-accuracy-trimmed": "derived",
