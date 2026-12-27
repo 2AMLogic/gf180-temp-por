@@ -27,14 +27,14 @@ of this file (2026-11-16).
 
 | # | Item | Verdict | Evidence or gap |
 |---|---|---|---|
-| 1 | Design sources | met | 5 schematics + 5 netlists under `design/`, hash-bound (`signoff/evidence/`) |
+| 1 | Design sources | met | 6 schematics + 6 netlists under `design/`, hash-bound (`signoff/evidence/`) |
 | 2 | Layout | met | `layout/cells/temp_por_top.gds`, 5 sub-cells + top |
 | 3 | DRC clean | met | `layout/reports/temp_por_top/drc.json`; coverage gaps disclosed in [`signoff/README.md`](../signoff/README.md) |
 | 4 | LVS clean | met | `layout/reports/temp_por_top/lvs.json`, `status: match`; three `device.geometry_not_compared` warnings disclosed in `signoff/README.md` |
 | 5 | Corner verification | unmet, `partial_coverage` | 81-point records exist as Markdown only; 15 rows are declared gaps with no `klt sim` envelope (#383, #388, #389) |
 | 6 | Monte Carlo | unmet, `check_failed` | both `klt yield` reports fail: temperature rows miss yield (#415), POR rows under-sampled at N=500 (#416); no negative control (#417) |
 | 7 | Post-layout | unmet, `check_failed` | `klt pex` report has 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
-| 8 | Characterization report | met | `spec/target-spec.md`, 29 rows; two temperature rows recorded not met (DR-029) |
+| 8 | Characterization report | met | `spec/target-spec.md`, 30 rows; two temperature rows recorded not met (DR-029) |
 | 9 | Testbenches shipped | met | 32 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
 | 11 | Power delivery | met | `erc_supply.json`, zero findings |
