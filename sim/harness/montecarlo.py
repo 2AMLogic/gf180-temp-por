@@ -69,10 +69,11 @@ from .runner import (
     PointResult,
     _require_batch,
     deck_control_block,
+    init_workdir,
     iter_points,
     run_batch_decks,
     run_local_grid,
-    run_point,
+    run_point_prepared,
 )
 from .testbench import Testbench, inclusive_max
 
@@ -465,10 +466,10 @@ def run_mc_grid(
             jobs=jobs, timeout_s=timeout_s, on_result=on_result, log_dir=log_dir,
         )
     return run_local_grid(
-        lambda point: run_point(
+        lambda point: run_point_prepared(
             tb, pdk, point, workdir, timeout_s=timeout_s, log_dir=log_dir, compose=compose_mc_deck,
         ),
-        points, jobs, on_result,
+        points, jobs, on_result, init=lambda: init_workdir(workdir),
     )
 
 
