@@ -15,6 +15,8 @@ exactly as a local run of the same deck would judge it.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -87,6 +89,24 @@ class McBatchFixture(BatchTestCase):
     def patch_env(self, name, value):
         os.environ[name] = json.dumps(value)
         self.addCleanup(os.environ.pop, name, None)
+
+    def assertStreamsReadFrom(self, res, klt_dir_of):
+        """Every sample's log is the two streams klt wrote under
+        ``klt_dir_of(sample)``, joined as a local run joins them."""
+        for r in res:
+            unit = klt_dir_of(r.point) / r.point.corner_id
+            self.assertEqual((self.log_dir / r.log).read_bytes(),
+                             (unit / "stdout.bin").read_bytes() + b"\n" + (unit / "stderr.bin").read_bytes(),
+                             r.point.corner_id)
+
+
+# The two fields a current client (klt 0.10.1+) writes differently (#895),
+# each on its own and together: set entries name their member by ``dir``
+# instead of its ``report`` file, and a deck-list report's ``outdir`` is a
+# committable ``{path, scope}`` entry with no path for the stage directory.
+CLIENT_SHAPES = (("entries by dir", {"set_dir": True}),
+                 ("outdir as {path, scope}", {"outdir": "object"}),
+                 ("both", {"set_dir": True, "outdir": "object"}))
 
 
 class McDeckGroupingTests(McBatchFixture):
@@ -274,6 +294,7 @@ class McDeckResultTests(McBatchFixture):
                 ({"units": "none"}, "'units' is not a list"),
                 ({"units": [{"id": 7}]}, "without a string id"),
                 ({"outdir": None}, "'outdir' is not a path"),
+                ({"outdir": {"path": "x"}}, "'outdir' is not a path"),
                 ({"environment": {}}, "no environment.remote:"),
         ):
             with self.subTest(patch=patch):
@@ -282,6 +303,22 @@ class McDeckResultTests(McBatchFixture):
                 self.assertTrue(all(r.status == "error" and needle in r.message for r in res),
                                 [r.message for r in res])
                 self.assertNoAcceptedLog()
+                self.assertNoLocalNgspice()
+
+    def test_the_current_clients_report_shapes_need_no_client_pin_as_single_requests(self):
+        """#895: one ``klt sim`` per binding point (no ``--batch-set``),
+        where klt writes the units into the directory it is given with
+        ``-o`` and the report only on stdout."""
+        for label, shape in CLIENT_SHAPES:
+            with self.subTest(shape=label):
+                self.client_shape(**shape)
+                res, seen = self.grid()
+                self.assertEqual([r.point.corner_id for r in res], [p.corner_id for p in self.points])
+                self.assertEqual(len(seen), 6)
+                self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])
+                for r in res:
+                    self.assertEqual(r.measurements, {"vout": 0.125, "iq": 0.125})
+                self.assertStreamsReadFrom(res, lambda p: self.root / "stage" / p.label / "klt")
                 self.assertNoLocalNgspice()
 
     def test_klt_missing_raises_and_never_runs_local(self):
@@ -421,6 +458,54 @@ class McDeckSetTests(McBatchFixture):
                 self.assertNoAcceptedLog()
                 self.assertNoLocalNgspice()
 
+    def test_the_current_clients_report_shapes_need_no_client_pin(self):
+        """#895: the default ``--backend batch`` command, whose client writes
+        set entries by ``dir`` and a deck-list ``outdir`` as a ``{path,
+        scope}`` object -- each on its own, and together -- returns every
+        sample in input order with its measurements, its log read from where
+        klt wrote it, and the fleet provenance of one job per binding point."""
+        for label, shape in CLIENT_SHAPES:
+            with self.subTest(shape=label):
+                self.client_shape(**shape)
+                cfg = self.cfg(batch_set=True, max_in_flight=3)
+                res, seen = self.grid_set(cfg)
+                self.assertEqual([r.point.corner_id for r in res], [p.corner_id for p in self.points])
+                self.assertEqual(len(seen), 6)
+                self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])
+                for r in res:
+                    self.assertEqual(r.measurements, {"vout": 0.125, "iq": 0.125})
+                # beside the member's own report.json, not the staged copy
+                self.assertStreamsReadFrom(res, lambda p: self.root / "stage" / "klt-set" / p.label)
+                kept = json.loads((self.log_dir / f"klt-{self.points[0].label}.report.json").read_text())
+                self.assertEqual(kept, json.loads(
+                    (self.root / "stage" / "klt-set" / self.points[0].label / "report.json").read_text()))
+                self.assertEqual([row["job_id"] for row in cfg.provenance], ["klt-sim-fake"] * 2)
+                self.assertEqual(klt_batch.batch_provenance(cfg)["models_lib_comparison"], "match")
+                self.assertNoLocalNgspice()
+
+    def test_under_the_current_shapes_a_refused_member_and_a_missing_stream_still_error(self):
+        self.client_shape(set_dir=True, outdir="object")
+        first_of_each = [self.points[0].corner_id, self.points[3].corner_id]
+        for mode, needles, broken in (
+                ("set_member_refused", ("'error' with no report", "batch_no_capacity"),
+                 [p.corner_id for p in self.points if p.label == "a"]),
+                ("no_unit_log", ("no raw stdout.bin stream",), first_of_each),
+        ):
+            with self.subTest(mode=mode):
+                self.mode(mode)
+                res, seen = self.grid_set()
+                self.assertEqual((len(res), len(seen)), (6, 6))
+                bad = [r for r in res if r.status == "error"]
+                self.assertEqual([r.point.corner_id for r in bad], broken)
+                for r in bad:
+                    for needle in needles:
+                        self.assertIn(needle, r.message)
+                self.assertEqual(sum(r.status == "ok" for r in res), 6 - len(broken))
+                self.assertEqual(sorted(r.log for r in res if r.log),
+                                 sorted(f"{p.corner_id}.log" for p in self.points
+                                        if p.corner_id not in broken))
+                self.assertNoLocalNgspice()
+
 
 class McBatchCliTests(McBatchFixture):
     def _args(self, *extra):
@@ -470,6 +555,73 @@ class McBatchCliTests(McBatchFixture):
 
     def test_default_backend_is_local(self):
         self.assertEqual(klt_batch.resolve_backend(self._args().backend), klt_batch.BACKEND_LOCAL)
+
+    def test_the_default_batch_cli_reads_the_current_clients_report_shapes(self):
+        """#895: ``--backend batch`` with the host's own ``klt`` -- no
+        ``--klt-pin`` -- against a client whose set entries name their
+        members by ``dir`` and whose deck-list ``outdir`` is a ``{path,
+        scope}`` object. Every sample comes back in input order with its
+        measurements and log, the record's fleet provenance names one job per
+        binding point, and the CLI exits 0 without a local ngspice."""
+        self.client_shape(set_dir=True, outdir="object")
+        os.remove(self.bin / "ngspice")
+        provenance = []
+        real = klt_batch.batch_provenance
+
+        def spy(cfg):
+            provenance.append(real(cfg))
+            return provenance[-1]
+
+        out = io.StringIO()
+        with mock.patch.object(klt_batch, "batch_provenance", spy), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(self._run("--backend", "batch"), run_mc.EXIT_OK)
+        self.assertIn("summary (4/4 samples ok, ", out.getvalue())
+        (call,) = [c for c in self.calls() if c[0] == "sim"]
+        self.assertEqual(call[call.index("--backend") + 1], "batch")
+        first = call.index("--batch-set") + 1
+        self.assertEqual([Path(p).name for p in call[first:call.index("--max-in-flight")]],
+                         ["a.json", "b.json"])
+        # 2 binding points x n=2 samples: each log is the fleet's own streams
+        (workdir,) = (self.root / "workdir" / "mc-exp").iterdir()
+        logs = sorted(p.name for p in workdir.glob("*.log"))
+        self.assertEqual(len(logs), 4)
+        for name in logs:
+            self.assertEqual((workdir / name).read_text(),
+                             "m_vout = 1.2500000000e-01\nm_iq = 1.2500000000e-01\n\n")
+        self.assertEqual(sorted(p.name for p in workdir.glob("klt-*")),
+                         ["klt-a.report.json", "klt-a.request.json",
+                          "klt-b.report.json", "klt-b.request.json"])
+        self.assertEqual(json.loads((workdir / "klt-a.report.json").read_text())["outdir"],
+                         {"path": None, "scope": "external"})
+        # fleet provenance: one accepted job per binding point, models matching
+        (block,) = provenance
+        self.assertEqual(block["backend"], "batch")
+        self.assertEqual([job["job_id"] for job in block["jobs"]], ["klt-sim-fake"] * 2)
+        self.assertEqual(block["models_lib_comparison"], "match")
+        self.assertNoLocalNgspice()
+
+    def test_the_cli_submits_with_the_klt_it_is_pointed_at(self):
+        """Explicit ``--klt`` still selects the client end to end."""
+        alt = self.bin / "klt-runner-build"
+        alt.write_text(f'#!/bin/sh\necho called > "$FAKE_KLT_STATE/alt-called"\n'
+                       f'exec "{self.bin / "klt"}" "$@"\n')
+        alt.chmod(0o755)
+        self.assertEqual(self._run("--backend", "batch", "--klt", str(alt)), run_mc.EXIT_OK)
+        self.assertEqual((self.state / "alt-called").read_text().strip(), "called")
+        self.assertNoLocalNgspice()
+
+    def test_the_cli_submits_with_a_pinned_client_through_uvx(self):
+        """Explicit ``--klt-pin`` still selects the client end to end: the
+        submission goes through ``uvx --from klayout-tools==VERSION klt`` and
+        the host's ``klt`` is never run."""
+        uvx = self.bin / "uvx"
+        uvx.write_text('#!/bin/sh\necho "$2" > "$FAKE_KLT_STATE/uvx.txt"\nshift 3\nexec klt "$@"\n')
+        uvx.chmod(0o755)
+        self.assertEqual(self._run("--backend", "batch", "--klt-pin", "0.10.0"), run_mc.EXIT_OK)
+        self.assertEqual((self.state / "uvx.txt").read_text().strip(), "klayout-tools==0.10.0")
+        self.assertEqual(len([c for c in self.calls() if c[0] == "sim"]), 1)
+        self.assertNoLocalNgspice()
 
 
 if __name__ == "__main__":

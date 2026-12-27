@@ -37,6 +37,15 @@ from pathlib import Path
 mode = os.environ.get("FAKE_KLT_MODE", "ok")
 state = Path(os.environ["FAKE_KLT_STATE"])
 args = sys.argv[1:]
+# The two fields a current client (klt 0.10.1+) writes differently (#895),
+# each opt-in so the legacy shapes stay the default: FAKE_KLT_SET_DIR=1 --
+# a --batch-set entry names its member's *directory* (`dir`, the set
+# manifest's shape, with its job ids and attempt count) instead of its
+# `report` file; FAKE_KLT_OUTDIR=object -- a deck-list report's `outdir` is
+# the committable {"path": null, "scope": "external"} entry, null because the
+# stage directory is outside the request's checkout.
+set_dir = bool(os.environ.get("FAKE_KLT_SET_DIR"))
+outdir_shape = os.environ.get("FAKE_KLT_OUTDIR", "path")
 if not os.environ.get("FAKE_KLT_INNER"):
     with open(state / "calls.jsonl", "a") as fh:
         fh.write(json.dumps(args) + "\n")
@@ -66,13 +75,19 @@ if "--batch-set" in args:
             rep = None
         if isinstance(rep, dict) and ("corners" in rep or rep.get("mode") == "decks"):
             (d / "report.json").write_text(json.dumps(rep))
-            entries.append({"index": k, "request": r, "status": "pass", "exit_code": 0,
-                            "report": str(d / "report.json"), "error": None})
+            entry = {"index": k, "request": r, "status": "pass", "exit_code": 0, "error": None}
+            if set_dir:
+                entry.update(dir=str(d), job_id="klt-sim-fake", job_ids=["klt-sim-fake"], attempts=1)
+            else:
+                entry["report"] = str(d / "report.json")
         else:
             worst = 4
-            entries.append({"index": k, "request": r, "status": "error", "exit_code": 1,
-                            "report": None,
-                            "error": {"message": "refused", "code": "batch_no_capacity"}})
+            # a refused member keeps no report, whatever its worker wrote
+            (d / "report.json").unlink(missing_ok=True)
+            entry = {"index": k, "request": r, "status": "error", "exit_code": 1,
+                     "error": {"message": "refused", "code": "batch_no_capacity"}}
+            entry["dir" if set_dir else "report"] = str(d)
+        entries.append(entry)
     print(json.dumps({"schema_version": 1, "status": "pass" if not worst else "error",
                       "request_count": len(reqs), "requests": entries}))
     sys.exit(worst)
@@ -195,7 +210,12 @@ if "decks" in req:
               "errored": sum(u["status"] == "error" for u in units),
               "timed_out": sum(u["status"] == "timeout" for u in units),
               "units": units, "outdir": str(unit_root), "environment": fleet_env()}
+    if outdir_shape == "object":
+        report["outdir"] = {"path": None, "scope": "external"}
     report.update(json.loads(os.environ.get("FAKE_KLT_REPORT_PATCH", "{}")))
+    if outdir_shape == "object":
+        # as a current client does, the report is also a file beside the units
+        (unit_root / "report.json").write_text(json.dumps(report))
     print(json.dumps(report)); sys.exit(0)
 
 c = req["corners"]
@@ -372,6 +392,8 @@ class BatchTestCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         os.environ.pop("FAKE_KLT_MODE", None)
         os.environ.pop("FAKE_KLT_REFUSE", None)
+        for shape in ("FAKE_KLT_SET_DIR", "FAKE_KLT_OUTDIR"):
+            os.environ.pop(shape, None)
         os.environ.pop(klt_batch.ENV_BACKEND, None)
         (self.root / "home").mkdir()
         self.pdk = fake_pdk(self.root / "gf180mcuD")
@@ -391,6 +413,16 @@ class BatchTestCase(unittest.TestCase):
 
     def mode(self, value):
         os.environ["FAKE_KLT_MODE"] = value
+
+    def client_shape(self, *, set_dir=False, outdir="path"):
+        """Have the fake client write like a current one (#895), from here
+        on: set entries name their member by ``dir``, and a deck-list
+        report's ``outdir`` is the ``{path, scope}`` object."""
+        for name, value in (("FAKE_KLT_SET_DIR", "1" if set_dir else None),
+                            ("FAKE_KLT_OUTDIR", outdir)):
+            os.environ.pop(name, None)
+            if value:
+                os.environ[name] = value
 
     def cfg(self, **kw) -> BatchConfig:
         kw.setdefault("sleep", lambda s: None)
@@ -2113,6 +2145,130 @@ class DeckListTests(BatchTestCase):
         self.assertEqual([Path(p).name for p in call[first:call.index("--max-in-flight")]],
                          ["a.json", "b.json"])
         self.assertNoLocalNgspice()
+
+
+class DeckListReportShapeTests(BatchTestCase):
+    """The two fields a current client (klt 0.10.1+) writes differently
+    (#895), read by the collector without a client pin: a ``--batch-set``
+    entry names its member's report by ``report`` or by ``dir`` (the set
+    manifest's shape), and a deck-list report's ``outdir`` is a committable
+    ``{path, scope}`` entry whose ``path`` is null for the git-ignored stage
+    directory -- so the units' streams are resolved in the directory klt
+    wrote the report in, never beside the staged evidence copy."""
+
+    DECK = "* d\n.control\nset noaskquit\nprint m_v\n.endc\n"
+    SHAPES = (("report / path", {}),
+              ("dir / path", {"set_dir": True}),
+              ("report / object", {"outdir": "object"}),
+              ("dir / object", {"set_dir": True, "outdir": "object"}))
+
+    def unit(self, key, group):
+        return klt_batch.DeckUnit(key=key, group=group, text=self.DECK,
+                                  log_path=self.control / "logs" / f"{key}.log")
+
+    def test_every_shape_yields_every_unit_ok_through_the_set_and_as_single_requests(self):
+        for label, shape in self.SHAPES:
+            self.client_shape(**shape)
+            for path, batch_set in (("set", True), ("single", False)):
+                with self.subTest(shape=label, path=path):
+                    units = [self.unit(f"{path}-{i}", path) for i in range(2)]
+                    outs = klt_batch.run_decks(units, self.cfg(batch_set=batch_set))
+                    self.assertEqual([(o.unit.key, o.status) for o in outs],
+                                     [(f"{path}-{i}", "ok") for i in range(2)],
+                                     [o.message for o in outs])
+                    for o in outs:
+                        self.assertEqual(o.log_path.read_text(), "m_v = 1.2500000000e-01\n\n")
+                        self.assertEqual(o.job_id, "klt-sim-fake")
+        self.assertNoLocalNgspice()
+
+    def test_a_scoped_outdir_is_resolved_where_klt_wrote_the_report_not_beside_the_copy(self):
+        self.client_shape(set_dir=True, outdir="object")
+        units = [self.unit("a0", "a"), self.unit("a1", "a"), self.unit("b0", "b")]
+        outs = klt_batch.run_decks(units, self.cfg(batch_set=True))
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        for o in outs:
+            # the streams klt wrote, in the member directory beside its report
+            member = self.root / "stage" / "klt-set" / o.unit.group
+            self.assertTrue((member / "report.json").is_file())
+            self.assertEqual(o.log_path.read_bytes(),
+                             (member / o.unit.key / "stdout.bin").read_bytes() + b"\n"
+                             + (member / o.unit.key / "stderr.bin").read_bytes())
+        # the staged copy is a different file in a different directory, and
+        # the kept report still says what the client said
+        kept = json.loads((self.root / "stage" / "a" / "report.json").read_text())
+        self.assertEqual(kept["outdir"], {"path": None, "scope": "external"})
+        self.assertEqual(json.loads((self.root / "stage" / "klt-set" / "a" / "report.json").read_text()),
+                         kept)
+        self.assertFalse((self.root / "stage" / "a" / "a0").exists())
+
+    def test_a_single_request_with_a_scoped_outdir_reads_the_streams_from_klt_output_dir(self):
+        self.client_shape(outdir="object")
+        units = [self.unit("a0", "a"), self.unit("a1", "a")]
+        outs = klt_batch.run_decks(units, self.cfg(batch_set=False))
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        klt_out = self.root / "stage" / "a" / "klt"
+        self.assertTrue((klt_out / "report.json").is_file())       # a current client writes it
+        for o in outs:
+            self.assertEqual(o.log_path.read_bytes(),
+                             (klt_out / o.unit.key / "stdout.bin").read_bytes() + b"\n"
+                             + (klt_out / o.unit.key / "stderr.bin").read_bytes())
+        # the evidence copy is beside the request, one directory up
+        self.assertEqual(o.report_path, self.root / "stage" / "a" / "report.json")
+
+    def test_a_dir_without_a_report_is_still_a_member_with_no_report(self):
+        """A refused member's directory exists but holds no ``report.json``:
+        its units are errors, and its sibling's are not."""
+        self.mode("set_member_refused")
+        self.client_shape(set_dir=True, outdir="object")
+        units = [self.unit("a0", "a"), self.unit("a1", "a"), self.unit("b0", "b")]
+        outs = klt_batch.run_decks(units, self.cfg(batch_set=True))
+        self.assertEqual([(o.unit.key, o.status) for o in outs],
+                         [("a0", "error"), ("a1", "error"), ("b0", "ok")])
+        for o in outs[:2]:
+            self.assertIn("'error' with no report", o.message)
+            self.assertIn("batch_no_capacity", o.message)
+        self.assertFalse((self.control / "logs" / "a0.log").exists())
+        self.assertTrue((self.control / "logs" / "b0.log").is_file())
+
+    def test_a_missing_stream_under_a_scoped_outdir_fails_its_own_unit_only(self):
+        self.mode("no_unit_log")
+        self.client_shape(set_dir=True, outdir="object")
+        units = [self.unit("a0", "a"), self.unit("a1", "a"), self.unit("b0", "b")]
+        outs = klt_batch.run_decks(units, self.cfg(batch_set=True))
+        self.assertEqual([(o.unit.key, o.status) for o in outs],
+                         [("a0", "error"), ("a1", "ok"), ("b0", "error")])
+        self.assertIn("no raw stdout.bin stream", outs[0].message)
+        self.assertEqual([o.log_path.name for o in outs if o.log_path], ["a1.log"])
+        self.assertNoLocalNgspice()
+
+    def test_the_outdir_is_read_in_both_shapes_and_no_other(self):
+        here = Path("/where/klt/wrote/it")
+        self.assertEqual(klt_batch._deck_outdir({"outdir": "/x/y"}, here), Path("/x/y"))
+        for scoped in ({"path": None, "scope": "external"},
+                       {"path": "sim/.work/run/klt-set/a", "scope": "repo"},
+                       {"path": None, "scope": "absent"}):
+            self.assertEqual(klt_batch._deck_outdir({"outdir": scoped}, here), here)
+        for bad in (None, "", 7, ["/x"], {"path": "/x"}, {"scope": None}):
+            with self.subTest(outdir=bad), self.assertRaises(klt_batch.BatchResultError) as ctx:
+                klt_batch._deck_outdir({"outdir": bad}, here)
+            self.assertIn("'outdir' is not a path", str(ctx.exception))
+
+    def test_a_member_entry_names_its_report_by_file_or_by_directory(self):
+        d = self.root / "member"
+        d.mkdir()
+        (d / "report.json").write_text("{}")
+        by_file = {"report": str(d / "report.json"), "dir": str(self.root / "elsewhere")}
+        self.assertEqual(klt_batch._member_report(by_file), str(d / "report.json"))
+        by_dir = {"dir": str(d), "job_id": "j", "job_ids": ["j"], "attempts": 1}
+        self.assertEqual(klt_batch._member_report(by_dir), str(d / "report.json"))
+        # a report file that is not there falls back to the directory's
+        self.assertEqual(klt_batch._member_report({"report": str(d / "gone.json"), "dir": str(d)}),
+                         str(d / "report.json"))
+        for entry in ({}, {"report": None}, {"report": str(d / "gone.json")}, {"dir": None},
+                      {"dir": str(self.root / "nowhere")}, {"dir": 7},
+                      {"report": None, "dir": str(self.root / "nowhere")}):
+            with self.subTest(entry=entry):
+                self.assertIsNone(klt_batch._member_report(entry))
 
 
 class ResultValidationTests(BatchTestCase):

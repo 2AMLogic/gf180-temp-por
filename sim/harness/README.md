@@ -490,6 +490,34 @@ klt version instead of a local ngspice.
   from six consecutive local re-runs of the same deck — with a different value
   in the local and the fleet run that printed it, and the fleet's byte-exact
   stream keeps that `\r` where a local text-mode capture drops it.
+* Report shapes the collector reads (#895). The client that submits a
+  request also writes its report, and a current client writes two fields of
+  a deck-list run differently from an older one; the collector reads both,
+  so the default command needs no client pin for either:
+  - a `klt sim --batch-set` member entry names its report by `report` (the
+    file the client wrote) or by `dir` (the member's directory, which holds
+    it as `report.json` -- the shape of the set manifest). An entry naming
+    neither, or naming a file that is not there (a refused member's
+    directory exists but holds no report), is a member with no report: an
+    error for that member's samples, never for its siblings'.
+  - a deck-list report's `outdir` is a plain path (klt 0.10.0 and earlier)
+    or the committable `{"path", "scope"}` entry that replaced it (klt
+    0.10.1 and later, klayout-tools 727dc0cea). The entry's `path` is
+    `null` for every directory outside the request's checkout, which this
+    harness's git-ignored stage directory always is: a report then carries
+    no path at all. The unit streams (`units[].stdout` / `.stderr`, relative
+    names) are resolved where the client wrote the report itself, since it
+    installs each unit beside `report.json` -- `<outdir>/<deck id>/` around
+    `<outdir>/report.json` -- in the directory the submission read the
+    report from (`<stage>/klt-set/<member>/` for the set, the `-o` directory
+    of the single `klt sim` otherwise), never beside the staged evidence
+    copy (`klt-<name>.report.json`, `<stage>/<name>/report.json`). The
+    older `outdir` shape is still read as written; any other value is
+    refused as before, and a unit whose stream is not there is still an
+    error for that unit alone.
+  The client itself is unchanged: the default is the host's `klt` on
+  `PATH`, and `--klt` / `--klt-pin` (next bullet) select another only when
+  the fleet runner refuses that build.
 * Once batch is selected there is no local fallback: a missing `klt`, refused
   submission, invalid report, timeout, missing/duplicate/unrequested corner
   or deck, non-`pass` corner, deck the engine did not exit 0 from, missing log
@@ -509,7 +537,16 @@ klt version instead of a local ngspice.
   whose runner is on 0.5.0. A pin that still disagrees with the runner is
   refused exactly as before; the full PVT smoke grid is unchanged. Measured
   for #767 (2026-12-05): the fleet image runs klt `0.9.0`, so from a host
-  whose `klt` is `0.10.1.dev` a submit needs `--klt-pin 0.9.0`.
+  whose `klt` is `0.10.1.dev` a submit needs `--klt-pin 0.9.0`. Measured for
+  #895 (2026-12-27, `--no-write` probe): the fleet image runs klt `0.10.0`
+  and accepted a host client of `0.10.14.dev1248` with
+  `runner_compatibility: match` -- `python3 sim/run_mc.py temp-accuracy-mc
+  --backend batch --n 2 --no-write` with no `--klt`/`--klt-pin` returned 8/8
+  samples ok on four fleet jobs (`klt-sim-6dcc54bd7784`, `-c8abb3af0af7`,
+  `-e0a4d6e28252`, `-5624beb94421`), every report carrying `outdir` as
+  `{"path": null, "scope": "external"}` and its streams beside the member's
+  `report.json`. A pin is for a runner that refuses the host's build, not
+  for the report shapes.
 * PDK skew (#468): on batch the device models come from the **fleet runner's
   own PDK image**, not from the install `harness.pdk.find_pdk()` resolved on
   this host — and the two can differ (two `gf180mcuD` installs on the same
