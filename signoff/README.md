@@ -46,7 +46,7 @@ artifact, and there is no partition boundary to declare.
 | 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.12, 136/136 nets, 239/239 devices, 5/5 pins, no mismatch in any category (`mismatch_count: 3` counts three `device.geometry_not_compared` warnings, disclosed below), `body_verification.status: verified`. **A freshness caveat is disclosed below.** |
 | 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | The 81-point PVT matrix exists under `sim/*/records/`, but as this repo's own Markdown evidence records — there is no `klt sim` JSON envelope to cite. The manifest already declares `spec_rows."5"` (every `measured`/`derived` row in `evidence/inventory-testbenches.json`, each a gap naming the issue that will cover it: [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388), [#389](https://github.com/2AMLogic/gf180-temp-por/issues/389)); The 0.9.1 grader surfaces the declared gaps as `partial_coverage` (0.8.0 held `no_evidence`); the pin move changed this label only, no evidence moved. |
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. See "Item 6" below for why both row sets fail. |
-| 7 | Post-layout verification | **`unmet` / `check_failed`** | **Item 7 cites the previous GDS.** Both `layout/reports/temp_por_top/pex.json` and the manifest pin name `sha256:fec5706f…`. The resistor redraw (`sha256:7e5ca12d…`) awaits a fleet run. The previous run compared that earlier layout with `design/netlist/temp_por_top.spice` across four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 13959 `delta[]` rows, **72 errored** (all `por-brownout`: the schematic leg yields no value for the `s1.treassert`, `s1.trel2` and `s1.trel2_last` cards and for every row derived from them, at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`); the three cell-level rows `por-reset-pulse`, `por-reset-valid-floor` and `temp-trim-strategy` are covered by two further `klt pex` reports, `layout/reports/por_output_chain/pex.json` (162 corner decks, 1944 `delta[]` rows, 0 errored, status `pass`) and `layout/reports/temp_core/pex.json` (216 corner decks, 4320 rows, 0 errored, status `pass`), each graded `met` when cited alone but **not cited by the manifest**, because `klt signoff` accepts exactly one `klt pex` citation for item 7 (a list grades `invalid_evidence`); the one remaining declared gap (`spec_rows."7"`) is `temp-accuracy-trimmed` (derived, not a `.meas`; [#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). **`body_bias.status` is `biased`** (0 unbiased devices: the well taps are drawn); see the item 7 section below. |
+| 7 | Post-layout verification | **`unmet` / `check_failed`** | **Item 7 cites this branch's GDS.** Both `layout/reports/temp_por_top/pex.json` and the manifest pin name `sha256:7e5ca12d…`, the resistor redraw (#864, measured on #864's branch by #869). The run compared that layout with `design/netlist/temp_por_top.spice` across four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 13959 `delta[]` rows, **72 errored** (all `por-brownout`: the schematic leg yields no value for the `s1.treassert`, `s1.trel2` and `s1.trel2_last` cards and for every row derived from them, at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`); the three cell-level rows `por-reset-pulse`, `por-reset-valid-floor` and `temp-trim-strategy` are covered by two further `klt pex` reports, `layout/reports/por_output_chain/pex.json` (162 corner decks, 1944 `delta[]` rows, 0 errored, status `pass`) and `layout/reports/temp_core/pex.json` (216 corner decks, 4320 rows, 0 errored, status `pass`), each graded `met` when cited alone but **not cited by the manifest**, because `klt signoff` accepts exactly one `klt pex` citation for item 7 (a list grades `invalid_evidence`); the one remaining declared gap (`spec_rows."7"`) is `temp-accuracy-trimmed` (derived, not a `.meas`; [#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). **`body_bias.status` is `biased`** (0 unbiased devices: the well taps are drawn); see the item 7 section below. |
 | 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:516efb9b…`. **Disclosed exceptions below.** |
 | 9 | Testbenches shipped | **`met`** | `evidence/t1-item-9-testbenches.json`, bound to `evidence/inventory-testbenches.json`: all 29 spec rows classified, every measured row mapped to the committed `testbench/` and `testbench-postlayout/` files of 24 `sim/` experiments (each deck, `tb.json` and script hashed, the one testbench `README.md` listed by path, with the testbench's own PVT settings from its `tb.json`), the cold-start invocations from `sim/harness/README.md`, and the PDK pin from `.github/workflows/ci.yml`. **Binding limits below.** |
 | 10 | Repo hygiene | **`met`** | `evidence/t1-item-10-repo-hygiene.json`, bound to `evidence/inventory-repo-hygiene.json`: `LICENSE` and `spec/target-spec.md`, each hashed, and `README.md` and `.github/workflows/ci.yml`, listed by path, with four stated assertions re-checked on every run. **Binding limits below.** |
@@ -332,7 +332,9 @@ between this block and T1.
 
 ## Item 7 — `klt pex` evidence, its `body_bias` status, and what was patched
 
-PR #864 must refresh item 7 on the resistor redraw before merge.
+Item 7 was re-measured on the resistor redraw (#869); the report, receipts and
+manifest pin in this branch are bound to `sha256:7e5ca12d…`. #861's PNP redraw
+and #867 / #865 each need their own run on their own GDS.
 [#861](https://github.com/2AMLogic/gf180-temp-por/issues/861) tracks the PEX
 run for #862's separate PNP redraw. The second PR to merge needs a run on the
 combined GDS.
@@ -346,7 +348,7 @@ the report's `body_bias` on the citation and does not grade on it, so the
 claim states it:
 
 - **`body_bias.status: "biased"`**, `unbiased_device_count: 0`: on
-  the measured GDS (`fec5706f…`) the deck finds a tie for every well. Each of the 64 PMOS
+  the measured GDS (`7e5ca12d…`) the deck finds a tie for every well. Each of the 64 PMOS
   bodies sits on a deck-synthesized tie net off `VDD` (58) or `xtemp.NT`
   (6). All 71 NMOS bodies and all 19 bipolar bases tie to `VSS`. The previous
   report was taken on GDS `sha256:a119a12b…` before #532 drew the taps and
@@ -416,13 +418,13 @@ are millivolts or less.
 The committed `pex.json` records 351 corners on each leg, extraction with
 `klt 0.8.0` and KLayout 0.30.14, and the extraction PDK build. The staged
 grid contains 39 requests per leg. The simulation client pin is
-`SIM_KLT_VERSION=0.10.0` in `run_pex.sh`. The original per-request reports are
-gone; [`pex-receipts.md`](../layout/reports/temp_por_top/pex-receipts.md),
-recovered from the batch job store, lists a job ID for each of the 78 requests
-(351 of 351 corners per leg), with runner and client `klt 0.10.0` and runner
-model library SHA-256 `f6f4a96e…`. It has two limits: the client's
-`runner_compatibility` verdict is unreported, and where a request has more than
-one job with identical results the store cannot show which one `pex.json` used.
+`SIM_KLT_VERSION=0.10.0` in `run_pex.sh`. [`pex-receipts.md`](../layout/reports/temp_por_top/pex-receipts.md)
+is written from the per-request reports the driver retained on the builder
+host, one job ID for each of the 78 requests (351 of 351 corners per leg),
+with runner and client `klt 0.10.0`, `runner_compatibility: match` and runner
+model library SHA-256 `f6f4a96e…`. Measured result against the previous report:
+13,887 pass, 0 fail, 72 error, unchanged -- the redraw moves geometry, not
+devices or nets, and the extraction netlist digest is the same.
 
 Each request supplies one literal `.param vdd_val`. `build_requests.py` refuses
 a swept supply axis, and `measure.py` checks the returned corner count. With
