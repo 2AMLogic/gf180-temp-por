@@ -6,7 +6,8 @@ For `ANTIGRAVITY_AGENT=1`. The reader of the note is
 the `"repo-skills-handoff"` entry in `.agents/hooks.json`. Verify that the file
 contains one JSON object, that the entry and its `SessionStart` hook are
 enabled, and that the command reaches the handoff hook from `.agents/`.
-Copy installs use the bridge and its sibling handoff script. Linked
+Copy installs use the bridge, its sibling handoff script, and the checkout's
+`scripts/read_handoff.py`. Linked
 installs use the recorded channel's dispatcher to verify the bridge,
 handoff script, and minimum version. Check that `.claude/handoff.md` is
 gitignored.
@@ -46,7 +47,9 @@ gitignored.
     while IFS= read -r c; do
       case "$c" in
         */guard-agy-bridge.sh)
-          (cd .agents && test -x "$c" && test -x "${c%/*}/session-start-handoff.sh") && exit 0
+          handoff="${c%/*}/session-start-handoff.sh"
+          (cd .agents && test -x "$c" && test -x "$handoff" &&
+            test "$("$handoff" --check-reader </dev/null)" = ready) && exit 0
           ;;
       esac
     done <<<"$AGY_CMDS"
@@ -62,6 +65,21 @@ configuration, make the copy-installed hook scripts trackable and reinstall.
 For a missing or outdated linked channel, repair the host payload or
 activate a compatible version in the recorded channel. If
 `.agents/hooks.json` fails validation, correct it to contain one JSON object.
+If the copy-installed reader check fails, restore `scripts/read_handoff.py`
+from this checkout and ensure `python3` is on `PATH`. For a sparse checkout,
+include `scripts/`. The check runs before a note is written.
+
+## Sibling handoffs
+
+When `REPO_HANDOFF_SIBLING_ROOT` is set and the current checkout has no
+eligible note, the copy-installed Antigravity hook points to this command.
+Run it from the repository root to see eligible sibling paths and their ages.
+
+```bash
+python3 -I scripts/read_handoff.py --list-siblings
+```
+
+Start a session in the checkout that owns the handoff to review it.
 
 ## Version check (step 3)
 

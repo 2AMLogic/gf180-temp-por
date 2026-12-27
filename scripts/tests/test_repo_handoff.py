@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -100,21 +101,52 @@ class HandoffHooks(HandoffFixture):
         super().setUp()
         self.subdir = self.repo / "nested"
         self.subdir.mkdir()
+        self.agents = self.repo / ".agents"
+        self.agents.mkdir()
+        shutil.copyfile(AGENTS / "hooks.json", self.agents / "hooks.json")
+        self.hook = self.repo / CLAUDE_HOOK.relative_to(ROOT)
+        self.hook.parent.mkdir(parents=True)
+        for name in ("guard-agy-bridge.sh", CLAUDE_HOOK.name):
+            shutil.copy2(CLAUDE_HOOK.parent / name, self.hook.parent / name)
+        self.reader = self.repo / READER.relative_to(ROOT)
+        self.reader.parent.mkdir()
+        shutil.copyfile(READER, self.reader)
 
     def antigravity(self):
-        entry = json.loads((AGENTS / "hooks.json").read_text())["repo-skills-handoff"]
+        entry = json.loads((self.agents / "hooks.json").read_text())["repo-skills-handoff"]
         hook, = entry["SessionStart"]
         self.assertTrue(entry.get("enabled", True) and hook.get("enabled", True))
         payload = {"hookEventName": "SessionStart", "cwd": str(self.subdir)}
         result = subprocess.run(
             [hook["command"]], input=json.dumps(payload), text=True,
-            cwd=AGENTS, env=self.env, capture_output=True, check=True, timeout=10,
+            cwd=self.agents, env=self.env, capture_output=True, check=True, timeout=10,
         )
         return json.loads(result.stdout)
 
     def claude(self):
         payload = {"source": "resume", "cwd": str(self.repo)}
-        return self.run_in_repo([CLAUDE_HOOK], input=json.dumps(payload), text=True).stdout
+        return self.run_in_repo([self.hook], input=json.dumps(payload), text=True).stdout
+
+    def test_preflight_requires_a_runnable_reader_before_a_note_exists(self):
+        for guide in (
+            ROOT / ".claude/skills/repo/references/handoff-runtimes.md",
+            AGENTS / "skills/repo/references/handoff-runtimes.md",
+        ):
+            preflight = guide.read_text().split("```bash\n", 1)[1].split("```", 1)[0]
+            with self.subTest(guide=guide.relative_to(ROOT)):
+                self.assertFalse(self.note.exists())
+                self.reader.unlink(missing_ok=True)
+                missing = self.run_in_repo(["bash", "-c", preflight], check=False)
+                self.assertNotEqual(missing.returncode, 0, missing.stdout)
+                self.assertIn(b"scripts/read_handoff.py", missing.stderr)
+
+                self.reader.write_text("def invalid(:\n")
+                broken = self.run_in_repo(["bash", "-c", preflight], check=False)
+                self.assertNotEqual(broken.returncode, 0)
+
+                shutil.copyfile(READER, self.reader)
+                self.run_in_repo(["bash", "-c", preflight])
+                self.assertFalse(self.note.exists())
 
     def assert_hooks_silent(self):
         self.assertEqual(self.antigravity(), {})
@@ -160,24 +192,50 @@ class HandoffHooks(HandoffFixture):
         self.assert_reader_rejected()
         self.assert_hooks_silent()
 
-    def make_sibling_note(self):
-        sibling = self.repo.parent / "neighbor" / ".claude"
+    def make_sibling_note(self, name="neighbor", content="Sibling fixture."):
+        sibling = self.repo.parent / name / ".claude"
         sibling.mkdir(parents=True)
         self.run_in_repo(["git", "-C", sibling.parent, "init", "-q"])
         shutil.copyfile(ROOT / ".gitignore", sibling.parent / ".gitignore")
         note = sibling / "handoff.md"
-        note.write_text("Sibling fixture.")
+        note.write_text(content)
         self.env["REPO_HANDOFF_SIBLING_ROOT"] = str(self.repo.parent)
         return note
 
-    def test_sibling_notice_omits_workspace_data(self):
-        sibling = self.make_sibling_note().parent
-        notice = self.antigravity()["injectSteps"][0]["systemMessage"]["systemMessage"]
-        self.assertIn("sibling", notice.lower())
-        for text in (str(sibling), self.repo.parent.name, "neighbor", "Sibling fixture."):
-            self.assertNotIn(text, notice)
-        self.run_in_repo(["git", "-C", sibling.parent, "add", "-f", "--", ".claude/handoff.md"])
-        self.assertEqual(self.antigravity(), {})
+    def test_sibling_discovery_reports_only_eligible_paths_and_ages(self):
+        east = self.make_sibling_note("east checkout", "East handoff body.")
+        mtime = time.time() - 3.5 * 3600
+        os.utime(east, (mtime, mtime))
+        expected_notice = self.antigravity()
+        west = self.make_sibling_note("west checkout", "West handoff body.")
+        self.assertEqual(self.antigravity(), expected_notice)
+        notice = expected_notice["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("python3 -I scripts/read_handoff.py --list-siblings", notice)
+        for value in (str(self.repo.parent), east.parent.parent.name, west.parent.parent.name,
+                      "East handoff body.", "West handoff body."):
+            self.assertNotIn(value, notice)
+
+        list_siblings = ["python3", "-I", "scripts/read_handoff.py", "--list-siblings"]
+
+        def metadata():
+            context = json.loads(self.claude())["hookSpecificOutput"]["additionalContext"]
+            return (context, self.run_in_repo(list_siblings, text=True).stdout)
+
+        for output in metadata():
+            self.assertIn(f'{east}" (3h old)', output)
+            self.assertIn(f'{west}" (just now)', output)
+            self.assertNotIn("East handoff body.", output)
+            self.assertNotIn("West handoff body.", output)
+
+        self.run_in_repo(["git", "-C", west.parents[1], "add", "-f", "--", ".claude/handoff.md"])
+        for output in metadata():
+            self.assertIn(str(east), output)
+            self.assertNotIn(str(west), output)
+        self.assertEqual(self.antigravity(), expected_notice)
+
+        east.unlink()
+        self.assert_hooks_silent()
+        self.assertEqual(self.run_in_repo(list_siblings, text=True).stdout, "")
 
     def test_only_an_eligible_local_note_takes_precedence_over_a_sibling(self):
         sibling = self.make_sibling_note()

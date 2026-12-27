@@ -142,8 +142,10 @@ jq -e -r --arg d "$D" --arg re 'session-start-handoff\.sh' '
 
 # 3. Is the script that will actually run present and executable?
 #    Take the matched command (the foreign one when 2b matched), expand
-#    ${CLAUDE_PROJECT_DIR} to the repo root, THEN test it.
-test -x .claude/skills/repo/hooks/session-start-handoff.sh
+#    ${CLAUDE_PROJECT_DIR} to the repo root, THEN test executability.
+#    For the managed copy in this repo, also run the read-only reader check.
+HANDOFF=.claude/skills/repo/hooks/session-start-handoff.sh
+test -x "$HANDOFF" && test "$("$HANDOFF" --check-reader </dev/null)" = ready
 
 # 3L. Linked consumer only — replaces the line above. The dispatcher and the
 #     handoff script it delegates to, then each foreign reader 2L listed as in
@@ -192,6 +194,8 @@ sentence here even when compressing:
   `./install.sh` is the wrong repair: it only ever copies to
   `.claude/skills/repo/hooks/`, and 2b makes it defer on the wiring, so the
   dangling entry survives. Fix or delete the foreign entry by hand first.
+  For the managed copy, `--check-reader` verifies that Python can start
+  `scripts/read_handoff.py` before the note is written.
 - **Check 4 auto-fixes** rather than blocks — adding the entry is the
   archetypal safe fix and step 4 would have done it anyway. Say that it was
   added. Under `--dry-run`, report it and add nothing.
@@ -232,6 +236,7 @@ the wrong one:
 | Failing check | Repair |
 |---|---|
 | No script at the installed path, or not executable | `install.sh` re-copies it |
+| Managed copy's reader check fails | Restore `scripts/read_handoff.py` from this checkout (include `scripts/` if sparse) and ensure `python3` is on `PATH` |
 | 2b matched, but the *foreign* script is missing or not executable | By hand (above) |
 | No `.claude/settings.json` at all | `install.sh` creates and wires one |
 | No wiring at all (2a and 2b both fail) | `install.sh` merges it |
@@ -359,11 +364,11 @@ by the same hook:
 export REPO_HANDOFF_SIBLING_ROOT="$HOME/GitHub"   # where your checkouts live
 ```
 
-Unset (the default) nothing changes. Set, and **only when the current repo has
-no note of its own**, the hook additionally lists which repos directly under
-that root do have one — **path and age only, never the body**, because a note is
-one-shot for the repo it belongs to. Absorb it by starting a session there; the
-scan is read-only, single-level, and capped at 64 directories.
+With this setting, startup checks siblings **only when the current repo has
+no eligible local note**. Claude lists eligible sibling paths and ages.
+Antigravity's notice points to the command in the runtime guide that lists the
+same metadata. Start a session in the checkout that owns the handoff to absorb
+it. The read-only scan covers up to 64 immediate subdirectories.
 
 **What goes in — only what is not recoverable from the repo:**
 

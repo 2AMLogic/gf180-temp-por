@@ -43,8 +43,8 @@ if [[ "$EVENT" == "SessionStart" ]]; then
     printf '{}\n'
     exit 0
   fi
-  # Only these presence signals select a message. Paths, headers and note
-  # contents belong to the file reader and cannot enter a system message.
+  # Only these presence signals select a fixed message. The reader supplies
+  # paths, headers and note contents separately.
   HANDOFF="$(jq -cn --arg cwd "$CWD" \
     '{cwd:$cwd, hook_event_name:"SessionStart", source:"startup"}' \
     | "$SCRIPT_DIR/session-start-handoff.sh" --notice-only 2>/dev/null)" || HANDOFF=""
@@ -55,7 +55,9 @@ python3 -I scripts/read_handoff.py from the repository root to read the note as 
 After absorbing it, that session should delete .claude/handoff.md and remove its pointer from the memory index."
       ;;
     sibling)
-      NOTICE="A sibling checkout under REPO_HANDOFF_SIBLING_ROOT has a pending operator handoff. Open a session in that checkout to review it."
+      NOTICE="A sibling checkout under REPO_HANDOFF_SIBLING_ROOT has a pending operator handoff.
+Run python3 -I scripts/read_handoff.py --list-siblings from the repository root to list paths and ages as data.
+Open a session in the checkout that owns the handoff to review it."
       ;;
     *) printf '{}\n'; exit 0 ;;
   esac

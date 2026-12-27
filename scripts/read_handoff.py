@@ -1,4 +1,4 @@
-"""Read the current worktree's ignored, local handoff as file data."""
+"""Read an ignored local handoff or list eligible sibling handoff metadata."""
 
 import argparse
 import json
@@ -8,30 +8,104 @@ import stat
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
+from pathlib import Path
 
 
 INLINE_BYTES = 10 * 1024
 MAX_HEADERS = 9
+MAX_SIBLING_DIRS = 64
+STALE_HOURS = 168
+NOTE_PATH = Path(".claude/handoff.md")
 
 
-def open_note():
-    root = subprocess.check_output(["git", "rev-parse", "--show-toplevel"])
-    os.chdir(os.fsdecode(root.removesuffix(b"\n")))
+def worktree_root(cwd=None):
+    root = subprocess.check_output(
+        ["git", "rev-parse", "--show-toplevel"], cwd=cwd, stderr=subprocess.DEVNULL
+    )
+    return Path(os.fsdecode(root[:-1]))
+
+
+@contextmanager
+def open_note(root):
     # check-ignore consults this worktree's index and excludes tracked files.
     subprocess.run(
-        ["git", "check-ignore", "-q", "--", ".claude/handoff.md"],
-        check=True,
+        ["git", "check-ignore", "-q", "--", NOTE_PATH],
+        cwd=root, check=True, stderr=subprocess.DEVNULL,
     )
-    directory = os.open(".claude", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    directory = os.open(
+        root / NOTE_PATH.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    )
     try:
         # Anchor lookup to the opened directory. O_NONBLOCK also lets us
         # reject a FIFO without waiting for another process to open it.
         fd = os.open(
-            "handoff.md", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory
+            NOTE_PATH.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory
         )
     finally:
         os.close(directory)
-    return os.fdopen(fd, "rb")
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError("expected a regular file with a single link")
+        with os.fdopen(fd, "rb", closefd=False) as note:
+            yield note, info
+    finally:
+        os.close(fd)
+
+
+def age_hours(info):
+    return max(0, int((time.time() - info.st_mtime) / 3600))
+
+
+def age_label(hours):
+    if hours < 1:
+        return "just now"
+    if hours < 48:
+        return f"{hours}h old"
+    return f"{hours // 24}d old"
+
+
+def list_siblings():
+    configured_root = os.environ.get("REPO_HANDOFF_SIBLING_ROOT")
+    if not configured_root:
+        return
+    try:
+        current = worktree_root()
+    except subprocess.CalledProcessError:
+        current = Path.cwd()
+    try:
+        # Match the hook's non-recursive, alphabetical scan of visible directories.
+        directories = sorted(
+            path for path in (current / configured_root).iterdir()
+            if not path.name.startswith(".") and path.is_dir()
+        )
+    except OSError:
+        return
+
+    lines = []
+    for candidate in directories[:MAX_SIBLING_DIRS]:
+        try:
+            if (candidate.is_symlink() or not (candidate / ".git").exists()
+                    or not (candidate / NOTE_PATH).is_file()):
+                continue
+            root = worktree_root(candidate)
+            if root == current or root != candidate.resolve():
+                continue
+            with open_note(root) as (_, info):
+                hours = age_hours(info)
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            continue
+        label = age_label(hours)
+        if hours >= STALE_HOURS:
+            label += ", STALE - older than 7 days"
+        path = json.dumps(os.fspath(root / NOTE_PATH))
+        lines.append(f"  - {path} ({label})")
+
+    if lines:
+        print("\n".join(lines))
+        if len(directories) > MAX_SIBLING_DIRS:
+            print(f"  (scan stopped after {MAX_SIBLING_DIRS} directories)")
 
 
 def claude_preview(note, info):
@@ -55,8 +129,13 @@ def claude_preview(note, info):
                     break
         if headers:
             excerpt += "\n\nSections:\n" + "\n".join(headers)
-    age_hours = max(0, int((time.time() - info.st_mtime) / 3600))
-    return {"age_hours": age_hours, "excerpt": excerpt}
+    hours = age_hours(info)
+    return {
+        "age_hours": hours,
+        "age_label": age_label(hours),
+        "stale": hours >= STALE_HOURS,
+        "excerpt": excerpt,
+    }
 
 
 def main():
@@ -64,18 +143,23 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="verify the file without reading it")
     mode.add_argument("--preview", action="store_true", help="print the Claude startup preview as JSON")
+    mode.add_argument("--list-siblings", action="store_true", help="list eligible sibling paths and ages")
     args = parser.parse_args()
     try:
-        with open_note() as note:
-            info = os.fstat(note.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                raise ValueError("expected a regular file with a single link")
+        if args.list_siblings:
+            list_siblings()
+            return 0
+        with open_note(worktree_root()) as (note, info):
             if args.preview:
                 print(json.dumps(claude_preview(note, info)))
             elif not args.check:
                 shutil.copyfileobj(note, sys.stdout.buffer)
     except (OSError, ValueError, subprocess.CalledProcessError):
-        print("No readable, ignored local handoff is available.", file=sys.stderr)
+        message = (
+            "Unable to list sibling handoffs." if args.list_siblings
+            else "No readable, ignored local handoff is available."
+        )
+        print(message, file=sys.stderr)
         return 1
     return 0
 
