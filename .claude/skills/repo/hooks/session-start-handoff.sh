@@ -29,6 +29,9 @@
 #         The "hookEventName" field is REQUIRED by Claude Code's schema -
 #         without it the additionalContext is silently discarded.
 #
+# With --notice-only (Antigravity), output only the word local or sibling,
+#         or silence. The bridge owns the system message text.
+#
 # Exit:   ALWAYS 0, on every path including internal error. SessionStart has no
 #         decision control (a hook cannot block session start), so the only
 #         thing a failure here can accomplish is noise in the transcript.
@@ -77,10 +80,9 @@
 #         in repo A left no trace readable from repo B.
 #         The scan is deliberately bounded and inert: a single level
 #         ("$ROOT"/*/.claude/handoff.md), at most MAX_SIBLING_DIRS entries
-#         examined, no recursion, no `cd` into a sibling repo, no git
-#         invocation, and no write of any kind. A root that is missing,
-#         unreadable, or empty of notes resolves to silence, like every other
-#         failure path here.
+#         examined, no recursion and no writes. Antigravity verifies the first
+#         eligible sibling with the local reader before signalling it. A missing
+#         root, an unreadable root or an empty scan resolves to silence.
 # =============================================================================
 
 # Age thresholds (hours). STALE_HOURS is the ">7d" line handoff.md warns about.
@@ -93,18 +95,8 @@ STALE_HOURS=168
 # unexpectedly holds thousands of entries cannot make session start pay for it.
 MAX_SIBLING_DIRS=64
 
-# Payload sizing (issue #33). When the note is small enough (<= MAX_BODY_BYTES)
-# it is cheap to inline verbatim on every launch, and the full body is what
-# carries the actionable content - a headers-only outline conveys shape but
-# nothing to act on. Above that cap we fall back to a headers-only outline
-# (capped at MAX_HEADERS) plus a loud oversize warning, bounding the pathological
-# case. The 10 KB cap comfortably covers the ~9 KB real-world note that motivated
-# the hook, and /repo:handoff's exclusion discipline is designed to keep notes
-# short, so the common case inlines.
-MAX_BODY_BYTES=10240
-MAX_HEADERS=9
-
-SCRIPT_DIR="$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")" && pwd 2>/dev/null || echo ".")"
+SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 0
+HANDOFF_READER="$SCRIPT_DIR/../../../../scripts/read_handoff.py"
 
 # =============================================================================
 # LINKED-MODE RUNTIME OUTPUT (INSTALLER-CONTRACT.md L4, repo#880) — the same
@@ -270,7 +262,12 @@ emit_context() {  # <additionalContext text>
     printf '%s\n' "$out"
 }
 
-# sibling_context -> echoes the sibling-note context text, or nothing at all.
+# Verify a candidate without consuming its contents.
+check_note() (
+    cd -- "$1" && python3 -I "$HANDOFF_READER" --check
+) 2>/dev/null
+
+# sibling_context [--notice-only] -> context, a presence signal, or silence.
 #
 # Opt-in (issue #257): does nothing unless REPO_HANDOFF_SIBLING_ROOT names an
 # existing, readable directory. Called ONLY when this repo has no pending note
@@ -280,8 +277,7 @@ emit_context() {  # <additionalContext text>
 # contract (see the READ-ONLY header note above).
 #
 # Bounded by construction: one glob level, at most MAX_SIBLING_DIRS entries
-# examined, no recursion, no `cd`, no git invocation. Any failure resolves to
-# silence rather than noise.
+# examined, no recursion. Notice-only mode stops at the first verified note.
 sibling_context() {
     local root="${REPO_HANDOFF_SIBLING_ROOT:-}"
     [[ -n "$root" ]] || return 0
@@ -305,6 +301,14 @@ sibling_context() {
 
         note="${dir}.claude/handoff.md"
         [[ -f "$note" && -r "$note" ]] || continue
+
+        if [[ "${1:-}" == --notice-only ]]; then
+            if [[ ! -L "${dir%/}" && -e "${dir}.git" ]] && check_note "$dir"; then
+                printf 'sibling\n'
+                return 0
+            fi
+            continue
+        fi
 
         hours=$(note_age_hours "$note") || hours=""
         [[ "$hours" =~ ^[0-9]+$ ]] || continue
@@ -404,14 +408,27 @@ if [[ ! -f "$NOTE" || ! -r "$NOTE" ]]; then
     # No note HERE. Before going silent, the opt-in sibling scan (issue #257)
     # gets a chance to say whether there is one somewhere else - path and age
     # only. Unset root => sibling_context prints nothing => unchanged silence.
-    SIB_CONTEXT=$(sibling_context) || SIB_CONTEXT=""
-    [[ -n "$SIB_CONTEXT" ]] || exit 0
-    emit_context "$SIB_CONTEXT"
+    if [[ "${1:-}" == --notice-only ]]; then
+        sibling_context --notice-only
+    else
+        SIB_CONTEXT=$(sibling_context) || SIB_CONTEXT=""
+        [[ -n "$SIB_CONTEXT" ]] || exit 0
+        emit_context "$SIB_CONTEXT"
+    fi
     exit 0
 fi
 
-AGE_H=$(note_age_hours "$NOTE") || AGE_H=""
-[[ "$AGE_H" =~ ^[0-9]+$ ]] || { log_hook_error "could not stat mtime of $NOTE - emitting no context"; exit 0; }
+if [[ "${1:-}" == --notice-only ]]; then
+    if check_note "$REPO_ROOT"; then
+        printf 'local\n'
+    fi
+    exit 0
+fi
+
+# The reader checks Git and opens the local directory and file without
+# following links. Metadata and content come from the same file descriptor.
+PREVIEW=$(cd -- "$REPO_ROOT" && python3 -I "$HANDOFF_READER" --preview 2>/dev/null) || exit 0
+AGE_H=$(jq -er '.age_hours' <<<"$PREVIEW") || exit 0
 AGE_LABEL=$(age_label "$AGE_H")
 
 CONTEXT="A /repo:handoff note is pending in this repository.
@@ -425,44 +442,10 @@ if (( AGE_H >= STALE_HOURS )); then
          every claim in it against the repo before acting on it."
 fi
 
-# Payload policy (issue #33). Under the size cap, inline the full note body -
-# that is where the load-bearing, actionable content lives; a headers-only
-# outline conveys shape but nothing to act on, which was the observed failure.
-# Above the cap, fall back to that outline plus an explicit oversize warning so a
-# pathological note cannot bloat every launch. The read-in-full / one-shot
-# directive below is appended in BOTH branches.
-NOTE_BYTES=$(wc -c < "$NOTE" 2>/dev/null | tr -d '[:space:]') || NOTE_BYTES=""
-[[ "$NOTE_BYTES" =~ ^[0-9]+$ ]] || NOTE_BYTES=0
-
-if (( NOTE_BYTES <= MAX_BODY_BYTES )); then
-    # Full body inline. `|| BODY=""` keeps a read failure on the fail-open path.
-    BODY=$(cat "$NOTE" 2>/dev/null) || BODY=""
-    CONTEXT="$CONTEXT
-
-The full note follows between the markers - read it now:
-
------ BEGIN HANDOFF NOTE -----
-$BODY
------ END HANDOFF NOTE -----"
-else
-    # Oversize fallback: headers only. `|| true` because grep exits 1 when the
-    # note has no headers at all (a valid, non-error state) and head closing the
-    # pipe early can surface as a non-zero status.
-    HEADERS=$(grep -E '^#{1,2} ' "$NOTE" 2>/dev/null | head -n "$MAX_HEADERS" | sed 's/^#* *//' || true)
-    CONTEXT="$CONTEXT
-  OVERSIZE: this note is ${NOTE_BYTES} bytes, above the ${MAX_BODY_BYTES}-byte
-            inline cap, so only its section headers are shown below. Open the
-            note and read it in full now - the actionable detail is in the body,
-            not these headers."
-    if [[ -n "$HEADERS" ]]; then
-        CONTEXT="$CONTEXT
-
-Sections:
-$(printf '%s\n' "$HEADERS" | sed 's/^/  - /')"
-    fi
-fi
-
+EXCERPT=$(jq -er '.excerpt' <<<"$PREVIEW") || exit 0
 CONTEXT="$CONTEXT
+
+$EXCERPT
 
 Read the note in full before doing anything else.
 

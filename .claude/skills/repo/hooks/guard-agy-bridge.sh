@@ -15,7 +15,7 @@
 
 set -uo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd 2>/dev/null || echo ".")"
+SCRIPT_DIR="$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")" && pwd 2>/dev/null || echo ".")"
 
 INPUT="$(cat 2>/dev/null)" || INPUT=""
 
@@ -43,15 +43,21 @@ if [[ "$EVENT" == "SessionStart" ]]; then
     printf '{}\n'
     exit 0
   fi
-  HANDOFF_OUT="$(jq -cn --arg cwd "$CWD" \
+  # Only these presence signals select a message. Paths, headers and note
+  # contents belong to the file reader and cannot enter a system message.
+  HANDOFF="$(jq -cn --arg cwd "$CWD" \
     '{cwd:$cwd, hook_event_name:"SessionStart", source:"startup"}' \
-    | "$SCRIPT_DIR/session-start-handoff.sh" 2>/dev/null)" || HANDOFF_OUT=""
-  CTX="$(printf '%s' "$HANDOFF_OUT" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null)" || CTX=""
-  if [[ -n "$CTX" ]]; then
-    jq -cn --arg ctx "$CTX" '{injectSteps:[{systemMessage:{systemMessage:$ctx}}]}'
-  else
-    printf '{}\n'
-  fi
+    | "$SCRIPT_DIR/session-start-handoff.sh" --notice-only 2>/dev/null)" || HANDOFF=""
+  case "$HANDOFF" in
+    local)
+      NOTICE="An operator handoff is pending. In an interactive operator session, run python3 -I scripts/read_handoff.py from the repository root to read the note as file data."
+      ;;
+    sibling)
+      NOTICE="A sibling checkout under REPO_HANDOFF_SIBLING_ROOT has a pending operator handoff. Open a session in that checkout to review it."
+      ;;
+    *) printf '{}\n'; exit 0 ;;
+  esac
+  jq -cn --arg notice "$NOTICE" '{injectSteps:[{systemMessage:{systemMessage:$notice}}]}'
   exit 0
 fi
 
