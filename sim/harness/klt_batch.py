@@ -2362,45 +2362,43 @@ def wrdata_text(raw_path: Path, vectors: tuple[str, ...], numdgt: int = _NUMDGT_
 
 
 def _deck_outdir(report: dict, report_dir: Path) -> Path:
-    """The directory a deck-list report's unit streams sit in -- the base its
-    ``units[].stdout`` / ``.stderr`` names are relative to.
+    """Locate the streams for either klt deck-list report format (#895).
 
-    Both shapes a client writes. A plain path, and the committable
-    ``{"path", "scope"}`` entry that replaced it (klt 0.10.1 and later,
-    klayout-tools 727dc0cea): its ``path`` is ``null`` for every directory
-    outside the request's checkout, which this harness's git-ignored stage
-    directory always is (#895). A report then carries no path at all, so the
-    units are located where the client wrote the report itself -- it installs
-    each unit beside ``report.json`` (``<outdir>/<id>/`` around
-    ``<outdir>/report.json``) -- and ``report_dir`` is that directory: the
-    original klt wrote, never the staged evidence copy. Anything else is
-    refused.
+    Older clients write the stream directory as a path. A scoped path is
+    relative to the client's checkout or redacted. In both cases klt writes
+    the streams beside the original report in ``report_dir``.
     """
     outdir = report.get("outdir")
     if isinstance(outdir, str) and outdir:
         return Path(outdir)
-    if isinstance(outdir, dict) and isinstance(outdir.get("scope"), str):
-        return report_dir
+    if isinstance(outdir, dict) and "path" in outdir:
+        scope, path = outdir.get("scope"), outdir["path"]
+        if scope in ("external", "absent") and path is None:
+            return report_dir
+        if scope == "repo" and isinstance(path, str) and path and "\x00" not in path:
+            relative = Path(path)
+            if not relative.is_absolute() and ".." not in relative.parts:
+                return report_dir
     raise BatchResultError("report 'outdir' is not a path: the units' streams cannot be located")
 
 
-def _member_report(entry: dict) -> str | None:
-    """The report file a ``klt sim --batch-set`` member entry names, or
-    ``None`` when it names none that exists.
+def _member_report(entry: dict, outdir: Path) -> Path | None:
+    """Locate a completed member's report in this invocation's fresh output directory.
 
-    Both shapes: ``report``, the file the client wrote for the member, and
-    ``dir``, the member's directory, which holds that file as ``report.json``
-    (the set manifest's shape, #895). A refused member's directory exists
-    but holds no report, so it names none.
+    An error *report* can contain passing units. A submission error or an empty
+    job list, however, means the member has no fleet report to collect.
     """
-    report = entry.get("report")
-    if isinstance(report, str) and report and Path(report).is_file():
-        return report
-    directory = entry.get("dir")
-    if isinstance(directory, str) and directory:
-        beside = Path(directory) / "report.json"
-        if beside.is_file():
-            return str(beside)
+    if (entry.get("error") is not None or entry.get("job_ids") == []
+            or entry.get("status") in ("pending", "running", "dry_run", "refused")):
+        return None
+    for key in ("report", "dir"):
+        value = entry.get(key)
+        if isinstance(value, str) and value:
+            path = Path(value)
+            if key == "dir":
+                path = path / "report.json"
+            if path.is_file() and path.resolve().is_relative_to(outdir):
+                return path
     return None
 
 
@@ -2427,7 +2425,7 @@ def _collect_decks(units: Sequence[DeckUnit], report: dict, cfg: BatchConfig,
         if uid in by_id:
             raise BatchResultError(f"report contains unit {uid!r} more than once")
         by_id[uid] = entry
-    outcomes = [_judge_deck(u, by_id.pop(u.key, None), Path(outdir), job_id) for u in units]
+    outcomes = [_judge_deck(u, by_id.pop(u.key, None), outdir, job_id) for u in units]
     if by_id:
         # Extra units nobody asked for: the report does not match the request.
         raise BatchResultError(
@@ -2793,12 +2791,18 @@ def _submit(
         longest = max(kind.bound(s) for s in staged)
         waves = -(-len(staged) // max(1, cfg.max_in_flight))
         total = (cfg.poll_timeout_s or longest) * waves + cfg.wait_for_capacity_s * waves
-        outdir = cfg.stage_root / "klt-set"
+        outdir = cfg.stage_root.resolve() / "klt-set"
         try:
+            # klt leaves a refused member's old report and streams in place.
+            # Reserve an empty output tree for this invocation, including retries.
+            try:
+                outdir.mkdir()
+            except FileExistsError:
+                outdir = Path(tempfile.mkdtemp(prefix="klt-set-", dir=outdir.parent))
             env = invoke_klt_set([s.path for s in staged], outdir, cfg, total + cfg.client_slack_s)
         except KltMissing:
             raise
-        except BatchError as exc:
+        except (BatchError, OSError) as exc:
             for s in staged:
                 outs = [UnitOutcome(u, "error", str(exc)) for u in s.units]
                 cite(s, outs, None)
@@ -2814,17 +2818,17 @@ def _submit(
             try:
                 if entry is None:
                     raise BatchResultError("klt returned no entry for this request")
-                rpt = _member_report(entry)
+                rpt = _member_report(entry, outdir)
                 if rpt is None:
                     err = entry.get("error") if isinstance(entry.get("error"), dict) else {}
                     raise BatchSubmitError(
                         f"klt sim --batch-set: request {s.path.name} {entry.get('status')!r} with no "
                         f"report ({err.get('code', '?')}: {str(err.get('message', ''))[:600]})")
-                report = json.loads(Path(rpt).read_text())
+                report = json.loads(rpt.read_text())
                 kind.validate(s, report)
                 keep(s, report)
                 kept = s.report_path
-                outs = kind.collect(s, report, Path(rpt).parent)
+                outs = kind.collect(s, report, rpt.parent)
             except (BatchError, OSError, json.JSONDecodeError) as exc:
                 # The whole set was already submitted in one klt call, so
                 # halting cannot un-submit a member -- but it still refuses a

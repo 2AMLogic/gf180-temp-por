@@ -496,25 +496,20 @@ klt version instead of a local ngspice.
   so the default command needs no client pin for either:
   - a `klt sim --batch-set` member entry names its report by `report` (the
     file the client wrote) or by `dir` (the member's directory, which holds
-    it as `report.json` -- the shape of the set manifest). An entry naming
-    neither, or naming a file that is not there (a refused member's
-    directory exists but holds no report), is a member with no report: an
-    error for that member's samples, never for its siblings'.
+    it as `report.json` in the set manifest). Each submission gets a fresh
+    output directory, `<stage>/klt-set/` on the first run and a
+    `<stage>/klt-set-*/` sibling when that directory already exists. The
+    collector accepts member reports only from the current submission.
+    A refusal or missing report fails that member's samples. A completed
+    report with mixed outcomes is judged one unit at a time.
   - a deck-list report's `outdir` is a plain path (klt 0.10.0 and earlier)
-    or the committable `{"path", "scope"}` entry that replaced it (klt
-    0.10.1 and later, klayout-tools 727dc0cea). The entry's `path` is
-    `null` for every directory outside the request's checkout, which this
-    harness's git-ignored stage directory always is: a report then carries
-    no path at all. The unit streams (`units[].stdout` / `.stderr`, relative
-    names) are resolved where the client wrote the report itself, since it
-    installs each unit beside `report.json` -- `<outdir>/<deck id>/` around
-    `<outdir>/report.json` -- in the directory the submission read the
-    report from (`<stage>/klt-set/<member>/` for the set, the `-o` directory
-    of the single `klt sim` otherwise), never beside the staged evidence
-    copy (`klt-<name>.report.json`, `<stage>/<name>/report.json`). The
-    older `outdir` shape is still read as written; any other value is
-    refused as before, and a unit whose stream is not there is still an
-    error for that unit alone.
+    or a scoped path (klt 0.10.1 and later, klayout-tools 727dc0cea).
+    The `external` and `absent` scopes require `"path": null`. The `repo`
+    scope requires a nonempty path relative to the checkout. For these
+    scoped values the collector reads each unit's `stdout` and `stderr`
+    beside the original report, under `<member>/<deck id>/` for a set or
+    under the single request's `-o` directory. A malformed `outdir`
+    rejects the report. A missing stream fails only its unit.
   The client itself is unchanged: the default is the host's `klt` on
   `PATH`, and `--klt` / `--klt-pin` (next bullet) select another only when
   the fleet runner refuses that build.

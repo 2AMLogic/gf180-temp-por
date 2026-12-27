@@ -475,19 +475,68 @@ class McDeckSetTests(McBatchFixture):
                 for r in res:
                     self.assertEqual(r.measurements, {"vout": 0.125, "iq": 0.125})
                 # beside the member's own report.json, not the staged copy
-                self.assertStreamsReadFrom(res, lambda p: self.root / "stage" / "klt-set" / p.label)
+                call = self.calls()[-1]
+                outdir = Path(call[call.index("-o") + 1])
+                self.assertStreamsReadFrom(res, lambda p: outdir / p.label)
                 kept = json.loads((self.log_dir / f"klt-{self.points[0].label}.report.json").read_text())
                 self.assertEqual(kept, json.loads(
-                    (self.root / "stage" / "klt-set" / self.points[0].label / "report.json").read_text()))
+                    (outdir / self.points[0].label / "report.json").read_text()))
                 self.assertEqual([row["job_id"] for row in cfg.provenance], ["klt-sim-fake"] * 2)
                 self.assertEqual(klt_batch.batch_provenance(cfg)["models_lib_comparison"], "match")
                 self.assertNoLocalNgspice()
+
+    def test_retry_keeps_old_artifacts_but_only_accepts_the_new_sibling(self):
+        self.client_shape(set_dir=True, outdir="object")
+        first, _ = self.grid_set()
+        self.assertEqual([r.status for r in first], ["ok"] * 6)
+        old_member = self.root / "stage" / "klt-set" / "a"
+        old_files = {p: p.read_bytes() for p in old_member.rglob("*") if p.is_file()}
+        self.assertIn(old_member / "report.json", old_files)
+        self.assertIn(old_member / self.points[0].corner_id / "stdout.bin", old_files)
+
+        self.mode("set_member_refused")
+        cfg = self.cfg(batch_set=True)
+        with mock.patch.dict(os.environ, {"FAKE_KLT_JOB_ID": "new-job-b"}):
+            retry, _ = self.grid_set(cfg)
+        call = self.calls()[-1]
+        retry_dir = Path(call[call.index("-o") + 1])
+        self.assertNotEqual(retry_dir, old_member.parent)
+        self.assertFalse((retry_dir / "a" / "report.json").exists())
+        self.assertTrue((retry_dir / "b" / "report.json").is_file())
+        self.assertEqual([r.status for r in retry], ["error"] * 3 + ["ok"] * 3)
+        self.assertEqual([r.point.corner_id for r in retry], [p.corner_id for p in self.points])
+        self.assertTrue(all(not r.measurements and not r.log for r in retry[:3]))
+        self.assertTrue(all(r.measurements == {"vout": 0.125, "iq": 0.125} and r.log
+                            for r in retry[3:]))
+        self.assertEqual([row["job_id"] for row in cfg.provenance], ["new-job-b"])
+        for path, content in old_files.items():
+            self.assertEqual(path.read_bytes(), content)
+
+    def test_member_with_a_current_mixed_report_keeps_its_passing_units(self):
+        self.client_shape(set_dir=True, outdir="object")
+        self.patch_env("FAKE_KLT_UNIT_PATCH", {"status": "error", "exit_code": 1})
+        cfg = self.cfg(batch_set=True)
+        results, _ = self.grid_set(cfg)
+        self.assertEqual([r.status for r in results], ["error", "ok", "ok"] * 2)
+        self.assertEqual([row["job_id"] for row in cfg.provenance], ["klt-sim-fake"] * 2)
+
+    def test_malformed_scoped_outdirs_reject_streams_and_provenance(self):
+        self.client_shape(set_dir=True, outdir="object")
+        for value in ({"scope": "external"}, {"scope": "external", "path": []}):
+            with self.subTest(outdir=value):
+                self.patch_env("FAKE_KLT_REPORT_PATCH", {"outdir": value})
+                cfg = self.cfg(batch_set=True)
+                results, _ = self.grid_set(cfg)
+                self.assertEqual([r.status for r in results], ["error"] * 6)
+                self.assertTrue(all("'outdir' is not a path" in r.message for r in results))
+                self.assertTrue(all(not r.measurements and not r.log for r in results))
+                self.assertEqual(cfg.provenance, [])
 
     def test_under_the_current_shapes_a_refused_member_and_a_missing_stream_still_error(self):
         self.client_shape(set_dir=True, outdir="object")
         first_of_each = [self.points[0].corner_id, self.points[3].corner_id]
         for mode, needles, broken in (
-                ("set_member_refused", ("'error' with no report", "batch_no_capacity"),
+                ("set_member_refused", ("'error' with no report",),
                  [p.corner_id for p in self.points if p.label == "a"]),
                 ("no_unit_log", ("no raw stdout.bin stream",), first_of_each),
         ):

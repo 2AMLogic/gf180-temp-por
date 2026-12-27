@@ -64,6 +64,17 @@ if "--batch-set" in args:
     for k, r in enumerate(reqs):
         stem = Path(r).stem
         d = outdir / stem; d.mkdir(parents=True, exist_ok=True)
+        entry = {"index": k, "request": r, "status": "error"}
+        if set_dir:
+            entry.update(dir=str(d), attempts=1, job_id=None, job_ids=[])
+        else:
+            entry.update(report=None, exit_code=1, error={"message": "refused", "code": "batch_no_capacity"})
+        entries.append(entry)
+        if mode == "set_member_refused" and k == 0:
+            # A submission refusal writes neither a report nor streams. Any
+            # files from a previous invocation are still in the directory.
+            worst = 4
+            continue
         env = dict(os.environ, FAKE_KLT_INNER="1")
         p = subprocess.run([sys.argv[0], "sim", r, "-o", str(d), "--format", "json"],
                            capture_output=True, text=True, env=env)
@@ -71,23 +82,19 @@ if "--batch-set" in args:
             rep = json.loads(p.stdout)
         except ValueError:
             rep = None
-        if mode == "set_member_refused" and k == 0:
-            rep = None
         if isinstance(rep, dict) and ("corners" in rep or rep.get("mode") == "decks"):
             (d / "report.json").write_text(json.dumps(rep))
-            entry = {"index": k, "request": r, "status": "pass", "exit_code": 0, "error": None}
+            entry["status"] = rep["status"]
+            if entry["status"] != "pass":
+                worst = 4
             if set_dir:
-                entry.update(dir=str(d), job_id="klt-sim-fake", job_ids=["klt-sim-fake"], attempts=1)
+                remote = rep.get("environment", {}).get("remote", {})
+                jobs = [job["job_id"] for job in remote.get("fleet", [remote]) if job.get("job_id")]
+                entry.update(job_ids=jobs, job_id=jobs[0] if len(jobs) == 1 else None)
             else:
-                entry["report"] = str(d / "report.json")
+                entry.update(report=str(d / "report.json"), exit_code=p.returncode, error=None)
         else:
             worst = 4
-            # a refused member keeps no report, whatever its worker wrote
-            (d / "report.json").unlink(missing_ok=True)
-            entry = {"index": k, "request": r, "status": "error", "exit_code": 1,
-                     "error": {"message": "refused", "code": "batch_no_capacity"}}
-            entry["dir" if set_dir else "report"] = str(d)
-        entries.append(entry)
     print(json.dumps({"schema_version": 1, "status": "pass" if not worst else "error",
                       "request_count": len(reqs), "requests": entries}))
     sys.exit(worst)
@@ -172,7 +179,8 @@ def fleet_env():
     job record plus the runner identity every failure mode varies."""
     env = {"engine": "ngspice"}
     if mode != "no_remote":
-        env["remote"] = {"provider": "aws-batch-fleet", "job_id": "klt-sim-fake",
+        env["remote"] = {"provider": "aws-batch-fleet",
+                         "job_id": os.environ.get("FAKE_KLT_JOB_ID", "klt-sim-fake"),
                          "runner_compatibility": "match"}
         # The model card the runner executed, in klt 0.9.2's shape: a lowercase
         # 64-hex string or null, plus klt's own client-vs-runner comparison
@@ -385,6 +393,7 @@ class BatchTestCase(unittest.TestCase):
         env = {
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
             "FAKE_KLT_STATE": str(self.state),
+            "FAKE_KLT_JOB_ID": "klt-sim-fake",
             "HOME": str(self.root / "home"),
         }
         patcher = mock.patch.dict(os.environ, env)
@@ -2226,7 +2235,6 @@ class DeckListReportShapeTests(BatchTestCase):
                          [("a0", "error"), ("a1", "error"), ("b0", "ok")])
         for o in outs[:2]:
             self.assertIn("'error' with no report", o.message)
-            self.assertIn("batch_no_capacity", o.message)
         self.assertFalse((self.control / "logs" / "a0.log").exists())
         self.assertTrue((self.control / "logs" / "b0.log").is_file())
 
@@ -2248,7 +2256,12 @@ class DeckListReportShapeTests(BatchTestCase):
                        {"path": "sim/.work/run/klt-set/a", "scope": "repo"},
                        {"path": None, "scope": "absent"}):
             self.assertEqual(klt_batch._deck_outdir({"outdir": scoped}, here), here)
-        for bad in (None, "", 7, ["/x"], {"path": "/x"}, {"scope": None}):
+        for bad in (None, "", 7, ["/x"], {"path": "/x"}, {"scope": None},
+                    {"scope": "external"}, {"scope": "external", "path": []},
+                    {"scope": "absent", "path": "x"}, {"scope": "unknown", "path": None},
+                    {"scope": [], "path": None}, {"scope": "repo", "path": None},
+                    {"scope": "repo", "path": ""}, {"scope": "repo", "path": "/x"},
+                    {"scope": "repo", "path": "../x"}):
             with self.subTest(outdir=bad), self.assertRaises(klt_batch.BatchResultError) as ctx:
                 klt_batch._deck_outdir({"outdir": bad}, here)
             self.assertIn("'outdir' is not a path", str(ctx.exception))
@@ -2256,19 +2269,27 @@ class DeckListReportShapeTests(BatchTestCase):
     def test_a_member_entry_names_its_report_by_file_or_by_directory(self):
         d = self.root / "member"
         d.mkdir()
-        (d / "report.json").write_text("{}")
-        by_file = {"report": str(d / "report.json"), "dir": str(self.root / "elsewhere")}
-        self.assertEqual(klt_batch._member_report(by_file), str(d / "report.json"))
-        by_dir = {"dir": str(d), "job_id": "j", "job_ids": ["j"], "attempts": 1}
-        self.assertEqual(klt_batch._member_report(by_dir), str(d / "report.json"))
-        # a report file that is not there falls back to the directory's
-        self.assertEqual(klt_batch._member_report({"report": str(d / "gone.json"), "dir": str(d)}),
-                         str(d / "report.json"))
-        for entry in ({}, {"report": None}, {"report": str(d / "gone.json")}, {"dir": None},
-                      {"dir": str(self.root / "nowhere")}, {"dir": 7},
-                      {"report": None, "dir": str(self.root / "nowhere")}):
+        report = d / "report.json"
+        report.write_text("{}")
+        by_file = {"report": str(report), "dir": str(self.root / "elsewhere")}
+        self.assertEqual(klt_batch._member_report(by_file, d), report)
+        self.assertEqual(klt_batch._member_report({"dir": str(d)}, d), report)
+        self.assertEqual(klt_batch._member_report({"report": str(d / "gone.json"), "dir": str(d)}, d),
+                         report)
+        for entry in ({}, {"report": None}, {"report": str(d / "gone.json")}, {"dir": 7},
+                      {"dir": None}, {"dir": str(d / "nowhere")},
+                      {"dir": str(d), "status": "error", "job_ids": []},
+                      {"report": str(report), "error": {"code": "batch_no_capacity"}},
+                      {"dir": str(d), "status": "running"}):
             with self.subTest(entry=entry):
-                self.assertIsNone(klt_batch._member_report(entry))
+                self.assertIsNone(klt_batch._member_report(entry, d))
+        # Even a passing entry with a complete report under a prior -o
+        # directory cannot supply evidence for the current invocation.
+        current = self.root / "retry"
+        current.mkdir()
+        for entry in ({"report": str(report)}, {"dir": str(d)}):
+            with self.subTest(entry=entry):
+                self.assertIsNone(klt_batch._member_report(entry, current))
 
 
 class ResultValidationTests(BatchTestCase):
