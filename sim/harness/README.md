@@ -156,14 +156,22 @@ variable calls `omp_set_num_threads()` itself at startup, overriding whatever
 the environment set. The only lever that works is `set num_threads=1` inside
 a `.spiceinit` ngspice reads at startup (or a deck's own `.control` block).
 
-`run_point()` (`sim/harness/runner.py`) handles this for you: before invoking
-ngspice, it writes a `.spiceinit` into the point's work directory forcing
-`set num_threads=1`. The Monte Carlo path (`sim/run_mc.py` and its own `-j`-parallel
-`run_mc_grid()` in `sim/harness/montecarlo.py`) goes through the same
-function, `run_point(..., compose=compose_mc_deck)` (#443), so it gets the
-identical `runner.write_run_spiceinit` call (#229) -- it is exposed to the
-same nested-OpenMP contention as the deterministic-grid path, since it runs
-under the same process/thread `-j` model. Because ngspice reads *either* a project-local
+`run_point()` (`sim/harness/runner.py`) handles this for you by writing a
+`.spiceinit` forcing `set num_threads=1` into the run's work directory before
+any ngspice is invoked there. A standalone `run_point()` call prepares the
+directory itself; a local sweep — the deterministic grid's `run_grid()` and
+the Monte Carlo grid's `-j`-parallel `run_mc_grid()` in
+`sim/harness/montecarlo.py` — does it **once per sweep**: both dispatch
+through the shared local loop, `run_local_grid()`, which creates the work
+directory and writes its `.spiceinit` (`init_workdir()`, #896) before the
+first point starts, and every worker then runs the same point code with that
+file already in place. The Monte Carlo path does so with its own deck
+composer (`compose_mc_deck`, #443), so both sweeps get the identical startup
+file and are exposed to the same nested-OpenMP contention, since they run
+under the same process/thread `-j` model. The file is not rewritten per point
+on purpose: the write truncates it before refilling it, and a ngspice child
+another worker is starting in that window would read it empty — no host
+settings, no thread override. Because ngspice reads *either* a project-local
 `./.spiceinit` *or* `$HOME/.spiceinit` at startup — never both — that per-run
 file also carries forward whatever your own `$HOME/.spiceinit` sets verbatim
 (the host that surfaced #216 needs `set wnflag=1` there for gf180mcu model

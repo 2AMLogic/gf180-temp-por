@@ -88,8 +88,9 @@ THREAD_SETTING = "set num_threads=1"
 
 
 def spiceinit_text(home_spiceinit: Path | None = None) -> str:
-    """The per-run ``.spiceinit`` text ``run_point`` writes into ``workdir``
-    to force single-threaded ngspice (see the module comment above, #216).
+    """The per-run ``.spiceinit`` text the harness writes into a run's
+    ``workdir`` (:func:`init_workdir`) to force single-threaded ngspice (see
+    the module comment above, #216).
 
     ngspice reads *either* a project-local ``./.spiceinit`` *or*
     ``$HOME/.spiceinit`` at startup, never both -- so writing a bare
@@ -126,13 +127,33 @@ def spiceinit_text(home_spiceinit: Path | None = None) -> str:
 
 def write_run_spiceinit(workdir: Path, home_spiceinit: Path | None = None) -> Path:
     """Write ``workdir/.spiceinit`` (``spiceinit_text`` above) and return its
-    path. Idempotent and safe to call once per point sharing a ``workdir``
-    (as ``run_grid``'s parallel points do) -- every call writes identical
-    content.
+    path.
+
+    Not safe to call from parallel workers sharing a ``workdir`` while
+    ngspice children are starting in it: every call writes identical content,
+    but only after truncating the file, and a child that opens it in that
+    window reads it empty -- no host settings, no thread override (#896).
+    Call it once, before any point runs; :func:`init_workdir` is that call.
     """
     path = workdir / SPICEINIT_NAME
     path.write_text(spiceinit_text(home_spiceinit))
     return path
+
+
+def init_workdir(workdir: Path, home_spiceinit: Path | None = None) -> Path:
+    """Create ``workdir`` and write its ``.spiceinit``: the whole of a local
+    run's work-directory initialization, which every point then runs after.
+
+    Both local entry points go through this one initializer, so the startup
+    file a sweep runs with is written exactly once, before any ngspice child
+    can read it (#896): :func:`run_point` for a standalone point, and
+    :func:`run_local_grid` before it dispatches a sweep, whose workers call
+    :func:`run_point_prepared` directly. The host's own startup file is read
+    once per initializer call, so a sweep reads it once, not once per point.
+    """
+    workdir.mkdir(parents=True, exist_ok=True)
+    write_run_spiceinit(workdir, home_spiceinit)
+    return workdir
 
 
 _NUM_THREADS_RE = re.compile(r"NUM_THREADS=(\d+)")
@@ -1244,7 +1265,7 @@ def git_describe(repo_root: Path, generated: tuple[str, ...]) -> str:
     return f"{_git('rev-parse', 'HEAD')} ({state})"
 
 
-def run_point(
+def run_point_prepared(
     tb: Testbench,
     pdk: Pdk,
     point: PvtPoint,
@@ -1253,29 +1274,21 @@ def run_point(
     log_dir: Path | None = None,
     compose=compose_deck,
 ) -> PointResult:
-    """Simulate one PVT point. Never raises for simulation failure.
+    """The ngspice invocation behind :func:`run_point`, for a ``workdir``
+    that :func:`init_workdir` has already prepared: it creates neither the
+    directory nor its ``.spiceinit``. This is what a local grid's workers
+    run (:func:`run_local_grid`), so a sweep's startup file is written once
+    up front and never rewritten under a starting ngspice child (#896).
 
-    ``compose`` is the deck composer, ``(tb, pdk, point) -> str``; it defaults
-    to :func:`compose_deck`. The Monte Carlo path passes its own composer so
-    both grids share this one ngspice-invocation path.
-
-    ``workdir`` holds the generated deck (scratch, disposable). ``log_dir``
-    -- when given -- is where the raw ngspice output lands as
-    ``<corner-id>.log``; that is the ``sim/<slug>/corners/<record-id>/``
-    directory from ``sim/README.md``. It defaults to ``workdir`` so a
-    throwaway run does not touch the evidence tree.
+    ``timeout_s``, ``log_dir``, ``compose`` and the return value mean what
+    they mean for :func:`run_point`; this one never raises for simulation
+    failure either.
     """
-    workdir.mkdir(parents=True, exist_ok=True)
     log_dir = workdir if log_dir is None else log_dir
     log_dir.mkdir(parents=True, exist_ok=True)
     deck_path = workdir / f"{point.corner_id}.spice"
     log_path = log_dir / f"{point.corner_id}.log"
     deck_path.write_text(compose(tb, pdk, point))
-    # #216: force single-threaded ngspice via a per-run .spiceinit so this
-    # harness's own process-level `-j` parallelism doesn't contend with a
-    # nested OpenMP team inside each ngspice process. Every point in a grid
-    # shares `workdir`, so concurrent points each re-write identical content.
-    write_run_spiceinit(workdir)
 
     started = time.monotonic()
     try:
@@ -1334,12 +1347,53 @@ def run_point(
     )
 
 
-def run_local_grid(run_one, points: list, jobs: int, on_result) -> list[PointResult]:
+def run_point(
+    tb: Testbench,
+    pdk: Pdk,
+    point: PvtPoint,
+    workdir: Path,
+    timeout_s: int = DEFAULT_TIMEOUT_S,
+    log_dir: Path | None = None,
+    compose=compose_deck,
+) -> PointResult:
+    """Simulate one PVT point. Never raises for simulation failure.
+
+    ``compose`` is the deck composer, ``(tb, pdk, point) -> str``; it defaults
+    to :func:`compose_deck`. The Monte Carlo path passes its own composer so
+    both grids share this one ngspice-invocation path.
+
+    ``workdir`` holds the generated deck (scratch, disposable). A standalone
+    call prepares it itself -- :func:`init_workdir` creates it and writes the
+    per-run ``.spiceinit`` (#216) -- before :func:`run_point_prepared` runs
+    ngspice there. A grid sending many points into one ``workdir`` prepares
+    it once through :func:`run_local_grid` instead, so its workers never
+    rewrite that file under each other's starting ngspice child (#896).
+
+    ``log_dir`` -- when given -- is where the raw ngspice output lands as
+    ``<corner-id>.log``; that is the ``sim/<slug>/corners/<record-id>/``
+    directory from ``sim/README.md``. It defaults to ``workdir`` so a
+    throwaway run does not touch the evidence tree.
+    """
+    init_workdir(workdir)
+    return run_point_prepared(
+        tb, pdk, point, workdir, timeout_s=timeout_s, log_dir=log_dir, compose=compose,
+    )
+
+
+def run_local_grid(run_one, points: list, jobs: int, on_result, init=None) -> list[PointResult]:
     """Run ``run_one(point)`` over ``points`` locally, optionally threaded.
 
     Shared local loop behind :func:`run_grid` and ``montecarlo.run_mc_grid``.
     ``on_result`` fires as each point finishes; the returned list is in
     ``points`` order regardless of ``jobs``.
+
+    ``init`` -- when given -- is this loop's one preparation of the work
+    directory the points share: it runs once, in the calling thread, before
+    the first ``run_one``, and not at all for an empty grid. Both grids pass
+    :func:`init_workdir` here, so a sweep's ``.spiceinit`` is written exactly
+    once up front (#896) rather than rewritten by every worker -- a rewrite
+    that truncates the file under a sibling worker's starting ngspice child,
+    which then reads it empty. Every ``run_one`` may rely on that.
     """
     results: list[PointResult | None] = [None] * len(points)
 
@@ -1351,6 +1405,8 @@ def run_local_grid(run_one, points: list, jobs: int, on_result) -> list[PointRes
             on_result(result)
         return result
 
+    if points and init is not None:
+        init()
     if jobs <= 1:
         for item in enumerate(points):
             _one(item)
@@ -1388,8 +1444,8 @@ def run_grid(
             jobs=jobs, timeout_s=timeout_s, on_result=on_result, log_dir=log_dir,
         )
     return run_local_grid(
-        lambda point: run_point(tb, pdk, point, workdir, timeout_s=timeout_s, log_dir=log_dir),
-        points, jobs, on_result,
+        lambda point: run_point_prepared(tb, pdk, point, workdir, timeout_s=timeout_s, log_dir=log_dir),
+        points, jobs, on_result, init=lambda: init_workdir(workdir),
     )
 
 
