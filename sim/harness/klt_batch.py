@@ -2361,18 +2361,60 @@ def wrdata_text(raw_path: Path, vectors: tuple[str, ...], numdgt: int = _NUMDGT_
     )
 
 
-def _collect_decks(units: Sequence[DeckUnit], report: dict, cfg: BatchConfig) -> list[UnitOutcome]:
+def _deck_outdir(report: dict, report_dir: Path) -> Path:
+    """Locate the streams for either klt deck-list report format (#895).
+
+    Older clients write the stream directory as a path. A scoped path is
+    relative to the client's checkout or redacted. In both cases klt writes
+    the streams beside the original report in ``report_dir``.
+    """
+    outdir = report.get("outdir")
+    if isinstance(outdir, str) and outdir:
+        return Path(outdir)
+    if isinstance(outdir, dict) and "path" in outdir:
+        scope, path = outdir.get("scope"), outdir["path"]
+        if scope in ("external", "absent") and path is None:
+            return report_dir
+        if scope == "repo" and isinstance(path, str) and path and "\x00" not in path:
+            relative = Path(path)
+            if not relative.is_absolute() and ".." not in relative.parts:
+                return report_dir
+    raise BatchResultError("report 'outdir' is not a path: the units' streams cannot be located")
+
+
+def _member_report(entry: dict, outdir: Path) -> Path | None:
+    """Locate a completed member's report in this invocation's fresh output directory.
+
+    An error *report* can contain passing units. A submission error or an empty
+    job list, however, means the member has no fleet report to collect.
+    """
+    if (entry.get("error") is not None or entry.get("job_ids") == []
+            or entry.get("status") in ("pending", "running", "dry_run", "refused")):
+        return None
+    for key in ("report", "dir"):
+        value = entry.get(key)
+        if isinstance(value, str) and value:
+            path = Path(value)
+            if key == "dir":
+                path = path / "report.json"
+            if path.is_file() and path.resolve().is_relative_to(outdir):
+                return path
+    return None
+
+
+def _collect_decks(units: Sequence[DeckUnit], report: dict, cfg: BatchConfig,
+                   report_dir: Path) -> list[UnitOutcome]:
     """Deck-list counterpart of :func:`_collect_group`: the same fleet gate
     (:func:`_fleet_gate`), then one :func:`_judge_deck` per unit, matched by
     ``decks[].id``. A unit the report does not account for is an error
     outcome; a duplicate id, or a unit nobody requested, condemns the whole
     report; and what the runner read is recorded only once every unit is
-    judged."""
+    judged. ``report_dir`` is the directory klt wrote ``report`` in, where
+    the streams sit when the report's ``outdir`` names no path
+    (:func:`_deck_outdir`)."""
     job_id, provenance = _fleet_gate(report, cfg)
-    outdir = report.get("outdir")
+    outdir = _deck_outdir(report, report_dir)
     entries = report.get("units")
-    if not isinstance(outdir, str) or not outdir:
-        raise BatchResultError("report 'outdir' is not a path: the units' streams cannot be located")
     if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
         raise BatchResultError("report 'units' is not a list of objects")
     by_id: dict[str, dict] = {}
@@ -2383,7 +2425,7 @@ def _collect_decks(units: Sequence[DeckUnit], report: dict, cfg: BatchConfig) ->
         if uid in by_id:
             raise BatchResultError(f"report contains unit {uid!r} more than once")
         by_id[uid] = entry
-    outcomes = [_judge_deck(u, by_id.pop(u.key, None), Path(outdir), job_id) for u in units]
+    outcomes = [_judge_deck(u, by_id.pop(u.key, None), outdir, job_id) for u in units]
     if by_id:
         # Extra units nobody asked for: the report does not match the request.
         raise BatchResultError(
@@ -2618,7 +2660,11 @@ class _RequestKind:
     #: Raises on a report that is not this kind's -- before any evidence of
     #: it is kept.
     validate: Callable[[StagedRequest, dict], None]
-    collect: Callable[[StagedRequest, dict], list[UnitOutcome]]
+    #: ``collect(staged, report, report_dir)``: ``report_dir`` is the
+    #: directory klt wrote ``report`` in -- the original, never the staged
+    #: evidence copy -- where a deck-list report's unit streams sit when its
+    #: own ``outdir`` names no path (#895).
+    collect: Callable[[StagedRequest, dict, Path], list[UnitOutcome]]
     bound: Callable[[StagedRequest], float]
 
 
@@ -2702,17 +2748,21 @@ def _submit(
                 raise BatchRunFatal(f"not submitted: {cfg.halted}")
             staged = kind.stage(indices, False)
             poll = cfg.poll_timeout_s or kind.bound(staged)
+            # klt writes the report -- and, for a deck list, the units'
+            # streams -- into `report_dir`; `keep` below copies the report
+            # beside the request, so the streams are read from here (#895).
+            report_dir = staged.path.parent / "klt"
             # The capacity wait is additive, not part of ``poll`` (#467): klt
             # runs it on its own clock before the poll clock starts, so a
             # submit that waits out a full refusal window and then runs must
             # not be killed by our own subprocess bound. Mirrors the
             # ``cfg.wait_for_capacity_s * waves`` term in ``do_set``.
-            report = invoke_klt(staged.path, staged.path.parent / "klt", cfg,
+            report = invoke_klt(staged.path, report_dir, cfg,
                                 poll + cfg.wait_for_capacity_s + cfg.client_slack_s)
             kind.validate(staged, report)
             keep(staged, report)
             kept = staged.report_path
-            outs = kind.collect(staged, report)
+            outs = kind.collect(staged, report, report_dir)
         except KltMissing:
             raise
         except BatchRunFatal as exc:
@@ -2727,7 +2777,12 @@ def _submit(
     def do_set(batches: list[list[int]]) -> None:
         """Submit these requests together through ``klt sim --batch-set`` (#440).
         A member klt refused, or whose report is missing/malformed, is an error
-        outcome for that member's units only -- never dropped, never ok."""
+        outcome for that member's units only -- never dropped, never ok.
+
+        Each member's report is read from the file its entry names -- by
+        ``report`` or by ``dir`` (:func:`_member_report`) -- and that file's
+        directory is where its unit streams sit when the report's ``outdir``
+        names no path (#895)."""
         if cfg.halted:
             for b in batches:
                 deliver(b, [UnitOutcome(units[i], "error", f"not submitted: {cfg.halted}") for i in b])
@@ -2736,12 +2791,18 @@ def _submit(
         longest = max(kind.bound(s) for s in staged)
         waves = -(-len(staged) // max(1, cfg.max_in_flight))
         total = (cfg.poll_timeout_s or longest) * waves + cfg.wait_for_capacity_s * waves
-        outdir = cfg.stage_root / "klt-set"
+        outdir = cfg.stage_root.resolve() / "klt-set"
         try:
+            # klt leaves a refused member's old report and streams in place.
+            # Reserve an empty output tree for this invocation, including retries.
+            try:
+                outdir.mkdir()
+            except FileExistsError:
+                outdir = Path(tempfile.mkdtemp(prefix="klt-set-", dir=outdir.parent))
             env = invoke_klt_set([s.path for s in staged], outdir, cfg, total + cfg.client_slack_s)
         except KltMissing:
             raise
-        except BatchError as exc:
+        except (BatchError, OSError) as exc:
             for s in staged:
                 outs = [UnitOutcome(u, "error", str(exc)) for u in s.units]
                 cite(s, outs, None)
@@ -2757,17 +2818,17 @@ def _submit(
             try:
                 if entry is None:
                     raise BatchResultError("klt returned no entry for this request")
-                rpt = entry.get("report")
-                if not rpt or not Path(rpt).is_file():
+                rpt = _member_report(entry, outdir)
+                if rpt is None:
                     err = entry.get("error") if isinstance(entry.get("error"), dict) else {}
                     raise BatchSubmitError(
                         f"klt sim --batch-set: request {s.path.name} {entry.get('status')!r} with no "
                         f"report ({err.get('code', '?')}: {str(err.get('message', ''))[:600]})")
-                report = json.loads(Path(rpt).read_text())
+                report = json.loads(rpt.read_text())
                 kind.validate(s, report)
                 keep(s, report)
                 kept = s.report_path
-                outs = kind.collect(s, report)
+                outs = kind.collect(s, report, rpt.parent)
             except (BatchError, OSError, json.JSONDecodeError) as exc:
                 # The whole set was already submitted in one klt call, so
                 # halting cannot un-submit a member -- but it still refuses a
@@ -2840,7 +2901,7 @@ def run_units(
         _RequestKind(
             stage=lambda indices, named: _stage_group(units, cfg, indices, named=named),
             validate=validate,
-            collect=lambda staged, report: _collect_group(
+            collect=lambda staged, report, report_dir: _collect_group(
                 list(staged.units), report, tolerate_absent, cfg),
             bound=_corner_bound,
         ),
@@ -2868,6 +2929,12 @@ def run_decks(
     caller against the log, as a local run would be. A group id klt cannot
     use raises :class:`BatchIncompatible` before anything is staged; a
     missing ``klt`` raises :class:`KltMissing`.
+
+    The report of each request is read in either shape a client writes
+    (#895): a ``--batch-set`` member entry names its report by ``report`` or
+    by ``dir``, and a report whose ``outdir`` is a committable ``{path,
+    scope}`` entry with no path has its streams resolved in the directory
+    klt wrote it in.
     """
 
     def validate(staged: StagedRequest, report: dict) -> None:
@@ -2879,7 +2946,8 @@ def run_decks(
         _RequestKind(
             stage=lambda indices, named: _stage_deck_group(units, cfg, indices, named=named),
             validate=validate,
-            collect=lambda staged, report: _collect_decks(list(staged.units), report, cfg),
+            collect=lambda staged, report, report_dir: _collect_decks(
+                list(staged.units), report, cfg, report_dir),
             bound=_deck_bound,
         ),
         jobs=jobs, on_outcome=on_outcome, evidence_dir=cfg.evidence_dir, batch_set=cfg.batch_set,
