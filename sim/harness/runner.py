@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass, field, replace as dataclass_replace
@@ -340,6 +340,11 @@ def parse_measurements(text: str) -> dict[str, float]:
     return found
 
 
+def missing_measurements(tb: Testbench, measurements: dict[str, float]) -> list[str]:
+    """Required measurements absent from a draw, in testbench order."""
+    return [name for name in tb.measure if name not in measurements]
+
+
 class RawLogs(NamedTuple):
     """A record's raw logs: which of the two kinds they are, and the path a
     record citing them names.
@@ -439,14 +444,19 @@ def load_points(
     passes ``"replace"`` so one bad byte does not take the whole
     measurement set down.
     """
+    return dict(iter_points(corners_dir, record_id, errors=errors))
+
+
+def iter_points(
+    corners_dir: Path, record_id: str, *, errors: str = "strict",
+) -> Iterator[tuple[str, dict[str, float]]]:
+    """Yield each log's stem and parsed measurements in filename order."""
     log_dir = log_dir_for(corners_dir, record_id)
-    points = {
-        p.stem: parse_measurements(p.read_text(errors=errors))
-        for p in sorted(log_dir.glob("*.log"))
-    }
-    if not points:
+    paths = sorted(log_dir.glob("*.log"))
+    if not paths:
         raise FileNotFoundError(f"no *.log files under {log_dir}")
-    return points
+    for path in paths:
+        yield path.stem, parse_measurements(path.read_text(errors=errors))
 
 
 def parse_prints(text: str) -> dict[str, float]:
@@ -1319,7 +1329,7 @@ def run_point_prepared(
     log_path.write_text(output)
 
     measurements = parse_measurements(output)
-    missing = [name for name in tb.measure if name not in measurements]
+    missing = missing_measurements(tb, measurements)
 
     if missing:
         errors = "; ".join(_ERROR_RE.findall(output)[:3])
@@ -1626,7 +1636,7 @@ def _unit_result(tb: Testbench, point, out: klt_batch.UnitOutcome, *, stepped: b
             if value is not None and bare not in measurements and vname in {
                     n for n, _, _ in out.unit.measurements}:
                 measurements[bare] = value
-    missing = [name for name in tb.measure if name not in measurements]
+    missing = missing_measurements(tb, measurements)
     base = dict(point=point, measurements=measurements, seconds=out.seconds,
                 deck=deck_name, log=out.log_path.name)
     if missing:

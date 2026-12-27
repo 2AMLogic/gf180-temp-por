@@ -56,7 +56,7 @@ from __future__ import annotations
 
 import re
 import statistics
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
@@ -70,7 +70,7 @@ from .runner import (
     _require_batch,
     deck_control_block,
     init_workdir,
-    load_points,
+    iter_points,
     run_batch_decks,
     run_local_grid,
     run_point_prepared,
@@ -624,7 +624,7 @@ def load_samples(
     """Read one record's raw per-sample logs back, grouped by binding point.
 
     The inverse of the run, through the harness's own pieces:
-    :func:`runner.load_points` reads ``<corners_dir>/<record-id>/*.log``,
+    :func:`runner.iter_points` reads ``<corners_dir>/<record-id>/*.log``,
     :func:`parse_sample_id` splits each stem back into its binding point and
     sample index -- against ``tb.mc``'s own labels, resolved once rather
     than per sample -- and ``tb.mc["derive"]`` is re-applied to every sample
@@ -638,7 +638,7 @@ def load_samples(
     experiment's own ``corners/`` directory, and a record minted under DR-030,
     whose logs live in the artifact store rather than there, is fetched
     through its manifest (:func:`runner.log_dir_for`); ``errors`` is passed
-    through to :func:`runner.load_points`.
+    through to :func:`runner.iter_points`.
 
     ``strict`` is the signoff/analysis split. ``True`` (the default) treats
     the directory as evidence: a stem no binding point accounts for, or two
@@ -648,13 +648,19 @@ def load_samples(
     that produced no measurement: those are skipped. If multiple logs claim
     the same sample, the first nonempty log in filename order wins.
     """
-    labels = [bp.label for bp in load_binding_points(tb)]
-    hook = _resolve_derive_hook(tb)
     if corners_dir is None:
         corners_dir = tb.directory.parent / "corners"
+    return group_samples(tb, iter_points(corners_dir, record_id, errors=errors), strict=strict)
+
+
+def group_samples(
+    tb: Testbench, points: Iterable[tuple[str, dict[str, float]]], *, strict: bool = True,
+) -> dict[str, list[LoadedSample]]:
+    """Group parsed log measurements by binding point and apply the run's derive hook."""
+    labels = [bp.label for bp in load_binding_points(tb)]
+    hook = _resolve_derive_hook(tb)
     by_label: dict[str, dict[int, LoadedSample]] = {label: {} for label in labels}
-    points = load_points(corners_dir, record_id, errors=errors)
-    for stem, measurements in points.items():
+    for stem, measurements in points:
         parsed = parse_sample_id(stem, labels)
         if parsed is None:
             if strict:
