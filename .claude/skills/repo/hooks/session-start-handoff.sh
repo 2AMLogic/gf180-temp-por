@@ -73,7 +73,7 @@
 #   REPO_HANDOFF_SIBLING_ROOT - unset/empty (the default) => byte-identical to
 #         the behavior above; the hook never looks outside $REPO_ROOT. Set it to
 #         a directory that holds your checkouts (e.g. ~/GitHub) and, ONLY when
-#         this repo has no pending note of its own, the hook additionally reports
+#         this repo has no eligible note of its own, the hook additionally reports
 #         which sibling repos directly under that root do have one - PATH AND AGE
 #         ONLY, never the body. That closes the gap where "no note here" and "no
 #         note anywhere" were indistinguishable at session start: a note written
@@ -262,15 +262,16 @@ emit_context() {  # <additionalContext text>
     printf '%s\n' "$out"
 }
 
-# Verify a candidate without consuming its contents.
-check_note() (
-    cd -- "$1" && python3 -I "$HANDOFF_READER" --check
+# Check or preview a candidate through the reader. It validates the opened
+# file before reading, and the preview's metadata comes from that descriptor.
+read_note() (
+    cd -- "$1" && python3 -I "$HANDOFF_READER" "$2"
 ) 2>/dev/null
 
 # sibling_context [--notice-only] -> context, a presence signal, or silence.
 #
 # Opt-in (issue #257): does nothing unless REPO_HANDOFF_SIBLING_ROOT names an
-# existing, readable directory. Called ONLY when this repo has no pending note
+# existing, readable directory. Called ONLY when this repo has no eligible note
 # of its own, so a local note always wins and the common single-repo case pays
 # nothing. Reports path + age per sibling note and NEVER the body: a handoff is
 # one-shot for the repository it belongs to, and this hook is read-only by
@@ -303,7 +304,7 @@ sibling_context() {
         [[ -f "$note" && -r "$note" ]] || continue
 
         if [[ "${1:-}" == --notice-only ]]; then
-            if [[ ! -L "${dir%/}" && -e "${dir}.git" ]] && check_note "$dir"; then
+            if [[ ! -L "${dir%/}" && -e "${dir}.git" ]] && read_note "$dir" --check; then
                 printf 'sibling\n'
                 return 0
             fi
@@ -404,30 +405,24 @@ REPO_ROOT=$(git -C "$CWD" rev-parse --show-toplevel 2>/dev/null) || REPO_ROOT=""
 [[ -n "$REPO_ROOT" ]] || REPO_ROOT="$CWD"
 
 NOTE="$REPO_ROOT/.claude/handoff.md"
-if [[ ! -f "$NOTE" || ! -r "$NOTE" ]]; then
-    # No note HERE. Before going silent, the opt-in sibling scan (issue #257)
-    # gets a chance to say whether there is one somewhere else - path and age
-    # only. Unset root => sibling_context prints nothing => unchanged silence.
-    if [[ "${1:-}" == --notice-only ]]; then
-        sibling_context --notice-only
-    else
-        SIB_CONTEXT=$(sibling_context) || SIB_CONTEXT=""
-        [[ -n "$SIB_CONTEXT" ]] || exit 0
-        emit_context "$SIB_CONTEXT"
-    fi
-    exit 0
-fi
-
 if [[ "${1:-}" == --notice-only ]]; then
-    if check_note "$REPO_ROOT"; then
+    if [[ -f "$NOTE" ]] && read_note "$REPO_ROOT" --check; then
         printf 'local\n'
+    else
+        sibling_context --notice-only
     fi
     exit 0
 fi
 
-# The reader checks Git and opens the local directory and file without
-# following links. Metadata and content come from the same file descriptor.
-PREVIEW=$(cd -- "$REPO_ROOT" && python3 -I "$HANDOFF_READER" --preview 2>/dev/null) || exit 0
+# File existence avoids starting the reader when there's no local note.
+# A candidate only takes precedence if the reader can produce a preview.
+if [[ ! -f "$NOTE" ]] || ! PREVIEW=$(read_note "$REPO_ROOT" --preview); then
+    SIB_CONTEXT=$(sibling_context) || SIB_CONTEXT=""
+    [[ -n "$SIB_CONTEXT" ]] || exit 0
+    emit_context "$SIB_CONTEXT"
+    exit 0
+fi
+
 AGE_H=$(jq -er '.age_hours' <<<"$PREVIEW") || exit 0
 AGE_LABEL=$(age_label "$AGE_H")
 

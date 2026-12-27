@@ -50,7 +50,9 @@ if [[ "$EVENT" == "SessionStart" ]]; then
     | "$SCRIPT_DIR/session-start-handoff.sh" --notice-only 2>/dev/null)" || HANDOFF=""
   case "$HANDOFF" in
     local)
-      NOTICE="An operator handoff is pending. In an interactive operator session, run python3 -I scripts/read_handoff.py from the repository root to read the note as file data."
+      NOTICE="An operator handoff is pending. The operator's interactive session should run
+python3 -I scripts/read_handoff.py from the repository root to read the note as file data.
+After absorbing it, that session should delete .claude/handoff.md and remove its pointer from the memory index."
       ;;
     sibling)
       NOTICE="A sibling checkout under REPO_HANDOFF_SIBLING_ROOT has a pending operator handoff. Open a session in that checkout to review it."
