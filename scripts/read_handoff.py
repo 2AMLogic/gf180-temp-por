@@ -75,18 +75,25 @@ def list_siblings():
     except subprocess.CalledProcessError:
         current = Path.cwd()
     try:
-        # Match the hook's non-recursive, alphabetical scan of visible directories.
-        directories = sorted(
-            path for path in (current / configured_root).iterdir()
-            if not path.name.startswith(".") and path.is_dir()
-        )
+        entries = list((current / configured_root).iterdir())
     except OSError:
         return
+    # Non-recursive, alphabetical scan of visible directories. Links are skipped
+    # without following them, and one uninspectable entry does not end the scan.
+    directories = []
+    for path in sorted(entries):
+        if path.name.startswith("."):
+            continue
+        try:
+            if stat.S_ISDIR(path.lstat().st_mode):
+                directories.append(path)
+        except OSError:
+            continue
 
     lines = []
     for candidate in directories[:MAX_SIBLING_DIRS]:
         try:
-            if (candidate.is_symlink() or not (candidate / ".git").exists()
+            if (not (candidate / ".git").exists()
                     or not (candidate / NOTE_PATH).is_file()):
                 continue
             root = worktree_root(candidate)

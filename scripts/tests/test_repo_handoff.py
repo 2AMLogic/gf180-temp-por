@@ -237,6 +237,28 @@ class HandoffHooks(HandoffFixture):
         self.assert_hooks_silent()
         self.assertEqual(self.run_in_repo(list_siblings, text=True).stdout, "")
 
+    @unittest.skipIf(os.geteuid() == 0, "root ignores directory permissions")
+    def test_inaccessible_entries_do_not_hide_a_healthy_sibling(self):
+        note = self.make_sibling_note()
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        archive = Path(temp.name) / "archive"
+        (archive / "checkout").mkdir(parents=True)
+        # Both sort before the healthy checkout.
+        (self.repo.parent / "a-link").symlink_to(archive / "checkout", target_is_directory=True)
+        locked = self.repo.parent / "b-locked"
+        locked.mkdir()
+        for directory in (archive, locked):
+            directory.chmod(0)
+            self.addCleanup(directory.chmod, 0o700)
+
+        listed = self.read_note("--list-siblings")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertIn(os.fsencode(note), listed.stdout)
+        self.assertIn("injectSteps", self.antigravity())
+        context = json.loads(self.claude())["hookSpecificOutput"]["additionalContext"]
+        self.assertIn(str(note), context)
+
     def test_only_an_eligible_local_note_takes_precedence_over_a_sibling(self):
         sibling = self.make_sibling_note()
         sibling_notice = self.antigravity()
