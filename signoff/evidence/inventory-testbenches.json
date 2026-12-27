@@ -689,7 +689,8 @@
     "por-ramp-rate": {
       "testbench_dirs": [
         "testbench",
-        "testbench-postlayout"
+        "testbench-postlayout",
+        "testbench-floor"
       ],
       "pvt": {
         "corners": [
@@ -704,6 +705,14 @@
         "supply_tolerance": 0.1
       },
       "files": [
+        {
+          "path": "sim/por-ramp-rate/testbench-floor/tb.json",
+          "sha256": "sha256:955fded270cc2b20822c4686c30fb21649d424dbda5eb3be45efca2098f72e80"
+        },
+        {
+          "path": "sim/por-ramp-rate/testbench-floor/tb_por_ramp_rate.spice",
+          "sha256": "sha256:957de69099bce5f5a4c8f8471626bbd845838a134543c0cd0ed5f18792d27e16"
+        },
         {
           "path": "sim/por-ramp-rate/testbench-postlayout/tb.json",
           "sha256": "sha256:186ad8d59751f06c850a0ecc59048fb10b12cc563e302d5a6a958379e6313cc1"
@@ -971,15 +980,15 @@
       "files": [
         {
           "path": "sim/por-top-ramp-rate/testbench/stimulus.spice",
-          "sha256": "sha256:71a33815172709c49d969a2fa7a8beccad38eb8c764607af2b87a1d7e62b7829"
+          "sha256": "sha256:cb6a502e344b1cecdb9e181cc8341168e6eca71f767d2805aa7f1a33d65b76e4"
         },
         {
           "path": "sim/por-top-ramp-rate/testbench/tb.json",
-          "sha256": "sha256:6ee4c1bc86c496704d81414bc4efa5869541123b66be3c57148d47b2efc9eb9e"
+          "sha256": "sha256:955fded270cc2b20822c4686c30fb21649d424dbda5eb3be45efca2098f72e80"
         },
         {
-          "path": "sim/por-top-ramp-rate/testbench/tb_por_top_ramp_rate.spice",
-          "sha256": "sha256:0cb62557a4a3d90b48e06f0ab8ea61de0f65af87a1ffcc81c15faf88796cd846"
+          "path": "sim/por-top-ramp-rate/testbench/tb_por_ramp_rate.spice",
+          "sha256": "sha256:d653be6c7423800d5f846fe80590aaa454cedb8819bbe89ff0597b87f423b819"
         }
       ]
     },
@@ -1006,7 +1015,7 @@
         },
         {
           "path": "sim/por-top-release/testbench/tb.json",
-          "sha256": "sha256:b4e2e3d12660375f5e0d34f13373f2eed18ddf582f4608e430673e89688d7b34"
+          "sha256": "sha256:dc01e15b79d965db9f58c4fe8fd235a664500c3b6a2253de5c9123f9e56d0b21"
         },
         {
           "path": "sim/por-top-release/testbench/tb_por_top_release.spice",

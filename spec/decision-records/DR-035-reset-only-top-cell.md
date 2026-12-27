@@ -47,10 +47,10 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
 - The reset rows are measured on `por_top` itself, not argued across from
   `temp_por_top`. [`design/por_top.md`](../../design/por_top.md) has the
   results and the comparison.
-- `por_output_chain` gets more bias current after release than it does in
-  `temp_por_top`, so its deglitch filter is faster there. A qualifying dip
-  gets through sooner, and the shortest `POR_RAW` pulse it lets through is
-  also shorter. No ratified row sets a minimum for that second number.
+- Removing the sensor load is expected to increase the output chain’s
+  released-state bias current and shorten its deglitch dwell. The paired
+  benches measure the current and test rejection of 1 µs `POR_RAW` pulses.
+  No ratified row sets a minimum rejected pulse width.
 - A change to any of the three shared cells now has to be re-checked on two
   assemblies.
 - `por_top` has no layout, so it has no area figure and no post-layout

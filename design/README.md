@@ -172,8 +172,9 @@ and nothing else.
 1. **Committed netlists are current** — regenerating into a temp directory
    reproduces `design/netlist/*.spice` byte-for-byte. This is simultaneously the
    staleness check and the reproducibility check.
-2. **Each top-level pinout matches the ratified interface** — exact port list and
-   order, for `temp_por_top` (see the table above) and for `por_top`.
+2. **Each top-level pinout matches its decision record.** The check covers
+   port names and order for the ratified five-pad `temp_por_top` and the
+   proposed three-pad `por_top` (DR-035).
 3. **Symbol pins match schematic ports**, per cell, in order. xschem takes the
    `.subckt` port list from the *symbol* when one exists, so a symbol that has
    drifted from its schematic silently drops or miswires a port on every

@@ -83,7 +83,7 @@ FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
     # holds each one to its temp_por_top sibling above. The last one instances
     # the three cells directly so each IBIAS pin can carry an ammeter.
     "por-top-vth": ("tb_por_top_vth.spice", ("por_top",)),
-    "por-top-ramp-rate": ("tb_por_top_ramp_rate.spice", ("por_top",)),
+    "por-top-ramp-rate": ("tb_por_ramp_rate.spice", ("por_top",)),
     "por-top-brownout": ("tb_por_top_brownout.spice", ("por_top",)),
     "por-top-brownout-slew": ("tb_por_top_brownout_slew.spice", ("por_top",)),
     "por-top-brownout-spurious": ("tb_por_top_brownout_spurious.spice", ("por_top",)),

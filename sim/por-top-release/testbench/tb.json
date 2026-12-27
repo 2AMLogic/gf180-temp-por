@@ -62,6 +62,7 @@
     },
     "iq_por_ua": {
       "max": 3.0,
+      "exclusive_max": true,
       "description": "spec/target-spec.md#por-iq at its ratified 3.0 uA ceiling (DR-018), averaged from 1.5 ms to 1.9 ms."
     }
   },

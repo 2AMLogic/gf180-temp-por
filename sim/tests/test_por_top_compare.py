@@ -20,13 +20,18 @@ SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
 import por_top_compare as compare  # noqa: E402
+from harness import corners  # noqa: E402
 
 BUILD = "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
 OTHER_BUILD = "0" * 40
 A, B = "tt_27c_3.30v", "ss_-40c_2.97v"
 
 
-def record(points: dict[str, str], build: str = BUILD, provenance: str = "schematic") -> str:
+def record(points: dict[str, str], build: str = BUILD, provenance: str = "schematic",
+           omit: tuple[str, ...] = ()) -> str:
+    grid = corners.build_grid(corners.resolve_corners(["full"]),
+                              corners.DEFAULT_TEMPERATURES_C, corners.supply_points())
+    points = {p.corner_id: points.get(p.corner_id, "90") for p in grid if p.corner_id not in omit}
     rows = "\n".join(f"  | `{corner}` | {value} | PASS |" for corner, value in points.items())
     return (f"- **Netlist provenance**: {provenance} (`x.spice`)\n"
             f"  | corner-id | v_mv | checks |\n  |---|---|---|\n{rows}\n\n"
@@ -62,21 +67,21 @@ class CompareTest(unittest.TestCase):
         self.write("new", record({A: "90", B: "101"}))
         code, out = self.run_main()
         self.assertEqual(code, 1)
-        self.assertIn(f"| 2/2: 90 to 90 | 1/2: 90 to 101 | {B} |", out)
+        self.assertIn(f"| 81/81: 90 to 90 | 80/81: 90 to 101 | `{B}` (90 → 101) |", out)
 
     def test_unresolved_value_is_not_a_pass(self):
         self.write("old", record({A: "90", B: "90"}))
         self.write("new", record({A: "90", B: "n/a"}))
         code, out = self.run_main()
         self.assertEqual(code, 1)
-        self.assertIn(f"| 1/2: 90 to 90 | {B} |", out)
+        self.assertIn(f"| 80/81: 90 to 90 | `{B}` (90 → n/a) |", out)
 
     def test_existing_miss_is_not_counted_as_new(self):
         self.write("old", record({A: "90", B: "101"}))
         self.write("new", record({A: "90", B: "102"}))
         code, out = self.run_main()
         self.assertEqual(code, 0)
-        self.assertIn("| 1/2: 90 to 101 | 1/2: 90 to 102 | 0 |", out)
+        self.assertIn("| 80/81: 90 to 101 | 80/81: 90 to 102 | 0 |", out)
 
     def test_different_pdk_builds_are_refused(self):
         self.write("old", record({A: "90"}, build=OTHER_BUILD))
@@ -86,9 +91,35 @@ class CompareTest(unittest.TestCase):
 
     def test_different_points_are_refused(self):
         self.write("old", record({A: "90", B: "90"}))
-        self.write("new", record({A: "90"}))
-        with self.assertRaisesRegex(SystemExit, "different points"):
+        self.write("new", record({A: "90"}, omit=(B,)))
+        with self.assertRaisesRegex(SystemExit, B):
             self.run_main()
+
+    def test_matching_incomplete_grids_are_refused(self):
+        for slug in ("old", "new"):
+            self.write(slug, record({}, omit=(B,)))
+        with self.assertRaisesRegex(SystemExit, B):
+            self.run_main()
+
+    def test_duplicate_corner_is_refused(self):
+        self.write("old", record({}))
+        self.write("new", record({}).replace(B, A))
+        with self.assertRaisesRegex(SystemExit, f"duplicate corner {A}"):
+            self.run_main()
+
+    def test_failed_batch_submission_is_not_a_measured_corner(self):
+        self.write("old", record({}))
+        sample = record({}).replace(f"`{B}` | 90 | PASS", f"`{B}` | n/a | ERROR — "
+                                    "klt sim refused or failed: batch_no_capacity")
+        self.write("new", sample)
+        with self.assertRaisesRegex(SystemExit, B):
+            self.run_main()
+
+    def test_strict_current_ceiling(self):
+        check = {"max": 3.0, "exclusive_max": True}
+        self.assertFalse(compare.passes(3.0, check))
+        self.assertTrue(compare.passes(2.999, check))
+        self.assertEqual(compare.limit(check), "< 3")
 
     def test_newer_postlayout_record_is_not_the_baseline(self):
         self.write("old", record({A: "90"}))
@@ -96,7 +127,7 @@ class CompareTest(unittest.TestCase):
         self.write("new", record({A: "90"}))
         code, out = self.run_main()
         self.assertEqual(code, 0)
-        self.assertIn("| 1/1: 90 to 90 | 1/1: 90 to 90 | 0 |", out)
+        self.assertIn("| 81/81: 90 to 90 | 81/81: 90 to 90 | 0 |", out)
 
 
 if __name__ == "__main__":

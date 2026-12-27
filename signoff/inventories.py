@@ -358,7 +358,8 @@ def build_testbench_inventory(root: Path = REPO_ROOT) -> dict:
         slug = sim_dir.name
         if slug.startswith((".", "__")):
             continue
-        tb_dirs = [d for d in ("testbench", "testbench-postlayout") if (sim_dir / d).is_dir()]
+        tb_dirs = [name for name in ("testbench", "testbench-postlayout", "testbench-floor")
+                   if (sim_dir / name).is_dir()]
         files = [
             f"sim/{slug}/{d}/{f.relative_to(sim_dir / d).as_posix()}"
             for d in tb_dirs

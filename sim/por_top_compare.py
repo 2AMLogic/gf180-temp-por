@@ -9,8 +9,7 @@ newest schematic record of the sibling that runs the same deck on
 points pass and the range measured on each top, and how many points pass on
 ``temp_por_top`` but not on ``por_top``. Exits 1 if there is any such point.
 
-Both sides are judged against the por_top manifest's limits, which are the
-ratified ones. A point with no value for a checked measurement does not pass.
+Both sides use the por_top manifest's limits for each check. A point with no value for a checked measurement does not pass.
 The two records must name the same open_pdks build (DR-032); the script stops
 if they do not. It reads only committed files and measures nothing itself.
 """
@@ -21,6 +20,9 @@ import json
 import re
 import sys
 from pathlib import Path
+
+from harness import corners
+from harness.testbench import inclusive_max
 
 SIM = Path(__file__).resolve().parent
 
@@ -42,7 +44,10 @@ def newest_schematic_record(slug: str) -> Path:
              if "**Netlist provenance**: schematic" in p.read_text()]
     if not found:
         raise SystemExit(f"sim/{slug}/records: no schematic record")
-    return max(found)
+    latest = max(found)
+    if slug == "por-ramp-rate" and "/testbench-floor/" not in latest.read_text():
+        raise SystemExit(f"{latest}: rerun por-ramp-rate/testbench-floor for the matched floor readings")
+    return latest
 
 
 def read_record(path: Path) -> tuple[str, dict[str, dict[str, float]]]:
@@ -64,31 +69,50 @@ def read_record(path: Path) -> tuple[str, dict[str, dict[str, float]]]:
                     values[name] = float(cell)
                 except ValueError:
                     pass  # "n/a": the measurement did not resolve
-            points[cells[0].strip("`")] = values
+            corner = cells[0].strip("`")
+            if cells[-1].startswith(("ERROR — klt sim refused or failed",
+                                     "ERROR — klt sim returned no JSON",
+                                     "ERROR — klt sim returned output that is not a JSON report",
+                                     "ERROR — batch run returned no outcome",
+                                     "ERROR — not expressible as a klt sim request")):
+                raise SystemExit(f"{path}: fleet returned no measurement report for {corner}")
+            if corner in points:
+                raise SystemExit(f"{path}: duplicate corner {corner}")
+            points[corner] = values
         elif names and points:
             break
+    required = {p.corner_id for p in corners.build_grid(
+        corners.resolve_corners(["full"]), corners.DEFAULT_TEMPERATURES_C, corners.supply_points()
+    )}
+    if points.keys() != required:
+        missing = ", ".join(sorted(required - points.keys())) or "none"
+        extra = ", ".join(sorted(points.keys() - required)) or "none"
+        raise SystemExit(f"{path}: expected the full 81-point grid (missing: {missing}, extra: {extra})")
     return build.group(1), points
 
 
 def passes(value: float | None, check: dict) -> bool:
+    high = inclusive_max(check)
     return (value is not None
             and value >= check.get("min", float("-inf"))
-            and value <= check.get("max", float("inf")))
+            and (high is None or value <= high))
 
 
-def side(points: dict[str, dict[str, float]], name: str, check: dict) -> str:
+def side(points: dict[str, dict[str, float]], name: str, check: dict | None) -> str:
     values = {c: v[name] for c, v in points.items() if name in v}
     if not values:
         return "not measured"
+    span = f"{min(values.values()):g} to {max(values.values()):g}"
+    if check is None:
+        return f"{len(values)}/{len(points)} measured: {span}"
     good = sum(passes(p.get(name), check) for p in points.values())
-    low, high = min(values, key=values.get), max(values, key=values.get)
-    return f"{good}/{len(points)}: {values[low]:g} to {values[high]:g}"
+    return f"{good}/{len(points)}: {span}"
 
 
 def limit(check: dict) -> str:
     low, high = check.get("min"), check.get("max")
     if low is None:
-        return f"≤ {high:g}"
+        return f"{'<' if check.get('exclusive_max') else '≤'} {high:g}"
     return f"≥ {low:g}" if high is None else f"{low:g} to {high:g}"
 
 
@@ -103,18 +127,25 @@ def main() -> int:
         if new_build != old_build:
             raise SystemExit(f"{new_path.name} is on open_pdks {new_build[:8]} and "
                              f"{old_path.name} on {old_build[:8]}: not comparable (DR-032)")
-        if set(new) != set(old):
-            raise SystemExit(f"{new_path.name} and {old_path.name} cover different points")
         sources.append((bench, new_path, sibling, old_path, new_build))
         checks = json.loads((SIM / bench / "testbench" / "tb.json").read_text())["checks"]
         for name, check in checks.items():
             compared = any(name in p for p in old.values())
-            worse = [c for c in new if passes(old[c].get(name), check)
-                     and not passes(new[c].get(name), check)]
+            worse = []
+            for corner, readings in new.items():
+                before = old[corner].get(name)
+                after = readings.get(name)
+                if passes(before, check) and not passes(after, check):
+                    value = "n/a" if after is None else f"{after:g}"
+                    worse.append(f"`{corner}` ({before:g} → {value})")
             lost += len(worse)
-            verdict = ", ".join(worse) or "0" if compared else "n/a"
+            verdict = ", ".join(worse) or ("0" if compared else "n/a")
             print(f"| `{bench}` | `{name}` | {limit(check)} | {side(old, name, check)} "
                   f"| {side(new, name, check)} | {verdict} |")
+        if bench == "por-top-ibias-sharing":
+            for name in ("pgdg_min_1us_burst_v", "resetn_min_1us_burst_v"):
+                print(f"| `{bench}` | `{name}` | reported | {side(old, name, None)} "
+                      f"| {side(new, name, None)} | n/a |")
     print()
     for bench, new_path, sibling, old_path, build in sources:
         print(f"- `{bench}` `{new_path.stem}` against `{sibling}` `{old_path.stem}`, "

@@ -15,11 +15,11 @@
 * else does.
 *
 * Substantiates spec/target-spec.md#por-ramp-rate and
-* #por-reset-valid-floor on por_top. sim/por-ramp-rate/ reads RESETn at 1 V
-* and 2 V only; the floor row covers every VDD from 0 V. So this manifest adds
-* the largest V(RESETn)/VDD and the largest V(RESETn) over the whole
-* reset-asserted interval of each ramp, which ends 100 us before the release
-* crossing to leave out the release edge itself.
+* #por-reset-valid-floor on por_top. At every sampled rail below the minimum
+* release voltage, or while either release NAND input (TRIP or PGDG) is low
+* (< half the instantaneous rail), check the absolute pad voltage. Above
+* 1 mV also check RESETn/VDD, as in por-output-chain-floor. The paired
+* temp_por_top run uses the same expressions on its own deck.
 
 vr1 vddr1 0 PWL(0 0 {vdd_val} {vdd_val})
 Crnr1 resetnr1 0 5p

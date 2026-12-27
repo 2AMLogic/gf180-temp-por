@@ -67,10 +67,12 @@ def expected_from_sibling(sibling: str) -> dict:
                             if a.split()[0] != "meas" or a.split()[2] not in SENSOR_CARDS]
         for name in SENSOR_MEASURES:
             del want["measure"][name], checks[name]
-        checks["iq_por_ua"] = {"max": 3.0}  # DR-018; the sibling holds the withdrawn 1.0
+        checks["iq_por_ua"] = {"max": 3.0, "exclusive_max": True}  # DR-018; the sibling holds the withdrawn 1.0
     if sibling == "por-ramp-rate":
         for n, rate in enumerate(RATES, start=1):
-            held = f"v(resetnr{n})*(time lt trel{n}-1e-4)"
+            rail = f"v(vddr{n})"
+            held = (f"v(resetnr{n})*(({rail} lt 2.47) or (v(xr{n}.xpor.trip) lt 0.5*{rail})"
+                    f" or (v(xr{n}.xpor.pgdg) lt 0.5*{rail}))")
             want["measure"][f"floor_ratio_{rate}"] = (
                 f"maximum({held}*(v(vddr{n}) gt 1e-3)/(v(vddr{n})+1e-9))")
             want["measure"][f"floor_mv_{rate}"] = f"maximum({held})*1e3"
@@ -84,6 +86,14 @@ class SiblingTests(unittest.TestCase):
     def test_every_reset_only_bench_is_covered_here(self):
         slugs = {s for s in FRAGMENTS if s.startswith("por-top-")}
         self.assertEqual(slugs, {*SIBLINGS, IBIAS_BENCH})
+
+    def test_ramp_floor_comparison_uses_the_same_manifest_on_the_five_port_deck(self):
+        sibling = SIM_DIR / "por-ramp-rate"
+        paired = sibling / "testbench-floor"
+        paired_manifest = json.loads((paired / "tb.json").read_text())
+        self.assertEqual(paired_manifest, manifest("por-top-ramp-rate"))
+        self.assertEqual((paired / paired_manifest["netlist"]).read_bytes(),
+                         (sibling / "testbench" / manifest("por-ramp-rate")["netlist"]).read_bytes())
 
     def test_each_bench_runs_por_top_alone(self):
         for slug in SIBLINGS:

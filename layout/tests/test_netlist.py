@@ -291,6 +291,11 @@ class ResetTopInvariantsTest(unittest.TestCase):
                 cell,
             )
 
+    def test_external_subcircuit_in_the_reset_top_is_reported(self):
+        deck = reset_top_deck(*self.ROWS.values(), "xload IBIAS VSS external_load")
+        self.assertIn("external_load: instantiated in por_top, which must not contain it",
+                      self.failures(deck))
+
     def test_each_missing_cell_is_reported(self):
         for cell in self.ROWS:
             rows = [row for name, row in self.ROWS.items() if name != cell]

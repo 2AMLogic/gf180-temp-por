@@ -195,8 +195,8 @@ def subckt_ports(netlist: str, cell: str) -> list[str]:
         raise ExportError(f".subckt {cell} not found in its own netlist") from exc
 
 
-def instance_lines(netlist: str, cell: str, top: str = TOP_CELL) -> list[list[str]]:
-    """Instance lines of `cell` inside the ``.subckt <top>`` block.
+def instance_lines(netlist: str, cell: str | None = None, top: str = TOP_CELL) -> list[list[str]]:
+    """Instance lines inside the ``.subckt <top>`` block, optionally filtered by cell.
 
     Sits on the same shared parser as :func:`subckt_ports` above --
     ``layout/lvs_reference.py``'s ``subckt_body`` -- so the scan is scoped to
@@ -215,7 +215,7 @@ def instance_lines(netlist: str, cell: str, top: str = TOP_CELL) -> list[list[st
         if len(tokens) < 2 or not tokens[0].lower().startswith("x"):
             continue
         positional = [t for t in tokens[1:] if "=" not in t]
-        if positional and positional[-1] == cell:
+        if positional and (cell is None or positional[-1] == cell):
             found.append([tokens[0], *positional])
     return found
 
@@ -272,13 +272,19 @@ def check_invariants(netlists: dict[str, str]) -> list[str]:
             if top == RESET_TOP_CELL
             else [c for c in netlists if c not in TOP_PINOUTS]
         )
+        by_cell: dict[str, list[list[str]]] = {}
+        for row in instance_lines(netlists[top], top=top):
+            by_cell.setdefault(row[-1], []).append(row)
         for cell in required:
-            instances = instance_lines(netlists[top], cell, top)
+            instances = by_cell.get(cell, [])
             if not instances:
                 failures.append(f"{cell}: not instantiated in {top}")
                 continue
             if top == RESET_TOP_CELL and len(instances) != 1:
                 failures.append(f"{cell}: instantiated {len(instances)} times in {top}, expected 1")
+            if cell not in netlists:
+                failures.append(f"{cell}: no design netlist for the instance in {top}")
+                continue
             width = len(subckt_ports(netlists[cell], cell))
             for tokens in instances:
                 nets = tokens[1:-1]
@@ -287,9 +293,8 @@ def check_invariants(netlists: dict[str, str]) -> list[str]:
                         f"{top}: instance {tokens[0]} of {cell} connects "
                         f"{len(nets)} nets, but {cell} has {width} ports"
                     )
-        for cell in netlists:
-            if cell not in required and instance_lines(netlists[top], cell, top):
-                failures.append(f"{cell}: instantiated in {top}, which must not contain it")
+        for cell in sorted(by_cell.keys() - set(required)):
+            failures.append(f"{cell}: instantiated in {top}, which must not contain it")
     return failures
 
 
