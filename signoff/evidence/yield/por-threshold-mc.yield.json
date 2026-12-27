@@ -107,7 +107,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 2.3785418831228737e-54,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 3.799761340637547e-53
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -201,7 +233,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 8.94057045995835e-78,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 2.0240168265922225e-76
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -295,7 +359,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.0
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -389,7 +485,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 1.5364871757876978e-11,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 5.926563296981134e-11
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -483,7 +611,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 1.2035458609116834e-20,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 7.72376317170036e-20
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -577,7 +737,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.0
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -671,7 +863,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 1.721887160000802e-52,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 2.6597266836744353e-51
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -765,7 +989,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 2.281375334309129e-75,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 5.0084349649308946e-74
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -859,7 +1115,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.0
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -953,7 +1241,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 4.7862460607990845e-11,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 1.7801712749207778e-10
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -1047,7 +1367,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 8.777433344614289e-20,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 5.41920091333333e-19
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -1141,7 +1493,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.0
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -1235,7 +1619,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.02,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.009631429586433291,
+              "high": 0.03647240829220871
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 0.011978191718817505,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.006828879974252091,
+              "high": 0.017127503463382918
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -1329,7 +1745,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 1.660041444614249e-05,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 3.631079641932679e-05
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -1423,7 +1871,39 @@
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of por-threshold-mc: sim/por-threshold-mc-defect/ (NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201827-19f87ee, seed_base 30261106, defects {'rdef': '56Meg', 'rhys': '560k'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.0
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 1.0,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -1438,7 +1918,5 @@
       "spec_row": "por-hysteresis"
     }
   ],
-  "warnings": [
-    "no measurement declared a negative_control -- this campaign has no seeded, known-bad variant demonstrating that the statistics above can actually detect a degraded design; see docs/cli/yield.md#negative-control"
-  ]
+  "warnings": []
 }

@@ -106,7 +106,39 @@
         "method": "normal-approximation",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of temp-accuracy-mc: sim/temp-accuracy-mc-defect/ (NEGATIVE CONTROL for temp-accuracy-mc (issue #417): the same Monte Carlo campaign with one deliberate, documented defect -- a 6.8 Mohm leak from the 1x-PNP side amplifier input (temp_core node NB) to VSS ('Rdef xdut.nb 0 6.8Meg', stimulus.spice) -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/temp-accuracy-mc/testbench/. The leak steers the untrimmed error by +10..+14 C and the trimmed error by 5..11 C at every binding point (sized on the fleet, 8 seeds per point, so the control's yield sits far below the nominal's 33-68 %). The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201633-19f87ee, seed_base 30261106, defects {'rdef': '6.8Meg'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 0.0016481345115498607,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0005937765936580154,
+              "high": 0.002702492429441706
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 0.334,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -199,7 +231,39 @@
         "method": "normal-approximation",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of temp-accuracy-mc: sim/temp-accuracy-mc-defect/ (NEGATIVE CONTROL for temp-accuracy-mc (issue #417): the same Monte Carlo campaign with one deliberate, documented defect -- a 6.8 Mohm leak from the 1x-PNP side amplifier input (temp_core node NB) to VSS ('Rdef xdut.nb 0 6.8Meg', stimulus.spice) -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/temp-accuracy-mc/testbench/. The leak steers the untrimmed error by +10..+14 C and the trimmed error by 5..11 C at every binding point (sized on the fleet, 8 seeds per point, so the control's yield sits far below the nominal's 33-68 %). The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201633-19f87ee, seed_base 30261106, defects {'rdef': '6.8Meg'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 1.5570194525690934e-07,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 4.271603919072524e-07
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 0.642,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -293,7 +357,39 @@
         "method": "normal-approximation",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of temp-accuracy-mc: sim/temp-accuracy-mc-defect/ (NEGATIVE CONTROL for temp-accuracy-mc (issue #417): the same Monte Carlo campaign with one deliberate, documented defect -- a 6.8 Mohm leak from the 1x-PNP side amplifier input (temp_core node NB) to VSS ('Rdef xdut.nb 0 6.8Meg', stimulus.spice) -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/temp-accuracy-mc/testbench/. The leak steers the untrimmed error by +10..+14 C and the trimmed error by 5..11 C at every binding point (sized on the fleet, 8 seeds per point, so the control's yield sits far below the nominal's 33-68 %). The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201633-19f87ee, seed_base 30261106, defects {'rdef': '6.8Meg'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 0.0020329104712233145,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0007852607267329643,
+              "high": 0.003280560215713665
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 0.37,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -386,7 +482,39 @@
         "method": "normal-approximation",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of temp-accuracy-mc: sim/temp-accuracy-mc-defect/ (NEGATIVE CONTROL for temp-accuracy-mc (issue #417): the same Monte Carlo campaign with one deliberate, documented defect -- a 6.8 Mohm leak from the 1x-PNP side amplifier input (temp_core node NB) to VSS ('Rdef xdut.nb 0 6.8Meg', stimulus.spice) -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/temp-accuracy-mc/testbench/. The leak steers the untrimmed error by +10..+14 C and the trimmed error by 5..11 C at every binding point (sized on the fleet, 8 seeds per point, so the control's yield sits far below the nominal's 33-68 %). The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201633-19f87ee, seed_base 30261106, defects {'rdef': '6.8Meg'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 3.420237763186835e-07,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 9.060902067490636e-07
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 0.658,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -480,7 +608,39 @@
         "method": "normal-approximation",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of temp-accuracy-mc: sim/temp-accuracy-mc-defect/ (NEGATIVE CONTROL for temp-accuracy-mc (issue #417): the same Monte Carlo campaign with one deliberate, documented defect -- a 6.8 Mohm leak from the 1x-PNP side amplifier input (temp_core node NB) to VSS ('Rdef xdut.nb 0 6.8Meg', stimulus.spice) -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/temp-accuracy-mc/testbench/. The leak steers the untrimmed error by +10..+14 C and the trimmed error by 5..11 C at every binding point (sized on the fleet, 8 seeds per point, so the control's yield sits far below the nominal's 33-68 %). The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201633-19f87ee, seed_base 30261106, defects {'rdef': '6.8Meg'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.068,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.04754824663265421,
+              "high": 0.09372964680737111
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 0.05357684742114277,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.040996205300751334,
+              "high": 0.0661574895415342
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 0.364,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -573,7 +733,39 @@
         "method": "normal-approximation",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of temp-accuracy-mc: sim/temp-accuracy-mc-defect/ (NEGATIVE CONTROL for temp-accuracy-mc (issue #417): the same Monte Carlo campaign with one deliberate, documented defect -- a 6.8 Mohm leak from the 1x-PNP side amplifier input (temp_core node NB) to VSS ('Rdef xdut.nb 0 6.8Meg', stimulus.spice) -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/temp-accuracy-mc/testbench/. The leak steers the untrimmed error by +10..+14 C and the trimmed error by 5..11 C at every binding point (sized on the fleet, 8 seeds per point, so the control's yield sits far below the nominal's 33-68 %). The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201633-19f87ee, seed_base 30261106, defects {'rdef': '6.8Meg'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 4.354045879395585e-08,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 1.2610997200328473e-07
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 0.372,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -667,7 +859,39 @@
         "method": "normal-approximation",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of temp-accuracy-mc: sim/temp-accuracy-mc-defect/ (NEGATIVE CONTROL for temp-accuracy-mc (issue #417): the same Monte Carlo campaign with one deliberate, documented defect -- a 6.8 Mohm leak from the 1x-PNP side amplifier input (temp_core node NB) to VSS ('Rdef xdut.nb 0 6.8Meg', stimulus.spice) -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/temp-accuracy-mc/testbench/. The leak steers the untrimmed error by +10..+14 C and the trimmed error by 5..11 C at every binding point (sized on the fleet, 8 seeds per point, so the control's yield sits far below the nominal's 33-68 %). The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201633-19f87ee, seed_base 30261106, defects {'rdef': '6.8Meg'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.052,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.03424569808276878,
+              "high": 0.075266371030623
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 0.04988399559002205,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.03774757832294036,
+              "high": 0.062020412857103746
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 0.404,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -760,7 +984,39 @@
         "method": "normal-approximation",
         "variance_reduced": null
       },
-      "negative_control": null,
+      "negative_control": {
+        "description": "known-bad variant of temp-accuracy-mc: sim/temp-accuracy-mc-defect/ (NEGATIVE CONTROL for temp-accuracy-mc (issue #417): the same Monte Carlo campaign with one deliberate, documented defect -- a 6.8 Mohm leak from the 1x-PNP side amplifier input (temp_core node NB) to VSS ('Rdef xdut.nb 0 6.8Meg', stimulus.spice) -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/temp-accuracy-mc/testbench/. The leak steers the untrimmed error by +10..+14 C and the trimmed error by 5..11 C at every binding point (sized on the fleet, 8 seeds per point, so the control's yield sits far below the nominal's 33-68 %). The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.); record 20261227-201633-19f87ee, seed_base 30261106, defects {'rdef': '6.8Meg'}",
+        "n": 500,
+        "errored": 0,
+        "failed_unmeasurable": 0,
+        "censored": 0,
+        "yield": {
+          "empirical": {
+            "method": "clopper-pearson",
+            "estimate": 0.0,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 0.007350610051908457
+            },
+            "n": 500
+          },
+          "normal": {
+            "method": "normal-delta",
+            "estimate": 3.076076215968726e-08,
+            "confidence": 0.95,
+            "confidence_interval": {
+              "low": 0.0,
+              "high": 9.038000173672494e-08
+            },
+            "n": 500
+          },
+          "variance_reduced": null
+        },
+        "nominal_empirical_estimate": 0.44,
+        "degradation_detected": true,
+        "verdict": "detected"
+      },
       "analytic_cross_check": null,
       "sampling": {
         "strategy": "plain_random",
@@ -775,7 +1031,5 @@
       "spec_row": "temp-accuracy-trimmed"
     }
   ],
-  "warnings": [
-    "no measurement declared a negative_control -- this campaign has no seeded, known-bad variant demonstrating that the statistics above can actually detect a degraded design; see docs/cli/yield.md#negative-control"
-  ]
+  "warnings": []
 }
