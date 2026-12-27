@@ -7,7 +7,7 @@
    "rdef": "56Meg",
    "rhys": "560k"
   },
-  "description": "NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.",
+  "description": "SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
   "record_id": "20261227-201827-19f87ee",
   "record": "sim/por-threshold-mc-defect/records/20261227-201827-19f87ee.md",
   "record_sha256": "093ecf674f8413bd86a5b824a77809bb3d1b4ba0a0221d081cc7c8147796eda5",

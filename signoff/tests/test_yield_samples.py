@@ -6,10 +6,11 @@
 
 from __future__ import annotations
 
-import dataclasses
 import hashlib
 import json
+import os
 import re
+import shutil
 import statistics
 import sys
 import tempfile
@@ -22,6 +23,9 @@ REPO_ROOT = SIGNOFF_DIR.parent
 sys.path.insert(0, str(SIGNOFF_DIR))
 
 import yield_samples as ys  # noqa: E402
+
+sys.path.insert(0, str(REPO_ROOT / "sim" / "tests"))
+from testutil import stored_manifest  # noqa: E402
 
 
 class SampleSetTest(unittest.TestCase):
@@ -72,8 +76,9 @@ class NegativeControlTest(unittest.TestCase):
     def test_every_measurement_carries_the_control(self):
         for experiment in ys.CAMPAIGNS:
             doc = ys.build_sample_set(experiment)
-            control = {m["name"]: m for m in ys.load_control_set(experiment)["measurements"]}
-            prov = ys.load_control_set(experiment)["provenance"]
+            control_doc = ys.load_control_set(experiment)
+            control = {m["name"]: m for m in control_doc["measurements"]}
+            prov = control_doc["provenance"]
             self.assertEqual(set(control), {m["name"] for m in doc["measurements"]})
             for m in doc["measurements"]:
                 nc = m["negative_control"]
@@ -81,8 +86,9 @@ class NegativeControlTest(unittest.TestCase):
                 for key in ("errored", "failed_unmeasurable"):
                     self.assertEqual(nc[key], control[m["name"]][key], m["name"])
                 self.assertEqual(len(nc["samples"]) + nc["errored"] + nc["failed_unmeasurable"], 500, m["name"])
-                self.assertEqual(nc["description"], ys._negative_control(ys.load_control_set(experiment), control[m["name"]], experiment)["description"])
-                for expected in (experiment, prov["record_id"], str(prov["seed"]), prov["experiment"]):
+                for expected in (experiment, prov["record_id"], str(prov["seed"]), prov["experiment"],
+                                 "open_pdks c6d73a35", "submitting host reported open_pdks f6eeac7d",
+                                 "fleet runner's model-library hash was unavailable"):
                     self.assertIn(expected, nc["description"])
                 self.assertIn(prov["defects"]["rdef"], nc["description"])
 
@@ -90,7 +96,7 @@ class NegativeControlTest(unittest.TestCase):
         for experiment in ys.CAMPAIGNS:
             nominal = json.loads(ys.out_path(experiment).read_text())["provenance"]
             control = ys.load_control_set(experiment)["provenance"]
-            span = len(nominal["corner_matrix"]) * ys.SEED_STRIDE + nominal["draws_per_population"]
+            span = len(nominal["corner_matrix"]) * 100_000 + nominal["draws_per_population"]
             self.assertGreaterEqual(abs(control["seed"] - nominal["seed"]), span)
             self.assertEqual(control["corner_matrix"], nominal["corner_matrix"])
             self.assertEqual(control["draws_per_population"], nominal["draws_per_population"])
@@ -117,16 +123,32 @@ class NegativeControlTest(unittest.TestCase):
         doc = ys.load_control_set("por-threshold-mc")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for key in ("record", "manifest"):
-                (root / doc["provenance"][key]).parent.mkdir(parents=True, exist_ok=True)
-                (root / doc["provenance"][key]).write_bytes((REPO_ROOT / doc["provenance"][key]).read_bytes())
-            out = root / ys.control_path("por-threshold-mc").relative_to(REPO_ROOT)
+            (root / "sim").symlink_to(REPO_ROOT / "sim", target_is_directory=True)
+            manifest = root / doc["provenance"]["manifest"]
+            manifest.parent.mkdir(parents=True)
+            shutil.copyfile(REPO_ROOT / doc["provenance"]["manifest"], manifest)
+            out = ys.control_path("por-threshold-mc", root)
             out.parent.mkdir(parents=True)
-            ys.load_control_set("por-threshold-mc", repo_root=root)  # the same bytes pass
-            (root / doc["provenance"]["manifest"]).write_text("{}\n")
             out.write_text(ys.render(doc))
-            with self.assertRaisesRegex(ValueError, "differs from the bytes"):
+            ys.load_control_set("por-threshold-mc", repo_root=root)
+            with manifest.open("a") as f:
+                f.write("\n")
+            with self.assertRaisesRegex(ValueError, "manifest_sha256 differs"):
                 ys.load_control_set("por-threshold-mc", repo_root=root)
+
+    def test_swapped_low_rail_arrays_fail_offline_check(self):
+        experiment = "temp-accuracy-mc"
+        doc = json.loads(ys.control_path(experiment).read_text())
+        rows = {m["name"]: m for m in doc["measurements"]}
+        cold = rows["terr_untrim_c@temp_lo_vdd_lo"]
+        hot = rows["terr_untrim_c@temp_hi_vdd_lo"]
+        cold["samples"], hot["samples"] = hot["samples"], cold["samples"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "swapped.samples.json"
+            path.write_text(ys.render(doc))
+            with mock.patch.object(ys, "control_path", return_value=path):
+                with self.assertRaisesRegex(ValueError, "terr_untrim_c@temp_lo_vdd_lo: sample statistics"):
+                    ys.build_sample_set(experiment)
 
 
 def _log(values: dict[str, float]) -> str:
@@ -147,46 +169,62 @@ class ControlExtractionTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.control = "temp-accuracy-mc-defect"
-        real_load = ys.testbench.load
+        self.experiment = "temp-accuracy-mc"
+        self.addCleanup(self.tmp.cleanup)
+        for slug in (self.experiment, self.control):
+            relative = Path("sim") / slug / "testbench"
+            shutil.copytree(REPO_ROOT / relative, self.root / relative)
+        nominal_record = Path("sim") / self.experiment / "records" / f"{ys.CAMPAIGNS[self.experiment]['record_id']}.md"
+        (self.root / nominal_record).parent.mkdir()
+        shutil.copyfile(REPO_ROOT / nominal_record, self.root / nominal_record)
+        self.enter_patch(mock.patch.dict(ys.CONTROLS[self.experiment], {"record_id": self.RECORD}))
+        self.enter_patch(mock.patch.dict(os.environ, {ys.evidence_store.BROKER_ENV: ""}))
 
-        def small(directory):
-            tb = real_load(directory)
-            if Path(directory).name.endswith("-defect"):
-                tb = dataclasses.replace(tb, mc={**tb.mc, "n": 8})
-            return tb
-
-        patches = [
-            mock.patch.dict(ys.CONTROLS, {"temp-accuracy-mc": {"experiment": self.control, "record_id": self.RECORD}}),
-            mock.patch.object(ys.testbench, "load", small),
-        ]
-        for p in patches:
-            p.start()
-            self.addCleanup(p.stop)
-        self.corners = self.root / "sim" / self.control / "corners" / self.RECORD
+        tb = ys.testbench.load(self.root / "sim" / self.control)
+        self.corners = tb.experiment_dir / "corners" / self.RECORD
         self.corners.mkdir(parents=True)
-        tb = real_load(ys.SIM_DIR / self.control)
-        self.points = {bp.label: bp for bp in ys.montecarlo.load_binding_points(tb)}
-        for bi, (label, bp) in enumerate(self.points.items()):
-            for sample in range(8):
-                if sample == 7:
-                    continue  # never came back: errored
+        logs = {}
+        rows = []
+        for bp in ys.montecarlo.load_binding_points(tb):
+            for sample in range(7):  # of 8 draws, the last never produced a log
                 values = dict(self.NOMINAL_VALUES, terr_untrim_c=5.0 + sample)
                 if sample == 6:
-                    values = {"vptattgt_v": 1.75}  # came back without the 25 C reading
-                name = f"{label}_{bp.corner.name}_{bp.temp_c:g}c_{bp.vdd:.2f}v_s{sample:04d}"
-                (self.corners / f"{name}.log").write_text(_log(values) + "tail\n")
-        record = self.root / "sim" / self.control / "records" / f"{self.RECORD}.md"
-        record.parent.mkdir(parents=True)
-        record.write_text(f"# Record {self.RECORD}\n\n- `klt-sim-abc012`: ok\n- `klt-sim-def012`: ok\n- `klt-sim-abc012`: again\n")
-        manifest = self.root / "manifests" / "artifacts" / f"{self.control}-{self.RECORD}.manifest.json"
-        manifest.parent.mkdir(parents=True)
-        manifest.write_text("{}\n")
+                    values = {"vptattgt_v": 1.75}  # returned without a usable measurement
+                name = f"{bp.label}_{bp.corner.name}_{bp.temp_c:g}c_{bp.vdd:.2f}v_s{sample:04d}.log"
+                logs[name] = _log(values) + "tail\n"
+                (self.corners / name).write_text(logs[name])
+            rows.extend([
+                f"  | `{bp.label}` | `terr_untrim_c` | 6 | 7.5 | 1.87083 | 1.88751 | 13.1125 | min=-3, max=3 | 0.00% | FAIL |",
+                f"  | `{bp.label}` | `terr_trim_c` | 6 | 3.68813 | 0 | 3.68813 | 3.68813 | min=-1.5, max=1.5 | 0.00% | FAIL |",
+            ])
 
-    def tearDown(self):
-        self.tmp.cleanup()
+        rel = ys.evidence_store.manifest_relpath(self.control, self.RECORD)
+        self.manifest = self.root / rel
+        self.manifest.parent.mkdir(parents=True)
+        self.manifest.write_text(stored_manifest(self.control, self.RECORD, logs))
+        self.record = tb.experiment_dir / "records" / f"{self.RECORD}.md"
+        self.record.parent.mkdir()
+        self.record.write_text("\n".join([
+            f"# Record {self.RECORD}",
+            "N=8 independent samples per binding point, `.option seed=<40123456 + binding_index*100000 + sample>`",
+            *rows,
+            f"  - Artifact manifest: `{rel}`",
+            "- PDK: gf180mcuD @ open_pdks `f6eeac7d`",
+            "- `klt-sim-abc012`: not_comparable (runner_hash_unavailable)",
+            "- `klt-sim-def012`: not_comparable (runner_hash_unavailable)",
+            f"- Testbench netlist sha256: `{tb.netlist_sha256}`",
+            f"- Manifest sha256: `{tb.manifest_sha256}`",
+        ]))
+
+    def enter_patch(self, patch):
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def extract(self):
+        return ys.build_control_set(self.experiment, repo_root=self.root)
 
     def test_counts_every_draw(self):
-        doc = ys.build_control_set("temp-accuracy-mc", corners_dir=self.corners.parent, repo_root=self.root)
+        doc = self.extract()
         by_name = {m["name"]: m for m in doc["measurements"]}
         self.assertEqual(len(by_name), 8)
         for m in doc["measurements"]:
@@ -201,23 +239,79 @@ class ControlExtractionTest(unittest.TestCase):
         self.assertNotIn("vptat25_v", by_name)
 
     def test_provenance_names_record_manifest_and_fleet_jobs(self):
-        prov = ys.build_control_set("temp-accuracy-mc", corners_dir=self.corners.parent, repo_root=self.root)["provenance"]
+        prov = self.extract()["provenance"]
         self.assertEqual(prov["fleet_jobs"], ["klt-sim-abc012", "klt-sim-def012"])
         self.assertEqual(prov["record"], f"sim/{self.control}/records/{self.RECORD}.md")
-        self.assertEqual(prov["manifest_sha256"], hashlib.sha256(b"{}\n").hexdigest())
+        self.assertEqual(prov["manifest_sha256"], hashlib.sha256(self.manifest.read_bytes()).hexdigest())
+        # Both settings are run_mc.py overrides of this archived testbench's defaults.
         self.assertEqual(prov["draws_per_population"], 8)
+        self.assertEqual(prov["seed"], 40123456)
         self.assertEqual(prov["defects"], {"rdef": "6.8Meg"})
 
-    def test_a_log_beyond_n_is_refused(self):
-        bp = next(iter(self.points.values()))
-        (self.corners / f"{bp.label}_{bp.corner.name}_{bp.temp_c:g}c_{bp.vdd:.2f}v_s0008.log").write_text(_log(self.NOMINAL_VALUES))
-        with self.assertRaisesRegex(ValueError, "sample index >= N"):
-            ys.build_control_set("temp-accuracy-mc", corners_dir=self.corners.parent, repo_root=self.root)
+    def test_offline_check_rejects_wrong_seed_or_reclassified_errors(self):
+        doc = self.extract()
+        path = ys.control_path(self.experiment, self.root)
+        path.parent.mkdir(parents=True)
+        for changes, target, error in [
+            ({"seed": 30261106}, doc["provenance"], "seed differs"),
+            ({"errored": 0, "failed_unmeasurable": 2}, doc["measurements"][0], "draw counts differ"),
+        ]:
+            with self.subTest(changes=changes), mock.patch.dict(target, changes):
+                path.write_text(ys.render(doc))
+                with self.assertRaisesRegex(ValueError, error):
+                    ys.load_control_set(self.experiment, repo_root=self.root)
+
+    def test_unlisted_log_never_fills_a_missing_draw(self):
+        log = next(self.corners.glob("*s0000.log"))
+        log.with_name(log.name.replace("s0000", "s0007")).write_bytes(log.read_bytes())
+        self.assertTrue(all(m["errored"] == 1 for m in self.extract()["measurements"]))
+
+    def test_listed_log_must_be_retrievable_and_match_both_size_and_digest(self):
+        log = next(self.corners.glob("*.log"))
+        original = log.read_bytes()
+        log.unlink()
+        for replacement in (None, b"x" * len(original), original + b"x"):
+            with self.subTest(replacement_size=None if replacement is None else len(replacement)):
+                if replacement is not None:
+                    log.write_bytes(replacement)
+                with self.assertRaisesRegex(ys.evidence_store.EvidenceStoreError, "no verified local copy"):
+                    self.extract()
+
+    def test_verified_cache_and_stage_can_complete_a_partial_restore(self):
+        expected = self.extract()
+        logs = list(self.corners.glob("*s0000.log"))
+        work = self.root / "sim" / ".work"
+        for log, directory in zip(logs, (ys.evidence_store.fetch_dir_for, ys.evidence_store.stage_dir_for)):
+            dest = directory(work, self.control, self.RECORD) / "corners"
+            dest.mkdir(parents=True)
+            log.rename(dest / log.name)
+            log.write_text("m_terr_untrim_c = 999\n")  # stale local copy
+        self.assertEqual(self.extract(), expected)
+
+    def test_manifest_log_outside_the_recorded_grid_is_refused(self):
+        data = json.loads(self.manifest.read_text())
+        data["entries"][0]["name"] = data["entries"][0]["name"].replace("s0000.log", "s0008.log")
+        self.manifest.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "outside the recorded grid"):
+            self.extract()
+
+    def test_changed_testbench_or_netlist_stops_extraction(self):
+        tb = ys.testbench.load(self.root / "sim" / self.control)
+        manifest = tb.directory / "tb.json"
+        original = manifest.read_text()
+        manifest.write_text(original.replace("30261106", "40123456"))
+        with self.assertRaisesRegex(ValueError, "Manifest sha256 differs"):
+            self.extract()
+        manifest.write_text(original)
+        with tb.netlist.open("a") as f:
+            f.write("* edited netlist\n")
+        with self.assertRaisesRegex(ValueError, "Testbench netlist sha256 differs"):
+            self.extract()
 
     def test_a_control_sharing_the_nominal_seeds_is_refused(self):
-        with mock.patch.dict(ys.CONTROLS["temp-accuracy-mc"], {"experiment": "temp-accuracy-mc"}):
-            with self.assertRaisesRegex(ValueError, "seed range overlaps"):
-                ys.build_control_set("temp-accuracy-mc", corners_dir=self.corners.parent, repo_root=self.root)
+        self.record.write_text(self.record.read_text().replace("40123456", "20260802"))
+        with self.assertRaisesRegex(ValueError, "seed range overlaps"):
+            self.extract()
 
 
 if __name__ == "__main__":

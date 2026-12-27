@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass, field, replace as dataclass_replace
@@ -418,14 +418,19 @@ def load_points(
     passes ``"replace"`` so one bad byte does not take the whole
     measurement set down.
     """
+    return dict(iter_points(corners_dir, record_id, errors=errors))
+
+
+def iter_points(
+    corners_dir: Path, record_id: str, *, errors: str = "strict",
+) -> Iterator[tuple[str, dict[str, float]]]:
+    """Yield each log's stem and parsed measurements in filename order."""
     log_dir = log_dir_for(corners_dir, record_id)
-    points = {
-        p.stem: parse_measurements(p.read_text(errors=errors))
-        for p in sorted(log_dir.glob("*.log"))
-    }
-    if not points:
+    paths = sorted(log_dir.glob("*.log"))
+    if not paths:
         raise FileNotFoundError(f"no *.log files under {log_dir}")
-    return points
+    for path in paths:
+        yield path.stem, parse_measurements(path.read_text(errors=errors))
 
 
 def parse_prints(text: str) -> dict[str, float]:

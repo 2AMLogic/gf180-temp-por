@@ -6,7 +6,7 @@
   "defects": {
    "rdef": "6.8Meg"
   },
-  "description": "NEGATIVE CONTROL for temp-accuracy-mc (issue #417): the same Monte Carlo campaign with one deliberate, documented defect -- a 6.8 Mohm leak from the 1x-PNP side amplifier input (temp_core node NB) to VSS ('Rdef xdut.nb 0 6.8Meg', stimulus.spice) -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/temp-accuracy-mc/testbench/. The leak steers the untrimmed error by +10..+14 C and the trimmed error by 5..11 C at every binding point (sized on the fleet, 8 seeds per point, so the control's yield sits far below the nominal's 33-68 %). The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.",
+  "description": "NB leak to VSS (Rdef xdut.nb 0 6.8Meg). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
   "record_id": "20261227-201633-19f87ee",
   "record": "sim/temp-accuracy-mc-defect/records/20261227-201633-19f87ee.md",
   "record_sha256": "30622cf3c869311c784cfa0b33dc9a0414bedae041c0e1923a54168093ca8a2f",

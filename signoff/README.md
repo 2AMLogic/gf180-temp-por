@@ -832,7 +832,7 @@ Results (see the reports for per-binding-point numbers):
 
 | row set | verdict | why |
 |---|---|---|
-| `temp-accuracy-untrimmed`, `temp-accuracy-trimmed` | `fail`, sample size `sufficient` | Empirical yield 33–40 % (±3 °C) and 38–66 % (±1.5 °C) against 99.73 %. Already recorded as not met in the spec / DR-029; this is the same finding, now machine-graded. Not relaxed. |
+| `temp-accuracy-untrimmed`, `temp-accuracy-trimmed` | `fail`, sample size `sufficient` | Empirical yield 33.4–40.4 % (±3 °C) and 37.2–65.8 % (±1.5 °C) against the 99.73 % target. Both rows also fail in DR-029. |
 | `por-vth-rise`, `por-vth-fall`, `por-hysteresis` | `fail`, sample size `insufficient` | 500/500 samples inside the window at every point (Cpk 2.9–23), but N = 500 cannot show a 99.73 % yield at 95 % confidence: 0 failures bounds yield only to ≥ 99.26 %. The tool asks for N ≥ 1 365 per point. The measurement is not worse than the record says; it is under-sampled for this claim. |
 
 **Negative control: detected on every measurement
@@ -852,31 +852,45 @@ it) — `sim/tests/test_defect_variants.py` holds them to exactly that:
 | `sim/temp-accuracy-mc-defect/` | a 6.8 MΩ leak from temp_core's NB node to VSS | `20261227-201633-19f87ee` | `klt-sim-106040f80a97`, `klt-sim-4ccdc179c75e`, `klt-sim-e24d78524fd3`, `klt-sim-c4f466856152` |
 | `sim/por-threshold-mc-defect/` | a 56 MΩ leak from the divider tap SNS to VSS, and a 560 kΩ shunt across the switched hysteresis segment (SNSB-VSS) | `20261227-201827-19f87ee` | `klt-sim-212f57c67339`, `klt-sim-7448c45f12b7`, `klt-sim-ef71a52b430b`, `klt-sim-4294166291f8`, `klt-sim-b4bcd9aec33d` |
 
-Both ran N=500 per binding point on the batch fleet as `klt sim --batch-set`
-deck-list requests (`sim/run_mc.py --klt-pin 0.10.0`, the fleet runner's
-build): 4500 of 4500 samples came back, `runner_compatibility: match` on
-every job. The defect values were sized on the fleet first (4-8 seeds per
-binding point) because the first-cut values from #423 were too weak to be
-detected everywhere: a 10 MΩ NB leak left `temp-accuracy-untrimmed` within
-about 10 points of the nominal at one binding point, and a 100 MΩ SNS leak
-moved both edges by only 0.10-0.21 V, which is nothing for the fall row at
-the warm corners and, both edges moving together, nothing at all for the
-hysteresis row. As run, the control yields are 0-7 % against the nominal's
-33-44 % (`temp-accuracy-untrimmed`) and 38-66 % (`temp-accuracy-trimmed`),
-and 0-2 % against 100 % on all three POR rows: every one of the 8 + 15
-measurements reads `negative_control.verdict: detected`, with `errored` and
-`failed_unmeasurable` both 0.
+Both control campaigns ran 500 samples per binding point on the batch fleet
+with `klt sim --batch-set` deck-list requests and klt 0.10.0. All 4,500 samples returned. Fleet probes of 4–8 seeds per point
+informed the defect sizes. The initial 10 MΩ NB leak left untrimmed yield
+within about 10 percentage points of nominal at one binding point. The
+initial 100 MΩ SNS leak shifted both POR edges together, leaving too little
+change in hysteresis. The second POR shunt loads the switched hysteresis
+segment directly.
 
-The control campaigns are DR-030 records, so their raw logs are in the
-artifact store (`manifests/artifacts/<experiment>-defect-<record-id>.manifest.json`),
-not in git. `python3 signoff/yield_samples.py --control`, on a fleet worker,
-reads them through the harness parser (and the same `derive_temp_trim` hook
-the nominal uses) and commits `evidence/yield/<experiment>-defect.samples.json`
-with the record, manifest and fleet jobs it was built from; the default mode
-attaches that document and checks it against the committed record and
-manifest, so `--check` needs no broker. What the control shows is that the
-analysis flags a design degraded this much at every binding point; it is not
-a statement about how small a degradation it would catch.
+**The campaigns report different PDK builds.** Both nominal records identify
+`open_pdks c6d73a35`. Both control records identify `open_pdks f6eeac7d` on
+the submitting host. Each control job reported `runner_compatibility: match`
+for the client and runner. The fleet runners did not report their model-library
+hashes, so the records cannot isolate the effect of the defect from a change
+in device models. [DR-032](../spec/decision-records/DR-032-open-pdks-revision-for-sim-evidence.md)
+
+| Measurement | Nominal empirical yield | Control empirical yield |
+|---|---:|---:|
+| Temperature, untrimmed | 33.4–40.4 % | 0–6.8 % |
+| Temperature, trimmed | 37.2–65.8 % | 0 % |
+| POR rise | 100 % | 0–2 % |
+| POR fall and hysteresis | 100 % | 0 % |
+
+All 8 temperature and 15 POR comparisons read
+`negative_control.verdict: detected`, with zero errored or unmeasurable draws.
+Item 6 still grades `unmet / check_failed` against the nominal row requirements.
+
+The control records cite their DR-030 manifests under `manifests/artifacts/`.
+`python3 signoff/yield_samples.py --control` checks the testbench and netlist
+hashes against each record and uses the seed and draw count recorded for the
+run. It verifies the size and SHA-256 of each listed log before parsing it,
+fetching missing objects from the artifact store. An unavailable listed log
+stops extraction. Only a draw absent from the manifest counts as `errored`.
+The temperature control uses the same per-die trim calculation as the nominal.
+
+CI runs `python3 signoff/yield_samples.py --check` offline. For each binding
+point and measurement it checks the committed control samples against the
+recorded count, mean, standard deviation, three-sigma bounds and empirical
+yield at the record's printed precision. It also checks draw accounting
+against the manifest before attaching the control to the nominal samples.
 
 Follow-ups: [#415](https://github.com/2AMLogic/gf180-temp-por/issues/415)
 (temperature design gap), [#416](https://github.com/2AMLogic/gf180-temp-por/issues/416)

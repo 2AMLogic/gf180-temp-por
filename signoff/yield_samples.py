@@ -43,9 +43,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
+import statistics
 import sys
+from collections import Counter
 from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -54,7 +58,7 @@ OUT_DIR = REPO_ROOT / "signoff" / "evidence" / "yield"
 
 sys.path.insert(0, str(SIM_DIR))
 
-from harness import montecarlo, testbench  # noqa: E402
+from harness import cliutil, evidence_store, montecarlo, runner, testbench  # noqa: E402
 
 #: A `[3sigma]` claim: mean +/- 3 sigma inside the limits is 99.73 % of a
 #: Gaussian (erf(3/sqrt 2) = 0.99730). spec/target-spec.md section 2.
@@ -83,26 +87,27 @@ CAMPAIGNS = {
 #: experiment -> the negative control attached to each of its measurements:
 #: the known-bad sibling under sim/ and the record of its sampled campaign.
 CONTROLS = {
-    "temp-accuracy-mc": {"experiment": "temp-accuracy-mc-defect", "record_id": "20261227-201633-19f87ee"},
-    "por-threshold-mc": {"experiment": "por-threshold-mc-defect", "record_id": "20261227-201827-19f87ee"},
+    "temp-accuracy-mc": {
+        "experiment": "temp-accuracy-mc-defect", "record_id": "20261227-201633-19f87ee",
+        "defect": "NB leak to VSS (Rdef xdut.nb 0 {rdef})",
+    },
+    "por-threshold-mc": {
+        "experiment": "por-threshold-mc-defect", "record_id": "20261227-201827-19f87ee",
+        "defect": "SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 {rdef}, Rhysdef xdut.snsb 0 {rhys})",
+    },
 }
-
-#: How many seeds a binding point's samples span (`montecarlo.build_mc_grid`).
-SEED_STRIDE = 100_000
 
 _FLEET_JOB_RE = re.compile(r"`(klt-sim-[0-9a-f]+)`")
 
 
 def by_measurement(
     loaded: dict[str, list[montecarlo.LoadedSample]], names: Iterable[str]
-) -> dict[str, dict[str, list[float]]]:
-    """binding label -> measurement -> values, ordered by sample index."""
+) -> dict[str, list[float]]:
+    """Values for each measurement@binding-point, in sample index order."""
     return {
-        label: {
-            name: [s.measurements[name] for s in samples if name in s.measurements]
-            for name in names
-        }
+        f"{name}@{label}": [s.measurements[name] for s in samples if name in s.measurements]
         for label, samples in loaded.items()
+        for name in names
     }
 
 
@@ -110,7 +115,7 @@ def _limits(check: dict) -> dict:
     return {"min": check["min"], "max": check["max"], "target_yield": TARGET_YIELD}
 
 
-def _rng_text(seed_base: int, record_id: str) -> str:
+def _rng_text(record_id: str) -> str:
     return (
         "ngspice `.option seed=<seed_base + binding_index*100000 + "
         "sample>` per sample, local mismatch only "
@@ -128,120 +133,192 @@ def _corner(bp) -> str:
 # ---------------------------------------------------------------------------
 
 
-def control_path(experiment: str) -> Path:
+def control_path(experiment: str, repo_root: Path = REPO_ROOT) -> Path:
     """The committed sample set of ``experiment``'s negative control."""
-    return OUT_DIR / f"{CONTROLS[experiment]['experiment']}.samples.json"
+    return repo_root / OUT_DIR.relative_to(REPO_ROOT) / f"{CONTROLS[experiment]['experiment']}.samples.json"
+
+
+def _record_field(text: str, pattern: str, field: str) -> str:
+    matches = re.findall(pattern, text, re.MULTILINE)
+    if len(matches) != 1:
+        raise ValueError(f"expected one {field} in the campaign record")
+    return matches[0]
+
+
+def _record_grid(tb: testbench.Testbench, record: str) -> tuple[int, int, list[montecarlo.McPoint]]:
+    # run_mc.py allows --n and --seed-base to override the defaults in tb.json.
+    n = int(_record_field(record, r"N=(\d+) independent samples per binding point", "draw count"))
+    seed = int(_record_field(record, r"`\.option seed=<(-?\d+) \+ binding_index\*100000 \+ sample>`", "seed base"))
+    if n <= 0:
+        raise ValueError(f"{tb.experiment}: record has no draws per binding point")
+    return n, seed, montecarlo.build_mc_grid(montecarlo.load_binding_points(tb), n, seed, enforce_min=False)
+
+
+def _result_rows(record: str) -> dict[str, list[str]]:
+    """Index the harness's Result table by measurement and binding point."""
+    result = {}
+    for line in record.splitlines():
+        if line.lstrip().startswith("| `"):
+            label, name, *cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            key = f"{name.strip('`')}@{label.strip('`')}"
+            if key in result:
+                raise ValueError(f"{key}: duplicate result in the campaign record")
+            result[key] = cells
+    return result
+
+
+@dataclass
+class ControlRun:
+    tb: testbench.Testbench
+    provenance: dict
+    logs: dict[str, dict]
+    returned: Counter[str]
+    result_rows: dict[str, list[str]]
+
+
+def _read_control_run(experiment: str, repo_root: Path) -> ControlRun:
+    cfg = CONTROLS[experiment]
+    slug, record_id = cfg["experiment"], cfg["record_id"]
+    record = Path("sim") / slug / "records" / f"{record_id}.md"
+    record_bytes = (repo_root / record).read_bytes()
+    text = record_bytes.decode("utf-8")
+    manifest = evidence_store.manifest_relpath(slug, record_id)
+    if f"`{manifest.as_posix()}`" not in text:
+        raise ValueError(f"{record} does not cite {manifest}")
+
+    tb = testbench.load(repo_root / "sim" / slug)
+    for field, digest in (("Testbench netlist", tb.netlist_sha256), ("Manifest", tb.manifest_sha256)):
+        if _record_field(text, rf"^- {field} sha256: `([0-9a-f]{{64}})`$", field) != digest:
+            raise ValueError(f"{tb.directory}: {field} sha256 differs from {record}")
+
+    nominal = testbench.load(repo_root / "sim" / experiment)
+    campaign = CAMPAIGNS[experiment]
+    nominal_record = (nominal.experiment_dir / "records" / f"{campaign['record_id']}.md").read_text()
+    points = tb.mc["binding_points"]
+    if points != nominal.mc["binding_points"]:
+        raise ValueError(f"{slug}: binding points differ from {experiment}")
+    if any(tb.checks[name] != nominal.checks[name] for name in campaign["rows"]):
+        raise ValueError(f"{slug}: row limits differ from {experiment}")
+    n, seed, grid = _record_grid(tb, text)
+    _, _, nominal_grid = _record_grid(nominal, nominal_record)
+    if {p.seed for p in nominal_grid}.intersection(p.seed for p in grid):
+        raise ValueError(f"{slug}: seed range overlaps {experiment}'s")
+
+    manifest_digest, logs = evidence_store.corner_log_manifest(repo_root, slug, record_id)
+    labels = {f"{p.corner_id}.log": p.label for p in grid}
+    unexpected = logs.keys() - labels.keys()
+    if unexpected:
+        raise ValueError(f"{slug}: manifest log {min(unexpected)} is outside the recorded grid (N={n})")
+    returned = Counter(labels[filename] for filename in logs)
+    jobs = list(dict.fromkeys(_FLEET_JOB_RE.findall(text)))
+    if not jobs:
+        raise ValueError(f"{record}: no fleet jobs")
+    pdk_pattern = r"^- PDK: .*? @ open_pdks `([0-9a-f]+)`"
+    nominal_pdk = _record_field(nominal_record, pdk_pattern, "nominal open_pdks revision")
+    control_pdk = _record_field(text, pdk_pattern, "control open_pdks revision")
+    description = (
+        f"{cfg['defect'].format(**tb.params)}. The nominal record used open_pdks {nominal_pdk[:8]}. "
+        f"The control submitting host reported open_pdks {control_pdk[:8]}."
+    )
+    if "runner_hash_unavailable" in text:
+        description += " The fleet runner's model-library hash was unavailable."
+
+    provenance = {
+        "role": "negative_control",
+        "for": experiment,
+        "experiment": slug,
+        "defects": dict(tb.params),
+        "description": description,
+        "record_id": record_id,
+        "record": record.as_posix(),
+        "record_sha256": hashlib.sha256(record_bytes).hexdigest(),
+        "manifest": manifest.as_posix(),
+        "manifest_sha256": manifest_digest,
+        "fleet_jobs": jobs,
+        "seed": seed,
+        "rng": _rng_text(record_id),
+        "draws_per_population": n,
+        "common_random_numbers": False,
+        "corner_matrix": [f"{bp['label']}: {_corner(bp)}" for bp in points],
+    }
+    return ControlRun(tb, provenance, logs, returned, _result_rows(text))
+
+
+def _check_recorded_samples(key: str, values: list[float], limits: dict, cells: list[str]) -> None:
+    """Compare at the precision mc_report writes, including its small-N row."""
+    if not all(type(v) in (int, float) and math.isfinite(v) for v in values):
+        raise ValueError(f"{key}: non-finite or non-numeric sample")
+    n = len(values)
+    if n < 2:
+        summary = [str(n), "no data", "", "", "", ""]
+    else:
+        mean, sigma = statistics.fmean(values), statistics.stdev(values)
+        inside = sum(limits["min"] <= v <= limits["max"] for v in values)
+        summary = [
+            str(n), cliutil.fmt(mean), cliutil.fmt(sigma),
+            cliutil.fmt(mean - 3 * sigma), cliutil.fmt(mean + 3 * sigma),
+            f"{inside / n * 100:.2f}%",
+        ]
+    # n, mean, σ, mean−3σ, mean+3σ, limits, empirical yield, verdict.
+    if len(cells) != 8 or summary != cells[:5] + [cells[6]]:
+        raise ValueError(f"{key}: sample statistics differ from the campaign record")
+
+
+def _control_measurements(run: ControlRun, values: dict[str, list[float]]) -> list[dict]:
+    rows = CAMPAIGNS[run.provenance["for"]]["rows"]
+    n = run.provenance["draws_per_population"]
+    measurements = []
+    for bp in run.tb.mc["binding_points"]:
+        label = bp["label"]
+        returned = run.returned[label]
+        for name, row in rows.items():
+            key = f"{name}@{label}"
+            if key not in values or key not in run.result_rows:
+                raise ValueError(f"{key}: missing measurement in control samples or record")
+            samples = values[key]
+            if len(samples) > returned:
+                raise ValueError(f"{key}: more measured draws than manifest logs")
+            limits = _limits(run.tb.checks[name])
+            _check_recorded_samples(key, samples, limits, run.result_rows[key])
+            measurements.append({
+                "name": key,
+                "spec_row": row,
+                "samples": samples,
+                "errored": n - returned,
+                "failed_unmeasurable": returned - len(samples),
+                "limits": limits,
+                "source_corners": [_corner(bp)],
+            })
+    return measurements
 
 
 def build_control_set(experiment: str, *, corners_dir: Path | None = None,
                       repo_root: Path = REPO_ROOT) -> dict:
-    """Sample set of ``experiment``'s known-bad variant, from its raw logs.
-
-    Read exactly as the nominal is (:func:`montecarlo.load_samples`: the
-    harness's parser, the manifest's own derive hook, binding-point labels
-    from the manifest), with one addition the nominal never needed: a sample
-    the campaign did not bring back is counted, not dropped. ``errored`` is
-    the number of the binding point's N samples that left no log at all; a
-    log that lacks a measurement makes ``failed_unmeasurable`` for that
-    measurement. Both ride into the nominal sample set, where `klt yield`
-    counts the former as excluded and the latter as failures.
-    """
-    control_experiment = CONTROLS[experiment]["experiment"]
-    record_id = CONTROLS[experiment]["record_id"]
-    tb = testbench.load(SIM_DIR / control_experiment)
-    mc = tb.mc
-    n = int(mc["n"])
-    rows = CAMPAIGNS[experiment]["rows"]
-    nominal = testbench.load(SIM_DIR / experiment)
-    if [bp["label"] for bp in mc["binding_points"]] != [bp["label"] for bp in nominal.mc["binding_points"]]:
-        raise ValueError(f"{control_experiment}: binding points differ from {experiment}")
-    if {name: tb.checks[name] for name in rows} != {name: nominal.checks[name] for name in rows}:
-        raise ValueError(f"{control_experiment}: row limits differ from {experiment}")
-    nominal_seed = int(nominal.mc["seed_base"])
-    span = len(mc["binding_points"]) * SEED_STRIDE + n
-    if abs(int(mc["seed_base"]) - nominal_seed) < span:
-        raise ValueError(f"{control_experiment}: seed range overlaps {experiment}'s")
-
-    loaded = montecarlo.load_samples(tb, record_id, corners_dir=corners_dir)
-    samples = by_measurement(loaded, rows)
-
-    measurements = []
-    for bp in mc["binding_points"]:
-        label = bp["label"]
-        present = {s.sample for s in loaded[label]}
-        if not present <= set(range(n)):
-            raise ValueError(f"{control_experiment}: a {label} log names a sample index >= N={n}")
-        errored = n - len(present)
-        for name, row in rows.items():
-            measurements.append(
-                {
-                    "name": f"{name}@{label}",
-                    "spec_row": row,
-                    "samples": samples[label][name],
-                    "errored": errored,
-                    "failed_unmeasurable": len(loaded[label]) - len(samples[label][name]),
-                    "limits": _limits(tb.checks[name]),
-                    "source_corners": [_corner(bp)],
-                }
-            )
-
-    record = f"sim/{control_experiment}/records/{record_id}.md"
-    record_bytes = (repo_root / record).read_bytes()
-    record_text = record_bytes.decode("utf-8", errors="replace")
-    manifest = f"manifests/artifacts/{control_experiment}-{record_id}.manifest.json"
-    return {
-        "provenance": {
-            "role": "negative_control",
-            "for": experiment,
-            "experiment": control_experiment,
-            "defects": dict(tb.params),
-            "description": tb.description,
-            "record_id": record_id,
-            "record": record,
-            "record_sha256": hashlib.sha256(record_bytes).hexdigest(),
-            "manifest": manifest,
-            "manifest_sha256": hashlib.sha256((repo_root / manifest).read_bytes()).hexdigest(),
-            "fleet_jobs": list(dict.fromkeys(_FLEET_JOB_RE.findall(record_text))),
-            "seed": mc["seed_base"],
-            "rng": _rng_text(mc["seed_base"], record_id),
-            "draws_per_population": n,
-            "common_random_numbers": False,
-            "corner_matrix": [f"{bp['label']}: {_corner(bp)}" for bp in mc["binding_points"]],
-        },
-        "measurements": measurements,
-    }
+    """Extract measurements only from verified manifest objects for this run."""
+    run = _read_control_run(experiment, repo_root)
+    prov = run.provenance
+    if corners_dir is None:
+        corners_dir = run.tb.experiment_dir / "corners"
+    logs = evidence_store.verified_log_bytes(
+        repo_root, prov["experiment"], prov["record_id"], run.logs, corners_dir / prov["record_id"],
+    )
+    points = ((Path(name).stem, runner.parse_measurements(data.decode("utf-8"))) for name, data in logs)
+    loaded = montecarlo.group_samples(run.tb, points)
+    values = by_measurement(loaded, CAMPAIGNS[experiment]["rows"])
+    return {"provenance": prov, "measurements": _control_measurements(run, values)}
 
 
 def load_control_set(experiment: str, *, repo_root: Path = REPO_ROOT) -> dict:
-    """The committed control sample set, checked against the record it cites.
-
-    What a plain clone can verify without the broker: the document is the
-    control ``CONTROLS`` names, the record and the artifact manifest it was
-    built from are still the committed bytes, the fleet jobs it lists are the
-    record's own, and every measurement accounts for all N draws of its
-    binding point.
-    """
-    path = control_path(experiment)
+    """Verify the committed control against the append-only record, offline."""
+    path = control_path(experiment, repo_root)
     doc = json.loads(path.read_text())
-    prov = doc["provenance"]
-    cfg = CONTROLS[experiment]
-    if prov.get("role") != "negative_control" or prov.get("for") != experiment:
-        raise ValueError(f"{path.name} is not a negative control for {experiment}")
-    if (prov.get("experiment"), prov.get("record_id")) != (cfg["experiment"], cfg["record_id"]):
-        raise ValueError(f"{path.name} describes {prov.get('experiment')!r} record "
-                         f"{prov.get('record_id')!r}, not {cfg['experiment']} record {cfg['record_id']}")
-    for key in ("record", "manifest"):
-        source = repo_root / prov[key]
-        if hashlib.sha256(source.read_bytes()).hexdigest() != prov[f"{key}_sha256"]:
-            raise ValueError(f"{prov[key]} differs from the bytes {path.name} was built from")
-    record_text = (repo_root / prov["record"]).read_text()
-    jobs = list(dict.fromkeys(_FLEET_JOB_RE.findall(record_text)))
-    if not jobs or prov["fleet_jobs"] != jobs:
-        raise ValueError(f"{path.name}: fleet jobs differ from {prov['record']}")
-    n = int(prov["draws_per_population"])
-    for m in doc["measurements"]:
-        if len(m["samples"]) + m["errored"] + m["failed_unmeasurable"] != n:
-            raise ValueError(f"{m['name']}: samples + errored + failed_unmeasurable != N={n}")
+    run = _read_control_run(experiment, repo_root)
+    for key, value in run.provenance.items():
+        if doc["provenance"].get(key) != value:
+            raise ValueError(f"{path.name}: {key} differs from the recorded campaign")
+    values = {m["name"]: m["samples"] for m in doc["measurements"]}
+    if doc["measurements"] != _control_measurements(run, values):
+        raise ValueError(f"{path.name}: measurement rows or draw counts differ from the recorded campaign")
     return doc
 
 
@@ -251,8 +328,8 @@ def _negative_control(control: dict, measurement: dict, experiment: str) -> dict
     prov = control["provenance"]
     entry = {k: measurement[k] for k in ("samples", "errored", "failed_unmeasurable")}
     entry["description"] = (
-        f"known-bad variant of {experiment}: sim/{prov['experiment']}/ ({prov['description']}); "
-        f"record {prov['record_id']}, seed_base {prov['seed']}, defects {prov['defects']}"
+        f"Known-bad variant of {experiment} (sim/{prov['experiment']}/, record {prov['record_id']}, "
+        f"seed_base {prov['seed']}). {prov['description']}"
     )
     return entry
 
@@ -274,13 +351,11 @@ def build_sample_set(experiment: str) -> dict:
         for name, row in cfg["rows"].items():
             check = tb.checks[name]
             key = f"{name}@{bp['label']}"
-            if control[key]["limits"] != _limits(check) or control[key]["spec_row"] != row:
-                raise ValueError(f"{key}: the control's limits or spec row differ from the nominal's")
             measurements.append(
                 {
                     "name": key,
                     "spec_row": row,
-                    "samples": samples[bp["label"]][name],
+                    "samples": samples[key],
                     "limits": _limits(check),
                     "source_corners": [_corner(bp)],
                     "negative_control": _negative_control(control_set, control[key], experiment),
@@ -289,7 +364,7 @@ def build_sample_set(experiment: str) -> dict:
     return {
         "provenance": {
             "seed": mc["seed_base"],
-            "rng": _rng_text(mc["seed_base"], cfg["record_id"]),
+            "rng": _rng_text(cfg["record_id"]),
             "draws_per_population": mc["n"],
             "common_random_numbers": False,
             "corner_matrix": [f"{bp['label']}: {_corner(bp)}" for bp in mc["binding_points"]],
@@ -327,16 +402,18 @@ def main(argv: list[str] | None = None) -> int:
                         help="build the <experiment>-defect.samples.json documents from the control "
                              "records' raw logs (needs the artifact store) instead of the sample sets")
     args = parser.parse_args(argv)
-    rc = 0
-    for experiment in CAMPAIGNS:
-        if args.control:
-            path, text = control_path(experiment), render(build_control_set(experiment))
-            what = "python3 signoff/yield_samples.py --control"
-        else:
-            path, text = out_path(experiment), render(build_sample_set(experiment))
-            what = "signoff/yield_samples.py"
-        rc |= _write_or_check(path, text, args.check, what)
-    return rc
+    if args.control:
+        build, path_for = build_control_set, control_path
+        what = "python3 signoff/yield_samples.py --control"
+    else:
+        build, path_for = build_sample_set, out_path
+        what = "python3 signoff/yield_samples.py"
+    try:
+        documents = [(path_for(exp), render(build(exp))) for exp in CAMPAIGNS]
+    except (OSError, ValueError, evidence_store.EvidenceStoreError) as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 1
+    return max(_write_or_check(path, text, args.check, what) for path, text in documents)
 
 
 if __name__ == "__main__":
