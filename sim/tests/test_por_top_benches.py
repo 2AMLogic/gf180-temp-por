@@ -21,6 +21,7 @@ SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
 from build_tb import FRAGMENTS  # noqa: E402
+from harness import testbench  # noqa: E402
 
 SIBLINGS = {
     "por-top-vth": "por-vth",
@@ -92,6 +93,10 @@ class SiblingTests(unittest.TestCase):
         paired = sibling / "testbench-floor"
         paired_manifest = json.loads((paired / "tb.json").read_text())
         self.assertEqual(paired_manifest, manifest("por-top-ramp-rate"))
+        for path in (paired, paired / "tb.json"):
+            tb = testbench.load(path)
+            self.assertEqual(tb.experiment, "por-ramp-rate")
+            self.assertEqual(tb.netlist_sha256, testbench.load(sibling).netlist_sha256)
         self.assertEqual((paired / paired_manifest["netlist"]).read_bytes(),
                          (sibling / "testbench" / manifest("por-ramp-rate")["netlist"]).read_bytes())
 

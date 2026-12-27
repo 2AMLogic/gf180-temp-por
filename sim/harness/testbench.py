@@ -299,9 +299,14 @@ def load(directory: str | Path) -> Testbench:
     Accepts the experiment directory (``sim/<slug>/``), its ``testbench/``
     subdirectory, or the ``tb.json`` path itself.
     """
-    directory = Path(directory).resolve()
-    if directory.is_file() and directory.name == MANIFEST_NAME:
-        directory = directory.parent
+    path = Path(directory)
+    # A shared tb.json describes the DUT in the directory the caller selected.
+    # Resolving the file first would switch experiments for a symlinked manifest.
+    if path.is_file():
+        manifest = path if path.name == MANIFEST_NAME else path.resolve()
+        if manifest.name == MANIFEST_NAME:
+            path = manifest.parent
+    directory = path.resolve()
     if (directory / TESTBENCH_DIRNAME / MANIFEST_NAME).is_file():
         directory = directory / TESTBENCH_DIRNAME
     manifest_path = directory / MANIFEST_NAME
