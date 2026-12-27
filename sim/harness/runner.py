@@ -340,6 +340,11 @@ def parse_measurements(text: str) -> dict[str, float]:
     return found
 
 
+def missing_measurements(tb: Testbench, measurements: dict[str, float]) -> list[str]:
+    """Required measurements absent from a draw, in testbench order."""
+    return [name for name in tb.measure if name not in measurements]
+
+
 class RawLogs(NamedTuple):
     """A record's raw logs: which of the two kinds they are, and the path a
     record citing them names.
@@ -1324,7 +1329,7 @@ def run_point_prepared(
     log_path.write_text(output)
 
     measurements = parse_measurements(output)
-    missing = [name for name in tb.measure if name not in measurements]
+    missing = missing_measurements(tb, measurements)
 
     if missing:
         errors = "; ".join(_ERROR_RE.findall(output)[:3])
@@ -1631,7 +1636,7 @@ def _unit_result(tb: Testbench, point, out: klt_batch.UnitOutcome, *, stepped: b
             if value is not None and bare not in measurements and vname in {
                     n for n, _, _ in out.unit.measurements}:
                 measurements[bare] = value
-    missing = [name for name in tb.measure if name not in measurements]
+    missing = missing_measurements(tb, measurements)
     base = dict(point=point, measurements=measurements, seconds=out.seconds,
                 deck=deck_name, log=out.log_path.name)
     if missing:

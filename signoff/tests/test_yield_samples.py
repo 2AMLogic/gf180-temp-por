@@ -23,9 +23,10 @@ REPO_ROOT = SIGNOFF_DIR.parent
 sys.path.insert(0, str(SIGNOFF_DIR))
 
 import yield_samples as ys  # noqa: E402
+from harness import klt_batch, mc_report  # noqa: E402
 
 sys.path.insert(0, str(REPO_ROOT / "sim" / "tests"))
-from testutil import stored_manifest  # noqa: E402
+from testutil import fake_pdk, published, stored_manifest  # noqa: E402
 
 
 class SampleSetTest(unittest.TestCase):
@@ -163,14 +164,21 @@ class ControlExtractionTest(unittest.TestCase):
     #: a die whose 25 C reading and binding-temperature reading give a
     #: POSITIVE trimmed curvature, so the half-LSB allowance adds.
     NOMINAL_VALUES = {"vptat25_v": 1.3, "vptattgt_v": 1.75, "vtktgt_k": 398.15,
-                      "aoffstgt_uv": 10.0, "dvbetgt_mv": 60.0}
+                      "aoffstgt_uv": 10.0, "dvbetgt_mv": 60.0, "terr_untrim_c": 5.0}
+    POR_VALUES = {"vpor_rise_v": 2.75, "vpor_fall_v": 2.45, "v_hys_mv": 300.0,
+                  "rise_chatter_mv": 0.0, "fall_chatter_mv": 0.0,
+                  "comp_offs_rise_mv": 6.0, "comp_offs_fall_mv": 5.0}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-        self.control = "temp-accuracy-mc-defect"
-        self.experiment = "temp-accuracy-mc"
         self.addCleanup(self.tmp.cleanup)
+        self.enter_patch(mock.patch.dict(os.environ, {ys.evidence_store.BROKER_ENV: ""}))
+        self.prepare_campaign("temp-accuracy-mc", self.NOMINAL_VALUES, "aoffstgt_uv", n=8, missing_logs=1)
+
+    def prepare_campaign(self, experiment, values, missing_measurement, *, n, missing_logs=0):
+        self.root = Path(self.tmp.name) / f"{experiment}-{n}"
+        self.experiment = experiment
+        self.control = ys.CONTROLS[experiment]["experiment"]
         for slug in (self.experiment, self.control):
             relative = Path("sim") / slug / "testbench"
             shutil.copytree(REPO_ROOT / relative, self.root / relative)
@@ -178,43 +186,49 @@ class ControlExtractionTest(unittest.TestCase):
         (self.root / nominal_record).parent.mkdir()
         shutil.copyfile(REPO_ROOT / nominal_record, self.root / nominal_record)
         self.enter_patch(mock.patch.dict(ys.CONTROLS[self.experiment], {"record_id": self.RECORD}))
-        self.enter_patch(mock.patch.dict(os.environ, {ys.evidence_store.BROKER_ENV: ""}))
 
         tb = ys.testbench.load(self.root / "sim" / self.control)
         self.corners = tb.experiment_dir / "corners" / self.RECORD
         self.corners.mkdir(parents=True)
+        seed = 40123456  # run_mc.py override of the bench's default
+        binding_points = ys.montecarlo.load_binding_points(tb)
+        points = ys.montecarlo.build_mc_grid(binding_points, n, seed, enforce_min=False)
         logs = {}
-        rows = []
-        for bp in ys.montecarlo.load_binding_points(tb):
-            for sample in range(7):  # of 8 draws, the last never produced a log
-                values = dict(self.NOMINAL_VALUES, terr_untrim_c=5.0 + sample)
-                if sample == 6:
-                    values = {"vptattgt_v": 1.75}  # returned without a usable measurement
-                name = f"{bp.label}_{bp.corner.name}_{bp.temp_c:g}c_{bp.vdd:.2f}v_s{sample:04d}.log"
-                logs[name] = _log(values) + "tail\n"
-                (self.corners / name).write_text(logs[name])
-            rows.extend([
-                f"  | `{bp.label}` | `terr_untrim_c` | 6 | 7.5 | 1.87083 | 1.88751 | 13.1125 | min=-3, max=3 | 0.00% | FAIL |",
-                f"  | `{bp.label}` | `terr_trim_c` | 6 | 3.68813 | 0 | 3.68813 | 3.68813 | min=-1.5, max=1.5 | 0.00% | FAIL |",
-            ])
+        results = []
+        first_missing_log = n - missing_logs
+        for point in points:
+            path = self.corners / f"{point.corner_id}.log"
+            unit = klt_batch.DeckUnit(point.corner_id, point.label, "* fixture", path)
+            if point.sample >= first_missing_log:
+                outcome = klt_batch.UnitOutcome(unit, "error")
+            else:
+                readings = dict(values)
+                if point.sample == first_missing_log - 1:
+                    del readings[missing_measurement]  # other signoff readings survive
+                logs[path.name] = _log(readings)
+                path.write_text(logs[path.name])
+                outcome = klt_batch.UnitOutcome(unit, "ok", log_path=path)
+            results.append(ys.runner._unit_result(tb, point, outcome, stepped=False))
 
         rel = ys.evidence_store.manifest_relpath(self.control, self.RECORD)
         self.manifest = self.root / rel
         self.manifest.parent.mkdir(parents=True)
         self.manifest.write_text(stored_manifest(self.control, self.RECORD, logs))
+
+        derived = ys.montecarlo.apply_derive_hook(tb, results)
+        summary = ys.montecarlo.summarize_mc(results, [*tb.measure, *derived], tb.checks)
+        pdk = fake_pdk(self.root / "gf180mcuD")
+        record = mc_report.build_mc_record(
+            tb=tb, pdk=pdk, binding_points=binding_points, points=points, results=results,
+            summary=summary, ngspice="ngspice-fixture", repo_root=self.root, record_id=self.RECORD,
+            started_utc="2099-01-01T00:00:00+00:00", wall_seconds=0,
+            n_per_point=n, seed_base=seed, derived_measures=derived,
+            git={"dirty": False, "commit": "cafe123", "branch": "fixture"},
+            batch={"jobs": [{"job_id": "klt-sim-abc012"}, {"job_id": "klt-sim-def012"}]},
+        )
         self.record = tb.experiment_dir / "records" / f"{self.RECORD}.md"
         self.record.parent.mkdir()
-        self.record.write_text("\n".join([
-            f"# Record {self.RECORD}",
-            "N=8 independent samples per binding point, `.option seed=<40123456 + binding_index*100000 + sample>`",
-            *rows,
-            f"  - Artifact manifest: `{rel}`",
-            "- PDK: gf180mcuD @ open_pdks `f6eeac7d`",
-            "- `klt-sim-abc012`: not_comparable (runner_hash_unavailable)",
-            "- `klt-sim-def012`: not_comparable (runner_hash_unavailable)",
-            f"- Testbench netlist sha256: `{tb.netlist_sha256}`",
-            f"- Manifest sha256: `{tb.manifest_sha256}`",
-        ]))
+        self.record.write_text(mc_report.render_mc_record(published(record, self.control), self.control))
 
     def enter_patch(self, patch):
         patch.start()
@@ -237,6 +251,17 @@ class ControlExtractionTest(unittest.TestCase):
         self.assertGreater(curvature, 0)
         self.assertAlmostEqual(trimmed["samples"][0], curvature + ys.montecarlo.TRIM_LSB_FRAC / 2 * t_k)
         self.assertNotIn("vptat25_v", by_name)
+
+    def test_partial_draw_is_unmeasurable_for_every_row(self):
+        for experiment, values, missing_measurement in (
+            ("temp-accuracy-mc", self.NOMINAL_VALUES, "aoffstgt_uv"),
+            ("por-threshold-mc", self.POR_VALUES, "vpor_fall_v"),
+        ):
+            with self.subTest(experiment=experiment):
+                self.prepare_campaign(experiment, values, missing_measurement, n=500)
+                for m in self.extract()["measurements"]:
+                    self.assertEqual((len(m["samples"]), m["errored"], m["failed_unmeasurable"]),
+                                     (499, 0, 1), m["name"])
 
     def test_provenance_names_record_manifest_and_fleet_jobs(self):
         prov = self.extract()["provenance"]

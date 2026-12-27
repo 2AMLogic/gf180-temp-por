@@ -303,7 +303,12 @@ def build_control_set(experiment: str, *, corners_dir: Path | None = None,
         repo_root, prov["experiment"], prov["record_id"], run.logs, corners_dir / prov["record_id"],
     )
     points = ((Path(name).stem, runner.parse_measurements(data.decode("utf-8"))) for name, data in logs)
-    loaded = montecarlo.group_samples(run.tb, points)
+    # The live runner excludes an incomplete draw from every row before deriving
+    # additional measurements. Its verified log still counts in run.returned.
+    measured_points = (
+        (stem, values) for stem, values in points if not runner.missing_measurements(run.tb, values)
+    )
+    loaded = montecarlo.group_samples(run.tb, measured_points)
     values = by_measurement(loaded, CAMPAIGNS[experiment]["rows"])
     return {"provenance": prov, "measurements": _control_measurements(run, values)}
 
