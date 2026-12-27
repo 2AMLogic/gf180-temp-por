@@ -84,6 +84,7 @@ def ngspice_version() -> str:
 # `omp_set_num_threads()` itself, overriding the environment. The only lever
 # is `set num_threads=1` in a `.spiceinit` ngspice reads at startup.
 SPICEINIT_NAME = ".spiceinit"
+THREAD_SETTING = "set num_threads=1"
 
 
 def spiceinit_text(home_spiceinit: Path | None = None) -> str:
@@ -118,7 +119,7 @@ def spiceinit_text(home_spiceinit: Path | None = None) -> str:
     lines += [
         "* ---- #216: nested OpenMP parallelism fights this harness's own -----",
         "* ---- process-level `-j` parallelism; force ngspice single-threaded -",
-        "set num_threads=1",
+        THREAD_SETTING,
     ]
     return "\n".join(lines) + "\n"
 
@@ -783,9 +784,7 @@ def run_decks(
     partial measurement map -- carrying what did come back (``results``) and
     what did not (``failed``, ``failed_jobs``), so the caller can resubmit
     the failed decks alone. The fleet gate is ``klt_batch.run_units``'s own:
-    a runner or PDK mismatch halts every later request on ``batch``. In
-    batch-set mode each call carries at most ``min(workers, batch.max_in_flight)``
-    requests. Their reports are checked before the next call.
+    a runner or PDK mismatch halts every later request on ``batch``.
 
     Shared home for the per-experiment "run a list of named decks in a thread
     pool and key the measurements by deck name" loop that used to be
@@ -841,8 +840,8 @@ def _run_control_batch(
 ) -> list[klt_batch.UnitOutcome]:
     """Translate the control decks, run them and publish their per-deck evidence.
 
-    Single-deck callers keep their explicit timeout and original batch-set
-    settings. Packed calls bound each request and the number in flight.
+    Single-deck callers keep their explicit timeout. Packed calls also bound
+    each request by the fleet's whole-job ceiling.
     """
     deck_dir = control_dir / "decks"
     log_dir = control_dir / "logs"
@@ -865,7 +864,6 @@ def _run_control_batch(
         outcomes = klt_batch.run_units(
             units, batch, tolerate_absent=True, jobs=workers,
             max_job_seconds=klt_batch.DEFAULT_MAX_JOB_SECONDS if packed else None,
-            limit_batch_set_to_jobs=packed,
             # A group copy such as klt-a+1.report.json could overwrite the
             # per-deck report of a previously accepted deck during a subset retry.
             copy_group_evidence=batch.evidence_dir is None or batch.evidence_dir.resolve() != log_dir.resolve(),
@@ -1003,7 +1001,7 @@ def replay_decks(
                 group = klt_batch.replay_group(members, report, batch, tolerate_absent=tolerate_absent)
                 stage_matches = (
                     retained(stage / "report.json") == report_bytes
-                    and retained(stage / "body.spice") == klt_batch._staged_body(members[0].body, stage).encode()
+                    and retained(stage / "body.spice") == klt_batch.staged_body(members[0].body, stage).encode()
                 )
                 for out in group:
                     paths = evidence[out.unit.key]
@@ -1439,6 +1437,7 @@ def _batch_units(
     log_dir: Path,
     specs: tuple[klt_batch.MeasurementSpec, ...],
     strict: bool,
+    init: tuple[str, ...] | None = None,
 ) -> tuple[list["klt_batch.BatchUnit"], dict[str, int], list[tuple[int, PointResult]]]:
     """Compose each point's deck and take it apart into a ``BatchUnit``.
 
@@ -1453,7 +1452,8 @@ def _batch_units(
     an ``error`` result: a request set is all-or-nothing, so a point is never
     quietly missing from it.
     """
-    init = klt_batch.compat_init_lines()
+    if init is None:
+        init = klt_batch.compat_init_lines()
     index_of: dict[str, int] = {}
     units: list[klt_batch.BatchUnit] = []
     failed: list[tuple[int, PointResult]] = []
@@ -1508,6 +1508,28 @@ def stage_batch_grid(
         batch_measurement_specs(tb), strict=True,
     )
     return klt_batch.stage_requests(units, batch)
+
+
+def stage_batch_envelope(
+    tb: Testbench,
+    pdk: Pdk,
+    points: list,
+    workdir: Path,
+    batch: "klt_batch.BatchConfig",
+    name: str,
+    timeout_s: int = DEFAULT_TIMEOUT_S,
+    *,
+    init: tuple[str, ...] | None = None,
+) -> "klt_batch.StagedRequest":
+    """Stage one request over the whole grid. For replay, ``init`` supplies
+    the submitting host's ngspice setup in place of its local .spiceinit.
+    """
+    workdir.mkdir(parents=True, exist_ok=True)
+    units, _, _ = _batch_units(
+        tb, pdk, points, workdir, compose_deck, ("vdd_val",), timeout_s, workdir,
+        batch_measurement_specs(tb), strict=True, init=init,
+    )
+    return klt_batch.stage_envelope(units, batch, name)
 
 
 def _result_sink(

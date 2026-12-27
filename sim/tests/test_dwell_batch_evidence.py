@@ -19,23 +19,21 @@ CONTROL = Path("sim/por-output-chain-deglitch/control")
 RECORD = REPO / CONTROL / "batch-20261221-074305-11167b1"
 TT = "d_schematic__stress__tt_27c_3.30v"
 FF = "d_schematic__stress__ff_27c_3.30v"
+COLD = "d_schematic__stress__tt_-40c_3.30v"
 
-with mock.patch.object(sys, "argv", ["driver", str(REPO), str(RECORD), "--"]), \
-     mock.patch.object(sys, "path", [str(RECORD / "tools"), *sys.path]):
+with mock.patch.object(sys, "path", [str(RECORD / "tools"), str(REPO / CONTROL), *sys.path]):
     import compare_dwell
     import cross_check_runs
     import dwell_evidence
-    import grid_driver
     import package_evidence
-    import resume_driver
+    import run_dwell_sweep as sweep
 
 
 class DwellEvidenceTests(BatchTestCase):
     def setUp(self):
         super().setUp()
         for obj, attr, value in ((sys, "path", sys.path.copy()),
-                                 (grid_driver.sweep, "CONTROL_DIR", self.control),
-                                 (grid_driver, "OUT", self.root), (resume_driver, "OUT", self.root),
+                                 (sweep, "CONTROL_DIR", self.control),
                                  (tempfile, "tempdir", str(self.root))):
             patch = mock.patch.object(obj, attr, value)
             patch.start()
@@ -80,65 +78,101 @@ class DwellEvidenceTests(BatchTestCase):
 
     def submit(self, jobs):
         cfg = klt_batch.BatchConfig(self.pdk, self.batch_dir)
-        units = [grid_driver.unit_for(name, text, cfg) for name, text in jobs]
+        units = [klt_batch.translate_deck(
+            text, key=name, log_path=sweep.CONTROL_DIR / "logs" / f"{name}.log",
+            pdk=cfg.pdk, deck_dir=sweep.CONTROL_DIR / "decks",
+            extra_init=klt_batch.compat_init_lines(), timeout_s=sweep.BATCH_DECK_TIMEOUT_S)
+            for name, text in jobs]
         return klt_batch.run_units(units, cfg, tolerate_absent=True)
 
-    def check_restart(self, packed, mismatch):
-        jobs = self.jobs if packed else self.jobs[:1]
+    def run_shipped(self, jobs, cfg):
+        """The shipped `run_all` writing its event ledger, as `--events` runs
+        it. Every call's rows accumulate in one ledger, which is what the
+        readers make of several `--events` files."""
+        with self.events.open("a") as ledger:
+            return sweep.run_all(jobs, 1, "batch", cfg, events=ledger)
+
+    def check_condemned(self, packed, mismatch):
+        """A report the fleet gate condemns (a runner, or a PDK, that is not
+        this host's) is never a result. The shipped run halts on it: nothing
+        of it is accepted, no stale local log is left in place of a fleet log,
+        and the request after it is not submitted, nor is anything on a rerun
+        with the same config. The fleet then matches again, and reading the
+        run back still refuses it on the retained report."""
         if mismatch is klt_batch.BatchRunnerMismatch:
             self.mode("mismatch")
+            why = "runner_compatibility='mismatch'"
         else:
             os.environ["FAKE_KLT_RUNNER_MODELS_SHA"] = "1" * 64
-        self.assertTrue(all(not out.ok for out in self.submit(jobs)))
-        stage = self.batch_dir / (TT + "+1" if packed else TT)
-        self.assertTrue((stage / "report.json").is_file())
-        if packed:
-            self.assertFalse((self.batch_dir / TT).exists())
-            for name, _ in jobs:
-                dest = self.control / "logs" / f"{name}.log"
-                dest.parent.mkdir(exist_ok=True)
-                dest.write_text("stale baseline")
-        else:
-            self.assertFalse((self.control / "logs" / f"{TT}.log").exists())
+            why = "1" * 64
+        condemned = self.jobs if packed else self.jobs[:1]
+        later = (COLD, self.deck(FILE_SCOPE_DECK).replace(".temp 27.0", ".temp -40.0"))
+        jobs = [*condemned, later]
+        logs = self.control / "logs"
+        logs.mkdir(exist_ok=True)
+        for name, _ in jobs:
+            (logs / f"{name}.log").write_text("stale baseline")
+        cfg = klt_batch.BatchConfig(self.pdk, self.batch_dir)
+        with self.assertRaises(sweep.runner.DecksFailed) as caught:
+            self.run_shipped(jobs, cfg)
+        failed = caught.exception.failed
+        self.assertEqual((caught.exception.results, list(failed)), ({}, [name for name, _ in jobs]))
+        self.assertEqual(len(self.calls()), 1)  # one worker: the request after the condemned one never left
+        for name, _ in condemned:
+            self.assertIn(why, failed[name])
+            self.assertTrue((logs / f"klt-{name}.report.json").is_file())
+        self.assertTrue(failed[COLD].startswith("not submitted:"), failed[COLD])
+        self.assertFalse((logs / f"klt-{COLD}.request.json").exists())
+        self.assertIn(why, caught.exception.halted)
+        for name, _ in jobs:
+            self.assertFalse((logs / f"{name}.log").exists())
+        rows = [json.loads(line) for line in self.events.read_text().splitlines()]
+        self.assertEqual({row["deck"]: row["event"] for row in rows}, {name: "failed" for name, _ in jobs})
+        self.assertIn(why, next(row["message"] for row in rows if row["deck"] == TT))
 
+        # The fleet matches again: every refusal from here on is the retained report's.
         self.mode("ok")
         os.environ["FAKE_KLT_RUNNER_MODELS_SHA"] = self.local_models_sha
-        for restart in (grid_driver.grouped_run_all, resume_driver.resumable_run_all):
-            with self.subTest(driver=restart.__name__):
-                cfg = klt_batch.BatchConfig(self.pdk, self.batch_dir)
-                before = self.calls()
-                # Put another deck first to exercise the concurrent resume preflight.
-                with self.assertRaises(mismatch):
-                    restart(self.jobs[::-1], 2, "batch", cfg)
-                self.assertTrue(cfg.halted)
-                self.assertEqual(self.calls(), before)
+        before = self.calls()
+        reader = klt_batch.BatchConfig(self.pdk, self.batch_dir)
+        with self.assertRaises(mismatch):
+            dwell_evidence.collect_evidence(self.control, dwell_evidence.read_events([self.events]), batch=reader)
+        self.assertIn(why, reader.halted)
+        with self.assertRaises(mismatch):
+            self.compare("fixture")
+        with self.assertRaises(sweep.runner.DecksFailed) as again:
+            self.run_shipped(caught.exception.failed_jobs, cfg)
+        self.assertEqual((again.exception.results, list(again.exception.failed)), ({}, list(failed)))
+        self.assertTrue(all(reason.startswith("not submitted:") for reason in again.exception.failed.values()),
+                        again.exception.failed)
+        self.assertEqual(self.calls(), before)
 
-    def test_packed_restart_runner_mismatch(self):
-        self.check_restart(True, klt_batch.BatchRunnerMismatch)
+    def test_packed_runner_mismatch_halts_the_run_and_the_readback(self):
+        self.check_condemned(True, klt_batch.BatchRunnerMismatch)
 
-    def test_packed_restart_pdk_mismatch(self):
-        self.check_restart(True, klt_batch.BatchPdkMismatch)
+    def test_packed_pdk_mismatch_halts_the_run_and_the_readback(self):
+        self.check_condemned(True, klt_batch.BatchPdkMismatch)
 
-    def test_single_restart_runner_mismatch_without_destination_log(self):
-        self.check_restart(False, klt_batch.BatchRunnerMismatch)
+    def test_single_runner_mismatch_halts_the_run_and_the_readback(self):
+        self.check_condemned(False, klt_batch.BatchRunnerMismatch)
 
-    def test_single_restart_pdk_mismatch_without_destination_log(self):
-        self.check_restart(False, klt_batch.BatchPdkMismatch)
+    def test_single_pdk_mismatch_halts_the_run_and_the_readback(self):
+        self.check_condemned(False, klt_batch.BatchPdkMismatch)
 
     def test_packed_corners_use_original_job_logs(self):
-        outcomes = self.submit(self.jobs)
-        self.assertTrue(all(out.ok for out in outcomes))
-        grid_driver.keep_per_deck(outcomes, grid_driver.stage_index())
-        events = {}
-        for out in outcomes:
-            out.log_path.write_text("old baseline")
-            events[out.unit.key] = [{"event": "reuse", "job": out.job_id}]
+        cfg = klt_batch.BatchConfig(self.pdk, self.batch_dir)
+        self.assertEqual(set(self.run_shipped(self.jobs, cfg)), {TT, FF})
+        events = dwell_evidence.read_events([self.events])
+        for name, _ in self.jobs:
+            (self.control / "logs" / f"{name}.log").write_text("old baseline")
         evidence = dwell_evidence.collect_evidence(self.control, events)
         logs = [evidence[name].raw_log for name, _ in self.jobs]
         self.assertEqual(len(set(logs)), 2)
         for log in logs:
             self.assertIn(b"t_trip = ", log.read_bytes())
-        events[FF] = [{"event": "accepted", "job": "other-job"}]
+        # Acceptance is the ledger's word, not the report's: FF rode the job
+        # and its corner passed, but no accepted row names FF on it.
+        events[FF] = [{"event": "failed", "job": events[TT][0]["job"]}]
         evidence = dwell_evidence.collect_evidence(self.control, events)
         self.assertIsNone(evidence[FF].raw_log)
         self.assertIsNotNone(evidence[TT].raw_log)
@@ -195,7 +229,6 @@ class DwellEvidenceTests(BatchTestCase):
         self.check_consumers(aborted=False)
 
     def check_shipped_ledger(self, failed_sibling):
-        sweep = grid_driver.sweep
         invoke = klt_batch.invoke_klt
 
         def packed_report(request, outdir, cfg, timeout_s):
@@ -246,7 +279,10 @@ class DwellEvidenceTests(BatchTestCase):
     def test_shipped_ledger_stages_only_the_accepted_packed_sibling(self):
         self.check_shipped_ledger(failed_sibling=True)
 
-    def test_mixed_group_retry_preserves_both_jobs_through_stage_and_restart(self):
+    def test_mixed_group_retry_preserves_both_jobs_through_stage(self):
+        """A packed request whose second corner fails is resubmitted for that
+        deck alone, as `DecksFailed.failed_jobs` says to. Each deck then reads
+        back as evidence of the job that carried it, through staging."""
         invoke = klt_batch.invoke_klt
 
         def mixed_report(request, outdir, cfg, timeout_s):
@@ -259,14 +295,15 @@ class DwellEvidenceTests(BatchTestCase):
             return report
 
         cfg = klt_batch.BatchConfig(self.pdk, self.batch_dir)
-        with mock.patch.object(klt_batch, "invoke_klt", mixed_report), \
-             mock.patch.object(grid_driver, "BACKOFF_S", 0), redirect_stdout(io.StringIO()):
-            result = grid_driver.grouped_run_all(self.jobs, 1, "batch", cfg)
-        self.assertEqual(set(result), {TT, FF})
+        with mock.patch.object(klt_batch, "invoke_klt", mixed_report), redirect_stdout(io.StringIO()):
+            with self.assertRaises(sweep.runner.DecksFailed) as caught:
+                self.run_shipped(self.jobs, cfg)
+            self.assertEqual((list(caught.exception.results), list(caught.exception.failed)), ([TT], [FF]))
+            self.assertEqual(list(self.run_shipped(caught.exception.failed_jobs, cfg)), [FF])
         self.assertEqual(len(self.calls()), 2)
         for name in (TT + "+1", FF):
             self.add_raw_files(self.batch_dir / name)
-        originals = dwell_evidence.collect_evidence(self.control)
+        originals = dwell_evidence.collect_evidence(self.control, dwell_evidence.read_events([self.events]))
         self.assertEqual({key: deck.request_dir for key, deck in originals.items()}, {TT: TT + "+1", FF: FF})
         self.assertEqual(self.compare("fixture"), 0)
         self.assertEqual(self.stage("fixture"), 0)
@@ -274,14 +311,6 @@ class DwellEvidenceTests(BatchTestCase):
         for name in (TT, FF):
             self.assertEqual((raw / "logs" / f"{name}.log").read_bytes(), originals[name].raw_log.read_bytes())
         self.assertEqual(len(json.loads((self.root / "staged-files.json").read_text())), 12)
-        # Old run directories have the original job outcomes in the ledger.
-        for legacy in (False, True):
-            if legacy:
-                for roster in self.batch_dir.glob("*/members.json"):
-                    roster.unlink()
-            with redirect_stdout(io.StringIO()):
-                self.assertEqual(grid_driver.grouped_run_all(self.jobs, 1, "batch", cfg), result)
-            self.assertEqual(len(self.calls()), 2)
 
     def test_partial_full_grid_keeps_measurements_and_ignores_baseline_tables(self):
         table = self.control / "dwell_results.md"

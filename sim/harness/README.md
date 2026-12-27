@@ -112,9 +112,9 @@ naming `sim/README.md` ratifies — and one raw log under
 Override any axis from the command line:
 
 ```bash
-python3 sim/run_corners.py smoke-bias --corner-set mos -j 4
-python3 sim/run_corners.py smoke-bias --corners tt res_ss --temps -40 125
-python3 sim/run_corners.py smoke-bias --supply 5.0 --supply-tol 0.10   # 5 V flavor
+python3 sim/run_corners.py smoke-bias --corner-set mos -j 4 --no-write
+python3 sim/run_corners.py smoke-bias --corners tt res_ss --temps -40 125 --no-write
+python3 sim/run_corners.py smoke-bias --supply 5.0 --supply-tol 0.10 --no-write   # 5 V flavor
 ```
 
 ### Job parallelism (`-j`/`--jobs`)
@@ -181,11 +181,12 @@ would otherwise silently blow through `--timeout` on every point.
 
 **Subsets need a reason.** `sim/README.md` requires every record's *Corner
 matrix run* field to be the full mandated matrix "unless the record states why
-a subset was used". The runner enforces that: if the grid you asked for is
-missing a mandated temperature, a mandated supply, or has fewer than three
-process corners, it refuses to write a record unless you supply
-`--subset-reason '<why>'` (which is copied verbatim into the record), or pass
-`--no-write` because you are only debugging.
+a subset was used". A full record covers every combination of the nine process
+corners (including the four passive corners), the mandated temperatures and supply
+rails, and any additional planes declared by the testbench. If a point is
+missing, give the reason with `--subset-reason '<why>'` to record the subset,
+or use `--no-write` for a debugging run. A submitted `--envelope` requires
+the exact full grid.
 
 ```bash
 # debugging: runs, records nothing
@@ -266,7 +267,8 @@ expect `"analyses": ["tran 10u 5m"]` plus reducing measure expressions there.
 
 | Key | Applies to | Meaning |
 |---|---|---|
-| `min` / `max` | every point | hard limit; failure names the offending corner-id |
+| `min` / `max` | every point | inclusive lower and upper limits |
+| `exclusive_max: true` | every point | requires the reading to be strictly below `max` |
 | `max_spread_pct` | the grid | `(max−min)/\|mean\|` must stay under the limit |
 | `min_spread_pct` | the grid | must *exceed* it — asserts the sweep really moved |
 
@@ -685,6 +687,9 @@ klt sim /tmp/por-vth-req/requests/<group>/<group>.json --dry-run --format json
   (`worst_case.corner_id`) and the true `min`/`max` extremes. A check with
   neither bound (a grid-level `max_spread_pct`) contributes no `limits` at
   all — an empty `limits` would read as "never fails".
+  For a strict ceiling (`exclusive_max: true`), the request's inclusive
+  `limits.max` is the largest representable float below the ceiling. This
+  preserves the strict comparison in klt versions with inclusive limits.
 * A measurement that substantiates a ratified spec row also carries
   `spec_row`, which klt consumes for row coverage. The row id is read from the
   **leading** `spec/target-spec.md#<row-id>` reference of the check's
@@ -715,8 +720,46 @@ out-of-bounds samples from the yield denominator entirely: a yield that reads
 100% by construction. The harness's own `checks` (`report.evaluate_checks`)
 remain the only grading of a fleet run; whether the fleet's grade should join
 them, and what a graded `fail` should then be recorded as, is the submit
-half's open decision (#388). The bounds stay on `--emit-request`: a request
-file states what the fleet would be asked to grade.
+half's open decision. The bounds stay on `--emit-request`: a request file
+states what the fleet would be asked to grade. (`--envelope`, below, is the
+one path that submits them.)
+
+### A committed, limit-graded report (`--envelope`)
+
+`python3 sim/run_corners.py <testbench> --envelope` runs the full PVT grid as
+**one** `klt sim` request on the batch fleet and keeps what came back under
+`sim/<testbench>/records/<record-id>-envelope/`:
+
+| File | Content |
+|------|---------|
+| `request.json` | the submitted request, with every ratified limit and `spec_row` |
+| `body.spice` | the deck body, including the submitting host's ngspice initialization for replay |
+| `report.json` | klt's report: per-corner values, `status` and `margin`, and per measurement `worst_case` (the binding corner) |
+
+```bash
+# dry run: build the request, submit nothing
+python3 sim/run_corners.py por-vth --envelope --emit-request /tmp/por-vth-env
+# submit (add --klt / --klt-pin as for any batch run)
+python3 sim/run_corners.py por-vth --envelope
+```
+
+* One request rather than one per temperature, so `worst_case` covers the whole
+  grid: `corners.temperature_c` lists the temperatures and
+  `corners.temperature_param` rebinds the deck's `.param temp_c`. A grid that is
+  not a full process x supply x temperature product, or whose decks differ in
+  anything else, is refused.
+* klt grades this report against the limits. The harness's own `checks` are not
+  re-evaluated, and no `.md` record is written.
+* A corner that misses a limit is a result: the report is kept and the command
+  exits 1. A refused submit, a runner or PDK mismatch, or a missing, errored or
+  valueless corner keeps nothing and exits 3. There is no local fallback.
+* By default, an envelope stages every coordinate of the full PVT matrix.
+  This includes all nine process corners, the ratified 2.97, 3.30 and
+  3.63 V rails, and any additional rails or temperatures in the manifest,
+  such as the 25 °C trim reference. Submission requires every coordinate
+  exactly once. Use axis overrides with a dry run to stage a subset.
+* The per-job ceiling warning klt prints is a serial worst case
+  (`timeout x units`), not a runtime estimate.
 
 Reuse `klt_batch.translate_deck()` / `run_units()` for other `run_deck*`
 callers rather than re-implementing request staging, and

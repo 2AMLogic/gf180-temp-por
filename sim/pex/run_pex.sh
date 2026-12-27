@@ -19,26 +19,28 @@ CELL=temp_por_top
 if [ "${1:-}" = "--cell" ]; then CELL="${2:?--cell needs a cell name}"; shift 2; fi
 # klt pex / klt lvs run at KLT_VERSION; the legs' `klt sim` runs at SIM_KLT_VERSION,
 # which must equal the batch fleet runner's build (a different client is refused
-# with batch_runner_version_mismatch).
+# with batch_runner_version_mismatch). The runner was re-baked at 0.10.0
+# (2026-12-15); re-probe with one request before moving either pin.
 KLT_VERSION="${KLT_VERSION:-0.8.0}"
-SIM_KLT_VERSION="${SIM_KLT_VERSION:-0.8.0}"
+SIM_KLT_VERSION="${SIM_KLT_VERSION:-0.10.0}"
 BACKEND="${PEX_BACKEND:-batch}"
 SLUGS=("$@")
 case "$CELL" in
-  temp_por_top)     DEFAULT_SLUGS=(por-vth por-brownout por-ramp-rate temp-accuracy-vt)
-                    PINS=VDD,VSS,PTAT,CTAT,RESETn ;;
-  temp_core)        DEFAULT_SLUGS=(temp-core-designer-check)
-                    PINS=VDD,VSS,IBIAS,EN,PTAT,CTAT ;;
-  por_output_chain) DEFAULT_SLUGS=(por-output-chain-pulse por-output-chain-floor)
-                    PINS=VDD,VSS,IBIAS,POR_RAW,RESETn ;;
+  temp_por_top)     DEFAULT_SLUGS=(por-vth por-brownout por-ramp-rate temp-accuracy-vt) ;;
+  temp_core)        DEFAULT_SLUGS=(temp-core-designer-check) ;;
+  por_output_chain) DEFAULT_SLUGS=(por-output-chain-pulse por-output-chain-floor) ;;
   *) echo "run_pex.sh: unknown cell $CELL" >&2; exit 2 ;;
 esac
 [ ${#SLUGS[@]} -gt 0 ] || SLUGS=("${DEFAULT_SLUGS[@]}")
+PINS="$(python3 sim/pex/measure.py --cell "$CELL" --print-pins)"
 STAGE=layout/reports/$CELL/pex-requests
 OUT=layout/reports/$CELL/pex.json
 SCRATCH="${PEX_SCRATCH:-/tmp/pex-$CELL}"
 KLTW="$SCRATCH/klt"
 mkdir -p "$SCRATCH"
+# a re-run on this host after a fleet refusal resumes from the requests that
+# already ran (sim/pex/measure.py); PEX_REPORT_CACHE= (empty) turns that off
+export PEX_REPORT_CACHE="${PEX_REPORT_CACHE-$SCRATCH/report-cache}"
 printf '#!/bin/sh\nexec uvx --from "klayout-tools==%s" klt "$@"\n' "$KLT_VERSION" > "$KLTW"
 chmod +x "$KLTW"
 SIMW="$SCRATCH/klt-sim"

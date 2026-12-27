@@ -76,9 +76,6 @@ jobs:
       - name: layout/tests (lvs_reference.py transform unit tests, no PDK/klt)
         run: python3 -m unittest discover -s layout/tests -t layout/tests
 
-      - name: signoff/tests (ERC freshness gate unit tests, no PDK/klt)
-        run: python3 -m unittest discover -s signoff/tests -t signoff/tests
-
       - name: scripts/tests (artifact-manifest check unit tests, no broker/klt)
         run: python3 -m unittest discover -s scripts/tests -t scripts/tests
 
@@ -100,6 +97,9 @@ jobs:
             echo "expected klt 0.9.1, got: $(klt --version)" >&2
             exit 1
           }
+
+      - name: signoff/tests (evidence gates and row coverage)
+        run: python3 -m unittest discover -s signoff/tests -t signoff/tests
 
       - name: layout/tests, again, with klayout (gated tests execute, not skip)
         if: matrix.python-version == '3.11'

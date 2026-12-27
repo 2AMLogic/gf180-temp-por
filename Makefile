@@ -21,7 +21,7 @@
 # Run from the repository root.
 
 .DEFAULT_GOAL := help
-.PHONY: help test check smoke characterize
+.PHONY: help test check smoke characterize native-drc
 
 help:
 	@echo "gf180-temp-por -- make targets:"
@@ -30,6 +30,7 @@ help:
 	@echo "  make check         evidence-rot gate + unit tests + environment/PDK check (headless, seconds; needs klt on PATH)"
 	@echo "  make smoke         fast end-to-end proof the toolchain works (seconds)"
 	@echo "  make characterize  full PVT/Monte-Carlo campaign -> sim/*/records/ (dozens of minutes, host-dependent)"
+	@echo "  make native-drc    PDK-native DRC on temp_por_top (needs klayout, uvx and the PDK)"
 	@echo ""
 	@echo "See README.md's 'Independent verification (Chipalooza)' section for"
 	@echo "prerequisites and what each target actually runs."
@@ -96,3 +97,10 @@ smoke:
 # already-recorded effort triggered by a layout change, not by this target).
 characterize:
 	python3 sim/characterize.py
+
+# The PDK's own gf180mcu.drc on the top cell (#845). Rewrites
+# layout/reports/temp_por_top/drc-native*.json and layout/native-drc-coverage.md;
+# findings are classified by hand in layout/native-drc-triage.md. Exit 0 means
+# the run completed with the expected rule set, not that the layout is clean.
+native-drc:
+	python3 layout/native_drc.py

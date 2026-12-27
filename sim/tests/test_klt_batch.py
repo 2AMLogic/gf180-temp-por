@@ -31,7 +31,7 @@ from harness.klt_batch import BatchConfig, BatchError  # noqa: E402
 from testutil import fake_pdk  # noqa: E402
 
 FAKE_KLT = r'''#!{python}
-import json, os, sys, time
+import hashlib, json, os, sys, time
 from pathlib import Path
 
 mode = os.environ.get("FAKE_KLT_MODE", "ok")
@@ -113,7 +113,6 @@ if "decks" in req:
     # A deck-list request (#767): klt composes and grades nothing, it runs
     # each deck verbatim and returns the engine's two streams per unit. The
     # fake "runs" a deck by printing what its `print m_<name>` lines ask for.
-    import hashlib
     unit_root = Path(args[args.index("-o") + 1])
     units = []
     for k, d in enumerate(req["decks"]):
@@ -273,7 +272,10 @@ if mode == "dup_corner":
     corners.append(dict(corners[0]))
 if mode == "extra_corner":
     extra = dict(corners[0]); extra["temperature_c"] = 999; corners.append(extra)
+body = (req_path.parent / req["netlist"]).read_bytes()
+digest = "0" * 64 if mode == "wrong_deck" else hashlib.sha256(body).hexdigest()
 print(json.dumps({"schema_version": 3, "status": "pass", "corner_count": len(corners),
+                   "provenance": {"input": {"content_hash": "sha256:" + digest}},
                    "environment": fleet_env(), "corners": corners}))
 '''
 
@@ -1916,12 +1918,9 @@ class CapacityWaitTests(BatchTestCase):
         self.assertNotIn("batch", req)
 
 
-class BatchSetTests(BatchTestCase):
-    """The ``klt sim --batch-set`` path of ``run_units`` (#440): which request
-    paths it submits, how long it bounds its own ``klt`` process, and how the
-    outcomes come back. Pinned when ``do_set`` stopped re-packing the fields
-    of the :class:`klt_batch.StagedRequest` objects ``_stage_group`` returns
-    into positional tuples and began reading them directly (#728)."""
+class ExcludedCornerBoundTests(BatchTestCase):
+    """The client bound on a sparse matrix request covers the cells
+    ``exclude`` carves back out: klt still polls for them."""
 
     TIMEOUT_S = 10     # every point's own deck timeout, so the bound is concrete
 
@@ -1943,11 +1942,38 @@ class BatchSetTests(BatchTestCase):
             ))
         return units
 
+    def test_subprocess_bound_counts_excluded_corners(self):
+        seen = []
+        real = klt_batch.subprocess.run
+
+        def spy(cmd, **kwargs):
+            if "sim" in cmd:
+                seen.append(kwargs.get("timeout"))
+            return real(cmd, **kwargs)
+
+        with mock.patch.object(klt_batch.subprocess, "run", spy):
+            outs = klt_batch.run_units(
+                self.matrix(), self.cfg(wait_for_capacity_s=42, client_slack_s=7),
+                tolerate_absent=True)
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        # three points plus the one sparse cell `exclude` carves back out, each
+        # at the deck's own timeout, plus klt's 1800 s + 120 s allowance
+        self.assertEqual(seen, [self.TIMEOUT_S * (3 + 1) + 1800 + 120 + 42 + 7])
+
+
+class BatchSetTests(BatchTestCase):
+    """The ``klt sim --batch-set`` path of ``run_decks`` (#440): which request
+    paths it submits, how long it bounds its own ``klt`` process, and how the
+    outcomes come back."""
+
+    TIMEOUT_S = 10
+
     def interleaved(self):
-        """The matrix points with an unrelated single-point deck between the
-        first two, so no request's members are contiguous in the input."""
-        a, b, c = self.matrix()
-        return [a, self.unit("solo", timeout_s=self.TIMEOUT_S), b, c]
+        """Two groups whose members are not contiguous in the input."""
+        return [klt_batch.DeckUnit(key=key, group=group, text=DeckListTests.DECK,
+                                   log_path=self.control / "logs" / f"{key}.log",
+                                   timeout_s=self.TIMEOUT_S)
+                for key, group in (("a0", "a"), ("b0", "b"), ("a1", "a"), ("a2", "a"))]
 
     def run_set(self, units, cfg, **kw):
         seen = []
@@ -1959,7 +1985,7 @@ class BatchSetTests(BatchTestCase):
             return real(cmd, **kwargs)
 
         with mock.patch.object(klt_batch.subprocess, "run", spy):
-            outs = klt_batch.run_units(units, cfg, tolerate_absent=True, **kw)
+            outs = klt_batch.run_decks(units, cfg, **kw)
         return outs, seen
 
     def test_submits_each_staged_request_path_in_group_order(self):
@@ -1968,26 +1994,21 @@ class BatchSetTests(BatchTestCase):
         ((cmd, _),) = seen
         args = cmd[cmd.index("--batch-set") + 1:]
         paths = [Path(p) for p in args[:args.index("--max-in-flight")]]
-        # Staged `named`: <stage>/<group>/<group>.json -- the matrix request
-        # first (its first point appears before `solo`), `solo` second.
+        # Staged `named`: <stage>/<group>/<group>.json, in first-appearance order.
         stage = self.root / "stage"
-        self.assertEqual(paths, [stage / "ss_2.97+2" / "ss_2.97+2.json",
-                                 stage / "solo" / "solo.json"])
+        self.assertEqual(paths, [stage / "a" / "a.json", stage / "b" / "b.json"])
         self.assertTrue(all(p.is_file() for p in paths))
 
-    def test_subprocess_bound_counts_exclusions_waves_capacity_wait_and_slack(self):
+    def test_subprocess_bound_counts_waves_capacity_wait_and_slack(self):
         cfg = self.cfg(batch_set=True, max_in_flight=1,
                        wait_for_capacity_s=42, client_slack_s=7)
         outs, seen = self.run_set(self.interleaved(), cfg)
         self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
         ((_, timeout),) = seen
-        # The longest member poll is the matrix request's: its three points
-        # plus the one sparse cell `exclude` carves back out (the solo
-        # request's single point is shorter), each at the deck's own timeout,
-        # plus klt's 1800 s + 120 s allowance. Two requests one in flight are
-        # two waves, each carrying its own capacity wait; the client slack is
-        # added once.
-        longest = self.TIMEOUT_S * (3 + 1) + 1800 + 120
+        # The longest member is group `a`: three units in series plus the
+        # fleet's slack. Two requests one in flight are two waves, each
+        # carrying its own capacity wait; the client slack is added once.
+        longest = self.TIMEOUT_S * 3 + klt_batch._JOB_SLACK_S
         self.assertEqual(timeout, longest * 2 + 42 * 2 + 7)
 
     def test_an_explicit_poll_timeout_replaces_the_derived_one(self):
@@ -2002,16 +2023,16 @@ class BatchSetTests(BatchTestCase):
         cfg = self.cfg(batch_set=True, evidence_dir=self.root / "evidence")
         seen = []
         outs, _ = self.run_set(self.interleaved(), cfg, on_outcome=seen.append)
-        keys = ["ss_2.97", "solo", "ss_3.63", "ff_2.97"]
+        keys = ["a0", "b0", "a1", "a2"]
         self.assertEqual([o.unit.key for o in outs], keys)
         self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
         self.assertEqual([Path(o.log_path).name for o in outs], [f"{k}.log" for k in keys])
         # One callback per unit, delivered request by request.
-        self.assertEqual([o.unit.key for o in seen], ["ss_2.97", "ss_3.63", "ff_2.97", "solo"])
+        self.assertEqual([o.unit.key for o in seen], ["a0", "a1", "a2", "b0"])
         # One evidence pair per request, named after its group.
         self.assertEqual(sorted(p.name for p in (self.root / "evidence").iterdir()),
-                         ["klt-solo.report.json", "klt-solo.request.json",
-                          "klt-ss_2.97+2.report.json", "klt-ss_2.97+2.request.json"])
+                         ["klt-a.report.json", "klt-a.request.json",
+                          "klt-b.report.json", "klt-b.request.json"])
         self.assertNoLocalNgspice()
 
 
@@ -2437,6 +2458,115 @@ class SpecLimitRequestTests(BatchTestCase):
             (staged,) = klt_batch.stage_requests([self.unit()], self.cfg())
         self.assertTrue(staged.path.is_file())
         self.assertNoLocalNgspice()
+
+
+class EnvelopeTests(BatchTestCase):
+    """``run_corners.py <exp> --envelope`` (#388): the whole grid, one request."""
+
+    def setUp(self):
+        super().setUp()
+        self.out = self.root / "emit"
+        self.tb = self.root / "tb" / "testbench"
+        self.tb.mkdir(parents=True)
+        (self.tb / "x.spice").write_text("v1 out 0 dc {vdd_val}\nr1 out 0 1k\n")
+        (self.tb / "tb.json").write_text(json.dumps({
+            "name": "x", "netlist": "x.spice", "corners": ["tt", "ss"],
+            "temperatures_c": [-40, 125], "analyses": ["tran 1e-6 1e-3"],
+            "measure": {"vout": "v(out)", "iq": "-i(v1)", "ratio": "v(out)/3.3"},
+            "checks": CHECKS,
+        }))
+        self.records = self.root / "tb" / "records"
+
+    def envelope(self, *extra):
+        args = cli.build_parser().parse_args([str(self.tb), "--envelope", *extra])
+        with mock.patch.object(cli, "find_pdk", return_value=self.pdk), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            code = cli.cmd_envelope(args)
+        self.assertNoLocalNgspice()
+        return code, err.getvalue()
+
+    def test_dry_run_builds_one_graded_request_and_submits_nothing(self):
+        code, _ = self.envelope("--emit-request", str(self.out))
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertEqual(self.calls(), [])
+        path, = self.out.glob("requests/*/request.json")
+        request = json.loads(path.read_text())
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        body = path.with_name("body.spice").read_text()
+        self.assertEqual(body.splitlines()[1], f"* envelope request sha256: {digest}")
+        corners = request["corners"]
+        self.assertEqual(corners["temperature_c"], [-40.0, 27.0, 125.0])
+        self.assertEqual(corners["temperature_param"], "temp_c")
+        self.assertEqual(
+            len(corners["process"]) * len(corners["params"]["vdd_val"])
+            * len(corners["temperature_c"]), 81)
+        self.assertNotIn("exclude", request)
+        self.assertEqual(specs_of(request)["m_vout"],
+                         ({"min": 1.0, "max": 2.0}, "por-vth-rise"))
+
+    def test_a_submitted_envelope_is_kept_even_when_a_limit_is_missed(self):
+        # The fake runner reports status "pass"; a "fail" corner is a result too.
+        os.environ["FAKE_KLT_CORNER_PATCH"] = json.dumps({"status": "fail"})
+        code, _ = self.envelope()
+        self.assertEqual(code, cli.EXIT_CHECK_FAILED)
+        kept, = self.records.iterdir()
+        self.assertEqual(sorted(p.name for p in kept.iterdir()),
+                         ["body.spice", "report.json", "request.json"])
+
+    def test_a_refused_or_broken_submit_leaves_no_evidence(self):
+        for mode in ("failed_corner", "drop_corner", "dup_corner", "no_remote", "mismatch", "wrong_deck"):
+            with self.subTest(mode=mode):
+                self.mode(mode)
+                code, err = self.envelope()
+                self.assertEqual(code, cli.EXIT_ENVIRONMENT, err)
+                self.assertEqual(list(self.records.glob("*")), [])
+
+    def test_envelope_input_rejects_a_replacement_request_with_the_same_deck(self):
+        code, _ = self.envelope("--emit-request", str(self.out))
+        self.assertEqual(code, cli.EXIT_OK)
+        path, = self.out.glob("requests/*/request.json")
+        body = path.with_name("body.spice").read_bytes()
+        report = {"provenance": {"input": {"content_hash": "sha256:" + hashlib.sha256(body).hexdigest()}}}
+        klt_batch.check_envelope_input(report, body, path.read_bytes())
+        request = json.loads(path.read_bytes())
+        request["measurements"][0]["expr"] = "v(out)*2"
+        with self.assertRaisesRegex(klt_batch.BatchResultError, "executed request.json digest"):
+            klt_batch.check_envelope_input(report, body, json.dumps(request).encode())
+
+    def test_a_subset_grid_is_not_recorded(self):
+        code, _ = self.envelope("--corner-set", "mos")
+        self.assertEqual(code, cli.EXIT_ENVIRONMENT)
+        self.assertEqual(self.calls(), [])
+
+    def test_changed_nominal_adds_to_the_ratified_rails(self):
+        manifest = self.tb / "tb.json"
+        tb = json.loads(manifest.read_bytes())
+        tb.update(nominal_supply_v=3.0, corners=["full"], temperatures_c=[-40, 27, 125])
+        manifest.write_text(json.dumps(tb))
+
+        code, err = self.envelope("--supply", "3.0")
+        self.assertEqual(code, cli.EXIT_ENVIRONMENT)
+        self.assertIn("ff_-40c_2.97v", err)
+        self.assertEqual(self.calls(), [])
+
+        code, err = self.envelope("--emit-request", str(self.out))
+        self.assertEqual(code, cli.EXIT_OK, err)
+        path, = self.out.glob("requests/*/request.json")
+        request = json.loads(path.read_bytes())
+        self.assertEqual(request["corners"]["params"]["vdd_val"], [2.7, 2.97, 3.0, 3.3, 3.63])
+        self.assertEqual(self.calls(), [])
+
+    def test_a_sparse_or_uneven_grid_is_incompatible_not_truncated(self):
+        def unit(key, temp):
+            deck = FILE_SCOPE_DECK.replace(".temp 27.0", f".param temp_c={temp}\n.temp {temp}")
+            return klt_batch.translate_deck(
+                self.deck(deck.replace(".param vdd_val=3.3", f".param vdd_val={key}")),
+                key=f"{key}_{temp}", log_path=self.control / f"{key}_{temp}.log",
+                pdk=self.pdk, deck_dir=self.control / "decks", lift_params=("vdd_val",))
+        units = [unit("3.0", -40.0), unit("3.6", -40.0), unit("3.0", 125.0)]
+        with self.assertRaises(klt_batch.BatchIncompatible):
+            klt_batch.stage_envelope(units, self.cfg(), "e")
 
 
 class EmitRequestCliTests(BatchTestCase):
@@ -3159,8 +3289,7 @@ class PackedControlDeckTests(BatchTestCase):
         with self.assertRaises(runner.DecksFailed) as caught:
             runner.run_decks(jobs, self.control, 1, "batch", cfg, timeout_s=300)
         self.assertEqual(len(self.requests()), 1)
-        (cmd,) = self.calls()
-        self.assertEqual(cmd[cmd.index("--max-in-flight") + 1], "1")
+        self.assertNotIn("--batch-set", self.calls()[0])   # corner requests ignore it
         self.assertIn("mismatch", caught.exception.halted)
         self.assertEqual(caught.exception.results, {})
         for name in ("d_1", "d_2"):
@@ -3170,22 +3299,6 @@ class PackedControlDeckTests(BatchTestCase):
             runner.run_decks(jobs, self.control, 3, "batch", cfg)
         self.assertEqual(len(self.calls()), 1)
         self.assertEqual(cfg.max_in_flight, 4)
-
-    def test_successive_batch_sets_obey_both_concurrency_limits(self):
-        jobs = [(f"d_{i}", self.dwell(temp=i)) for i in range(5)]
-        for workers, fleet_limit in ((2, 4), (4, 2)):
-            with self.subTest(workers=workers, fleet_limit=fleet_limit):
-                before = len(self.calls())
-                cfg = self.cfg(batch_set=True, max_in_flight=fleet_limit)
-                results = runner.run_decks(jobs, self.control, workers, "batch", cfg, timeout_s=300)
-                self.assertEqual(list(results), [name for name, _ in jobs])
-                sizes = []
-                for cmd in self.calls()[before:]:
-                    limit = cmd.index("--max-in-flight")
-                    self.assertLessEqual(int(cmd[limit + 1]), 2)
-                    sizes.append(len(cmd[cmd.index("--batch-set") + 1:limit]))
-                self.assertEqual(sizes, [2, 2, 1])
-                self.assertEqual(len(cfg.provenance), 5)
 
     def test_a_deck_klt_cannot_express_aborts_before_anything_is_submitted(self):
         jobs = self.nine() + [("d_bad", "* x\n.control\nwrite x\n.endc\n.end\n")]

@@ -838,7 +838,8 @@ are geometrically identical — and extracts as the deck's `ppolyf_u_1k`
 class. `layout/lvs_reference.py`'s reference cards therefore compare each
 segment's *drawn* length against the deck's modelled 1000 ohm/sq, not the
 schematic's 3000 ohm/sq: a **documented, deliberate fidelity loss**, in the
-same spirit as the NMOS/PMOS body-net rewrites below. It is still a
+same spirit as the body-terminal rewrites `lvs_reference.py` used to make
+(see "Known deck limits" below). It is still a
 meaningful check for *this* divider specifically: all three segments are
 the same poly flavor and width, so the sheet-rho substitution is a common
 factor across all three — the check still proves each segment's drawn
@@ -1272,9 +1273,8 @@ were missing — `_draw_pmos_row_tie_posts`, the tile-row counterpart of
 `_tap_side_post`, and the PNP array's mirror-symmetric interior tap stripes — and no cell has
 carried a ceiling since: `_assert_tap_coverage` reads both at the limit, and
 `klt tap-distance` measures them at 17.2 µm and 14.0 µm. With real taps in every well, the LVS
-compare proves the tie *nets* too: `temp_core`'s wells both resolve
-(`resolved_wells`), so a strap that reached the wrong net is a topology
-mismatch, not a silent pass.
+compare proves the tie *nets* too: both of `temp_core`'s wells resolve, so a
+strap that reached the wrong net is a topology mismatch, not a silent pass.
 
 **What is drawn and how.** `XR1`/`XRISO`/`XRZ`/`XR2F`/`XR2T5..T0` (the `R2`
 gain ladder plus the isolation and zero resistors) are drawn as
@@ -1338,16 +1338,18 @@ resolve` reports never shipped) and then for #264, which routed the four
 already-drawn cards and so established the via stack this cap reuses. Both
 landed first; #259 is the geometry.
 
-Two deck-imposed rewrites apply to the folded-in passives, mirroring the ones
-`lvs_reference.py`'s module docstring already states for the MOS bodies: a
-`ppolyf_u` resistor's bulk terminal is rewritten to the deck's global
+Two deck-imposed rewrites *used to* apply to the folded-in passives, mirroring
+the ones `lvs_reference.py` once made for the MOS bodies: a
+`ppolyf_u` resistor's bulk terminal was rewritten to the deck's global
 substrate net (no drawn tap layer to derive anything else from), and a
-vertical bipolar's **collector** goes to that same global (the DRM's vertical
+vertical bipolar's **collector** went to that same global (the DRM's vertical
 device has no drawn collector layer — its collector *is* the substrate) while
-its **base** goes to the drawn Nwell's anonymous per-well net (the deck never
+its **base** went to the drawn Nwell's anonymous per-well net (the deck never
 joins `Nwell` to `Contact`, so the base ring's `VSS` tie is invisible to it).
-The schematic ties both to `VSS`; the layout does too, and no check in this
-flow proves it.
+Neither applies now: this cell's own taps resolve both (#312), every other
+cell's do too (#516, #532), and #839 deleted the fallback that rewrote them
+(see "Known deck limits" below). The schematic ties both to `VSS`, the drawn
+taps carry both to `VSS`, and the compare proves it.
 
 Recorded result (`layout/reports/temp_core/`):
 
@@ -1600,11 +1602,13 @@ retyped here: `lvs_reference.py` reads `L`/`W` out of
 the schematic. Change the schematic and the reference netlist goes stale, and
 `run_checks.sh` fails until it is regenerated.
 
-**#532 drew this cell's own body ties, and it joined
-`BODY_TIES_RESOLVED_CELLS` with them.** Through #515 it was the block's one
+**#532 drew this cell's own body ties.** Through #515 it was the block's one
 remaining anonymous-body cell — no substrate tap, no well tie, so `MENN`'s
 body rode the deck's synthetic `vsubs` global and `MENP`'s the anonymous well
-net. It now draws a p+ substrate tap strap below the NMOS comp and an n+ tie
+net. It was also the last cell the per-cell lists in `lvs_reference.py` had
+to be reminded of (#839 removed them; see
+[Known deck limits](#known-deck-limits--what-a-clean-lvs-here-does-not-prove)).
+It now draws a p+ substrate tap strap below the NMOS comp and an n+ tie
 strap above the PMOS comp, inside the Nwell extended to hold it, each
 contacted and strapped on Metal1 to the supply its row already carries — and
 `_assert_tap_coverage` checks both at build time. Both bodies now resolve to
@@ -1800,19 +1804,19 @@ filed upstream per this repo's friction protocol.
   [Adding a cell](#adding-a-cell-for-17--18)); `por_comparator` predates the fix
   and still declares `BIAS_OKB` as a port in its manifest, which remains
   correct for that cell as drawn.
-- **Body terminals are synthetic — except where a cell's own drawn taps now
-  resolve them, as of #312, and that is a per-cell fact, not a global one.**
+- **Body terminals are synthetic — except where a cell's own drawn taps
+  resolve them, which since #532 is every cell in this block.**
   At `klt 0.2.0` the deck drew no substrate/pwell tap layer at all, so NMOS
   bodies, BJT collectors and poly-resistor bulks always landed on a global
   `vsubs` net and `lvs_reference.py` rewrote the schematic's own body nodes to
   match, unconditionally, on every cell. `klt 0.6.0` resolves a *drawn* tap
   where one exists, and whether one exists is a fact about each cell's own
   layout, not about the device class — so #312 made the rewrite conditional,
-  declared explicitly per cell in `lvs_reference.BODY_TIES_RESOLVED_CELLS`
-  (the shared P+ substrate tie: NMOS body, BJT collector, resistor bulk) and
-  `lvs_reference.BJT_WELL_RESOLVED_CELLS` (the separate, local Nwell tie: BJT
-  base only). The two do not move together — see the per-cell table below —
-  and both are checked against the GDS actually committed, not assumed.
+  declared explicitly per cell: the shared P+ substrate tie (NMOS body, BJT
+  collector, resistor bulk) and the separate local Nwell tie (BJT base only).
+  #516 added a third, declared per well, for the pfet body. The three do not
+  move together — see the per-cell table below — and each is checked against
+  the GDS actually committed, not assumed.
 
   **#516 moved most of the table.** The taps were drawn geometry all along —
   guard rings, substrate straps, well tie straps — but they carried no
@@ -1830,15 +1834,32 @@ filed upstream per this repo's friction protocol.
   | `temp_core` (standalone or instanced) | **resolved** — draws its own taps (#93), joined below the whole NMOS row by 13 strap taps (#532) | **resolved** since #532 — one n+ tie strap per equal-depth run, `NW1`→`VDD`, `NW2`→`NT` | **resolved** — draws its own Nwell tap (#93) |
   | `temp_por_top` (the assembly) | **resolved for every instanced sub-cell** — each sub-cell now brings its own resolving tap (#516), and the seam ring covers the rest | **resolved everywhere** since #532 — every well in the assembly carries its own tie (`xbias`/`xpor`/`xcmp`'s two/`xtemp`'s two) | **resolved for `xbias` and `xtemp` both** |
 
-  The historical surprise that split `BODY_TIES_RESOLVED_CELLS` from
-  `BJT_WELL_RESOLVED_CELLS` in the first place is worth keeping on the
+  **The table is complete, so #839 removed the per-cell fallback.**
+  `lvs_reference.py` now declares every terminal — NMOS body, pfet body,
+  resistor bulk, BJT collector and base — as the node the schematic names,
+  and has no rewrite onto a synthetic net at all. The three declarations that
+  used to switch it (`BODY_TIES_RESOLVED_CELLS`,
+  `BJT_WELL_RESOLVED_CELLS` and each manifest's `resolved_wells`), and the
+  `resolve_body` parameter that threaded them through the builders, are gone;
+  `git log -S BODY_TIES_RESOLVED_CELLS` finds the old transform. While they
+  existed they listed the cells where the rewrite did *not* apply, so a new
+  cell got a rewritten — wrong, once it drew its taps — reference unless its
+  author knew to add it. Every generated reference was byte-identical across
+  the removal. A cell that does not draw a tap now fails its compare instead
+  of getting a matching reference, which is the right answer for an untied
+  body; `_assert_tap_coverage` refuses to build such a cell in the first
+  place, except the one shape of a cell that draws nothing but resistors.
+
+  The historical surprise that kept the substrate/collector tie and the base
+  tie on separate declarations is worth keeping on the
   record: pre-#516, `bias_core`'s ten PNPs instanced inside `temp_por_top`
   had their **collector** resolve to the real `VSS` (the assembly's seam ring
   reached it) while their shared **base** stayed the anonymous,
   deck-synthesized well net — `layout/reports/temp_por_top/extracted.spice`'s
   `Q$136 VSS $52 ...` against `temp_core`'s `Q$146 VSS VSS ...` a few lines
-  later. Collapsing the two flags into one reproduced that split as a false
-  `device.unmatched` ×10 / `net.split` pair against a live `klt lvs` run —
+  later. Collapsing the two declarations into one reproduced that split as a
+  false `device.unmatched` ×10 / `net.split` pair against a live `klt lvs`
+  run —
   caught only by that run, not by the stdlib unit suite, which has no way to
   know a geometric fact like this one (covered by `test_lvs_reference.py`'s
   `test_bjt_collector_and_base_resolve_independently`, which now pins the
@@ -1863,15 +1884,18 @@ filed upstream per this repo's friction protocol.
     anonymous well left to name: `device.body_unverified` is gone from this
     compare entirely.
 
-  **PMOS wells resolve only where a cell draws an n+ tie into them, since
-  #516.** The deck has no well-*label* layer, so an untied drawn Nwell still
-  extracts as an anonymous net; but a COMP strap inside the well carrying
+  **PMOS wells resolve where a cell draws an n+ tie into them, since
+  #516 — and since #532 every drawn well in this block has one.** The deck
+  has no well-*label* layer, so an untied drawn Nwell still extracts as an
+  anonymous net; but a COMP strap inside the well carrying
   `Nplus` (#516) connects the well through the deck's n-type connectivity to
-  its rail, and the well then resolves — `lvs_reference.py`'s per-manifest
-  `resolved_wells` names which wells those are, per well rather than per
-  cell, because one cell can tie some of its wells and not others
-  (`por_comparator`). **Consequence, unchanged: a mis-tied, untied, or
-  physically broken ring still compares clean everywhere** — resolution
+  its rail, and the well then resolves, so the reference declares each pfet's
+  body as the schematic's own node. Through #515 one cell could tie some of
+  its wells and not others (`por_comparator`), which is why
+  `lvs_reference.py` used to list the resolved wells per manifest; #839
+  removed that list with the rest of the fallback. **Consequence, unchanged:
+  a mis-tied, untied, or physically broken ring still compares clean
+  everywhere** — resolution
   proves the drawn tie carries the terminal to the named net, not that the
   tie is unbroken or that the net is the right one. Both defect builds from
   #72 (a seam moat never tied to `VSS`; a perimeter ring with a 10 µm gap)
@@ -2574,13 +2598,24 @@ print(um2(poly & res_mk), um2(poly & resistor_id), um2((poly & comp) & res_mk))
    optional
    `resistor_fold` — the leg count comes from `resistor_segments`, and the
    nodes between legs are synthesized the same way) and `bipolars` +
-   `bjt_well` (vertical bipolars — the collector is rewritten to the substrate
-   global and the base to the drawn well, and `AE` is declared from the PDK
-   subcircuit's own emitter size; a `Q` card without it does not pair). Run it to
+   `bjt_well` (vertical bipolars — every terminal is declared as the schematic
+   names it, and `AE` is declared from the PDK subcircuit's own emitter size;
+   a `Q` card without it does not pair). Run it to
    write the reference. On a cell with more than two devices, check that
    `devices[0]` and `devices[1]` do not share a source net — if they do, the
    `topology` negative control corrupts nothing and silently stops controlling
    anything.
+
+   **The reference says what the schematic says, for every terminal.** NMOS
+   body, pfet body, resistor bulk, bipolar collector and base are all declared
+   as the golden netlist names them. Nothing rewrites them onto the deck's
+   synthetic nets (#839), and there is no per-cell list to join. So the cell
+   has to draw the taps that carry each of those to its schematic net —
+   `_assert_tap_coverage` runs on every build and refuses one that draws a
+   transistor without a contacted, tied tap — and a well tie that reaches the
+   wrong net shows up as a topology mismatch in the compare, not a clean pass.
+   Do not declare `vsubs` as a port: no card will name it, and `klt lvs`
+   pairs a port no card touches against an unrelated layout net (#312).
 3. Copy an existing `cells/<cell>.lvs.json` and point it at the new names.
    **If the cell instances other cells**, set `"top_cell_pins": true` in its
    `layout` block — otherwise every label inside every instanced sub-cell
@@ -2598,9 +2633,9 @@ two further ways:
   field naming `(instance, cell)` pairs, and the reference is composed from
   those cells' own manifests with each instance's nets renamed through the
   golden top-level netlist's own instance lines — a formal port maps to whatever
-  the top level wires it to, every other net is prefixed with the instance name,
-  and the deck's substrate global is never renamed. Nothing is retyped, so the
-  assembled reference cannot drift from the cells it assembles.
+  the top level wires it to, and every other net is prefixed with the instance
+  name. Nothing is retyped, so the assembled reference cannot drift from the
+  cells it assembles.
 - Nothing in this flow checks a guard ring, a well tie, or a different-net
   overlap on the same layer (all three are DRC-clean and LVS-match — see
   [Known deck limits](#known-deck-limits--what-a-clean-lvs-here-does-not-prove)).

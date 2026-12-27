@@ -114,8 +114,8 @@ def render(
     author: str,
     prior_records: list[str],
 ) -> str:
-    por_iq_fail = [r for r in rows if r["por_iq_ua"] > TARGET_POR_IQ_UA]
-    total_fail = [r for r in rows if r["iq_total_ua"] > TARGET_IQ_TOTAL_UA]
+    por_iq_fail = {r["corner_id"] for r in rows if r["por_iq_ua"] >= TARGET_POR_IQ_UA}
+    total_fail = {r["corner_id"] for r in rows if r["iq_total_ua"] >= TARGET_IQ_TOTAL_UA}
     por_iq_worst = max(rows, key=lambda r: r["por_iq_ua"])
     por_iq_best = min(rows, key=lambda r: r["por_iq_ua"])
     total_worst = max(rows, key=lambda r: r["iq_total_ua"])
@@ -176,7 +176,7 @@ def render(
         "|---|---|---|",
     ]
     for row in rows:
-        status = "PASS" if row["por_iq_ua"] <= TARGET_POR_IQ_UA else "FAIL"
+        status = "FAIL" if row["corner_id"] in por_iq_fail else "PASS"
         out.append(f"| `{row['corner_id']}` | {row['por_iq_ua']:.6f} | {status} |")
     out += [
         "",
@@ -221,7 +221,7 @@ def render(
         "|---|---|---|---|---|",
     ]
     for row in rows:
-        status = "PASS" if row["iq_total_ua"] <= TARGET_IQ_TOTAL_UA else "FAIL"
+        status = "FAIL" if row["corner_id"] in total_fail else "PASS"
         temp_iq = row["temp_iq_ua"]
         temp_iq_s = f"{temp_iq:.6f}" if temp_iq is not None else "n/a"
         out.append(
