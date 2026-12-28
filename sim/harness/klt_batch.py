@@ -97,6 +97,8 @@ route's ``par('...')`` inlining as a vector name. Every testbench whose
 ``measure`` block derives a quantity from ``.meas`` results -- most of this
 repo's -- takes that route; before it existed the batch backend could run
 only ``let``/``print``-only testbenches (found by #761's post-layout re-run).
+File-scope cards are refused in step requests: klt accepts only derived
+expressions at the top level and runs step cards inside its control block.
 
 Several solves with ``.meas`` cards (#768). A deck that solves more than once
 and measures a later solve with ``meas`` lines --
@@ -161,7 +163,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Callable, Collection, Sequence
 from urllib.parse import quote
 
 from .pdk import Pdk
@@ -612,17 +614,34 @@ def _inline(expr: str, lets: dict[str, str], wrap: Callable[[str], str]) -> str:
     return expr
 
 
-def _names_measured(expr: str, meas_names: set[str]) -> list[str]:
-    """The ``meas_names`` that ``expr`` reads as a bare identifier.
+# An i(source) probe reads source#branch. Consume the whole probe before
+# looking for names. Voltage probes can read a bare vector via v(name).
+_MEAS_REF_RE = re.compile(
+    r"(?<![\w#])i\s*\(\s*[^\s(),]+\s*\)|(?<![\w.#])(?P<name>\w+)(?![\w.#]|\s*\()",
+    re.IGNORECASE,
+)
 
-    The same identifier rule :func:`_inline` uses: a name followed by ``(``
-    is a function call and a name preceded by ``.`` is a plot-qualified
-    reference, and neither reads a measurement.
+
+def _bind_measurements(expr: str, names: Collection[str]) -> tuple[str, list[str]]:
+    """Resolve bare references using ngspice's case-insensitive names.
+
+    Use the card's spelling in the step expression and in the order check.
+    Function names, current probes and plot-qualified names stay as written.
     """
-    return sorted(
-        name for name in meas_names
-        if re.search(rf"(?<![\w.]){re.escape(name)}(?![\w(])", expr)
-    )
+    if not names:
+        return expr, []
+    declared = {name.lower(): name for name in names}
+    reads: set[str] = set()
+
+    def resolve(match: re.Match[str]) -> str:
+        token = match.group("name")
+        name = declared.get(token.lower()) if token is not None else None
+        if name is None:
+            return match.group()
+        reads.add(name)
+        return name
+
+    return _MEAS_REF_RE.sub(resolve, expr), sorted(reads)
 
 
 def _requalify(expr: str, refs: dict[str, str]) -> str:
@@ -753,7 +772,6 @@ def translate_deck(
     lets: dict[str, str] = {}          # name -> fully expanded expression
     printed: list[tuple[str, int]] = []   # (let name, index of the solve it follows)
     meas: list[tuple[str, str, str]] = []
-    meas_names: set[str] = set()       # results of the deck's own control-block `meas` lines
     order: dict[str, int] = {}         # control-block `meas` / `let` name -> line position
     cards: dict[str, str] = {}         # control-block `meas` name -> its card as the deck wrote it
     card_types: dict[str, str] = {}    # control-block `meas` name -> the `.meas` type it names
@@ -781,7 +799,7 @@ def translate_deck(
         # and report a wrong value.
         at = len(extra_analyses)
         earlier = {n for n, i in solve_of.items() if i < at}
-        hit = _names_measured(expr, earlier)
+        _, hit = _bind_measurements(expr, earlier)
         if hit:
             raise BatchIncompatible(
                 f"{key}: {what} reads {', '.join(hit)} from an earlier solve by bare name; "
@@ -879,7 +897,6 @@ def translate_deck(
                 # not: there the card keeps the text the deck wrote.
                 cards[m.group(2)] = card
                 card_types[m.group(2)] = m.group(1).lower()
-                meas_names.add(m.group(2))
                 order.setdefault(m.group(2), position)
                 control_order.append(("meas", m.group(2), len(extra_analyses)))
                 solve_of[m.group(2)] = len(extra_analyses)
@@ -993,8 +1010,11 @@ def translate_deck(
     analysis = (analysis[0], _resolve_analysis_args(analysis[1], params, lift_params, key))
     if temp_c is None:
         raise BatchIncompatible(f"{key}: no .temp card; the temperature axis would be undefined")
-    reads = {name: _names_measured(lets[name], meas_names) for name, _ in printed}
-    for name, read in reads.items():
+    reads_measurement = False
+    for name, _ in printed:
+        lets[name], read = _bind_measurements(lets[name], cards.keys())
+        if read:
+            reads_measurement = True
         ahead = [n for n in read if order[n] > order[name]]
         if ahead:
             # ngspice would refuse the local deck the same way (`let` runs
@@ -1004,20 +1024,18 @@ def translate_deck(
                 f"{key}: `let {name}` reads `meas` result(s) {', '.join(ahead)} before "
                 "that `meas` runs"
             )
+    if file_scope_meas is not None and (extra_analyses or reads_measurement):
+        raise BatchIncompatible(
+            f"{key}: file-scope `.meas` card `{file_scope_meas}` cannot be exported with "
+            "analysis_steps: ngspice evaluates it after the control block, and klt "
+            "runs step measurements inside that block"
+        )
     steps: list = []
     if extra_analyses:
         if trace_file is not None:
             raise BatchIncompatible(
                 f"{key}: wrdata in a deck with more than one solve: klt refuses "
                 "`options.waveforms` for `analysis_steps`, so no rawfile would come back"
-            )
-        if file_scope_meas is not None:
-            # ngspice runs a file-scope card once, after the whole `.control`
-            # block, against the last solve: it belongs to no step.
-            raise BatchIncompatible(
-                f"{key}: file-scope `.meas` card `{file_scope_meas}` in a deck with more "
-                "than one solve: it belongs to no single step (write it as a control-block "
-                "`meas` after the solve it measures)"
             )
         defined: dict[str, int] = {}
         for _, name, at in control_order:
@@ -1067,7 +1085,7 @@ def translate_deck(
             steps.append((f"s{i + 1}", (kind, args), tuple(step_meas)))
         for name, at in printed:
             add_meas(name, "expr", f"s{at + 1}.raw_{name}")
-    elif any(reads.values()):
+    elif reads_measurement:
         # A `let` that reads the result of a control-block `meas` line (route
         # (c)): the deck runs that `meas` in control mode, where its result
         # stays in the current plot under its own name, so a later `let` can
