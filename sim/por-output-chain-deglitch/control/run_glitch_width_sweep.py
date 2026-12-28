@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     deck_dir.mkdir(exist_ok=True)
 
     for variant, path in VARIANTS:
-        (deck_dir / f"dut_{variant}.spice").write_text(path.read_text())
+        (deck_dir / f"dut_width_{variant}.spice").write_text(path.read_text())
 
     results: dict[tuple[str, str, float], dict[str, float]] = {}
 
@@ -177,7 +177,7 @@ def compose_deck(
     lines += [
         "",
         *runner.deck_includes(deck_dir, FRAGMENT),
-        f'.include "dut_{variant}.spice"',
+        f'.include "dut_width_{variant}.spice"',
         "",
         f".tran {TSTEP_S!r} {{stop_s}}",
         "",

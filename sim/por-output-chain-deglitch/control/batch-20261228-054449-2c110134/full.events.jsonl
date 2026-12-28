@@ -1,0 +1,324 @@
+{"deck": "d_schematic__stress__tt_-40c_2.97v", "event": "accepted", "job": "klt-sim-aebf8bdc794a", "part": "A"}
+{"deck": "d_schematic__stress__tt_-40c_3.30v", "event": "accepted", "job": "klt-sim-7ce19102a202", "part": "A"}
+{"deck": "d_schematic__stress__tt_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_-40c_3.63v+8 (exit 1): ...h job klt-sim-410e5b3f33d2: submitted"}
+{"deck": "d_schematic__stress__tt_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_27c_2.97v+8 (exit 1): ...h job klt-sim-8e0ec36c9c77: submitted"}
+{"deck": "d_schematic__stress__tt_27c_3.30v", "event": "accepted", "job": "klt-sim-15d55f528506", "part": "A"}
+{"deck": "d_schematic__stress__tt_27c_3.63v", "event": "accepted", "job": "klt-sim-1d12e9179a19", "part": "A"}
+{"deck": "d_schematic__stress__tt_125c_2.97v", "event": "accepted", "job": "klt-sim-4e98c06ac2b4", "part": "A"}
+{"deck": "d_schematic__stress__tt_125c_3.30v", "event": "accepted", "job": "klt-sim-20220c7b3d3c", "part": "A"}
+{"deck": "d_schematic__stress__tt_125c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_125c_3.63v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_schematic__stress__ff_-40c_2.97v", "event": "accepted", "job": "klt-sim-aebf8bdc794a", "part": "A"}
+{"deck": "d_schematic__stress__ff_-40c_3.30v", "event": "accepted", "job": "klt-sim-7ce19102a202", "part": "A"}
+{"deck": "d_schematic__stress__ff_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_-40c_3.63v+8 (exit 1): ...h job klt-sim-410e5b3f33d2: submitted"}
+{"deck": "d_schematic__stress__ff_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_27c_2.97v+8 (exit 1): ...h job klt-sim-8e0ec36c9c77: submitted"}
+{"deck": "d_schematic__stress__ff_27c_3.30v", "event": "accepted", "job": "klt-sim-15d55f528506", "part": "A"}
+{"deck": "d_schematic__stress__ff_27c_3.63v", "event": "accepted", "job": "klt-sim-1d12e9179a19", "part": "A"}
+{"deck": "d_schematic__stress__ff_125c_2.97v", "event": "accepted", "job": "klt-sim-4e98c06ac2b4", "part": "A"}
+{"deck": "d_schematic__stress__ff_125c_3.30v", "event": "accepted", "job": "klt-sim-20220c7b3d3c", "part": "A"}
+{"deck": "d_schematic__stress__ff_125c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_125c_3.63v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_schematic__stress__ss_-40c_2.97v", "event": "accepted", "job": "klt-sim-aebf8bdc794a", "part": "A"}
+{"deck": "d_schematic__stress__ss_-40c_3.30v", "event": "accepted", "job": "klt-sim-7ce19102a202", "part": "A"}
+{"deck": "d_schematic__stress__ss_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_-40c_3.63v+8 (exit 1): ...h job klt-sim-410e5b3f33d2: submitted"}
+{"deck": "d_schematic__stress__ss_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_27c_2.97v+8 (exit 1): ...h job klt-sim-8e0ec36c9c77: submitted"}
+{"deck": "d_schematic__stress__ss_27c_3.30v", "event": "accepted", "job": "klt-sim-15d55f528506", "part": "A"}
+{"deck": "d_schematic__stress__ss_27c_3.63v", "event": "accepted", "job": "klt-sim-1d12e9179a19", "part": "A"}
+{"deck": "d_schematic__stress__ss_125c_2.97v", "event": "accepted", "job": "klt-sim-4e98c06ac2b4", "part": "A"}
+{"deck": "d_schematic__stress__ss_125c_3.30v", "event": "accepted", "job": "klt-sim-20220c7b3d3c", "part": "A"}
+{"deck": "d_schematic__stress__ss_125c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_125c_3.63v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_schematic__stress__fs_-40c_2.97v", "event": "accepted", "job": "klt-sim-aebf8bdc794a", "part": "A"}
+{"deck": "d_schematic__stress__fs_-40c_3.30v", "event": "accepted", "job": "klt-sim-7ce19102a202", "part": "A"}
+{"deck": "d_schematic__stress__fs_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_-40c_3.63v+8 (exit 1): ...h job klt-sim-410e5b3f33d2: submitted"}
+{"deck": "d_schematic__stress__fs_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_27c_2.97v+8 (exit 1): ...h job klt-sim-8e0ec36c9c77: submitted"}
+{"deck": "d_schematic__stress__fs_27c_3.30v", "event": "accepted", "job": "klt-sim-15d55f528506", "part": "A"}
+{"deck": "d_schematic__stress__fs_27c_3.63v", "event": "accepted", "job": "klt-sim-1d12e9179a19", "part": "A"}
+{"deck": "d_schematic__stress__fs_125c_2.97v", "event": "accepted", "job": "klt-sim-4e98c06ac2b4", "part": "A"}
+{"deck": "d_schematic__stress__fs_125c_3.30v", "event": "accepted", "job": "klt-sim-20220c7b3d3c", "part": "A"}
+{"deck": "d_schematic__stress__fs_125c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_125c_3.63v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_schematic__stress__sf_-40c_2.97v", "event": "accepted", "job": "klt-sim-aebf8bdc794a", "part": "A"}
+{"deck": "d_schematic__stress__sf_-40c_3.30v", "event": "accepted", "job": "klt-sim-7ce19102a202", "part": "A"}
+{"deck": "d_schematic__stress__sf_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_-40c_3.63v+8 (exit 1): ...h job klt-sim-410e5b3f33d2: submitted"}
+{"deck": "d_schematic__stress__sf_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_27c_2.97v+8 (exit 1): ...h job klt-sim-8e0ec36c9c77: submitted"}
+{"deck": "d_schematic__stress__sf_27c_3.30v", "event": "accepted", "job": "klt-sim-15d55f528506", "part": "A"}
+{"deck": "d_schematic__stress__sf_27c_3.63v", "event": "accepted", "job": "klt-sim-1d12e9179a19", "part": "A"}
+{"deck": "d_schematic__stress__sf_125c_2.97v", "event": "accepted", "job": "klt-sim-4e98c06ac2b4", "part": "A"}
+{"deck": "d_schematic__stress__sf_125c_3.30v", "event": "accepted", "job": "klt-sim-20220c7b3d3c", "part": "A"}
+{"deck": "d_schematic__stress__sf_125c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_125c_3.63v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_schematic__stress__res_ff_-40c_2.97v", "event": "accepted", "job": "klt-sim-aebf8bdc794a", "part": "A"}
+{"deck": "d_schematic__stress__res_ff_-40c_3.30v", "event": "accepted", "job": "klt-sim-7ce19102a202", "part": "A"}
+{"deck": "d_schematic__stress__res_ff_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_-40c_3.63v+8 (exit 1): ...h job klt-sim-410e5b3f33d2: submitted"}
+{"deck": "d_schematic__stress__res_ff_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_27c_2.97v+8 (exit 1): ...h job klt-sim-8e0ec36c9c77: submitted"}
+{"deck": "d_schematic__stress__res_ff_27c_3.30v", "event": "accepted", "job": "klt-sim-15d55f528506", "part": "A"}
+{"deck": "d_schematic__stress__res_ff_27c_3.63v", "event": "accepted", "job": "klt-sim-1d12e9179a19", "part": "A"}
+{"deck": "d_schematic__stress__res_ff_125c_2.97v", "event": "accepted", "job": "klt-sim-4e98c06ac2b4", "part": "A"}
+{"deck": "d_schematic__stress__res_ff_125c_3.30v", "event": "accepted", "job": "klt-sim-20220c7b3d3c", "part": "A"}
+{"deck": "d_schematic__stress__res_ff_125c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_125c_3.63v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_schematic__stress__res_ss_-40c_2.97v", "event": "accepted", "job": "klt-sim-aebf8bdc794a", "part": "A"}
+{"deck": "d_schematic__stress__res_ss_-40c_3.30v", "event": "accepted", "job": "klt-sim-7ce19102a202", "part": "A"}
+{"deck": "d_schematic__stress__res_ss_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_-40c_3.63v+8 (exit 1): ...h job klt-sim-410e5b3f33d2: submitted"}
+{"deck": "d_schematic__stress__res_ss_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_27c_2.97v+8 (exit 1): ...h job klt-sim-8e0ec36c9c77: submitted"}
+{"deck": "d_schematic__stress__res_ss_27c_3.30v", "event": "accepted", "job": "klt-sim-15d55f528506", "part": "A"}
+{"deck": "d_schematic__stress__res_ss_27c_3.63v", "event": "accepted", "job": "klt-sim-1d12e9179a19", "part": "A"}
+{"deck": "d_schematic__stress__res_ss_125c_2.97v", "event": "accepted", "job": "klt-sim-4e98c06ac2b4", "part": "A"}
+{"deck": "d_schematic__stress__res_ss_125c_3.30v", "event": "accepted", "job": "klt-sim-20220c7b3d3c", "part": "A"}
+{"deck": "d_schematic__stress__res_ss_125c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_125c_3.63v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_schematic__stress__bjt_ff_-40c_2.97v", "event": "accepted", "job": "klt-sim-aebf8bdc794a", "part": "A"}
+{"deck": "d_schematic__stress__bjt_ff_-40c_3.30v", "event": "accepted", "job": "klt-sim-7ce19102a202", "part": "A"}
+{"deck": "d_schematic__stress__bjt_ff_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_-40c_3.63v+8 (exit 1): ...h job klt-sim-410e5b3f33d2: submitted"}
+{"deck": "d_schematic__stress__bjt_ff_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_27c_2.97v+8 (exit 1): ...h job klt-sim-8e0ec36c9c77: submitted"}
+{"deck": "d_schematic__stress__bjt_ff_27c_3.30v", "event": "accepted", "job": "klt-sim-15d55f528506", "part": "A"}
+{"deck": "d_schematic__stress__bjt_ff_27c_3.63v", "event": "accepted", "job": "klt-sim-1d12e9179a19", "part": "A"}
+{"deck": "d_schematic__stress__bjt_ff_125c_2.97v", "event": "accepted", "job": "klt-sim-4e98c06ac2b4", "part": "A"}
+{"deck": "d_schematic__stress__bjt_ff_125c_3.30v", "event": "accepted", "job": "klt-sim-20220c7b3d3c", "part": "A"}
+{"deck": "d_schematic__stress__bjt_ff_125c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_125c_3.63v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_schematic__stress__bjt_ss_-40c_2.97v", "event": "accepted", "job": "klt-sim-aebf8bdc794a", "part": "A"}
+{"deck": "d_schematic__stress__bjt_ss_-40c_3.30v", "event": "accepted", "job": "klt-sim-7ce19102a202", "part": "A"}
+{"deck": "d_schematic__stress__bjt_ss_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_-40c_3.63v+8 (exit 1): ...h job klt-sim-410e5b3f33d2: submitted"}
+{"deck": "d_schematic__stress__bjt_ss_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_27c_2.97v+8 (exit 1): ...h job klt-sim-8e0ec36c9c77: submitted"}
+{"deck": "d_schematic__stress__bjt_ss_27c_3.30v", "event": "accepted", "job": "klt-sim-15d55f528506", "part": "A"}
+{"deck": "d_schematic__stress__bjt_ss_27c_3.63v", "event": "accepted", "job": "klt-sim-1d12e9179a19", "part": "A"}
+{"deck": "d_schematic__stress__bjt_ss_125c_2.97v", "event": "accepted", "job": "klt-sim-4e98c06ac2b4", "part": "A"}
+{"deck": "d_schematic__stress__bjt_ss_125c_3.30v", "event": "accepted", "job": "klt-sim-20220c7b3d3c", "part": "A"}
+{"deck": "d_schematic__stress__bjt_ss_125c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__stress__tt_125c_3.63v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_schematic__nominal__tt_-40c_2.97v", "event": "accepted", "job": "klt-sim-6e1019e868a6", "part": "A"}
+{"deck": "d_schematic__nominal__tt_-40c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.30v+8 (exit 1): ...{"}
+{"deck": "d_schematic__nominal__tt_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.63v+8 (exit 1): ... {"}
+{"deck": "d_schematic__nominal__tt_27c_2.97v", "event": "accepted", "job": "klt-sim-338064f7223c", "part": "A"}
+{"deck": "d_schematic__nominal__tt_27c_3.30v", "event": "accepted", "job": "klt-sim-ab58beceb348", "part": "A"}
+{"deck": "d_schematic__nominal__tt_27c_3.63v", "event": "accepted", "job": "klt-sim-294879eb2cbf", "part": "A"}
+{"deck": "d_schematic__nominal__tt_125c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_2.97v+8 (exit 1): ...7c668011f97677d898, expected 9ac71303300c7796bc6d5e5141f8bb56a0549b7a79c8c355fef598fb47cd4aa6 from this checkout's infra/aws (batch-image-pins.env) \\u2014 pass --require-current-image to refuse instead\\nerror: 368 vCPU already running + 288 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) \\u2014 diagnostic only, still counted (2am#10251) + 32 vCPU held by 1 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=640, and only 0 type(s) fit the -16 vCPU left (floor 2) \\u2014 the spot quota is shared with ci-spot (batch-fleet.md \\u00a7vCPU budget) (capacity wait budget of 600s exhausted after 5 launch attempt(s))\","}
+{"deck": "d_schematic__nominal__tt_125c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_3.30v+8 (exit 1): ...job klt-sim-e00c47e6dda1 submitting to s3://<bucket>/jobs/klt-sim-e00c47e6dda1"}
+{"deck": "d_schematic__nominal__tt_125c_3.63v", "event": "accepted", "job": "klt-sim-21a00c4cac19", "part": "A"}
+{"deck": "d_schematic__nominal__ff_-40c_2.97v", "event": "accepted", "job": "klt-sim-6e1019e868a6", "part": "A"}
+{"deck": "d_schematic__nominal__ff_-40c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.30v+8 (exit 1): ...{"}
+{"deck": "d_schematic__nominal__ff_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.63v+8 (exit 1): ... {"}
+{"deck": "d_schematic__nominal__ff_27c_2.97v", "event": "accepted", "job": "klt-sim-338064f7223c", "part": "A"}
+{"deck": "d_schematic__nominal__ff_27c_3.30v", "event": "accepted", "job": "klt-sim-ab58beceb348", "part": "A"}
+{"deck": "d_schematic__nominal__ff_27c_3.63v", "event": "accepted", "job": "klt-sim-294879eb2cbf", "part": "A"}
+{"deck": "d_schematic__nominal__ff_125c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_2.97v+8 (exit 1): ...7c668011f97677d898, expected 9ac71303300c7796bc6d5e5141f8bb56a0549b7a79c8c355fef598fb47cd4aa6 from this checkout's infra/aws (batch-image-pins.env) \\u2014 pass --require-current-image to refuse instead\\nerror: 368 vCPU already running + 288 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) \\u2014 diagnostic only, still counted (2am#10251) + 32 vCPU held by 1 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=640, and only 0 type(s) fit the -16 vCPU left (floor 2) \\u2014 the spot quota is shared with ci-spot (batch-fleet.md \\u00a7vCPU budget) (capacity wait budget of 600s exhausted after 5 launch attempt(s))\","}
+{"deck": "d_schematic__nominal__ff_125c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_3.30v+8 (exit 1): ...job klt-sim-e00c47e6dda1 submitting to s3://<bucket>/jobs/klt-sim-e00c47e6dda1"}
+{"deck": "d_schematic__nominal__ff_125c_3.63v", "event": "accepted", "job": "klt-sim-21a00c4cac19", "part": "A"}
+{"deck": "d_schematic__nominal__ss_-40c_2.97v", "event": "accepted", "job": "klt-sim-6e1019e868a6", "part": "A"}
+{"deck": "d_schematic__nominal__ss_-40c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.30v+8 (exit 1): ...{"}
+{"deck": "d_schematic__nominal__ss_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.63v+8 (exit 1): ... {"}
+{"deck": "d_schematic__nominal__ss_27c_2.97v", "event": "accepted", "job": "klt-sim-338064f7223c", "part": "A"}
+{"deck": "d_schematic__nominal__ss_27c_3.30v", "event": "accepted", "job": "klt-sim-ab58beceb348", "part": "A"}
+{"deck": "d_schematic__nominal__ss_27c_3.63v", "event": "accepted", "job": "klt-sim-294879eb2cbf", "part": "A"}
+{"deck": "d_schematic__nominal__ss_125c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_2.97v+8 (exit 1): ...7c668011f97677d898, expected 9ac71303300c7796bc6d5e5141f8bb56a0549b7a79c8c355fef598fb47cd4aa6 from this checkout's infra/aws (batch-image-pins.env) \\u2014 pass --require-current-image to refuse instead\\nerror: 368 vCPU already running + 288 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) \\u2014 diagnostic only, still counted (2am#10251) + 32 vCPU held by 1 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=640, and only 0 type(s) fit the -16 vCPU left (floor 2) \\u2014 the spot quota is shared with ci-spot (batch-fleet.md \\u00a7vCPU budget) (capacity wait budget of 600s exhausted after 5 launch attempt(s))\","}
+{"deck": "d_schematic__nominal__ss_125c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_3.30v+8 (exit 1): ...job klt-sim-e00c47e6dda1 submitting to s3://<bucket>/jobs/klt-sim-e00c47e6dda1"}
+{"deck": "d_schematic__nominal__ss_125c_3.63v", "event": "accepted", "job": "klt-sim-21a00c4cac19", "part": "A"}
+{"deck": "d_schematic__nominal__fs_-40c_2.97v", "event": "accepted", "job": "klt-sim-6e1019e868a6", "part": "A"}
+{"deck": "d_schematic__nominal__fs_-40c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.30v+8 (exit 1): ...{"}
+{"deck": "d_schematic__nominal__fs_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.63v+8 (exit 1): ... {"}
+{"deck": "d_schematic__nominal__fs_27c_2.97v", "event": "accepted", "job": "klt-sim-338064f7223c", "part": "A"}
+{"deck": "d_schematic__nominal__fs_27c_3.30v", "event": "accepted", "job": "klt-sim-ab58beceb348", "part": "A"}
+{"deck": "d_schematic__nominal__fs_27c_3.63v", "event": "accepted", "job": "klt-sim-294879eb2cbf", "part": "A"}
+{"deck": "d_schematic__nominal__fs_125c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_2.97v+8 (exit 1): ...7c668011f97677d898, expected 9ac71303300c7796bc6d5e5141f8bb56a0549b7a79c8c355fef598fb47cd4aa6 from this checkout's infra/aws (batch-image-pins.env) \\u2014 pass --require-current-image to refuse instead\\nerror: 368 vCPU already running + 288 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) \\u2014 diagnostic only, still counted (2am#10251) + 32 vCPU held by 1 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=640, and only 0 type(s) fit the -16 vCPU left (floor 2) \\u2014 the spot quota is shared with ci-spot (batch-fleet.md \\u00a7vCPU budget) (capacity wait budget of 600s exhausted after 5 launch attempt(s))\","}
+{"deck": "d_schematic__nominal__fs_125c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_3.30v+8 (exit 1): ...job klt-sim-e00c47e6dda1 submitting to s3://<bucket>/jobs/klt-sim-e00c47e6dda1"}
+{"deck": "d_schematic__nominal__fs_125c_3.63v", "event": "accepted", "job": "klt-sim-21a00c4cac19", "part": "A"}
+{"deck": "d_schematic__nominal__sf_-40c_2.97v", "event": "accepted", "job": "klt-sim-6e1019e868a6", "part": "A"}
+{"deck": "d_schematic__nominal__sf_-40c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.30v+8 (exit 1): ...{"}
+{"deck": "d_schematic__nominal__sf_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.63v+8 (exit 1): ... {"}
+{"deck": "d_schematic__nominal__sf_27c_2.97v", "event": "accepted", "job": "klt-sim-338064f7223c", "part": "A"}
+{"deck": "d_schematic__nominal__sf_27c_3.30v", "event": "accepted", "job": "klt-sim-ab58beceb348", "part": "A"}
+{"deck": "d_schematic__nominal__sf_27c_3.63v", "event": "accepted", "job": "klt-sim-294879eb2cbf", "part": "A"}
+{"deck": "d_schematic__nominal__sf_125c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_2.97v+8 (exit 1): ...7c668011f97677d898, expected 9ac71303300c7796bc6d5e5141f8bb56a0549b7a79c8c355fef598fb47cd4aa6 from this checkout's infra/aws (batch-image-pins.env) \\u2014 pass --require-current-image to refuse instead\\nerror: 368 vCPU already running + 288 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) \\u2014 diagnostic only, still counted (2am#10251) + 32 vCPU held by 1 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=640, and only 0 type(s) fit the -16 vCPU left (floor 2) \\u2014 the spot quota is shared with ci-spot (batch-fleet.md \\u00a7vCPU budget) (capacity wait budget of 600s exhausted after 5 launch attempt(s))\","}
+{"deck": "d_schematic__nominal__sf_125c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_3.30v+8 (exit 1): ...job klt-sim-e00c47e6dda1 submitting to s3://<bucket>/jobs/klt-sim-e00c47e6dda1"}
+{"deck": "d_schematic__nominal__sf_125c_3.63v", "event": "accepted", "job": "klt-sim-21a00c4cac19", "part": "A"}
+{"deck": "d_schematic__nominal__res_ff_-40c_2.97v", "event": "accepted", "job": "klt-sim-6e1019e868a6", "part": "A"}
+{"deck": "d_schematic__nominal__res_ff_-40c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.30v+8 (exit 1): ...{"}
+{"deck": "d_schematic__nominal__res_ff_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.63v+8 (exit 1): ... {"}
+{"deck": "d_schematic__nominal__res_ff_27c_2.97v", "event": "accepted", "job": "klt-sim-338064f7223c", "part": "A"}
+{"deck": "d_schematic__nominal__res_ff_27c_3.30v", "event": "accepted", "job": "klt-sim-ab58beceb348", "part": "A"}
+{"deck": "d_schematic__nominal__res_ff_27c_3.63v", "event": "accepted", "job": "klt-sim-294879eb2cbf", "part": "A"}
+{"deck": "d_schematic__nominal__res_ff_125c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_2.97v+8 (exit 1): ...7c668011f97677d898, expected 9ac71303300c7796bc6d5e5141f8bb56a0549b7a79c8c355fef598fb47cd4aa6 from this checkout's infra/aws (batch-image-pins.env) \\u2014 pass --require-current-image to refuse instead\\nerror: 368 vCPU already running + 288 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) \\u2014 diagnostic only, still counted (2am#10251) + 32 vCPU held by 1 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=640, and only 0 type(s) fit the -16 vCPU left (floor 2) \\u2014 the spot quota is shared with ci-spot (batch-fleet.md \\u00a7vCPU budget) (capacity wait budget of 600s exhausted after 5 launch attempt(s))\","}
+{"deck": "d_schematic__nominal__res_ff_125c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_3.30v+8 (exit 1): ...job klt-sim-e00c47e6dda1 submitting to s3://<bucket>/jobs/klt-sim-e00c47e6dda1"}
+{"deck": "d_schematic__nominal__res_ff_125c_3.63v", "event": "accepted", "job": "klt-sim-21a00c4cac19", "part": "A"}
+{"deck": "d_schematic__nominal__res_ss_-40c_2.97v", "event": "accepted", "job": "klt-sim-6e1019e868a6", "part": "A"}
+{"deck": "d_schematic__nominal__res_ss_-40c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.30v+8 (exit 1): ...{"}
+{"deck": "d_schematic__nominal__res_ss_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.63v+8 (exit 1): ... {"}
+{"deck": "d_schematic__nominal__res_ss_27c_2.97v", "event": "accepted", "job": "klt-sim-338064f7223c", "part": "A"}
+{"deck": "d_schematic__nominal__res_ss_27c_3.30v", "event": "accepted", "job": "klt-sim-ab58beceb348", "part": "A"}
+{"deck": "d_schematic__nominal__res_ss_27c_3.63v", "event": "accepted", "job": "klt-sim-294879eb2cbf", "part": "A"}
+{"deck": "d_schematic__nominal__res_ss_125c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_2.97v+8 (exit 1): ...7c668011f97677d898, expected 9ac71303300c7796bc6d5e5141f8bb56a0549b7a79c8c355fef598fb47cd4aa6 from this checkout's infra/aws (batch-image-pins.env) \\u2014 pass --require-current-image to refuse instead\\nerror: 368 vCPU already running + 288 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) \\u2014 diagnostic only, still counted (2am#10251) + 32 vCPU held by 1 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=640, and only 0 type(s) fit the -16 vCPU left (floor 2) \\u2014 the spot quota is shared with ci-spot (batch-fleet.md \\u00a7vCPU budget) (capacity wait budget of 600s exhausted after 5 launch attempt(s))\","}
+{"deck": "d_schematic__nominal__res_ss_125c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_3.30v+8 (exit 1): ...job klt-sim-e00c47e6dda1 submitting to s3://<bucket>/jobs/klt-sim-e00c47e6dda1"}
+{"deck": "d_schematic__nominal__res_ss_125c_3.63v", "event": "accepted", "job": "klt-sim-21a00c4cac19", "part": "A"}
+{"deck": "d_schematic__nominal__bjt_ff_-40c_2.97v", "event": "accepted", "job": "klt-sim-6e1019e868a6", "part": "A"}
+{"deck": "d_schematic__nominal__bjt_ff_-40c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.30v+8 (exit 1): ...{"}
+{"deck": "d_schematic__nominal__bjt_ff_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.63v+8 (exit 1): ... {"}
+{"deck": "d_schematic__nominal__bjt_ff_27c_2.97v", "event": "accepted", "job": "klt-sim-338064f7223c", "part": "A"}
+{"deck": "d_schematic__nominal__bjt_ff_27c_3.30v", "event": "accepted", "job": "klt-sim-ab58beceb348", "part": "A"}
+{"deck": "d_schematic__nominal__bjt_ff_27c_3.63v", "event": "accepted", "job": "klt-sim-294879eb2cbf", "part": "A"}
+{"deck": "d_schematic__nominal__bjt_ff_125c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_2.97v+8 (exit 1): ...7c668011f97677d898, expected 9ac71303300c7796bc6d5e5141f8bb56a0549b7a79c8c355fef598fb47cd4aa6 from this checkout's infra/aws (batch-image-pins.env) \\u2014 pass --require-current-image to refuse instead\\nerror: 368 vCPU already running + 288 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) \\u2014 diagnostic only, still counted (2am#10251) + 32 vCPU held by 1 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=640, and only 0 type(s) fit the -16 vCPU left (floor 2) \\u2014 the spot quota is shared with ci-spot (batch-fleet.md \\u00a7vCPU budget) (capacity wait budget of 600s exhausted after 5 launch attempt(s))\","}
+{"deck": "d_schematic__nominal__bjt_ff_125c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_3.30v+8 (exit 1): ...job klt-sim-e00c47e6dda1 submitting to s3://<bucket>/jobs/klt-sim-e00c47e6dda1"}
+{"deck": "d_schematic__nominal__bjt_ff_125c_3.63v", "event": "accepted", "job": "klt-sim-21a00c4cac19", "part": "A"}
+{"deck": "d_schematic__nominal__bjt_ss_-40c_2.97v", "event": "accepted", "job": "klt-sim-6e1019e868a6", "part": "A"}
+{"deck": "d_schematic__nominal__bjt_ss_-40c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.30v+8 (exit 1): ...{"}
+{"deck": "d_schematic__nominal__bjt_ss_-40c_3.63v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_-40c_3.63v+8 (exit 1): ... {"}
+{"deck": "d_schematic__nominal__bjt_ss_27c_2.97v", "event": "accepted", "job": "klt-sim-338064f7223c", "part": "A"}
+{"deck": "d_schematic__nominal__bjt_ss_27c_3.30v", "event": "accepted", "job": "klt-sim-ab58beceb348", "part": "A"}
+{"deck": "d_schematic__nominal__bjt_ss_27c_3.63v", "event": "accepted", "job": "klt-sim-294879eb2cbf", "part": "A"}
+{"deck": "d_schematic__nominal__bjt_ss_125c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_2.97v+8 (exit 1): ...7c668011f97677d898, expected 9ac71303300c7796bc6d5e5141f8bb56a0549b7a79c8c355fef598fb47cd4aa6 from this checkout's infra/aws (batch-image-pins.env) \\u2014 pass --require-current-image to refuse instead\\nerror: 368 vCPU already running + 288 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU of it under 3 durable request(s) of finished job(s) \\u2014 diagnostic only, still counted (2am#10251) + 32 vCPU held by 1 other waiting launch(es), not counted here (2am#10172) + 1 instance(s) of up to 32 vCPU exceeds BATCH_MAX_VCPU=640, and only 0 type(s) fit the -16 vCPU left (floor 2) \\u2014 the spot quota is shared with ci-spot (batch-fleet.md \\u00a7vCPU budget) (capacity wait budget of 600s exhausted after 5 launch attempt(s))\","}
+{"deck": "d_schematic__nominal__bjt_ss_125c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_schematic__nominal__tt_125c_3.30v+8 (exit 1): ...job klt-sim-e00c47e6dda1 submitting to s3://<bucket>/jobs/klt-sim-e00c47e6dda1"}
+{"deck": "d_schematic__nominal__bjt_ss_125c_3.63v", "event": "accepted", "job": "klt-sim-21a00c4cac19", "part": "A"}
+{"deck": "d_postlayout__stress__tt_-40c_2.97v", "event": "accepted", "job": "klt-sim-f181c3652988", "part": "A"}
+{"deck": "d_postlayout__stress__tt_-40c_3.30v", "event": "accepted", "job": "klt-sim-fb3fe4d81a5c", "part": "A"}
+{"deck": "d_postlayout__stress__tt_-40c_3.63v", "event": "accepted", "job": "klt-sim-9581d5166b87", "part": "A"}
+{"deck": "d_postlayout__stress__tt_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_2.97v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_postlayout__stress__tt_27c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_3.30v+8 (exit 1): ..."}
+{"deck": "d_postlayout__stress__tt_27c_3.63v", "event": "accepted", "job": "klt-sim-09f8678066d8", "part": "A"}
+{"deck": "d_postlayout__stress__tt_125c_2.97v", "event": "accepted", "job": "klt-sim-a8643584cb05", "part": "A"}
+{"deck": "d_postlayout__stress__tt_125c_3.30v", "event": "accepted", "job": "klt-sim-6d333e238b9c", "part": "A"}
+{"deck": "d_postlayout__stress__tt_125c_3.63v", "event": "accepted", "job": "klt-sim-bd6d143df981", "part": "A"}
+{"deck": "d_postlayout__stress__ff_-40c_2.97v", "event": "accepted", "job": "klt-sim-f181c3652988", "part": "A"}
+{"deck": "d_postlayout__stress__ff_-40c_3.30v", "event": "accepted", "job": "klt-sim-fb3fe4d81a5c", "part": "A"}
+{"deck": "d_postlayout__stress__ff_-40c_3.63v", "event": "accepted", "job": "klt-sim-9581d5166b87", "part": "A"}
+{"deck": "d_postlayout__stress__ff_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_2.97v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_postlayout__stress__ff_27c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_3.30v+8 (exit 1): ..."}
+{"deck": "d_postlayout__stress__ff_27c_3.63v", "event": "accepted", "job": "klt-sim-09f8678066d8", "part": "A"}
+{"deck": "d_postlayout__stress__ff_125c_2.97v", "event": "accepted", "job": "klt-sim-a8643584cb05", "part": "A"}
+{"deck": "d_postlayout__stress__ff_125c_3.30v", "event": "accepted", "job": "klt-sim-6d333e238b9c", "part": "A"}
+{"deck": "d_postlayout__stress__ff_125c_3.63v", "event": "accepted", "job": "klt-sim-bd6d143df981", "part": "A"}
+{"deck": "d_postlayout__stress__ss_-40c_2.97v", "event": "accepted", "job": "klt-sim-f181c3652988", "part": "A"}
+{"deck": "d_postlayout__stress__ss_-40c_3.30v", "event": "accepted", "job": "klt-sim-fb3fe4d81a5c", "part": "A"}
+{"deck": "d_postlayout__stress__ss_-40c_3.63v", "event": "accepted", "job": "klt-sim-9581d5166b87", "part": "A"}
+{"deck": "d_postlayout__stress__ss_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_2.97v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_postlayout__stress__ss_27c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_3.30v+8 (exit 1): ..."}
+{"deck": "d_postlayout__stress__ss_27c_3.63v", "event": "accepted", "job": "klt-sim-09f8678066d8", "part": "A"}
+{"deck": "d_postlayout__stress__ss_125c_2.97v", "event": "accepted", "job": "klt-sim-a8643584cb05", "part": "A"}
+{"deck": "d_postlayout__stress__ss_125c_3.30v", "event": "accepted", "job": "klt-sim-6d333e238b9c", "part": "A"}
+{"deck": "d_postlayout__stress__ss_125c_3.63v", "event": "accepted", "job": "klt-sim-bd6d143df981", "part": "A"}
+{"deck": "d_postlayout__stress__fs_-40c_2.97v", "event": "accepted", "job": "klt-sim-f181c3652988", "part": "A"}
+{"deck": "d_postlayout__stress__fs_-40c_3.30v", "event": "accepted", "job": "klt-sim-fb3fe4d81a5c", "part": "A"}
+{"deck": "d_postlayout__stress__fs_-40c_3.63v", "event": "accepted", "job": "klt-sim-9581d5166b87", "part": "A"}
+{"deck": "d_postlayout__stress__fs_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_2.97v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_postlayout__stress__fs_27c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_3.30v+8 (exit 1): ..."}
+{"deck": "d_postlayout__stress__fs_27c_3.63v", "event": "accepted", "job": "klt-sim-09f8678066d8", "part": "A"}
+{"deck": "d_postlayout__stress__fs_125c_2.97v", "event": "accepted", "job": "klt-sim-a8643584cb05", "part": "A"}
+{"deck": "d_postlayout__stress__fs_125c_3.30v", "event": "accepted", "job": "klt-sim-6d333e238b9c", "part": "A"}
+{"deck": "d_postlayout__stress__fs_125c_3.63v", "event": "accepted", "job": "klt-sim-bd6d143df981", "part": "A"}
+{"deck": "d_postlayout__stress__sf_-40c_2.97v", "event": "accepted", "job": "klt-sim-f181c3652988", "part": "A"}
+{"deck": "d_postlayout__stress__sf_-40c_3.30v", "event": "accepted", "job": "klt-sim-fb3fe4d81a5c", "part": "A"}
+{"deck": "d_postlayout__stress__sf_-40c_3.63v", "event": "accepted", "job": "klt-sim-9581d5166b87", "part": "A"}
+{"deck": "d_postlayout__stress__sf_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_2.97v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_postlayout__stress__sf_27c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_3.30v+8 (exit 1): ..."}
+{"deck": "d_postlayout__stress__sf_27c_3.63v", "event": "accepted", "job": "klt-sim-09f8678066d8", "part": "A"}
+{"deck": "d_postlayout__stress__sf_125c_2.97v", "event": "accepted", "job": "klt-sim-a8643584cb05", "part": "A"}
+{"deck": "d_postlayout__stress__sf_125c_3.30v", "event": "accepted", "job": "klt-sim-6d333e238b9c", "part": "A"}
+{"deck": "d_postlayout__stress__sf_125c_3.63v", "event": "accepted", "job": "klt-sim-bd6d143df981", "part": "A"}
+{"deck": "d_postlayout__stress__res_ff_-40c_2.97v", "event": "accepted", "job": "klt-sim-f181c3652988", "part": "A"}
+{"deck": "d_postlayout__stress__res_ff_-40c_3.30v", "event": "accepted", "job": "klt-sim-fb3fe4d81a5c", "part": "A"}
+{"deck": "d_postlayout__stress__res_ff_-40c_3.63v", "event": "accepted", "job": "klt-sim-9581d5166b87", "part": "A"}
+{"deck": "d_postlayout__stress__res_ff_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_2.97v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_postlayout__stress__res_ff_27c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_3.30v+8 (exit 1): ..."}
+{"deck": "d_postlayout__stress__res_ff_27c_3.63v", "event": "accepted", "job": "klt-sim-09f8678066d8", "part": "A"}
+{"deck": "d_postlayout__stress__res_ff_125c_2.97v", "event": "accepted", "job": "klt-sim-a8643584cb05", "part": "A"}
+{"deck": "d_postlayout__stress__res_ff_125c_3.30v", "event": "accepted", "job": "klt-sim-6d333e238b9c", "part": "A"}
+{"deck": "d_postlayout__stress__res_ff_125c_3.63v", "event": "accepted", "job": "klt-sim-bd6d143df981", "part": "A"}
+{"deck": "d_postlayout__stress__res_ss_-40c_2.97v", "event": "accepted", "job": "klt-sim-f181c3652988", "part": "A"}
+{"deck": "d_postlayout__stress__res_ss_-40c_3.30v", "event": "accepted", "job": "klt-sim-fb3fe4d81a5c", "part": "A"}
+{"deck": "d_postlayout__stress__res_ss_-40c_3.63v", "event": "accepted", "job": "klt-sim-9581d5166b87", "part": "A"}
+{"deck": "d_postlayout__stress__res_ss_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_2.97v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_postlayout__stress__res_ss_27c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_3.30v+8 (exit 1): ..."}
+{"deck": "d_postlayout__stress__res_ss_27c_3.63v", "event": "accepted", "job": "klt-sim-09f8678066d8", "part": "A"}
+{"deck": "d_postlayout__stress__res_ss_125c_2.97v", "event": "accepted", "job": "klt-sim-a8643584cb05", "part": "A"}
+{"deck": "d_postlayout__stress__res_ss_125c_3.30v", "event": "accepted", "job": "klt-sim-6d333e238b9c", "part": "A"}
+{"deck": "d_postlayout__stress__res_ss_125c_3.63v", "event": "accepted", "job": "klt-sim-bd6d143df981", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ff_-40c_2.97v", "event": "accepted", "job": "klt-sim-f181c3652988", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ff_-40c_3.30v", "event": "accepted", "job": "klt-sim-fb3fe4d81a5c", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ff_-40c_3.63v", "event": "accepted", "job": "klt-sim-9581d5166b87", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ff_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_2.97v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_postlayout__stress__bjt_ff_27c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_3.30v+8 (exit 1): ..."}
+{"deck": "d_postlayout__stress__bjt_ff_27c_3.63v", "event": "accepted", "job": "klt-sim-09f8678066d8", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ff_125c_2.97v", "event": "accepted", "job": "klt-sim-a8643584cb05", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ff_125c_3.30v", "event": "accepted", "job": "klt-sim-6d333e238b9c", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ff_125c_3.63v", "event": "accepted", "job": "klt-sim-bd6d143df981", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ss_-40c_2.97v", "event": "accepted", "job": "klt-sim-f181c3652988", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ss_-40c_3.30v", "event": "accepted", "job": "klt-sim-fb3fe4d81a5c", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ss_-40c_3.63v", "event": "accepted", "job": "klt-sim-9581d5166b87", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ss_27c_2.97v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_2.97v+8 (exit 1): ...    \"command\": \"sim\","}
+{"deck": "d_postlayout__stress__bjt_ss_27c_3.30v", "event": "failed", "job": "", "part": "A", "message": "no report came back for this deck's request: klt sim refused or failed for d_postlayout__stress__tt_27c_3.30v+8 (exit 1): ..."}
+{"deck": "d_postlayout__stress__bjt_ss_27c_3.63v", "event": "accepted", "job": "klt-sim-09f8678066d8", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ss_125c_2.97v", "event": "accepted", "job": "klt-sim-a8643584cb05", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ss_125c_3.30v", "event": "accepted", "job": "klt-sim-6d333e238b9c", "part": "A"}
+{"deck": "d_postlayout__stress__bjt_ss_125c_3.63v", "event": "accepted", "job": "klt-sim-bd6d143df981", "part": "A"}
+{"deck": "d_postlayout__nominal__tt_-40c_2.97v", "event": "accepted", "job": "klt-sim-540d7ad7c759", "part": "A"}
+{"deck": "d_postlayout__nominal__tt_-40c_3.30v", "event": "accepted", "job": "klt-sim-92551a2d824d", "part": "A"}
+{"deck": "d_postlayout__nominal__tt_-40c_3.63v", "event": "accepted", "job": "klt-sim-8097bd9b19a1", "part": "A"}
+{"deck": "d_postlayout__nominal__tt_27c_2.97v", "event": "accepted", "job": "klt-sim-a6fd4c7cc628", "part": "A"}
+{"deck": "d_postlayout__nominal__tt_27c_3.30v", "event": "accepted", "job": "klt-sim-b079a9978ffe", "part": "A"}
+{"deck": "d_postlayout__nominal__tt_27c_3.63v", "event": "accepted", "job": "klt-sim-f0143b1e56b3", "part": "A"}
+{"deck": "d_postlayout__nominal__tt_125c_2.97v", "event": "accepted", "job": "klt-sim-746df39a6e1e", "part": "A"}
+{"deck": "d_postlayout__nominal__tt_125c_3.30v", "event": "accepted", "job": "klt-sim-97e426163ef3", "part": "A"}
+{"deck": "d_postlayout__nominal__tt_125c_3.63v", "event": "accepted", "job": "klt-sim-ff3a5abbb063", "part": "A"}
+{"deck": "d_postlayout__nominal__ff_-40c_2.97v", "event": "accepted", "job": "klt-sim-540d7ad7c759", "part": "A"}
+{"deck": "d_postlayout__nominal__ff_-40c_3.30v", "event": "accepted", "job": "klt-sim-92551a2d824d", "part": "A"}
+{"deck": "d_postlayout__nominal__ff_-40c_3.63v", "event": "accepted", "job": "klt-sim-8097bd9b19a1", "part": "A"}
+{"deck": "d_postlayout__nominal__ff_27c_2.97v", "event": "accepted", "job": "klt-sim-a6fd4c7cc628", "part": "A"}
+{"deck": "d_postlayout__nominal__ff_27c_3.30v", "event": "accepted", "job": "klt-sim-b079a9978ffe", "part": "A"}
+{"deck": "d_postlayout__nominal__ff_27c_3.63v", "event": "accepted", "job": "klt-sim-f0143b1e56b3", "part": "A"}
+{"deck": "d_postlayout__nominal__ff_125c_2.97v", "event": "accepted", "job": "klt-sim-746df39a6e1e", "part": "A"}
+{"deck": "d_postlayout__nominal__ff_125c_3.30v", "event": "accepted", "job": "klt-sim-97e426163ef3", "part": "A"}
+{"deck": "d_postlayout__nominal__ff_125c_3.63v", "event": "accepted", "job": "klt-sim-ff3a5abbb063", "part": "A"}
+{"deck": "d_postlayout__nominal__ss_-40c_2.97v", "event": "accepted", "job": "klt-sim-540d7ad7c759", "part": "A"}
+{"deck": "d_postlayout__nominal__ss_-40c_3.30v", "event": "accepted", "job": "klt-sim-92551a2d824d", "part": "A"}
+{"deck": "d_postlayout__nominal__ss_-40c_3.63v", "event": "accepted", "job": "klt-sim-8097bd9b19a1", "part": "A"}
+{"deck": "d_postlayout__nominal__ss_27c_2.97v", "event": "accepted", "job": "klt-sim-a6fd4c7cc628", "part": "A"}
+{"deck": "d_postlayout__nominal__ss_27c_3.30v", "event": "accepted", "job": "klt-sim-b079a9978ffe", "part": "A"}
+{"deck": "d_postlayout__nominal__ss_27c_3.63v", "event": "accepted", "job": "klt-sim-f0143b1e56b3", "part": "A"}
+{"deck": "d_postlayout__nominal__ss_125c_2.97v", "event": "accepted", "job": "klt-sim-746df39a6e1e", "part": "A"}
+{"deck": "d_postlayout__nominal__ss_125c_3.30v", "event": "accepted", "job": "klt-sim-97e426163ef3", "part": "A"}
+{"deck": "d_postlayout__nominal__ss_125c_3.63v", "event": "accepted", "job": "klt-sim-ff3a5abbb063", "part": "A"}
+{"deck": "d_postlayout__nominal__fs_-40c_2.97v", "event": "accepted", "job": "klt-sim-540d7ad7c759", "part": "A"}
+{"deck": "d_postlayout__nominal__fs_-40c_3.30v", "event": "accepted", "job": "klt-sim-92551a2d824d", "part": "A"}
+{"deck": "d_postlayout__nominal__fs_-40c_3.63v", "event": "accepted", "job": "klt-sim-8097bd9b19a1", "part": "A"}
+{"deck": "d_postlayout__nominal__fs_27c_2.97v", "event": "accepted", "job": "klt-sim-a6fd4c7cc628", "part": "A"}
+{"deck": "d_postlayout__nominal__fs_27c_3.30v", "event": "accepted", "job": "klt-sim-b079a9978ffe", "part": "A"}
+{"deck": "d_postlayout__nominal__fs_27c_3.63v", "event": "accepted", "job": "klt-sim-f0143b1e56b3", "part": "A"}
+{"deck": "d_postlayout__nominal__fs_125c_2.97v", "event": "accepted", "job": "klt-sim-746df39a6e1e", "part": "A"}
+{"deck": "d_postlayout__nominal__fs_125c_3.30v", "event": "accepted", "job": "klt-sim-97e426163ef3", "part": "A"}
+{"deck": "d_postlayout__nominal__fs_125c_3.63v", "event": "accepted", "job": "klt-sim-ff3a5abbb063", "part": "A"}
+{"deck": "d_postlayout__nominal__sf_-40c_2.97v", "event": "accepted", "job": "klt-sim-540d7ad7c759", "part": "A"}
+{"deck": "d_postlayout__nominal__sf_-40c_3.30v", "event": "accepted", "job": "klt-sim-92551a2d824d", "part": "A"}
+{"deck": "d_postlayout__nominal__sf_-40c_3.63v", "event": "accepted", "job": "klt-sim-8097bd9b19a1", "part": "A"}
+{"deck": "d_postlayout__nominal__sf_27c_2.97v", "event": "accepted", "job": "klt-sim-a6fd4c7cc628", "part": "A"}
+{"deck": "d_postlayout__nominal__sf_27c_3.30v", "event": "accepted", "job": "klt-sim-b079a9978ffe", "part": "A"}
+{"deck": "d_postlayout__nominal__sf_27c_3.63v", "event": "accepted", "job": "klt-sim-f0143b1e56b3", "part": "A"}
+{"deck": "d_postlayout__nominal__sf_125c_2.97v", "event": "accepted", "job": "klt-sim-746df39a6e1e", "part": "A"}
+{"deck": "d_postlayout__nominal__sf_125c_3.30v", "event": "accepted", "job": "klt-sim-97e426163ef3", "part": "A"}
+{"deck": "d_postlayout__nominal__sf_125c_3.63v", "event": "accepted", "job": "klt-sim-ff3a5abbb063", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ff_-40c_2.97v", "event": "accepted", "job": "klt-sim-540d7ad7c759", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ff_-40c_3.30v", "event": "accepted", "job": "klt-sim-92551a2d824d", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ff_-40c_3.63v", "event": "accepted", "job": "klt-sim-8097bd9b19a1", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ff_27c_2.97v", "event": "accepted", "job": "klt-sim-a6fd4c7cc628", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ff_27c_3.30v", "event": "accepted", "job": "klt-sim-b079a9978ffe", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ff_27c_3.63v", "event": "accepted", "job": "klt-sim-f0143b1e56b3", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ff_125c_2.97v", "event": "accepted", "job": "klt-sim-746df39a6e1e", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ff_125c_3.30v", "event": "accepted", "job": "klt-sim-97e426163ef3", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ff_125c_3.63v", "event": "accepted", "job": "klt-sim-ff3a5abbb063", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ss_-40c_2.97v", "event": "accepted", "job": "klt-sim-540d7ad7c759", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ss_-40c_3.30v", "event": "accepted", "job": "klt-sim-92551a2d824d", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ss_-40c_3.63v", "event": "accepted", "job": "klt-sim-8097bd9b19a1", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ss_27c_2.97v", "event": "accepted", "job": "klt-sim-a6fd4c7cc628", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ss_27c_3.30v", "event": "accepted", "job": "klt-sim-b079a9978ffe", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ss_27c_3.63v", "event": "accepted", "job": "klt-sim-f0143b1e56b3", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ss_125c_2.97v", "event": "accepted", "job": "klt-sim-746df39a6e1e", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ss_125c_3.30v", "event": "accepted", "job": "klt-sim-97e426163ef3", "part": "A"}
+{"deck": "d_postlayout__nominal__res_ss_125c_3.63v", "event": "accepted", "job": "klt-sim-ff3a5abbb063", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ff_-40c_2.97v", "event": "accepted", "job": "klt-sim-540d7ad7c759", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ff_-40c_3.30v", "event": "accepted", "job": "klt-sim-92551a2d824d", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ff_-40c_3.63v", "event": "accepted", "job": "klt-sim-8097bd9b19a1", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ff_27c_2.97v", "event": "accepted", "job": "klt-sim-a6fd4c7cc628", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ff_27c_3.30v", "event": "accepted", "job": "klt-sim-b079a9978ffe", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ff_27c_3.63v", "event": "accepted", "job": "klt-sim-f0143b1e56b3", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ff_125c_2.97v", "event": "accepted", "job": "klt-sim-746df39a6e1e", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ff_125c_3.30v", "event": "accepted", "job": "klt-sim-97e426163ef3", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ff_125c_3.63v", "event": "accepted", "job": "klt-sim-ff3a5abbb063", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ss_-40c_2.97v", "event": "accepted", "job": "klt-sim-540d7ad7c759", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ss_-40c_3.30v", "event": "accepted", "job": "klt-sim-92551a2d824d", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ss_-40c_3.63v", "event": "accepted", "job": "klt-sim-8097bd9b19a1", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ss_27c_2.97v", "event": "accepted", "job": "klt-sim-a6fd4c7cc628", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ss_27c_3.30v", "event": "accepted", "job": "klt-sim-b079a9978ffe", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ss_27c_3.63v", "event": "accepted", "job": "klt-sim-f0143b1e56b3", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ss_125c_2.97v", "event": "accepted", "job": "klt-sim-746df39a6e1e", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ss_125c_3.30v", "event": "accepted", "job": "klt-sim-97e426163ef3", "part": "A"}
+{"deck": "d_postlayout__nominal__bjt_ss_125c_3.63v", "event": "accepted", "job": "klt-sim-ff3a5abbb063", "part": "A"}
