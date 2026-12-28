@@ -75,7 +75,9 @@ In progress today. Each is held on a named run or receipt, not on design work.
    grid, both schematic bias arms must reproduce the input-identical local
    baseline within the predeclared tolerances. Check crossings, absent
    measurements, ladder classifications and derived bounds. Post-layout
-   equivalence remains open until #324 supplies a matching baseline.
+   equivalence is now checkable: #324 supplies the matching baseline (its
+   regenerated sweep and the post-layout deglitch record
+   `20261228-065546-844896f` agree at the binding point).
    Completing #336 gates #331, #388, #389 and #417.
 2. **#551, re-run the `temp_por_top` PEX grid on the committed GDS.** PR #807
    carries the regenerated report and an input-freshness guard for item 7;
@@ -113,10 +115,17 @@ In progress today. Each is held on a named run or receipt, not on design work.
   `run_por_edge_check.py` (#232) carries 2026-08-11 rows and baselines from
   the dangling-leg rows and has no batch path.
   [Decision on #321](https://github.com/2AMLogic/gf180-temp-por/issues/321#issuecomment-6054107056)
-- **Dwell sweep (#324, #508).** After the #321 refresh, #324 regenerates
-  the post-layout baseline on the current extraction. For #508, the
-  provenance code can be written now. Regenerating `dwell_results.md` with
-  its `- git:` line needs the working fleet run tracked by #336.
+- **Dwell sweep (#324).** Done: the shipped 372-deck sweep ran on the batch
+  fleet against the current extraction and `dwell_results.md` is regenerated
+  with its `- git:` line (post-layout stress crossing 19.90 µs slowest at
+  `ss`/−40 °C/2.97 V, 5.67 µs fastest; the schematic's 23.110 µs still pins
+  30 µs and no point fails to trip). The post-layout deglitch record is
+  re-minted from the corrected manifest and agrees with the control at the
+  binding point. For #508, the provenance code can be written now. Open
+  follow-ups this surfaced: the record is 79/81 — the 1 µs chatter check
+  `pgdg_min_during_chatter` fails at `ff`/125 °C/2.97 V and 3.30 V on this
+  extraction — and the post-layout `por-output-chain-pulse` and `-floor`
+  grids still have no record on it.
 
 ## Later
 
