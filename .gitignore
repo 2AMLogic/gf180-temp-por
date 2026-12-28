@@ -135,6 +135,9 @@ sim/pdk.local.json
 /pnpm-lock.yaml
 # <<< loom-managed <<<
 
+# One-shot handoff for the next interactive session
+/.claude/handoff.md
+
 # Repo Skills machine-local install metadata (absolute source path + timestamp)
 .claude/skills/repo/.install-local.json
 
