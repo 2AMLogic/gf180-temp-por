@@ -45,7 +45,6 @@ import hashlib
 import json
 import math
 import re
-import statistics
 import sys
 from collections import Counter
 from collections.abc import Iterable
@@ -248,16 +247,14 @@ def _check_recorded_samples(key: str, values: list[float], limits: dict, cells: 
     """Compare at the precision mc_report writes, including its small-N row."""
     if not all(type(v) in (int, float) and math.isfinite(v) for v in values):
         raise ValueError(f"{key}: non-finite or non-numeric sample")
-    n = len(values)
-    if n < 2:
-        summary = [str(n), "no data", "", "", "", ""]
+    stats = montecarlo.summarize_values(values, limits["min"], limits["max"])
+    if stats["n"] < 2:
+        summary = [str(stats["n"]), "no data", "", "", "", ""]
     else:
-        mean, sigma = statistics.fmean(values), statistics.stdev(values)
-        inside = sum(limits["min"] <= v <= limits["max"] for v in values)
         summary = [
-            str(n), cliutil.fmt(mean), cliutil.fmt(sigma),
-            cliutil.fmt(mean - 3 * sigma), cliutil.fmt(mean + 3 * sigma),
-            f"{inside / n * 100:.2f}%",
+            str(stats["n"]), cliutil.fmt(stats["mean"]), cliutil.fmt(stats["stdev"]),
+            cliutil.fmt(stats["sigma3_lo"]), cliutil.fmt(stats["sigma3_hi"]),
+            f"{stats['empirical_yield'] * 100:.2f}%",
         ]
     # n, mean, σ, mean−3σ, mean+3σ, limits, empirical yield, verdict.
     if len(cells) != 8 or summary != cells[:5] + [cells[6]]:

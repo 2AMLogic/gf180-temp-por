@@ -151,6 +151,39 @@ class NegativeControlTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "terr_untrim_c@temp_lo_vdd_lo: sample statistics"):
                     ys.build_sample_set(experiment)
 
+    def test_recorded_row_check_verifies_the_live_summary_at_its_printed_precision(self):
+        """The verifier re-derives a row with the harness's own arithmetic on
+        the inclusive sample-set limits, so what mc_report renders from the
+        live summary verifies -- a sample sitting on the ceiling included --
+        while a tighter limit (another yield) or another spread (another σ,
+        with the same n, mean and yield) does not."""
+        values = [1.0, 2.0, 3.0]
+        record = {
+            "summary": {"a": {"v": ys.montecarlo.summarize_values(values, 1.0, 3.0)}},
+            "checks": {"failures": []},
+            "status": "pass",
+        }
+        cells = ys._result_rows("\n".join(mc_report._result_lines(record)))["v@a"]
+        limits = {"min": 1.0, "max": 3.0, "target_yield": ys.TARGET_YIELD}
+        ys._check_recorded_samples("v@a", values, limits, cells)
+        for tighter in ({"min": 1.5}, {"max": 2.5}):
+            with self.subTest(tighter=tighter), self.assertRaisesRegex(ValueError, "v@a: sample statistics"):
+                ys._check_recorded_samples("v@a", values, {**limits, **tighter}, cells)
+        with self.assertRaisesRegex(ValueError, "v@a: sample statistics"):
+            ys._check_recorded_samples("v@a", [1.5, 2.0, 2.5], limits, cells)
+
+    def test_recorded_row_check_keeps_a_no_data_row(self):
+        for n in (0, 1):
+            cells = [str(n), "no data", "", "", "", "", "", ""]
+            ys._check_recorded_samples("v@a", [1.0] * n, {"min": 0, "max": 2}, cells)
+            with self.subTest(n=n), self.assertRaisesRegex(ValueError, "v@a: sample statistics"):
+                ys._check_recorded_samples("v@a", [1.0] * n, {"min": 0, "max": 2}, [str(n)] * 8)
+
+    def test_recorded_row_check_refuses_a_non_numeric_or_non_finite_sample(self):
+        for bad in (float("nan"), float("inf"), -float("inf"), "1.5", True, None):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "v@a: non-finite or non-numeric"):
+                ys._check_recorded_samples("v@a", [1.0, bad], {"min": 0, "max": 2}, [])
+
 
 def _log(values: dict[str, float]) -> str:
     return "".join(f"m_{name} = {value!r}\n" for name, value in values.items())
