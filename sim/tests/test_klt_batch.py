@@ -26,7 +26,7 @@ from unittest import mock
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
-from harness import cli, cliutil, corners, klt_batch, runner, testbench  # noqa: E402
+from harness import cli, cliutil, corners, klt_batch, montecarlo, runner, testbench  # noqa: E402
 from harness.klt_batch import BatchConfig, BatchError  # noqa: E402
 from testutil import fake_pdk  # noqa: E402
 
@@ -490,6 +490,57 @@ class BackendSelectionTests(BatchTestCase):
 
 
 class TranslationTests(BatchTestCase):
+    def test_por_mc_derives_outputs_from_one_transient_step(self):
+        tb = testbench.load(SIM_DIR / "por-threshold-mc")
+        points = montecarlo.build_mc_grid(
+            montecarlo.load_binding_points(tb)[:1], 1, 41000000, enforce_min=False,
+        )
+        (staged,) = runner.stage_batch_grid(
+            tb, self.pdk, points, self.root / "work", self.cfg(),
+            compose=montecarlo.compose_mc_deck, lift_params=(),
+        )
+        req = staged.request
+        self.assertNotIn("analysis", req)
+        (step,) = req["analysis_steps"]
+        self.assertEqual(step["name"], "s1")
+        self.assertEqual(step["analysis"], {"kind": "tran", "args": "5u 15m"})
+        outputs = {
+            "m_vpor_rise_v": "vpor_rise",
+            "m_vpor_fall_v": "vpor_fall",
+            "m_v_hys_mv": "(vpor_rise-vpor_fall)*1e3",
+            "m_rise_chatter_mv": "(vpor_rise_last-vpor_rise)*1e3",
+            "m_fall_chatter_mv": "(vpor_fall-vpor_fall_last)*1e3",
+            "m_comp_offs_rise_mv": "(sns_rise-1.2)*1e3",
+            "m_comp_offs_fall_mv": "(sns_fall-1.2)*1e3",
+        }
+        cards = [{"name": card.split()[2], "spice": "." + card} for card in tb.analyses[1:]]
+        self.assertEqual(len(cards), 6)
+        self.assertEqual(step["measurements"], cards + [
+            {"name": f"raw_{name}", "expr": expr} for name, expr in outputs.items()
+        ])
+        self.assertEqual({m["name"]: m["expr"] for m in req["measurements"]},
+                         {name: f"s1.raw_{name}" for name in outputs})
+
+    def test_mixed_case_measurement_tokens_trigger_a_step_and_keep_card_spelling(self):
+        deck = textwrap.dedent("""\
+            * mixed-case measurement references
+            V1 out 0 1
+            .temp 27
+            .control
+            tran 1u 10u
+            meas tran Peak max v(out)
+            meas tran Peak_last find v(out) at=10u
+            meas tran Abs min v(out)
+            let m_delta = abs(PEAK_LAST-pEaK) + ABS
+            print m_delta
+            .endc
+            .end
+        """)
+        unit = self.unit(template=deck)
+        (step,) = unit.steps
+        self.assertEqual(step[2][-1], ("raw_m_delta", "expr", "abs(Peak_last-Peak) + Abs"))
+        self.assertEqual(unit.measurements, (("m_delta", "expr", "s1.raw_m_delta"),))
+
     def test_control_deck_is_taken_apart(self):
         u = self.unit()
         self.assertEqual(u.process, ("ss", "res_ss"))
@@ -911,12 +962,13 @@ class TranslationTests(BatchTestCase):
         )
         self.assertEqual(deck.count(card), 1)                      # the card moved, not copied
         self.assertGreater(deck.index(card), deck.index("let m_pulse_ms"))
-        with self.assertRaises(klt_batch.BatchIncompatible) as caught:
-            klt_batch.translate_deck(
-                deck, key="x", log_path=self.root / "x.log", pdk=self.pdk,
-                deck_dir=self.control / "decks",
-            )
-        self.assertIn("reads `meas` result(s) trel1 before that `meas` runs", str(caught.exception))
+        for reference in ("trel1", "TREL1"):
+            with self.subTest(reference=reference), self.assertRaises(klt_batch.BatchIncompatible) as caught:
+                klt_batch.translate_deck(
+                    deck.replace("(trel1-", f"({reference}-"), key="x", log_path=self.root / "x.log",
+                    pdk=self.pdk, deck_dir=self.control / "decks",
+                )
+            self.assertIn("reads `meas` result(s) trel1 before that `meas` runs", str(caught.exception))
 
     def test_single_analysis_request_is_unchanged(self):
         u = self.unit()
