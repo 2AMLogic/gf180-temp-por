@@ -542,7 +542,7 @@
       "files": [
         {
           "path": "sim/por-output-chain-deglitch/testbench-postlayout/tb.json",
-          "sha256": "sha256:2481ec26f320aece685ac6ed572a2c94cf744545c1e3aeaa6e48e9557416a0d0"
+          "sha256": "sha256:d5d7e4e614c208c8208e6d4a1583b28b177a7926797ef50076fc2f060aebbdf1"
         },
         {
           "path": "sim/por-output-chain-deglitch/testbench-postlayout/tb_por_deglitch_postlayout.spice",
