@@ -7,7 +7,7 @@
    "rdef": "56Meg",
    "rhys": "560k"
   },
-  "description": "SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+  "description": "SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
   "record_id": "20261227-201827-19f87ee",
   "record": "sim/por-threshold-mc-defect/records/20261227-201827-19f87ee.md",
   "record_sha256": "093ecf674f8413bd86a5b824a77809bb3d1b4ba0a0221d081cc7c8147796eda5",

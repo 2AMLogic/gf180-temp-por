@@ -84,12 +84,14 @@ In progress today. Each is held on a named run or receipt, not on design work.
 - **Temperature accuracy: #453 after #452.** Done when `klt yield` regrades
   `temp-accuracy-mc` on the revised schematic; if a row still fails it goes
   to the operator on #415, not to a relaxed row.
-- **POR yield at N ≥ 1365 (#416).** PR #675 measures both thresholds in one
-  transient. A reviewer with the `batch-runner-submit` profile can run its
-  15-sample probe now. Record rise, fall and hysteresis for three samples
-  at each of five binding points before
-  the yield campaign ([#685](https://github.com/2AMLogic/gf180-temp-por/issues/685)).
-  The campaign produces a new `por-threshold-mc` record and yield report.
+- **POR yield at N ≥ 1365 (#416).** Done: the 15-sample fleet probe
+  ([#685](https://github.com/2AMLogic/gf180-temp-por/issues/685)) returned rise,
+  fall and hysteresis at every binding point, and the N=1400 schematic
+  campaign is recorded as `por-threshold-mc` `20261228-190838-71e6e28`
+  (7000/7000 draws usable, no sample outside a ratified window). The cited
+  `klt yield` report grades every POR measurement's sample size `sufficient`.
+  Item 6 stays open on the temperature rows (#415); the post-layout POR
+  campaign still runs N=500 and belongs to item 7.
 - **Negative control (#417).** Done when sampled known-bad variants make
   `klt yield` report `detected`.
 - **Net attribution (#321).** Done: the 60-deck control ran on the batch
