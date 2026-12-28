@@ -451,21 +451,31 @@ def _mask_netlist_shas(text: str) -> str:
     return _NETLIST_SHA_RE.sub("sha256 `<masked>`", text)
 
 
-def _from_section_2(text: str) -> str:
-    """``text`` from its "## 2 —" heading on, trailing blank line stripped.
+def _through_section_6(text: str) -> str:
+    """``text`` up to its "## 7 —" or "## 8 —" heading, trailing blank
+    line stripped.
 
-    ``net_attribution_results.md``'s hand-added #316 note and its section 1
-    (anchor-netlist shas, parasitic-model prose, the ΣC/ΣR table) describe
-    the CURRENT ``layout/postlayout/`` extraction, while the committed rows
-    were measured against the pre-#314 one -- the note block in the file
-    says exactly that, and section 1's per-arm numbers are recomputed from
-    the current netlist by design. Everything from section 2 on is read out
-    of the committed logs, the manifest and arithmetic, and must regenerate
-    byte-for-byte. The trailing blank line is stripped because the committed
-    file has carried one since its first commit that
+    ``net_attribution_results.md`` sections 1-6 -- the header bullets, the
+    arm inventory and every margin, verdict, event-time and recovered cell --
+    are recomputed from the committed netlists, the committed logs, the
+    manifest and arithmetic, and must regenerate byte-for-byte. (Before #321
+    the comparison had to start at section 2: the file carried a hand-added
+    #316 note over rows measured against a superseded netlist, and its
+    section 1 described the netlist on disk rather than the one measured. A
+    re-run regenerates the whole file, so nothing is hand-added any more.)
+    Sections 7 (a comparison with a previous run that ``--previous`` reads
+    out of git) and 8 (the execution path, read from ``klt sim`` evidence
+    beside the logs) read what a scratch directory does not have, and are
+    covered by ``test_run_net_attribution.py`` instead. The trailing blank
+    line is stripped because a committed file may carry one that
     ``write_text(... + "\n")`` never writes.
     """
-    return text[text.index("## 2 —"):].rstrip("\n")
+    cut = len(text)
+    for heading in ("\n## 7 — ", "\n## 8 — "):
+        found = text.find(heading)
+        if found != -1:
+            cut = min(cut, found)
+    return text[:cut].rstrip("\n")
 
 
 def _fixed_datetime(committed: str) -> SimpleNamespace:
@@ -512,9 +522,8 @@ class ReportRegenerationTests(unittest.TestCase):
     Two comparisons are scoped rather than whole-file, for input drift the
     committed files themselves document -- ``_mask_netlist_shas`` (the
     design netlist has changed since ``results.md`` was generated) and
-    ``_from_section_2`` (``net_attribution_results.md``'s note and
-    section 1 belong to a different extraction than its rows were measured
-    against).
+    ``_through_section_6`` (``net_attribution_results.md``'s sections 7
+    and 8 read git history and fleet evidence a scratch directory lacks).
     """
 
     CONTROL = SIM_DIR / "por-brownout-slew" / "control"
@@ -939,13 +948,14 @@ class ReportRegenerationTests(unittest.TestCase):
             )
 
         self.assertEqual(
-            _from_section_2(
+            _through_section_6(
                 (self.out / "net_attribution_results.md").read_text()
             ),
-            _from_section_2(committed),
-            "net_attribution_results.md's log-derived sections (2 onward) no "
-            "longer regenerate from the committed logs -- the consolidated "
-            "helpers changed a margin, verdict or event-time cell",
+            _through_section_6(committed),
+            "net_attribution_results.md's sections 1-6 no longer regenerate "
+            "byte-for-byte from the committed netlists and logs -- a "
+            "consolidated helper changed a margin, verdict or event-time "
+            "cell, or the header stops describing the netlist on disk",
         )
 
     def test_por_edge_check_report_reproduces_from_the_committed_logs(self):
