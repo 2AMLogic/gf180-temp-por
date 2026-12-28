@@ -463,12 +463,8 @@ def _through_section_6(text: str) -> str:
     #316 note over rows measured against a superseded netlist, and its
     section 1 described the netlist on disk rather than the one measured. A
     re-run regenerates the whole file, so nothing is hand-added any more.)
-    Sections 7 (a comparison with a previous run that ``--previous`` reads
-    out of git) and 8 (the execution path, read from ``klt sim`` evidence
-    beside the logs) read what a scratch directory does not have, and are
-    covered by ``test_run_net_attribution.py`` instead. The trailing blank
-    line is stripped because a committed file may carry one that
-    ``write_text(... + "\n")`` never writes.
+    Sections 7 and 8 are covered by the full report replay in
+    `test_run_net_attribution.py`. Ignore the blank line between sections.
     """
     cut = len(text)
     for heading in ("\n## 7 — ", "\n## 8 — "):
@@ -523,7 +519,7 @@ class ReportRegenerationTests(unittest.TestCase):
     committed files themselves document -- ``_mask_netlist_shas`` (the
     design netlist has changed since ``results.md`` was generated) and
     ``_through_section_6`` (``net_attribution_results.md``'s sections 7
-    and 8 read git history and fleet evidence a scratch directory lacks).
+    and 8 are exercised by the full replay test).
     """
 
     CONTROL = SIM_DIR / "por-brownout-slew" / "control"
@@ -934,18 +930,16 @@ class ReportRegenerationTests(unittest.TestCase):
 
     def test_net_attribution_report_tables_reproduce_from_the_logs(self):
         rna = _load(self.CONTROL / "run_net_attribution.py", "run_net_attribution")
-        from harness import cliutil, runner
+        from harness import cliutil
 
         manifest = cliutil.load_manifest(rna.band.MANIFEST)
         parasitics = rna.parasitics_by_net(rna.EXTRACTED)
         variants = rna.build_variants(parasitics)
-        results = runner.read_bare_logs(self.CONTROL, "na-*.log")
         committed = (self.CONTROL / "net_attribution_results.md").read_text()
-        with unittest.mock.patch.object(rna, "CONTROL_DIR", self.out):
-            rna.write_results(
-                self._stub_pdk(committed), manifest, variants, parasitics,
-                results,
-            )
+        results, evidence = rna.read_run(rna.deck_points(variants))
+        with unittest.mock.patch.object(rna, "results_md",
+                                        return_value=self.out / "net_attribution_results.md"):
+            rna.write_results(evidence, manifest, variants, parasitics, results)
 
         self.assertEqual(
             _through_section_6(

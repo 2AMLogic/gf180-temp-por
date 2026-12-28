@@ -27,11 +27,8 @@ Consequences section says so explicitly: `PG`'s extracted 68.1 fF is ~5 % of
 `design/bias_core.md`'s ~1.25 pF estimate for that node and cannot explain a
 28 % shift alone, and the extraction loads 136 of 159 nets (SigmaC 5880.2 fF).
 
-That distinction decides whether the lost envelope is ADDRESSABLE IN LAYOUT
-(a few dominant nets that could be re-routed, widened or shielded) or
-INTRINSIC to the starved loop at this bias level (in which case DR-019's
-number is the number, and the only remaining lever is `bias_core`'s
-architecture).
+The measured arms test which changes to interconnect recover margin in
+this corner family. Untested combinations and physical routes remain open.
 
 METHOD -- one variable: which nets' interconnect parasitics exist
 
@@ -69,10 +66,8 @@ The previous model (`layout/postlayout.py` before #314, `klt` before 0.6.0) put
 each net's whole interconnect on ONE *dangling* R-C leg -- `R<net> <net>
 <net>__par` plus `C<net> <net>__par VSS`, with the stub node on those two cards
 and nowhere else -- so step (1) did not exist and "this net were ideal" was
-just: comment both cards out. `sim/`'s committed records and the
-`net_attribution_results.md` beside this file were produced under that model
-and stay valid for the netlists they name (`sim/` is append-only evidence); the
-method restated above is what a re-run against today's netlists does.
+just: comment both cards out. Section 7 compares those historical rows with
+the star-model run using the same discriminator for each.
 
 #214's suggested spelling of "shorted out" was to keep a net's cards and set
 R -> a negligible non-zero value with C -> 0 F, non-zero to avoid a singular
@@ -108,10 +103,7 @@ Variants (see VARIANTS below for the exact net lists):
   * `por`   every net `por_output_chain` owns -- the deglitch ramp that
             `postlayout_margin_results.md` shows never starting.
   * `all`   every parasitic-carrying net in the extraction. This is the
-            METHOD CONTROL: if shorting all 136 of them does not restore the
-            schematic arm's behaviour, then the shift is not carried by
-            interconnect parasitics at all and no per-net row below means
-            what it appears to mean.
+            method control for removing all modeled interconnect together.
 
 Each variant runs the binding family (`ss` / -40 C, all three supplies -- the
 supply axis is kept for the reason #74 keeps it: the three points do not
@@ -134,8 +126,7 @@ DR-019's bound is ratified on the corner-grid records under `../records/` and
 is not touched by this control either way: a one-corner-family sweep is not
 evidence about the grid, so -- exactly as its two sibling controls do -- this
 script does NOT go through sim/run_corners.py and does NOT mint a record
-under `../records/`. What it decides is only whether a BETTER bound is
-reachable by re-routing, which is a layout question, not a spec question.
+under `../records/`. The tested arms show how each idealisation affects the margin.
 
 Nor does it locate a boundary. Two rungs BRACKET one; locating where the
 extracted transition edge would sit after a re-route needs a corner-grid
@@ -191,12 +182,14 @@ import hashlib
 import importlib.util
 import io
 import json
-import os
+import math
 import re
 import statistics
 import subprocess
 import sys
 import tarfile
+import tempfile
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
@@ -206,7 +199,7 @@ REPO_ROOT = CONTROL_DIR.parents[2]
 
 sys.path.insert(0, str(REPO_ROOT / "sim"))
 
-from harness import HARNESS_VERSION, cliutil, klt_batch, runner  # noqa: E402
+from harness import cliutil, klt_batch, runner  # noqa: E402
 
 # The extracted-netlist parser, imported rather than re-derived:
 # `parasitic_cards` knows `layout/postlayout.py`'s own emission format, and a
@@ -559,6 +552,34 @@ def variant_name(key: str, vdd: float, slew_mvus: float) -> str:
     return f"na-{key}-{slew_mvus:g}mvus-{vdd:.2f}v"
 
 
+def deck_points(variants: list[Variant]) -> dict[str, tuple[Variant, float, float]]:
+    return {
+        variant_name(v.key, vdd, slew): (v, vdd, slew)
+        for v in variants for slew in SLEWS_MVUS for vdd in band.SUPPLIES_V
+    }
+
+
+def require_measurements(name: str, row: dict[str, float] | None, source: str) -> None:
+    """Continuous probes must exist even when a threshold is never crossed."""
+    if row is None:
+        raise SystemExit(f"{source}: missing log for {name}")
+    for key in ("rst_r_min", "vsg_min"):
+        if not math.isfinite(row.get(key, math.nan)):
+            raise SystemExit(f"{source}: {name} lacks a finite {key} measurement")
+
+
+def comparison_revision() -> str | None:
+    """Recover the full revision written by both versions of section 7."""
+    if results_md().is_file():
+        section = results_md().read_text().partition("\n## 7 — ")[2]
+        if section:
+            revision = re.search(r"`logs/na-\*\.log` read out of git at `([0-9a-f]{40})`", section)
+            if not revision:
+                raise SystemExit("Cannot identify the existing comparison baseline; supply --previous REV")
+            return revision[1]
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -568,81 +589,70 @@ def main(argv: list[str] | None = None) -> int:
         "--previous", metavar="REV", default=None,
         help="git revision holding the earlier run's logs/na-*.log (and the "
         "results file beside them) to compare the per-net ranking against; "
-        "section 7 of the results file is written only when this is given")
+        "plain --report-only reuses the revision in the existing comparison")
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args(argv)
     report_only = args.report_only
 
     manifest = cliutil.load_manifest(band.MANIFEST)
     rst_bound = band.bound_for(manifest, band.RESETN_RATIO_KEY)
-    # Resolved before anything is generated or submitted, so a bad revision
-    # costs nothing: a full run overwrites the very logs it would be compared with.
     previous = previous_facts = None
-    if args.previous:
-        earlier, previous_ref, previous_reports = previous_from_git(args.previous)
-        previous = Rows(earlier, rst_bound)
-        previous_facts = previous_run_facts(previous_ref, previous_reports)
-
-    toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, need_ngspice=False)
-    if toolchain is None:
-        return cliutil.EXIT_ENVIRONMENT
-    if previous is None and results_md().exists() and not report_only:
-        print(
-            "note: replacing the previous rows without a ranking comparison; "
-            "pass --previous <rev> to state whether the ranking moved (#321)",
-            file=sys.stderr,
-        )
-    backend, pdk, _ = toolchain
-    batch = (
-        klt_batch.BatchConfig(pdk=pdk, stage_root=CONTROL_DIR / "batch", klt=args.klt)
-        if backend == klt_batch.BACKEND_BATCH and not report_only else None
-    )
-
-    options = manifest["options"]
+    revision = args.previous or (comparison_revision() if report_only else None)
     parasitics = parasitics_by_net(EXTRACTED)
     variants = build_variants(parasitics)
+    points = deck_points(variants)
+    if revision:
+        earlier, previous_ref, previous_reports = previous_from_git(revision)
+        for name in points:
+            require_measurements(name, earlier.get(name), f"--previous {previous_ref}")
+        previous = Rows(earlier, rst_bound)
 
+    local_inputs = None
     if report_only:
-        results = runner.read_bare_logs(CONTROL_DIR, "na-*.log")
-        if not results:
+        if not any(log_dir().glob("na-*.log")):
             print("no na-* logs to report from -- run without --report-only first",
                   file=sys.stderr)
             return 1
     else:
+        toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, need_ngspice=False)
+        if toolchain is None:
+            return cliutil.EXIT_ENVIRONMENT
+        backend, pdk, _ = toolchain
+        batch = None
+        if backend == klt_batch.BACKEND_BATCH:
+            batch = klt_batch.BatchConfig(pdk=pdk, stage_root=CONTROL_DIR / "batch", klt=args.klt)
+        if previous is None and results_md().exists():
+            print("note: replacing previous rows without a comparison; use --previous REV",
+                  file=sys.stderr)
         for variant in variants:
             if variant.nets:
                 write_variant_netlist(variant)
         print(f"generated {sum(1 for v in variants if v.nets)} variant "
               f"netlist(s) in {NETLIST_DIR.relative_to(REPO_ROOT)}")
 
-        jobs: list[tuple[str, str]] = []
-        for variant in variants:
-            for slew in SLEWS_MVUS:
-                for vdd in band.SUPPLIES_V:
-                    jobs.append(
-                        (
-                            variant_name(variant.key, vdd, slew),
-                            band.deck(pdk, options, vdd, slew, None,
-                                      variant.netlist),
-                        )
-                    )
+        if backend == klt_batch.BACKEND_LOCAL:
+            # Local ngspice leaves no runner-side input hashes. Pin the files
+            # before running and verify them before publishing the receipt.
+            paths = {band.FRAGMENT} | {v.netlist for v in variants}
+            local_inputs = {path: runner.sha256_file(path) for path in paths}
+        jobs = [(name, band.deck(pdk, manifest["options"], vdd, slew, None, v.netlist))
+                for name, (v, vdd, slew) in points.items()]
         print(
             f"running {len(jobs)} decks ({len(variants)} arms x "
             f"{len(SLEWS_MVUS)} rungs x {len(band.SUPPLIES_V)} supplies) at "
             f"{band.CORNER} / {band.TEMP_C:g} C ..."
         )
-        results = runner.run_decks(
-            jobs, CONTROL_DIR, 8,
-            backend=klt_batch.BACKEND_BATCH if batch else klt_batch.BACKEND_LOCAL,
-            batch=batch,
-        )
+        runner.run_decks(jobs, CONTROL_DIR, 8, backend=backend, batch=batch)
 
+    results, evidence = read_run(points, local_inputs=local_inputs)
     missing = probe_gaps(variants, results)
     if missing:
         print(f"  WARNING: {len(missing)} deck(s) lost an internal probe: "
               f"{', '.join(missing[:5])}")
 
-    write_results(pdk, manifest, variants, parasitics, results,
+    if revision:
+        previous_facts = previous_run_facts(previous_ref, previous_reports)
+    write_results(evidence, manifest, variants, parasitics, results,
                   previous=previous, previous_facts=previous_facts)
     print(f"wrote {results_md()}")
     return 0
@@ -788,6 +798,16 @@ def _pass_phrase(r: Rows, key: str, rungs: tuple[float, ...]) -> str:
     )
 
 
+def layout_conclusion(variants: list[Variant], rows: Rows) -> str:
+    restored = [v.key for v in variants if v.nets
+                and rows.passes(v.key, BOUNDARY_SLEW_MVUS) == len(band.SUPPLIES_V)]
+    if restored:
+        return "Tested arms restoring the bound at every supply: " + ", ".join(
+            f"`{key}`" for key in restored) + "."
+    return ("None of the tested manipulations restores the bound at every supply. "
+            "Other subsets and physical re-routes remain untested.")
+
+
 def write_comparison(
     lines: list[str],
     variants: list[Variant],
@@ -835,21 +855,13 @@ def write_comparison(
         "| worst recovered, previous | worst recovered, this run | Δ |"
     )
     lines.append("|---|---|---|---:|---:|---:|---:|---:|")
-    moved: list[str] = []
     was_order, now_order = _by_reading(previous, arms), _by_reading(rows, arms)
     for variant in variants:
         key = variant.key
         anchor = not variant.nets
         was = "anchor" if anchor else previous.classify(key)[0]
         now = "anchor" if anchor else rows.classify(key)[0]
-        if not anchor and was != now:
-            moved.append(f"`{key}` reads *{now}* where it read *{was}*")
         was_passes, now_passes = _pass_cells(previous, key, rungs), _pass_cells(rows, key, rungs)
-        if was_passes != now_passes:
-            moved.append(
-                f"`{key}` passes {_pass_phrase(rows, key, rungs)} where it "
-                f"passed {_pass_phrase(previous, key, rungs)}"
-            )
         was_worst = None if anchor else previous.classify(key)[1]
         now_worst = None if anchor else rows.classify(key)[1]
         delta = (
@@ -934,22 +946,12 @@ def write_comparison(
                 f"passes {rows.passes('ext', edge)}/{n} at {edge:g} mV/µs where it "
                 f"passed {previous.passes('ext', edge)}/{n} -- its margin at "
                 + "; ".join(flipped)
-                + f" -- so {edge:g} mV/µs, the rung that put DR-019's bound at "
-                f"{DR019_BOUND_MVUS:g} mV/µs, is no longer a failure point of "
-                "this extraction in this corner family"
+                + f". At {edge:g} mV/µs this extraction "
+                + ("passes all supplies" if rows.passes("ext", edge) == n
+                   else f"fails at {n - rows.passes('ext', edge)} of {n} supplies")
+                + " in this corner family"
             )
             + ". "
-            + (
-                "Every arm that read *not the carrier* moves with it, because "
-                "shorting a net that carries nothing leaves the arm on the "
-                "extraction's own edge; the arms that already passed there are "
-                "unchanged. "
-                if all(
-                    previous.classify(key)[0] == "not the carrier"
-                    for key, _, _ in pass_moves if key != "ext"
-                ) and len(pass_moves) > 1
-                else ""
-            )
             + "Where this netlist's transition edge sits now is a corner-grid "
             "ladder's question (`../records/`), not a control's."
         )
@@ -986,37 +988,8 @@ def write_comparison(
         f"`sch`'s {rows.passes('sch', BOUNDARY_SLEW_MVUS)}/{n} "
         f"({all_was}/{n} in the previous run)."
     )
-    if all_now < n and not moved:
-        head += (
-            " So the answer to DR-019's open question is what it was: making "
-            "every parasitic-carrying net ideal at once still does not give "
-            f"the {BOUNDARY_SLEW_MVUS:g} mV/µs bound back, no subset of them "
-            "can, and that lost envelope is **not addressable in layout** by "
-            "re-routing these nets -- no more under the "
-            f"{facts['model_now']} model than under the previous netlist's"
-            + (f" ({facts['model_was']})" if facts["model_was"] else "")
-            + ". What is left is intrinsic to the starved loop at this bias, "
-            "or carried by the ways the extraction differs from the schematic "
-            "export other than interconnect; the lever on it is "
-            "`bias_core`'s architecture, not its routing. "
-            f"DR-019's {DR019_BOUND_MVUS:g} mV/µs is untouched by this "
-            "control either way."
-        )
-    elif all_now < n:
-        head += (
-            " `all` still does not give the bound back, so the lost envelope "
-            "stays **not addressable in layout** however these nets are "
-            "re-routed; what moved is which of them carry the shift, not "
-            "whether any of them can restore the bound."
-        )
-    else:
-        head += (
-            " `all` gives the bound back"
-            + (" where it did not before" if all_was < n else "")
-            + ", so the shift is carried by interconnect parasitics and the "
-            "rows above locate it: the lost envelope **is addressable in "
-            "layout**."
-        )
+    head += " " + layout_conclusion(variants, rows)
+    head += f" DR-019's {DR019_BOUND_MVUS:g} mV/µs is untouched by this control."
     lines.append(head)
     lines.append("")
     lines.append(
@@ -1027,7 +1000,7 @@ def write_comparison(
         + " in the previous one"
         + (
             " (none now: `ext` fails nothing there to convert)."
-            if converts[0] and not converts[1]
+            if rows.passes("ext", edge) == n
             else "."
         )
     )
@@ -1249,9 +1222,9 @@ def previous_run_facts(commit: str, reports: int) -> dict:
         )
     now = netlist_facts(EXTRACTED.read_text())
     where = (
-        "local ngspice on the host that ran it (no `klt sim` report was retained beside its logs)"
+        "no fleet reports retained"
         if reports == 0
-        else f"through `klt sim` ({reports} report(s) retained beside its logs)"
+        else f"{reports} fleet report(s) retained"
     )
     inputs = [
         "| | previous run | this run |",
@@ -1305,11 +1278,11 @@ def previous_run_facts(commit: str, reports: int) -> dict:
     )
     return {
         "commit": commit,
+        "model_was": was["model"] if was else None,
+        "model_now": now["model"],
         "intro": intro,
         "inputs": inputs,
         "sch_same": sch_same,
-        "model_was": was["model"] if was else None,
-        "model_now": now["model"],
     }
 
 
@@ -1318,94 +1291,171 @@ def previous_run_facts(commit: str, reports: int) -> dict:
 # --------------------------------------------------------------------------
 
 
-def _evidence_stem(name: str) -> str:
-    """``klt-<name>``, or the harness's hashed spelling when that would exceed
-    the filesystem's component limit (``runner._deck_evidence_paths``)."""
-    stem = f"klt-{name}"
-    probe = log_dir() if log_dir().is_dir() else log_dir().parent
-    name_max = os.pathconf(probe, "PC_NAME_MAX") if probe.is_dir() else -1
-    if name_max != -1 and len(os.fsencode(f"{stem}.report.json")) > name_max:
-        return "klt.long-" + hashlib.sha256(os.fsencode(name)).hexdigest()
-    return stem
+class DeckSettings(NamedTuple):
+    pdk: str
+    version: str
+    harness: str
+    options: tuple[str, ...]
 
 
-def execution_summary(names: list[str]) -> dict:
-    """How ``names`` were run, read from the ``klt sim`` evidence
-    ``runner.run_decks`` leaves beside each log (#331): the report that
-    carried the deck, and the ``.raw.sha256`` line binding the log's bytes to
-    that report. ``bound`` counts the decks whose log and report both hash to
-    what their binding line says; a local run leaves none of these files.
+def deck_settings(text: str, name: str, variant: Variant, vdd: float, slew: float) -> DeckSettings:
+    """Settings used to label the measurements and calculate their margins."""
+    header = re.search(r"^\* pdk=(\S+)@(\S+) +harness=(\S+)$", text, re.M)
+    if not header:
+        raise SystemExit(f"{name}: saved deck lacks PDK/harness provenance")
+    deck_dir = CONTROL_DIR / "decks"
+    paths = runner.deck_includes(deck_dir, band.FRAGMENT, variant.netlist)
+    if not set(paths).issubset(text.splitlines()):
+        raise SystemExit(f"{name}: saved deck names different stimulus or DUT inputs")
+    sections = re.findall(r'^\.lib "[^"]+" (\S+)$', text, re.M)
+    if (tuple(sections) != band.corners_mod.CORNERS[band.CORNER].sections
+            or re.findall(r"^\.temp (.+)$", text, re.M) != [repr(band.TEMP_C)]):
+        raise SystemExit(f"{name}: saved process or temperature differs from report settings")
+    params = dict(re.findall(r"^\.param (\w+)=(\S+)$", text, re.M))
+    expected = {"vdd_val": repr(vdd), "vdd_nom": repr(vdd), "temp_c": repr(band.TEMP_C),
+                "t_dip": f"{band.T_DIP_S:.10g}", "t_dwell": f"{band.T_DWELL_S:.10g}",
+                "dip_v": repr(band.DIP_V), "t_edge": f"{band.edge_s(vdd, slew):.10g}"}
+    for param, value in expected.items():
+        if params.get(param) != value:
+            raise SystemExit(f"{name}: saved deck {param} differs from report setting {value}")
+    return DeckSettings(*header.groups(), tuple(re.findall(r"^\.options (.+)$", text, re.M)))
+
+
+def check_fleet_inputs(name, report, settings, inputs):
+    env = report["environment"]
+    client = {item["path"]: item["sha256"] for item in env["netlist_closure"]}
+    worker = {item["sha256"] for item in env["remote"]["runner_netlist_closure"]}
+    for path, digest in inputs.items():
+        if client.get(path.relative_to(REPO_ROOT).as_posix()) != digest or digest not in worker:
+            raise SystemExit(f"{name}: {path.name} differs from the recorded netlist closure")
+    if Path(report["netlist"]["path"]).parent.name != name:
+        raise SystemExit(f"{name}: fleet report names a different deck")
+    pdk = report["provenance"]["pdk"]
+    if (pdk["name"], pdk["version"].removeprefix("open_pdks ")) != (settings.pdk, settings.version):
+        raise SystemExit(f"{name}: saved deck and reported PDK differ")
+
+
+def read_run(points, *, local_inputs=None):
+    """Bind the inventory and saved deck settings to this grid's logs.
+
+    A digest in a completed report also permits replay of local runs, and
+    identifies the same measured inputs if some fleet metadata is lost.
+    Missing metadata never establishes which backend executed a deck.
     """
     out = {
-        "decks": len(names), "reports": 0, "bound": 0, "requests": 0,
+        "reports": 0, "local": 0, "requests": 0,
         "jobs": set(), "client": set(), "runner": set(), "compat": set(),
         "engine": set(), "engine_sha": set(), "pdk": set(), "models_lib": set(),
         "models_cmp": set(), "backend": set(), "instances": set(), "ami": set(),
-        "units": set(), "unit_timeout": set(), "statuses": {},
-        "error_codes": {}, "runtime_s": [], "submitted": [], "terminal": [],
+        "units": set(), "unit_timeout": set(), "statuses": Counter(),
+        "error_codes": Counter(), "missing": Counter(), "error_decks": [],
+        "runtime_s": [], "submitted": [], "terminal": [],
     }
-    for name in names:
-        stem = _evidence_stem(name)
-        report_path = log_dir() / f"{stem}.report.json"
-        binding_path = log_dir() / f"{stem}.raw.sha256"
+    variants = list(dict.fromkeys(v for v, _, _ in points.values()))
+    input_hashes = {v.netlist: runner.sha256_file(v.netlist) for v in variants}
+    input_hashes[band.FRAGMENT] = runner.sha256_file(band.FRAGMENT)
+    files = {}
+    results = {}
+    for name, (variant, vdd, slew) in points.items():
+        request, report_path, refusal, binding = runner._deck_evidence_paths(log_dir(), name)
+        if refusal.exists():
+            raise SystemExit(f"{name}: retained refusal, no accepted result")
         log_path = log_dir() / f"{name}.log"
-        if (log_dir() / f"{stem}.request.json").is_file():
-            out["requests"] += 1
-        if not report_path.is_file():
-            continue
-        try:
-            report = json.loads(report_path.read_bytes())
-            environment = report["environment"]
-            remote = environment["remote"]
-            corner = report["corners"][0]
-        except (ValueError, KeyError, IndexError, TypeError):
-            continue
-        out["reports"] += 1
-        for code in sorted({str(d.get("code")) for d in corner.get("diagnostics") or []
-                            if d.get("severity") == "error"}):
-            out["error_codes"][code] = out["error_codes"].get(code, 0) + 1
-        binding = binding_path.read_text().split() if binding_path.is_file() else []
-        if (
-            len(binding) == 3
-            and binding[0] == hashlib.sha256(report_path.read_bytes()).hexdigest()
-            and log_path.is_file()
-            and binding[1] == hashlib.sha256(log_path.read_bytes()).hexdigest()
-            and binding[2] == remote.get("job_id")
-        ):
-            out["bound"] += 1
-        for key, value in (
-            ("jobs", remote.get("job_id")), ("client", remote.get("client_klt_version")),
-            ("runner", remote.get("runner_klt_version")),
-            ("compat", remote.get("runner_compatibility")),
-            ("models_lib", remote.get("runner_models_lib_sha256")),
-            ("instances", remote.get("instance_type")), ("ami", remote.get("ami_id")),
-            ("units", (remote.get("job_ceiling") or {}).get("unit_count")),
-            ("unit_timeout", (remote.get("job_ceiling") or {}).get("per_unit_timeout_s")),
-        ):
-            if value is not None:
-                out[key].add(str(value))
-        out["models_cmp"].add(str((remote.get("models_lib_comparison") or {}).get("status")))
-        out["models_cmp"].discard("None")
-        if environment.get("engine_version") is not None:
-            out["engine"].add(f"{environment.get('engine')}-{environment['engine_version']}")
-        build = environment.get("engine_build") or {}
-        if build.get("binary_sha256"):
-            out["engine_sha"].add(build["binary_sha256"])
-        provenance = report.get("provenance") or {}
-        if (provenance.get("pdk") or {}).get("version"):
-            out["pdk"].add(provenance["pdk"]["version"])
-        backend = environment.get("backend") or {}
-        if backend.get("resolved"):
-            out["backend"].add(backend["resolved"])
-        status = str(corner.get("status"))
-        out["statuses"][status] = out["statuses"].get(status, 0) + 1
-        if isinstance(corner.get("runtime_s"), (int, float)):
-            out["runtime_s"].append(float(corner["runtime_s"]))
-        for key, field in (("submitted", "client_submitted_at"),
-                           ("terminal", "client_status_terminal_at")):
-            if remote.get(field):
-                out[key].append(str(remote[field])[:19].rstrip(".") + "Z")
-    return out
+        if not log_path.is_file():
+            raise SystemExit(f"current run: missing log for {name}")
+        raw = log_path.read_bytes()
+        log_digest = hashlib.sha256(raw).hexdigest()
+        log = raw.decode()
+        results[name] = runner.parse_bare_measurements(log)
+        require_measurements(name, results[name], "current run")
+        deck_path = CONTROL_DIR / "decks" / f"{name}.spice"
+        deck_data = deck_path.read_bytes()
+        deck = deck_data.decode()
+        settings = deck_settings(deck, name, variant, vdd, slew)
+        if out.setdefault("deck_settings", settings) != settings:
+            raise SystemExit(f"{name}: inconsistent PDK, harness or solver options across decks")
+
+        files[log_path.relative_to(REPO_ROOT).as_posix()] = log_digest
+        files[deck_path.relative_to(REPO_ROOT).as_posix()] = hashlib.sha256(deck_data).hexdigest()
+        inputs = {path: input_hashes[path] for path in (variant.netlist, band.FRAGMENT)}
+        out["requests"] += request.is_file()
+        if report_path.is_file() and binding.is_file():
+            data = report_path.read_bytes()
+            try:
+                report = json.loads(data)
+                expected = [hashlib.sha256(data).hexdigest(), log_digest,
+                            report["environment"]["remote"]["job_id"]]
+                if binding.read_text().split() != expected:
+                    raise SystemExit(f"{name}: report, log and job binding mismatch")
+                check_fleet_inputs(name, report, settings, inputs)
+                add_fleet_report(out, name, report)
+            except (ValueError, KeyError, TypeError) as exc:
+                raise SystemExit(f"{name}: invalid retained fleet report: {exc}") from exc
+        elif f"Circuit: {deck.splitlines()[0].lower()}" in log.splitlines():
+            # Local ngspice echoes the original deck title. klt sim
+            # substitutes its own title when it builds a corner deck.
+            out["local"] += 1
+
+    if local_inputs is not None and input_hashes != local_inputs:
+        raise SystemExit("DUT or stimulus changed during the local run")
+    files.update({path.relative_to(REPO_ROOT).as_posix(): digest
+                  for path, digest in input_hashes.items()})
+    digest = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+    out["receipt"] = f"- Replay SHA-256 (decks, logs, DUTs and stimulus): `{digest}`"
+    if out["reports"] < len(points) and local_inputs is None:
+        saved = results_md().read_text().splitlines() if results_md().is_file() else []
+        if out["receipt"] not in saved:
+            raise SystemExit(f"Execution provenance incomplete: {out['reports']}/{len(points)} "
+                             "bound reports and no matching replay digest for the remaining inputs")
+    for variant in variants:
+        if variant.nets:
+            # A variant and its report can both belong to an older extraction.
+            # The inventory describes the extracted anchor of this grid.
+            source = input_hashes[variant.base][:16]
+            if f"* source sha256 {source}..." not in variant.netlist.read_text().splitlines():
+                raise SystemExit(f"{variant.key}: variant was generated from a different extraction")
+    return results, out
+
+
+def add_fleet_report(out, name, report):
+    environment = report["environment"]
+    remote = environment["remote"]
+    corner, = report["corners"]
+    out["reports"] += 1
+    out["error_codes"].update({d["code"] for d in corner.get("diagnostics", [])
+                               if d.get("severity") == "error"})
+    if corner["status"] == "error":
+        out["error_decks"].append(name)
+        out["missing"].update(m["name"] for m in corner["measurements"] if m.get("value") is None)
+    for key, value in (
+        ("jobs", remote.get("job_id")), ("client", remote.get("client_klt_version")),
+        ("runner", remote.get("runner_klt_version")),
+        ("compat", remote.get("runner_compatibility")),
+        ("models_lib", remote.get("runner_models_lib_sha256")),
+        ("instances", remote.get("instance_type")), ("ami", remote.get("ami_id")),
+        ("units", (remote.get("job_ceiling") or {}).get("unit_count")),
+        ("unit_timeout", (remote.get("job_ceiling") or {}).get("per_unit_timeout_s")),
+    ):
+        if value is not None:
+            out[key].add(str(value))
+    out["models_cmp"].add(str((remote.get("models_lib_comparison") or {}).get("status")))
+    out["models_cmp"].discard("None")
+    if environment.get("engine_version") is not None:
+        out["engine"].add(f"{environment.get('engine')}-{environment['engine_version']}")
+    build = environment.get("engine_build") or {}
+    if build.get("binary_sha256"):
+        out["engine_sha"].add(build["binary_sha256"])
+    out["pdk"].add(report["provenance"]["pdk"]["version"])
+    backend = environment.get("backend") or {}
+    out["backend"].add(backend.get("resolved") or "unknown")
+    status = str(corner.get("status"))
+    out["statuses"][status] += 1
+    if isinstance(corner.get("runtime_s"), (int, float)):
+        out["runtime_s"].append(float(corner["runtime_s"]))
+    for key, field in (("submitted", "client_submitted_at"),
+                       ("terminal", "client_status_terminal_at")):
+        if remote.get(field):
+            out[key].append(str(remote[field])[:19].rstrip(".") + "Z")
 
 
 def _one(values: set, default: str = "—") -> str:
@@ -1423,51 +1473,26 @@ def _short(values: set) -> str:
     return ", ".join(f"`{v[:12]}…`" for v in sorted(values)) or "—"
 
 
-def write_execution(lines: list[str], variants: list[Variant]) -> None:
-    """Section 8: the execution path of the logs on disk, read from the
-    evidence beside them, so the next grid re-run does not re-derive it
-    (#321)."""
-    names = [
-        variant_name(v.key, vdd, slew)
-        for v in variants for slew in SLEWS_MVUS for vdd in band.SUPPLIES_V
-    ]
-    s = execution_summary(names)
-    n = len(names)
-    lines.append("## 8 — how this run was executed")
-    lines.append("")
-    lines.append(
-        "Read from the evidence `runner.run_decks` leaves beside each log when "
-        "it submits through `klt sim` (`logs/klt-<deck>.request.json`, "
-        "`.report.json` and `.raw.sha256`, #331), not written from memory, so "
-        "`--report-only` reproduces this section from the tree. A local run "
-        "leaves none of those files."
-    )
-    lines.append("")
-    wait = klt_batch.BatchConfig.__dataclass_fields__["wait_for_capacity_s"].default
-    if s["reports"] == 0:
-        lines.append(
-            "- **Execution path**: `local` -- no `klt sim` request or report "
-            "sits beside these logs, so they came from `runner.run_deck`'s "
-            "local `ngspice -b` on the host that ran the script. Nothing "
-            "retained says which host, engine or PDK build that was."
-        )
-        lines.append("")
+def write_execution(lines, s, rows, points) -> None:
+    """Section 8 uses only jobs whose reports match the raw logs."""
+    n = len(points)
+    lines.extend(["## 8 — how this run was executed", "", s["receipt"]])
+    batch = s["reports"]
+    if batch == n and s["backend"] == {"batch"}:
+        path = "batch"
+    elif s["local"] == n:
+        path = "local"
+    elif (batch and s["local"]) or len(s["backend"] - {"unknown"}) > 1:
+        path = "mixed"
+    else:
+        path = "unknown"
+    lines.append(f"- **Execution path**: `{path}`. {batch}/{n} logs are bound to "
+                 "`klt sim` reports by report hash, log hash and job ID.")
+    if s["local"]:
+        lines.append(f"  {s['local']} logs identify the local deck by its circuit title.")
+
+    if not batch:
         return
-    lines.append(
-        "- **Execution path**: `batch` (`backend.resolved`: "
-        f"{_one(s['backend'])}) -- {s['reports']} of {n} decks have a retained "
-        "`klt sim` report, submitted by `runner.run_decks` through "
-        f"`klt sim --backend batch --wait-for-capacity {wait}` and run on the "
-        "Spot batch fleet; none ran on a local ngspice. "
-        + (
-            f"All {s['bound']} of those logs are bound by their `.raw.sha256` "
-            "line to a report whose own hash matches, so the bytes are the "
-            "ones the fleet returned."
-            if s["bound"] == s["reports"]
-            else f"Only {s['bound']} of those logs are bound by their `.raw.sha256` "
-            "line to a report whose own hash matches."
-        )
-    )
     lines.append(
         "- **Client / runner klt**: "
         f"{_one(s['client'])} / {_one(s['runner'])}; `runner_compatibility` is "
@@ -1494,34 +1519,38 @@ def write_execution(lines: list[str], variants: list[Variant]) -> None:
         f"under a {_plain(s['unit_timeout'])} s per-deck timeout), on "
         f"{_one(s['instances'])}, AMI {_one(s['ami'])}. "
         f"klt corner status: {statuses}; error-severity diagnostics: {codes or 'none'}."
-        + (
-            " `error` is klt's word for a deck whose `.meas` target was never "
-            "reached -- here `RESETn` never getting to valid-low at "
-            f"{BOUNDARY_SLEW_MVUS:g} mV/µs, which is the FAIL this control "
-            "records -- and the harness accepts such a corner only when every "
-            "error diagnostic is an absent measurement "
-            "(`klt_batch.ABSENT_MEASUREMENT_CODES`)."
-            if s["error_codes"] and set(s["error_codes"]) <= klt_batch.ABSENT_MEASUREMENT_CODES
-            else ""
-        )
     )
+    errors = s["error_decks"]
+    if errors:
+        absent = ", ".join(f"`{k}` on {count}" for k, count in sorted(s["missing"].items()))
+        lines.append(f"- **Absent measurements on error-status corners**: {absent or 'none'}.")
+        failures = 0
+        late = []
+        for name in errors:
+            variant, vdd, slew = points[name]
+            if rows.verdict(variant.key, vdd, slew) == "**FAIL**":
+                failures += 1
+            margin = rows.margin_us(variant.key, vdd, slew)
+            if margin is not None and margin < 0:
+                late.append(name)
+        lines.append(f"- **Electrical verdict**: {failures} of {len(errors)} "
+                     "error-status corners fail the in-window `rst_r_min` discriminator. "
+                     f"Measured RESETn crossings after window close: "
+                     + (", ".join(f"`{name}`" for name in late) or "none") + ".")
     lines.append(
         "- **Timing**: first request submitted "
         f"{min(s['submitted']) if s['submitted'] else '—'}, last job terminal "
         f"{max(s['terminal']) if s['terminal'] else '—'}; {timing}."
     )
-    lines.append(
-        "- **Retained per deck**: `decks/<deck>.spice` as submitted, the "
-        "byte-exact `logs/<deck>.log`, and `logs/klt-<deck>.request.json`, "
-        "`.report.json`, `.raw.sha256`."
-    )
+    lines.append(f"- **Retained fleet evidence**: {batch} bound reports and "
+                 f"{s['requests']} saved requests for {n} decks.")
     lines.append(
         "- **Fleet job ids**: " + ", ".join(f"`{j}`" for j in sorted(s["jobs"]))
     )
 
 
 def write_results(
-    pdk,
+    evidence,
     manifest,
     variants: list[Variant],
     parasitics: dict[str, dict[str, float]],
@@ -1565,8 +1594,7 @@ def write_results(
         "a time, and re-running the binding family at the two rungs that "
         "bracket the disagreement. **It does not, and cannot, change DR-019's "
         "ratified bound** — that is settled on the corner-grid records under "
-        "`../records/`; what is decided here is only whether a *better* bound "
-        "is reachable by re-routing."
+        "`../records/`. The rows show how the tested arms change the margin."
     )
     lines.append("")
     lines.append(
@@ -1577,11 +1605,12 @@ def write_results(
         "transition edge is the rung records under `../records/`)"
     )
     lines.append("- Rungs: " + ", ".join(f"{s:g} mV/µs" for s in SLEWS_MVUS))
-    lines.append(f"- PDK: `{pdk.variant}` @ `{pdk.version}`")
-    lines.append(f"- Harness version: `{HARNESS_VERSION}`")
+    settings = evidence["deck_settings"]
+    lines.append(f"- PDK: `{settings.pdk}` @ `{settings.version}`")
+    lines.append(f"- Harness version: `{settings.harness}`")
     lines.append(
-        "- Solver options (from `../testbench/tb.json`): "
-        f"`{'`, `'.join(manifest['options'])}`"
+        "- Solver options (from the saved decks): "
+        f"`{'`, `'.join(settings.options)}`"
     )
     lines.append(
         "- Anchor netlists: `sch` = `design/netlist/temp_por_top.spice` "
@@ -1824,15 +1853,9 @@ def write_results(
     )
     lines.append("")
     lines.append(
-        "**Read `all` first.** It is the method control: it makes every one of "
-        f"the {len(parasitics)} parasitic-carrying nets ideal at once, which is "
-        "the most any amount of re-routing could ever recover. If `all` does "
-        "not restore the bound, then no subset of it can, and the residue is "
-        "not carried by interconnect parasitics at all — it is one of the other "
-        "ways the extraction differs from the schematic export (per-device "
-        "junction areas and perimeters taken from drawn geometry rather than "
-        "from the schematic's formulas, plus `layout/postlayout/AUDIT.md`'s "
-        "substitutions), which this control does not decompose further."
+        f"The `all` arm makes all {len(parasitics)} parasitic-carrying nets ideal "
+        "together. Its result measures that particular combination. The reset "
+        "margin can change in either direction as more nets are made ideal."
     )
     lines.append("")
 
@@ -1843,15 +1866,7 @@ def write_results(
         f"passes {all_pass}/{len(band.SUPPLIES_V)} at "
         f"{BOUNDARY_SLEW_MVUS:g} mV/µs against `sch`'s "
         f"{rows.passes('sch', BOUNDARY_SLEW_MVUS)}/{len(band.SUPPLIES_V)}"
-        + (
-            ", so removing every parasitic in the extraction does not "
-            "reproduce the schematic arm's behaviour at this rung and no "
-            "subset of those nets can either"
-            if all_pass < len(band.SUPPLIES_V)
-            else ", so the shift is carried by interconnect parasitics and the "
-            "rows above locate it"
-        )
-        + "."
+        + ". " + layout_conclusion(variants, rows)
         + (
             ""
             if best is None
@@ -1862,7 +1877,7 @@ def write_results(
                     if rows.classify(best)[1] is None
                     else f"{rows.classify(best)[1]:+.2f}"
                 )
-                + " worst recovered."
+                + " worst-supply recovery."
             )
         )
         + " Note that at this rung the block is inside the non-monotonic "
@@ -2012,10 +2027,14 @@ def write_results(
         lines.append("")
 
     # ---- 8. how the decks were executed ---------------------------------
-    write_execution(lines, variants)
+    write_execution(lines, evidence, rows, deck_points(variants))
     lines.append("")
 
-    results_md().write_text("\n".join(lines) + "\n")
+    destination = results_md()
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+        staged = Path(tmp) / destination.name
+        staged.write_text("\n".join(lines) + "\n")
+        staged.replace(destination)
 
 
 if __name__ == "__main__":

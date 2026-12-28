@@ -588,14 +588,15 @@ nets' parasitics carry that is the per-net attribution control's question
 ([`sim/por-brownout-slew/control/net_attribution_results.md`](../sim/por-brownout-slew/control/net_attribution_results.md),
 [#214](https://github.com/2AMLogic/gf180-temp-por/issues/214), re-run against
 the current star-model extraction by
-[#321](https://github.com/2AMLogic/gf180-temp-por/issues/321)): no single loop
-net carries it — making `xbias__PG`, `xbias__NBG`, `xbias__NZ` or `IBIAS`
-ideal gives back at most +0.04 of the `V_sg` gap at 3.40 mV/µs — every net
-`bias_core` owns together gives back +0.96 and still does not restore that
-rung, and making every parasitic-carrying net ideal at once passes 1/3 there
-against the schematic's 3/3. The lost envelope is therefore not addressable
-in layout by re-routing these nets. On the current extraction the 2.50 mV/µs
-rung itself passes at all three supplies of this family (+56.5 µs at 2.97 V,
+[#321](https://github.com/2AMLogic/gf180-temp-por/issues/321)). At 3.40 mV/µs,
+`xbias__PG` has the best worst-supply recovery among the four single-net
+arms. It recovers +0.04 of the `V_sg` gap at its worst supply (3.63 V)
+and +0.58 at 2.97 V. The `bias` group recovers +0.96
+at its worst supply. None of the eight manipulations restores the bound at
+all three supplies. Even the `all` arm passes only 1/3 against the
+schematic's 3/3. Other net combinations and physical re-routes remain open.
+On the current extraction the 2.50 mV/µs rung itself passes at all three
+supplies of this family (+56.5 µs at 2.97 V,
 where the previous extraction failed by −45.0 µs); where its transition edge
 sits now is for the corner-grid ladder, not a control, to say.
 

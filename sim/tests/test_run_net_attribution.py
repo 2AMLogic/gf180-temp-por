@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for run_net_attribution.py's net-shorting manipulation (#316).
 
-No PDK, no ngspice: these exercise the text transform only.
+These exercise the netlist transform and replay the saved results without a PDK or ngspice.
 
 The property under test is the one a wrong answer would hide. This control
 reports "making net N's interconnect ideal moved the boundary by X"; that
@@ -21,11 +21,12 @@ opened.
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import importlib.util
 import io
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -59,7 +60,6 @@ rna = _load_control()
 
 from harness import cliutil, klt_batch, runner  # noqa: E402
 from harness.pdk import PdkNotFound  # noqa: E402
-from testutil import fake_pdk  # noqa: E402
 
 
 # --------------------------------------------------------------------------
@@ -287,9 +287,9 @@ class NetAttributionToolchainTests(unittest.TestCase):
             self.assertEqual(rna.main(["--backend", "batch"]), cliutil.EXIT_ENVIRONMENT)
         self.assertEqual(err.getvalue(), "no pdk\n")
 
-    def test_report_only_resolves_the_toolchain_without_probing_an_engine(self):
+    def test_empty_replay_requires_no_toolchain(self):
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.object(cliutil, "find_pdk", return_value=fake_pdk(Path(tmp))), \
+                mock.patch.object(cliutil, "find_pdk", side_effect=AssertionError("probed")), \
                 mock.patch.object(runner, "ngspice_version", side_effect=AssertionError("probed")), \
                 mock.patch.object(klt_batch, "klt_version", side_effect=AssertionError("probed")), \
                 mock.patch.object(rna, "CONTROL_DIR", Path(tmp)), \
@@ -341,7 +341,7 @@ def _render(previous: dict, current: dict) -> str:
     rna.write_comparison(
         lines, rna.build_variants(rna.parasitics_by_net(EXTRACTED)),
         rna.Rows(current, bound), rna.Rows(previous, bound), dict(
-            intro="", inputs=[], sch_same=True, model_now="star", model_was="dangling leg",
+            intro="", inputs=[], sch_same=True,
         ),
     )
     return "\n".join(lines)
@@ -362,10 +362,7 @@ class RankingComparisonTests(unittest.TestCase):
                        _synthetic_rows(self.bound, **DANGLING_LEG))
         self.assertIn("**The per-net attribution ranking did not move.**", text)
         self.assertIn("`all` passes 1/3 at 3.4 mV/µs in this run", text)
-        self.assertIn("**not addressable in layout**", text)
-        self.assertIn(
-            "no more under the star model than under the previous netlist's "
-            "(dangling leg)", text)
+        self.assertIn("None of the tested manipulations restores the bound", text)
         self.assertNotIn("What moved:", text)
 
     def test_a_changed_reading_is_a_move_and_is_named(self):
@@ -378,16 +375,16 @@ class RankingComparisonTests(unittest.TestCase):
             "*not the carrier*", text)
         self.assertIn(
             "| `pg` | not the carrier | dominant, not sufficient alone |", text)
-        # `all` still short of the bound: the envelope stays unaddressable.
-        self.assertIn("stays **not addressable in layout** however these nets are re-routed", text)
+        self.assertIn("Other subsets and physical re-routes remain untested", text)
 
-    def test_the_method_control_restoring_the_bound_reads_as_addressable(self):
-        now = dict(DANGLING_LEG, all=(3, -0.11))
-        text = _render(_synthetic_rows(self.bound, **DANGLING_LEG),
-                       _synthetic_rows(self.bound, **now))
-        self.assertIn("moved.**", text)
-        self.assertIn("`all` gives the bound back where it did not before", text)
-        self.assertIn("**is addressable in layout**", text)
+    def test_names_the_restoring_subset_even_if_all_fails(self):
+        for key in ("bias", "all"):
+            with self.subTest(key=key):
+                now = dict(DANGLING_LEG, **{key: (3, -0.11)})
+                text = _render(_synthetic_rows(self.bound, **DANGLING_LEG),
+                               _synthetic_rows(self.bound, **now))
+                self.assertIn("moved.**", text)
+                self.assertIn(f"Tested arms restoring the bound at every supply: `{key}`.", text)
 
     def test_a_changed_pass_count_alone_is_reported_apart_from_the_ranking(self):
         now = dict(DANGLING_LEG, por=(1, -0.2976))
@@ -412,8 +409,11 @@ class RankingComparisonTests(unittest.TestCase):
                       "passes 3/3 at 2.5 mV/µs where it passed 2/3 -- its margin at "
                       "2.97 V went from no valid-low (**FAIL**) to "
                       f"{rna.band.margin_to_close_us(2.97, 2.5, 0.0):+.1f} µs (PASS)", text)
-        self.assertIn("Every arm that read *not the carrier* moves with it", text)
-        self.assertIn("is untouched by this control either way", text)
+        self.assertIn("At 2.5 mV/µs this extraction passes all supplies", text)
+        regressed = _render(now, was)
+        self.assertIn("passes 2/3 at 2.5 mV/µs where it passed 3/3", regressed)
+        self.assertIn("At 2.5 mV/µs this extraction fails at 1 of 3 supplies", regressed)
+        self.assertNotIn("fails nothing there", regressed)
 
     def test_a_swap_among_indistinguishable_arms_is_reported_but_not_a_move(self):
         # nbg and nz trade places inside "not the carrier", both still ~0.
@@ -448,7 +448,7 @@ class RankingComparisonTests(unittest.TestCase):
         self.assertEqual(rows.best_single(["pg", "nbg", "nz", "ibias"]), "pg")
         # `ext` passes every supply at the edge rung here: nothing to convert.
         self.assertFalse(rows.edge_converts("bias", 2.5))
-        del rows.res[rna.variant_name("ext", 2.97, 2.5)]["rst_r_min"]   # now it fails one
+        rows.res[rna.variant_name("ext", 2.97, 2.5)]["rst_r_min"] = 0.9   # now it fails one
         self.assertTrue(rows.edge_converts("bias", 2.5))
         self.assertFalse(rows.edge_converts("por", 3.4))
 
@@ -560,108 +560,162 @@ class NetlistFactsTests(unittest.TestCase):
             rna.netlist_inventory_note("* --- drawn devices ---\n.ends\n")
 
 
-def _write_fleet_evidence(log_dir: Path, name: str, *, job: str, bind_log: bool = True) -> None:
-    """One deck's ``klt sim`` evidence as ``runner.run_decks`` leaves it."""
-    report = {
-        "environment": {
-            "backend": {"resolved": "batch"},
-            "engine": "ngspice", "engine_version": "47",
-            "engine_build": {"binary_sha256": "b" * 64},
-            "remote": {
-                "job_id": job, "client_klt_version": "0.10.0",
-                "runner_klt_version": "0.10.0", "runner_compatibility": "match",
-                "models_lib_comparison": {"status": "match"},
-                "instance_type": "m6i.4xlarge", "ami_id": "ami-test",
-                "runner_models_lib_sha256": "a" * 64,
-                "job_ceiling": {"unit_count": "1", "per_unit_timeout_s": "1800"},
-                "client_submitted_at": "2026-12-28T03:38:35.123456Z",
-                "client_status_terminal_at": "2026-12-28T03:41:05.654321Z",
-            },
-        },
-        "provenance": {"pdk": {"version": "open_pdks f6eeac7d"}},
-        "corners": [{"status": "pass", "runtime_s": 5.7, "diagnostics": []}],
-    }
-    log_dir.mkdir(parents=True, exist_ok=True)
-    log = log_dir / f"{name}.log"
-    log.write_text("ngspice log\n")
-    stem = rna._evidence_stem(name)
-    (log_dir / f"{stem}.request.json").write_text("{}")
-    report_path = log_dir / f"{stem}.report.json"
-    report_path.write_text(json.dumps(report))
-    log_digest = hashlib.sha256(log.read_bytes() if bind_log else b"other bytes").hexdigest()
-    (log_dir / f"{stem}.raw.sha256").write_text(
-        f"{hashlib.sha256(report_path.read_bytes()).hexdigest()} {log_digest} {job}\n"
-    )
+class ReportReplayTests(unittest.TestCase):
+    """Exercise the publication path against isolated copies of actual fleet artifacts."""
 
+    def setUp(self):
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        # Keep the repository-relative include paths from the saved decks.
+        self.control = root / rna.CONTROL_DIR.relative_to(REPO_ROOT)
+        self.logs = self.control / "logs"
+        self.report = self.control / rna.results_md().name
+        paths = [rna.SCHEMATIC, rna.EXTRACTED, rna.band.FRAGMENT, rna.results_md(),
+                 *rna.NETLIST_DIR.glob("na-*.spice"),
+                 *(rna.CONTROL_DIR / "decks").glob("na-*.spice"),
+                 *rna.log_dir().glob("na-*.log"), *rna.log_dir().glob("klt-na-*")]
+        for src in paths:
+            dst = root / src.relative_to(REPO_ROOT)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
 
-class ExecutionPathTests(unittest.TestCase):
-    """Section 8 (#321): how the decks ran is read from the ``klt sim``
-    evidence beside the logs, so it is reproduced by ``--report-only`` and
-    is never a claim without a retained report behind it."""
+        # Git history is immutable input. Only working files need copies.
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True)
+        stack.enter_context(mock.patch.object(rna, "_git", git))
+        for key in ("CONTROL_DIR", "SCHEMATIC", "EXTRACTED", "NETLIST_DIR"):
+            stack.enter_context(mock.patch.object(rna, key, root / getattr(rna, key).relative_to(REPO_ROOT)))
+        stack.enter_context(mock.patch.object(rna.band, "FRAGMENT", self.control / "slew_dip.spice"))
+        stack.enter_context(mock.patch.object(rna, "REPO_ROOT", root))
+        stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
 
-    def _text(self, tmp: str) -> str:
-        lines: list[str] = []
-        with mock.patch.object(rna, "CONTROL_DIR", Path(tmp)):
-            rna.write_execution(lines, rna.build_variants({}))
-        return "\n".join(lines)
+    def assert_refused(self, message):
+        before = self.report.read_bytes()
+        with self.assertRaisesRegex(SystemExit, message):
+            rna.main(["--report-only"])
+        self.assertEqual(before, self.report.read_bytes())
 
-    def _summary(self, tmp: str, names: list[str]) -> dict:
-        with mock.patch.object(rna, "CONTROL_DIR", Path(tmp)):
-            return rna.execution_summary(names)
-
-    def test_without_fleet_evidence_the_path_is_local_and_nothing_is_claimed(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            text = self._text(tmp)
-        self.assertIn("**Execution path**: `local`", text)
-        self.assertIn("local `ngspice -b`", text)
-        self.assertNotIn("runner_compatibility", text)
-
-    def test_every_deck_bound_to_a_retained_report_reads_as_batch(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            variants = rna.build_variants({})
-            for v in variants:
-                for slew in rna.SLEWS_MVUS:
-                    for vdd in rna.band.SUPPLIES_V:
-                        name = rna.variant_name(v.key, vdd, slew)
-                        _write_fleet_evidence(Path(tmp) / "logs", name, job=f"klt-sim-{name}")
-            names = sorted(rna.variant_name(v.key, vdd, slew) for v in variants
-                           for slew in rna.SLEWS_MVUS for vdd in rna.band.SUPPLIES_V)
-            text = self._text(tmp)
-            summary = self._summary(tmp, names)
-        self.assertEqual(summary["reports"], 60)
-        self.assertEqual(summary["bound"], 60)
-        self.assertIn(
-            "**Execution path**: `batch` (`backend.resolved`: `batch`) -- 60 of 60 "
-            "decks", text)
-        self.assertIn("`klt sim --backend batch --wait-for-capacity 600`", text)
-        self.assertIn(
-            "All 60 of those logs are bound by their `.raw.sha256` line", text)
-        self.assertIn(
-            "klt**: `0.10.0` / `0.10.0`; `runner_compatibility` is `match`", text)
-        self.assertIn("`ngspice-47` (binary sha256 `bbbbbbbbbbbb…`)", text)
-        self.assertIn("`open_pdks f6eeac7d`", text)
+    def test_plain_replay_keeps_all_sections_and_ignores_host_pdk(self):
+        before = self.report.read_bytes()
+        with mock.patch.dict(os.environ, {"PDK": "gf180mcuC"}), \
+                mock.patch.object(cliutil, "find_pdk", side_effect=AssertionError("host PDK read")):
+            self.assertEqual(rna.main(["--report-only"]), 0)
+        self.assertEqual(self.report.read_bytes(), before)
+        text = before.decode()
+        self.assertIn("## 7 — did the ranking move?", text)
+        self.assertIn("**Execution path**: `batch`. 60/60 logs", text)
         self.assertIn("60 fleet jobs (1 deck each under a 1800 s per-deck timeout)", text)
-        self.assertIn(
-            "first request submitted 2026-12-28T03:38:35Z, "
-            "last job terminal 2026-12-28T03:41:05Z", text)
-        self.assertIn("klt corner status: 60 pass; error-severity diagnostics: none.", text)
+        self.assertIn("**Electrical verdict**: 24 of 24", text)
+        self.assertIn("`t_rst` on 21", text)
+        self.assertIn("`t_pgdg` on 24", text)
+        self.assertIn("after window close: `na-pg-3.4mvus-3.63v`, "
+                      "`na-loop-3.4mvus-3.63v`, `na-bias-3.4mvus-3.63v`", text)
 
-    def test_a_log_that_does_not_match_its_binding_is_not_counted_as_bound(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            name = rna.variant_name("ext", 3.3, 3.4)
-            _write_fleet_evidence(Path(tmp) / "logs", name, job="klt-sim-1", bind_log=False)
-            summary = self._summary(tmp, [name])
-            text = self._text(tmp)
-        self.assertEqual((summary["reports"], summary["bound"]), (1, 0))
-        self.assertIn("Only 0 of those logs are bound", text)
+    def test_changed_dut_or_stimulus_preserves_report(self):
+        for path in (rna.EXTRACTED, rna.SCHEMATIC, rna.NETLIST_DIR / "na-pg.spice",
+                     rna.band.FRAGMENT):
+            with self.subTest(path=path.name):
+                before = path.read_bytes()
+                path.write_bytes(before + b"\n* different input\n")
+                self.assert_refused("differs from the recorded netlist closure")
+                path.write_bytes(before)
 
-    def test_the_harness_binding_line_is_what_binds_a_log(self):
-        """The reader's contract is ``runner._raw_log_binding``'s format."""
-        import inspect
-        source = inspect.getsource(runner._raw_log_binding)
-        self.assertIn('f"{hashlib.sha256(report).hexdigest()} {digest} {job_id}\\n"', source)
+    def save_rebound_report(self, report, data):
+        report.write_text(json.dumps(data))
+        binding = report.with_name(report.name.removesuffix(".report.json") + ".raw.sha256")
+        _, log_hash, job = binding.read_text().split()
+        binding.write_text(f"{runner.sha256_file(report)} {log_hash} {job}\n")
 
+    def test_runner_closure_is_required_even_when_client_hashes_match(self):
+        report = self.logs / "klt-na-ext-3.4mvus-3.63v.report.json"
+        data = json.loads(report.read_bytes())
+        dut_hash = runner.sha256_file(rna.EXTRACTED)
+        for entry in data["environment"]["remote"]["runner_netlist_closure"]:
+            if entry["sha256"] == dut_hash:
+                entry["sha256"] = "0" * 64
+        self.save_rebound_report(report, data)
+        self.assert_refused("differs from the recorded netlist closure")
 
+    def test_internally_consistent_variant_from_another_extraction_is_refused(self):
+        dut = rna.NETLIST_DIR / "na-pg.spice"
+        old = runner.sha256_file(dut)
+        dut.write_text(dut.read_text().replace(runner.sha256_file(rna.EXTRACTED)[:16], "b" * 16))
+        new = runner.sha256_file(dut)
+        for report in self.logs.glob("klt-na-pg-*.report.json"):
+            data = json.loads(report.read_text().replace(old, new))
+            self.save_rebound_report(report, data)
+        self.assert_refused("pg: variant was generated from a different extraction")
+
+    def test_deck_settings_must_agree_with_fleet_report(self):
+        path = self.control / "decks" / "na-sch-2.5mvus-2.97v.spice"
+        path.write_text(path.read_text().replace("pdk=gf180mcuD", "pdk=gf180mcuC"))
+        self.assert_refused("saved deck and reported PDK differ")
+
+    def test_refused_decks_are_never_counted_as_electrical_failures(self):
+        for name in ("na-sch-2.5mvus-3.30v", "na-all-3.4mvus-3.30v"):
+            (self.logs / f"{name}.log").unlink()
+            (self.logs / f"klt-{name}.refused.txt").write_text("capacity")
+        self.assert_refused("na-sch-2.5mvus-3.30v: retained refusal")
+
+    def test_missing_log_in_either_run_preserves_report(self):
+        name = "na-sch-2.5mvus-3.30v"
+        earlier, rev, count = rna.previous_from_git(rna.comparison_revision())
+        del earlier[name]
+        with mock.patch.object(rna, "previous_from_git", return_value=(earlier, rev, count)):
+            self.assert_refused(f"--previous {rev}: missing log for {name}")
+        (self.logs / f"{name}.log").unlink()
+        self.assert_refused(f"current run: missing log for {name}")
+
+    def test_missing_discriminator_or_ranking_probe_preserves_report(self):
+        path = self.logs / "na-pg-3.4mvus-3.63v.log"
+        before = path.read_text()
+        for key in ("rst_r_min", "vsg_min"):
+            with self.subTest(key=key):
+                path.write_text(re.sub(rf"(?m)^{key}\s*=", "removed =", before))
+                self.assert_refused(f"lacks a finite {key}")
+
+    def test_one_fleet_report_does_not_establish_the_other_59_backends(self):
+        for path in sorted(self.logs.glob("*.report.json"))[1:]:
+            path.unlink()
+        self.assertEqual(rna.main(["--report-only"]), 0)
+        self.assertIn("**Execution path**: `unknown`. 1/60 logs", self.report.read_text())
+        # Without the other reports, the digest is the remaining link to the DUTs.
+        with rna.EXTRACTED.open("ab") as output:
+            output.write(b"\n* changed after the run\n")
+        self.assert_refused("no matching replay digest")
+
+    def test_local_run_replays_from_its_receipt_and_deck_title(self):
+        variant = rna.Variant("sch", rna.SCHEMATIC)
+        name = rna.variant_name("sch", 3.3, 2.5)
+        points = {name: (variant, 3.3, 2.5)}
+        for path in self.logs.glob(f"klt-{name}.*"):
+            path.unlink()
+        title = (self.control / "decks" / f"{name}.spice").read_text().splitlines()[0]
+        log = self.logs / f"{name}.log"
+        log.write_text(f"Circuit: {title.lower()}\nrst_r_min = 0.05\nvsg_min = -0.12\n")
+        inputs = {p: runner.sha256_file(p) for p in (rna.SCHEMATIC, rna.band.FRAGMENT)}
+        results, measured = rna.read_run(points, local_inputs=inputs)
+        self.assertEqual(measured["local"], 1)
+        self.report.write_text(measured["receipt"] + "\n")
+        self.assertEqual(rna.read_run(points), (results, measured))
+        with rna.SCHEMATIC.open("ab") as netlist:
+            netlist.write(b"\n* new schematic\n")
+        with self.assertRaisesRegex(SystemExit, "no matching replay digest"):
+            rna.read_run(points)
+        with self.assertRaisesRegex(SystemExit, "changed during the local run"):
+            rna.read_run(points, local_inputs=inputs)
+
+    def test_corrupt_log_binding_preserves_the_previous_report(self):
+        path = self.logs / "na-sch-2.5mvus-2.97v.log"
+        with path.open("a") as log:
+            log.write("\nchanged bytes\n")
+        self.assert_refused("report, log and job binding mismatch")
+
+    def test_unknown_comparison_revision_preserves_report(self):
+        text = self.report.read_text().replace("read out of git at", "unknown baseline")
+        self.report.write_text(text)
+        self.assert_refused("supply --previous REV")
 
 
 if __name__ == "__main__":

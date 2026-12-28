@@ -54,6 +54,10 @@ sequence, and one refusal.
    committed results file is this command's output over the 60 committed
    logs. `--previous` names the commit holding the rows being replaced, so
    section 7 of the results file reads the dangling-leg logs out of git there.
+   Plain `--report-only` reuses the full revision recorded in section 7.
+   Replay reads the saved deck settings and checks the DUT and stimulus
+   against each bound fleet report. The replay digest also identifies the
+   complete set of decks, logs and input files if fleet metadata is lost.
 
 Net: 60 fleet jobs, first request submitted 03:38:35Z, last job terminal
 04:30:59Z. All 60 `../logs/na-*.log` are bound to a retained report by
@@ -61,11 +65,14 @@ Net: 60 fleet jobs, first request submitted 03:38:35Z, last job terminal
 
 ## What the run does not say
 
-- `klt` reports 24 of the 60 corners as `error`: at 3.4 mV/µs the extracted
-  arm and its variants never bring `RESETn` to valid-low, so seven `.meas`
-  targets are absent. The harness accepts such a corner only when every
-  error diagnostic is an absent measurement; all 24 are (`measurement`), and
-  that absence is the FAIL the control records.
+- At 3.4 mV/µs, all 24 corners with klt status `error` fail the electrical
+  discriminator: their measured minimum RESETn/VDD exceeds 0.1 in the dip
+  window. In 21 of those corners `t_rst` is absent. At 3.63 V the `pg`,
+  `loop` and `bias` arms reach valid-low after the window closes.
+  The separate klt diagnostics identify unavailable measurements. All 24
+  lack `t_pgdg` (the only missing measurement for `pg` at 3.63 V), 21 lack
+  `t_rst` and `vdd_at_rst`, and 15 lack `t_bok`, `t_praw`, `vdd_at_praw`
+  and `vsg_at_praw`.
 - The script has no built-in way to resubmit a refused subset; `resubmit.py`
   here is a one-off driver for the harness's documented `failed_jobs` path,
   not part of the control.
