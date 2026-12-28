@@ -17,6 +17,10 @@ CLAUDE_HOOK = ROOT / ".claude/skills/repo/hooks/session-start-handoff.sh"
 READER = ROOT / "scripts/read_handoff.py"
 
 
+def listed_path(note):
+    return json.dumps(str(note.resolve()))
+
+
 class HandoffFixture(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -221,16 +225,18 @@ class HandoffHooks(HandoffFixture):
             context = json.loads(self.claude())["hookSpecificOutput"]["additionalContext"]
             return (context, self.run_in_repo(list_siblings, text=True).stdout)
 
+        east_path = listed_path(east)
+        west_path = listed_path(west)
         for output in metadata():
-            self.assertIn(f'{east}" (3h old)', output)
-            self.assertIn(f'{west}" (just now)', output)
+            self.assertIn(f"{east_path} (3h old)", output)
+            self.assertIn(f"{west_path} (just now)", output)
             self.assertNotIn("East handoff body.", output)
             self.assertNotIn("West handoff body.", output)
 
         self.run_in_repo(["git", "-C", west.parents[1], "add", "-f", "--", ".claude/handoff.md"])
         for output in metadata():
-            self.assertIn(str(east), output)
-            self.assertNotIn(str(west), output)
+            self.assertIn(east_path, output)
+            self.assertNotIn(west_path, output)
         self.assertEqual(self.antigravity(), expected_notice)
 
         east.unlink()
@@ -254,10 +260,10 @@ class HandoffHooks(HandoffFixture):
 
         listed = self.read_note("--list-siblings")
         self.assertEqual(listed.returncode, 0, listed.stderr)
-        self.assertIn(os.fsencode(note), listed.stdout)
+        self.assertIn(listed_path(note).encode("ascii"), listed.stdout)
         self.assertIn("injectSteps", self.antigravity())
         context = json.loads(self.claude())["hookSpecificOutput"]["additionalContext"]
-        self.assertIn(str(note), context)
+        self.assertIn(listed_path(note), context)
 
     def test_only_an_eligible_local_note_takes_precedence_over_a_sibling(self):
         sibling = self.make_sibling_note()
@@ -274,7 +280,7 @@ class HandoffHooks(HandoffFixture):
             self.assertEqual(self.antigravity(), sibling_notice)
         with self.subTest(runtime="Claude"):
             context = json.loads(self.claude())["hookSpecificOutput"]["additionalContext"]
-            self.assertIn(str(sibling), context)
+            self.assertIn(listed_path(sibling), context)
             self.assertNotIn("Local fixture.", context)
             self.assertNotIn("Sibling fixture.", context)
 
