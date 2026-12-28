@@ -20,19 +20,31 @@ from testutil import fake_klt_get, stored_manifest  # noqa: E402
 URI = "artifact:evidence/owner__repo/ab/" + "ab" * 32
 
 
-def fake_put(fail_on=None):
+BULK_HELP = "--name NAME  --name-prefix PREFIX  --name-root DIR"
+
+
+def fake_put(fail_on=None, help_text=BULK_HELP):
     """A stand-in for ``klt artifact put`` that names each file the way
-    ``--name-prefix``/``--name-root`` do and appends to the --manifest file."""
+    ``--name-prefix``/``--name-root`` do and appends to the --manifest file.
+    A ``help_text`` without those flags stands for an older client, which
+    rejects them and takes one ``--name`` per file."""
     calls = []
 
     def run(cmd, **kw):
         calls.append(cmd)
         if cmd[-1] == "--help":
-            return subprocess.CompletedProcess(cmd, 0, "", "")
-        root = Path(cmd[cmd.index("--name-root") + 1])
-        prefix = cmd[cmd.index("--name-prefix") + 1]
+            return subprocess.CompletedProcess(cmd, 0, help_text, "")
         files = cmd[cmd.index("--media-type") + 2:]
-        names = [f"{prefix}/{Path(f).relative_to(root).as_posix()}" for f in files]
+        if "--name-prefix" in cmd:
+            if "--name-prefix" not in help_text:
+                return subprocess.CompletedProcess(cmd, 2, "", "unrecognized arguments")
+            root = Path(cmd[cmd.index("--name-root") + 1])
+            prefix = cmd[cmd.index("--name-prefix") + 1]
+            names = [f"{prefix}/{Path(f).relative_to(root).as_posix()}" for f in files]
+        else:
+            if len(files) != 1:
+                return subprocess.CompletedProcess(cmd, 2, "", "--name takes a single file")
+            names = [cmd[cmd.index("--name") + 1]]
         if fail_on and any(fail_on in name for name in names):
             return subprocess.CompletedProcess(cmd, 1, "", "broker unreachable")
         path = Path(cmd[cmd.index("--manifest") + 1])
@@ -95,6 +107,25 @@ class PublishTests(unittest.TestCase):
             self.assertTrue(all(e["uri"].startswith("artifact:") for e in entries))
             self.assertTrue(entries[0]["name"].startswith("exp/rid/corners/"))
 
+    def test_a_client_without_bulk_naming_gets_one_name_per_file(self):
+        """Both client capabilities install the same entry names."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root, stage = self.stage(tmp)
+            run = fake_put(help_text="--name NAME")
+            path = es.publish(stage, root, "exp", "rid", run=run)
+            puts = [cmd for cmd in run.calls if cmd[-1] != "--help"]
+            self.assertEqual(len(puts), 2)
+            self.assertEqual([e["name"] for e in json.loads(path.read_text())["entries"]],
+                             ["exp/rid/corners/ss.log", "exp/rid/corners/tt.log"])
+
+    def test_a_failed_per_file_put_installs_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, stage = self.stage(tmp)
+            run = fake_put(fail_on="tt.log", help_text="--name NAME")
+            with self.assertRaisesRegex(es.EvidenceStoreError, "tt.log.*nothing recorded"):
+                es.publish(stage, root, "exp", "rid", run=run)
+            self.assertFalse((root / "manifests").exists())
+
     def test_partial_put_installs_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root, stage = self.stage(tmp)
@@ -129,6 +160,8 @@ class PublishTests(unittest.TestCase):
 
     def assert_manifest_rejected(self, doc, problem):
         def run(cmd, **kw):
+            if cmd[-1] == "--help":
+                return subprocess.CompletedProcess(cmd, 0, BULK_HELP, "")
             Path(cmd[cmd.index("--manifest") + 1]).write_text(json.dumps(doc))
             return subprocess.CompletedProcess(cmd, 0, "", "")
 
@@ -155,7 +188,7 @@ class PublishTests(unittest.TestCase):
                 (stage / "corners" / f"s{i:05d}.log").write_text("x")
             run = fake_put()
             path = es.publish(stage, root, "exp", "rid", run=run)
-            puts = [cmd for cmd in run.calls if cmd[1:3] == ["artifact", "put"]]
+            puts = [cmd for cmd in run.calls if cmd[1:3] == ["artifact", "put"] and cmd[-1] != "--help"]
             self.assertEqual([len(cmd[cmd.index("--media-type") + 2:]) for cmd in puts],
                              [es.PUT_BATCH, es.PUT_BATCH, 9])
             self.assertEqual(len({cmd[cmd.index("--manifest") + 1] for cmd in puts}), 1)

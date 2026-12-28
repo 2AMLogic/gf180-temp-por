@@ -85,15 +85,17 @@ class SampleSetTest(unittest.TestCase):
             ("one sample moved", lambda d: first(d)["samples"].__setitem__(0, first(d)["samples"][0] + 0.1),
              "sample statistics differ"),
             ("one sample dropped", lambda d: first(d)["samples"].pop(), "sample statistics differ"),
+            ("two draws' fall thresholds swapped", lambda d: d["measurements"][1]["samples"].__setitem__(
+                slice(0, 2), d["measurements"][1]["samples"][1::-1]), "not one transient"),
             ("a draw reclassified as errored", lambda d: first(d).__setitem__("errored", 1), "draw counts differ"),
             ("the testbench's default seed", lambda d: d["provenance"].__setitem__("seed", 20260802), "seed differs"),
             ("the testbench's default N", lambda d: d["provenance"].__setitem__("draws_per_population", 500),
              "draws_per_population differs"),
             ("a provenance field removed", lambda d: d["provenance"].pop("manifest"), "manifest differs"),
         ]:
-            # under the git-ignored scratch tree, so the check's repo-relative
+            # inside the repository, so the check's repo-relative
             # "ok" line resolves; a copy anywhere else is not under the repo root
-            with self.subTest(name=name), tempfile.TemporaryDirectory(dir=ys.SIM_DIR / ".work") as tmp:
+            with self.subTest(name=name), tempfile.TemporaryDirectory(dir=ys.SIM_DIR) as tmp:
                 path = Path(tmp) / "por-threshold-mc.samples.json"
                 with mock.patch.object(ys, "sample_path", return_value=path):
                     path.write_text(ys.render(doc))
@@ -166,10 +168,12 @@ class NegativeControlTest(unittest.TestCase):
                 # the two PDK builds the comparison straddles, each read from its own record
                 nominal_record = (REPO_ROOT / "sim" / experiment / "records" / f"{ys.CAMPAIGNS[experiment]['record_id']}.md").read_text()
                 control_record = (REPO_ROOT / prov["record"]).read_text()
+                unidentified = "runner_hash_unavailable" in nominal_record
+                nominal_said = "submitting host reported" if unidentified else "record used"
                 nominal_pdk = ys._record_field(nominal_record, ys._PDK_RE, "nominal open_pdks revision")[:8]
                 control_pdk = ys._record_field(control_record, ys._PDK_RE, "control open_pdks revision")[:8]
                 for expected in (experiment, prov["record_id"], str(prov["seed"]), prov["experiment"],
-                                 f"The nominal record used open_pdks {nominal_pdk}",
+                                 f"The nominal {nominal_said} open_pdks {nominal_pdk}",
                                  f"The control submitting host reported open_pdks {control_pdk}",
                                  "fleet runner's model-library hash was unavailable"):
                     self.assertIn(expected, nc["description"], m["name"])

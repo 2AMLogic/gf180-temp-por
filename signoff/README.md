@@ -879,10 +879,12 @@ loads the switched hysteresis segment directly.
 identifies `open_pdks c6d73a35`, so that pair straddles two PDK builds and
 cannot isolate the effect of the defect from a change in device models
 ([DR-032](../spec/decision-records/DR-032-open-pdks-revision-for-sim-evidence.md)).
-The POR nominal record (`20261228-190838-71e6e28`) identifies `f6eeac7d` too,
-so the POR pair is on one build. Each control job and each POR nominal job
-reported `runner_compatibility: match` for the client and runner; the fleet
-runners did not report their model-library hashes in any of them.
+The POR nominal record (`20261228-190838-71e6e28`) also reports `f6eeac7d` on
+its submitting host, so the POR pair's host revisions match. The model library
+the fleet runners read is unknown: they reported no model-library hash for
+either campaign, and both records class that comparison `not_comparable`. Each
+control job and each POR nominal job reported `runner_compatibility: match`,
+which compares the klt client and runner, not the models.
 
 | Measurement | Nominal empirical yield | Control empirical yield |
 |---|---:|---:|

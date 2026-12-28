@@ -121,7 +121,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -246,7 +246,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -371,7 +371,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -496,7 +496,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -621,7 +621,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -746,7 +746,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -871,7 +871,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -996,7 +996,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1121,7 +1121,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1246,7 +1246,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1371,7 +1371,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1496,7 +1496,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1621,7 +1621,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1746,7 +1746,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1871,7 +1871,7 @@
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,

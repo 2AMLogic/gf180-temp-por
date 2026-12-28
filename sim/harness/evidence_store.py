@@ -186,6 +186,21 @@ def staged_files(stage_dir: Path) -> list[Path]:
 PUT_BATCH = 500
 
 
+def _names_many_files(klt: str, run: Callable) -> bool:
+    """Whether this ``klt artifact put`` has ``--name-prefix``/``--name-root``.
+
+    Older clients that pass :func:`preflight` take only one ``--name`` per
+    file, so the capability is read from the client's own help text.
+    """
+    try:
+        probe = run([klt, "artifact", "put", "--help"], capture_output=True, text=True)
+    except OSError as exc:
+        raise EvidenceStoreError(f"cannot run {klt!r}: {exc}") from None
+    if probe.returncode != 0:
+        raise EvidenceStoreError(f"{klt!r} has no usable `artifact put`")
+    return all(flag in probe.stdout for flag in ("--name-prefix", "--name-root"))
+
+
 def publish(
     stage_dir: Path,
     repo_root: Path,
@@ -196,10 +211,9 @@ def publish(
 ) -> Path:
     """Put every staged file and install the manifest; return its path.
 
-    The files go in batches of :data:`PUT_BATCH` through ``klt artifact put
-    --name-prefix <experiment>/<record_id> --name-root <stage_dir>``, which
-    names each entry exactly as one ``--name`` per file would:
-    ``<experiment>/<record_id>/<path relative to the stage>``.
+    Each entry is named ``<experiment>/<record_id>/<path relative to the
+    stage>``. A client with ``--name-prefix``/``--name-root`` takes the files in
+    batches of :data:`PUT_BATCH`; an older one gets one ``--name`` per file.
 
     Raises ``EvidenceStoreError`` (installing nothing under ``manifests/``) if
     there is nothing staged, any put fails, or the manifest fails validation.
@@ -214,11 +228,19 @@ def publish(
     tmp = stage_dir.parent / f".{record_id}.manifest.tmp"
     if tmp.exists():
         tmp.unlink()
-    for start in range(0, len(files), PUT_BATCH):
-        batch = files[start:start + PUT_BATCH]
+    prefix = f"{experiment}/{record_id}"
+    bulk = _names_many_files(klt, run)
+    size = PUT_BATCH if bulk else 1
+    for start in range(0, len(files), size):
+        batch = files[start:start + size]
+        if bulk:
+            naming = ["--name-prefix", prefix, "--name-root", str(stage_dir)]
+            what = f"a batch of {len(batch)} objects under {prefix}/"
+        else:
+            what = f"{prefix}/{batch[0].relative_to(stage_dir).as_posix()}"
+            naming = ["--name", what]
         cmd = [
-            klt, "artifact", "put", "--manifest", str(tmp),
-            "--name-prefix", f"{experiment}/{record_id}", "--name-root", str(stage_dir),
+            klt, "artifact", "put", "--manifest", str(tmp), *naming,
             "--media-type", "text/plain", *(str(path) for path in batch),
         ]
         try:
@@ -227,8 +249,7 @@ def publish(
             raise EvidenceStoreError(f"cannot run {klt!r}: {exc}") from None
         if proc.returncode != 0:
             raise EvidenceStoreError(
-                f"`klt artifact put` failed for a batch of {len(batch)} objects under "
-                f"{experiment}/{record_id}/ (exit {proc.returncode}); "
+                f"`klt artifact put` failed for {what} (exit {proc.returncode}); "
                 f"nothing recorded: {(proc.stderr or proc.stdout).strip()}"
             )
 

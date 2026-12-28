@@ -25,7 +25,9 @@ own staging tree serves, so the producing host fetches nothing), and `--check`
 verifies the committed document against the record instead -- every
 measurement's n, mean, sigma, three-sigma bounds and empirical yield at the
 record's printed precision, its draw counts against the manifest's log list,
-and the provenance against the record -- so CI needs no broker. The seed and
+and the provenance against the record -- so CI needs no broker. Each POR draw
+must also satisfy hysteresis = rise - fall, which ties its three samples to one
+index. The seed and
 the draw count are read from the record, never from ``tb.json``: ``run_mc.py``
 takes ``--n`` and ``--seed-base`` overrides, and the record is what ran.
 
@@ -310,6 +312,27 @@ def _check_recorded_samples(key: str, values: list[float], limits: dict, cells: 
         raise ValueError(f"{key}: sample statistics differ from the campaign record")
 
 
+#: Hysteresis is logged beside the two thresholds it is the difference of; this
+#: covers the rounding of all three at the logs' printed precision (mV).
+_HYSTERESIS_TOL_MV = 2e-3
+
+
+def _check_pairing(run: CampaignRun, experiment: str, values: dict[str, list[float]]) -> None:
+    """Hold each POR draw to ``v_hys_mv == (rise - fall) * 1000``.
+
+    Per-row statistics survive a reordering of samples, so they cannot show
+    that the three values at one index come from the same transient.
+    """
+    if experiment != "por-threshold-mc":
+        return
+    for bp in run.tb.mc["binding_points"]:
+        label = bp["label"]
+        draws = zip(*(values[f"{name}@{label}"] for name in ("vpor_rise_v", "vpor_fall_v", "v_hys_mv")))
+        for index, (rise, fall, hys) in enumerate(draws):
+            if abs((rise - fall) * 1e3 - hys) > _HYSTERESIS_TOL_MV:
+                raise ValueError(f"{label}: draw {index} is not one transient (hysteresis != rise - fall)")
+
+
 def _draw_counts(run: CampaignRun, key: str, label: str, samples: list[float], limits: dict) -> dict:
     """The recorded draw accounting of one measurement of a stored campaign.
 
@@ -362,12 +385,17 @@ def _read_control_run(experiment: str, repo_root: Path) -> CampaignRun:
 
     nominal_pdk = _record_field(nominal_record, _PDK_RE, "nominal open_pdks revision")
     control_pdk = _record_field(record, _PDK_RE, "control open_pdks revision")
+    # A matching host revision says nothing about the models a fleet runner
+    # read, so a nominal run that could not identify them is described as such.
+    nominal_unidentified = "runner_hash_unavailable" in nominal_record
+    nominal_said = "submitting host reported" if nominal_unidentified else "record used"
     description = (
-        f"{cfg['defect'].format(**run.tb.params)}. The nominal record used open_pdks {nominal_pdk[:8]}. "
+        f"{cfg['defect'].format(**run.tb.params)}. The nominal {nominal_said} open_pdks {nominal_pdk[:8]}. "
         f"The control submitting host reported open_pdks {control_pdk[:8]}."
     )
     if "runner_hash_unavailable" in record:
-        description += " The fleet runner's model-library hash was unavailable."
+        runs = " for the nominal or control runs" if nominal_unidentified else ""
+        description += f" The fleet runner's model-library hash was unavailable{runs}."
 
     # The control's own identity first, then its record and run, then what it
     # shares with the nominal: the order the committed hand-off has always had.
@@ -424,6 +452,7 @@ def load_control_set(experiment: str, *, repo_root: Path = REPO_ROOT) -> dict:
     values = {m["name"]: m["samples"] for m in doc["measurements"]}
     if doc["measurements"] != _control_measurements(run, values):
         raise ValueError(f"{path.name}: measurement rows or draw counts differ from the recorded campaign")
+    _check_pairing(run, experiment, values)
     return doc
 
 
@@ -496,6 +525,7 @@ def load_sample_set(experiment: str, *, repo_root: Path = REPO_ROOT) -> dict:
     control_set = load_control_set(experiment, repo_root=repo_root)
     if doc["measurements"] != _nominal_measurements(run, values, control_set, experiment):
         raise ValueError(f"{path.name}: measurement rows or draw counts differ from the recorded campaign")
+    _check_pairing(run, experiment, values)
     return doc
 
 
