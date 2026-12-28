@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -47,36 +48,137 @@ class SampleSetTest(unittest.TestCase):
             inside = sum(lo <= v <= hi for v in m["samples"]) / 500 * 100
             self.assertAlmostEqual(inside, float(row[3]), places=2)
 
-    def test_por_rows_and_limits(self):
-        doc = ys.build_sample_set("por-threshold-mc")
+    def test_por_rows_limits_and_recorded_campaign(self):
+        """The POR set is verified offline against its DR-030 record (#416):
+        the seed and the draw count are the record's own -- run_mc.py
+        overrides of this testbench's N=500 / 20260802 defaults, so a builder
+        that read tb.json would misstate them -- and every row accounts for
+        each recorded draw."""
+        doc = ys.load_sample_set("por-threshold-mc")
         self.assertEqual(len(doc["measurements"]), 15)  # 3 rows x 5 binding points
         self.assertEqual({m["spec_row"] for m in doc["measurements"]}, {"por-vth-rise", "por-vth-fall", "por-hysteresis"})
+        prov = doc["provenance"]
+        n = prov["draws_per_population"]
+        # 1 365 zero-failure draws is what bounds a 99.73 % yield at 95 % confidence
+        self.assertGreaterEqual(n, 1365)
+        tb = ys.testbench.load(ys.SIM_DIR / "por-threshold-mc")
+        self.assertNotEqual((n, prov["seed"]), (tb.mc["n"], tb.mc["seed_base"]))
+        self.assertEqual(prov["record_id"], ys.CAMPAIGNS["por-threshold-mc"]["record_id"])
         for m in doc["measurements"]:
-            self.assertEqual(len(m["samples"]), 500)
             self.assertEqual(m["limits"]["target_yield"], ys.TARGET_YIELD)
+            self.assertEqual((len(m["samples"]), m["errored"], m["failed_unmeasurable"]), (n, 0, 0), m["name"])
 
-    def test_committed_sample_sets_are_current(self):
-        for experiment in ys.CAMPAIGNS:
-            self.assertEqual(ys.out_path(experiment).read_text(), ys.render(ys.build_sample_set(experiment)))
+    def test_committed_sample_sets_pass_the_offline_check(self):
+        """`--check` is what CI runs: no broker, nothing fetched."""
+        self.assertEqual(ys.main(["--check"]), 0)
+
+    def test_check_rejects_stale_por_samples_and_provenance(self):
+        """The committed POR set stands in for logs that live in the artifact
+        store, so it is verified against the record: a stale sample set, a
+        miscounted draw, or provenance that disagrees with the recorded
+        count or seed fails the check (#416)."""
+        doc = json.loads(ys.sample_path("por-threshold-mc").read_text())
+        first = lambda d: d["measurements"][0]  # noqa: E731
+        for name, mutate, error in [
+            ("the superseded N=500 rows", lambda d: [m["samples"].__delitem__(slice(500, None)) for m in d["measurements"]],
+             "sample statistics differ"),
+            ("one sample moved", lambda d: first(d)["samples"].__setitem__(0, first(d)["samples"][0] + 0.1),
+             "sample statistics differ"),
+            ("one sample dropped", lambda d: first(d)["samples"].pop(), "sample statistics differ"),
+            ("two draws' fall thresholds swapped", lambda d: d["measurements"][1]["samples"].__setitem__(
+                slice(0, 2), d["measurements"][1]["samples"][1::-1]), "not one transient"),
+            ("a draw reclassified as errored", lambda d: first(d).__setitem__("errored", 1), "draw counts differ"),
+            ("the testbench's default seed", lambda d: d["provenance"].__setitem__("seed", 20260802), "seed differs"),
+            ("the testbench's default N", lambda d: d["provenance"].__setitem__("draws_per_population", 500),
+             "draws_per_population differs"),
+            ("a provenance field removed", lambda d: d["provenance"].pop("manifest"), "manifest differs"),
+            # equal by value, but `klt yield` rejects both
+            ("a float draw count", lambda d: d["provenance"].__setitem__(
+                "draws_per_population", float(d["provenance"]["draws_per_population"])), "not the document"),
+            ("a corners array", lambda d: d.__setitem__("corners", []), "not the document"),
+        ]:
+            # inside the repository, so the check's repo-relative
+            # "ok" line resolves; a copy anywhere else is not under the repo root
+            with self.subTest(name=name), tempfile.TemporaryDirectory(dir=ys.SIM_DIR) as tmp:
+                path = Path(tmp) / "por-threshold-mc.samples.json"
+                with mock.patch.object(ys, "sample_path", return_value=path):
+                    path.write_text(ys.render(doc))
+                    self.assertEqual(ys.check_sample_set("por-threshold-mc"), 0)
+                    drifted = copy.deepcopy(doc)
+                    mutate(drifted)
+                    path.write_text(ys.render(drifted))
+                    with self.assertRaisesRegex(ValueError, error):
+                        ys.check_sample_set("por-threshold-mc")
+
+    def test_a_cited_manifest_is_required_even_beside_local_logs(self):
+        """A partial restore -- the record without its manifest, other logs
+        under its corner directory -- is refused by both modes, never re-read
+        as a record with committed logs."""
+        experiment = "por-threshold-mc"
+        record_id = ys.CAMPAIGNS[experiment]["record_id"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bench = root / "sim" / experiment
+            shutil.copytree(ys.SIM_DIR / experiment / "testbench", bench / "testbench")
+            (bench / "records").mkdir()
+            shutil.copyfile(ys.SIM_DIR / experiment / "records" / f"{record_id}.md", bench / "records" / f"{record_id}.md")
+            shutil.copytree(ys.SIM_DIR / experiment / "corners" / "20260802-083749-3b9b414",
+                            bench / "corners" / record_id)
+            committed = ys.sample_path(experiment)
+            with mock.patch.object(ys, "REPO_ROOT", root), mock.patch.object(ys, "sample_path", return_value=committed):
+                for call in (ys.build_sample_set, ys.check_sample_set):
+                    with self.subTest(call=call.__name__), self.assertRaisesRegex(
+                        (OSError, ys.evidence_store.EvidenceStoreError), "manifest"
+                    ):
+                        call(experiment)
 
     def test_nominal_half_is_unchanged_by_the_control(self):
-        """The nominal samples, limits and provenance are what they were
-        before the control was attached: strip `negative_control` from the
-        committed documents and the committed nominal numbers come back."""
+        """Strip `negative_control` from the committed documents and the
+        committed nominal samples, limits, draw counts and provenance are
+        what each record states -- offline, for a committed and a stored
+        record alike."""
         for experiment in ys.CAMPAIGNS:
-            doc = json.loads(ys.out_path(experiment).read_text())
+            doc = json.loads(ys.sample_path(experiment).read_text())
             for m in doc["measurements"]:
                 m.pop("negative_control")
-            rebuilt = ys.build_sample_set(experiment)
-            for a, b in zip(doc["measurements"], rebuilt["measurements"]):
-                self.assertEqual({k: v for k, v in b.items() if k != "negative_control"}, a)
-            self.assertEqual(doc["provenance"], rebuilt["provenance"])
+            run = ys._read_campaign(experiment, ys.CAMPAIGNS[experiment]["record_id"], ys.REPO_ROOT)
+            control_set = ys.load_control_set(experiment)
+            values = {m["name"]: m["samples"] for m in doc["measurements"]}
+            rebuilt = [{k: v for k, v in m.items() if k != "negative_control"}
+                       for m in ys._nominal_measurements(run, values, control_set, experiment)]
+            self.assertEqual(rebuilt, doc["measurements"], experiment)
+            self.assertEqual(doc["provenance"], run.provenance, experiment)
+
+
+class YieldReportTest(unittest.TestCase):
+    """The committed `klt yield` report is the machine-checkable evidence
+    `klt signoff` grades item 6 on. With N >= 1 365 draws per binding point
+    every POR measurement clears the sample-size verdict the N=500 campaign
+    could not (#416); nothing else about the report was relaxed."""
+
+    def test_por_sample_size_is_sufficient_on_every_measurement(self):
+        report = json.loads((REPO_ROOT / "signoff/evidence/yield/por-threshold-mc.yield.json").read_text())
+        self.assertEqual((report["confidence"], report["target_ci_halfwidth"]), (0.95, 0.05))
+        self.assertEqual(report["measurement_count"], 15)
+        samples = json.loads(ys.sample_path("por-threshold-mc").read_text())
+        for m, s in zip(report["measurements"], samples["measurements"]):
+            self.assertEqual(m["name"], s["name"])
+            self.assertEqual(m["spec_row"], s["spec_row"])
+            self.assertEqual(m["limits"], s["limits"])
+            self.assertEqual(m["n"], len(s["samples"]), m["name"])
+            self.assertEqual(m["sample_size"]["verdict"], "sufficient", m["name"])
+            self.assertEqual(m["negative_control"]["verdict"], "detected", m["name"])
+
+    def test_por_report_carries_the_recorded_provenance(self):
+        report = json.loads((REPO_ROOT / "signoff/evidence/yield/por-threshold-mc.yield.json").read_text())
+        samples = json.loads(ys.sample_path("por-threshold-mc").read_text())
+        self.assertEqual(report["source"]["provenance"], samples["provenance"])
 
 
 class NegativeControlTest(unittest.TestCase):
     def test_every_measurement_carries_the_control(self):
         for experiment in ys.CAMPAIGNS:
-            doc = ys.build_sample_set(experiment)
+            doc = json.loads(ys.sample_path(experiment).read_text())
             control_doc = ys.load_control_set(experiment)
             control = {m["name"]: m for m in control_doc["measurements"]}
             prov = control_doc["provenance"]
@@ -86,30 +188,43 @@ class NegativeControlTest(unittest.TestCase):
                 self.assertEqual(nc["samples"], control[m["name"]]["samples"], m["name"])
                 for key in ("errored", "failed_unmeasurable"):
                     self.assertEqual(nc[key], control[m["name"]][key], m["name"])
-                self.assertEqual(len(nc["samples"]) + nc["errored"] + nc["failed_unmeasurable"], 500, m["name"])
+                self.assertEqual(
+                    len(nc["samples"]) + nc["errored"] + nc["failed_unmeasurable"], prov["draws_per_population"], m["name"]
+                )
+                # the two PDK builds the comparison straddles, each read from its own record
+                nominal_record = (REPO_ROOT / "sim" / experiment / "records" / f"{ys.CAMPAIGNS[experiment]['record_id']}.md").read_text()
+                control_record = (REPO_ROOT / prov["record"]).read_text()
+                unidentified = "runner_hash_unavailable" in nominal_record
+                nominal_said = "submitting host reported" if unidentified else "record used"
+                nominal_pdk = ys._record_field(nominal_record, ys._PDK_RE, "nominal open_pdks revision")[:8]
+                control_pdk = ys._record_field(control_record, ys._PDK_RE, "control open_pdks revision")[:8]
                 for expected in (experiment, prov["record_id"], str(prov["seed"]), prov["experiment"],
-                                 "open_pdks c6d73a35", "submitting host reported open_pdks f6eeac7d",
+                                 f"The nominal {nominal_said} open_pdks {nominal_pdk}",
+                                 f"The control submitting host reported open_pdks {control_pdk}",
                                  "fleet runner's model-library hash was unavailable"):
-                    self.assertIn(expected, nc["description"])
+                    self.assertIn(expected, nc["description"], m["name"])
                 self.assertIn(prov["defects"]["rdef"], nc["description"])
 
     def test_control_is_an_independent_population(self):
+        """The control's seeds never touch the nominal's. Its draw count is
+        its own record's (the POR control keeps the 500 it was committed with
+        in #417; `klt yield` grades it as a population with its own
+        denominator), so only the seed ranges are compared across the two."""
         for experiment in ys.CAMPAIGNS:
-            nominal = json.loads(ys.out_path(experiment).read_text())["provenance"]
+            nominal = json.loads(ys.sample_path(experiment).read_text())["provenance"]
             control = ys.load_control_set(experiment)["provenance"]
             span = len(nominal["corner_matrix"]) * 100_000 + nominal["draws_per_population"]
             self.assertGreaterEqual(abs(control["seed"] - nominal["seed"]), span)
             self.assertEqual(control["corner_matrix"], nominal["corner_matrix"])
-            self.assertEqual(control["draws_per_population"], nominal["draws_per_population"])
 
     def test_control_degrades_every_measurement(self):
         """A tool-free sanity check on the committed numbers (the `klt yield`
         reports carry the graded verdict): the control's empirical yield is
         below the nominal's for every measurement."""
         for experiment in ys.CAMPAIGNS:
-            for m in ys.build_sample_set(experiment)["measurements"]:
+            for m in json.loads(ys.sample_path(experiment).read_text())["measurements"]:
                 lo, hi = m["limits"]["min"], m["limits"]["max"]
-                inside = lambda xs: sum(lo <= v <= hi for v in xs) / len(xs)
+                inside = lambda xs: sum(lo <= v <= hi for v in xs) / len(xs)  # noqa: E731
                 self.assertLess(inside(m["negative_control"]["samples"]), inside(m["samples"]), m["name"])
 
     def test_control_document_is_checked_against_its_record(self):

@@ -322,26 +322,26 @@
             "por-vth-fall",
             "por-hysteresis"
           ],
-          "status": "unmet",
-          "reason": "check_failed"
+          "status": "met",
+          "reason": null
         }
       ],
       "detail": {
         "failed_citations": [
-          "signoff/evidence/yield/temp-accuracy-mc.yield.json",
-          "signoff/evidence/yield/por-threshold-mc.yield.json"
+          "signoff/evidence/yield/temp-accuracy-mc.yield.json"
         ],
         "failed_rows": [
-          "por-hysteresis",
-          "por-vth-fall",
-          "por-vth-rise",
           "temp-accuracy-trimmed",
           "temp-accuracy-untrimmed"
         ],
         "uncovered_rows": [],
         "declared_gaps": [],
         "unratified_rows": [],
-        "row_sources": {}
+        "row_sources": {
+          "por-hysteresis": "derived",
+          "por-vth-fall": "derived",
+          "por-vth-rise": "derived"
+        }
       }
     },
     {
