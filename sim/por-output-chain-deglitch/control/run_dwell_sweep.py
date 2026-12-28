@@ -228,7 +228,7 @@ def compose_deck(
     lines += [
         "",
         *runner.deck_includes(deck_dir, FRAGMENT),
-        f'.include "dut_{variant}.spice"',
+        f'.include "dut_dwell_{variant}.spice"',
         "",
         f".tran {2e-6!r} {{stop_s}}",
         "",
@@ -409,7 +409,7 @@ def run_sweep(smoke, workers, pdk, ngspice_version, backend, batch, events) -> i
     (CONTROL_DIR / "logs").mkdir(exist_ok=True)
     deck_dir.mkdir(exist_ok=True)
     for variant, path in variants:
-        (deck_dir / f"dut_{variant}.spice").write_text(path.read_text())
+        (deck_dir / f"dut_dwell_{variant}.spice").write_text(path.read_text())
 
     # ---- Part A: crossing time, full grid, both netlists, both bias arms ----
     jobs = part_a_jobs(pdk, variants, points, options, deck_dir)

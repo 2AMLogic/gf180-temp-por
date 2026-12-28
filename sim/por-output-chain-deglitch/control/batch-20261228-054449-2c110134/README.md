@@ -131,6 +131,26 @@ Eight `d_schematic__stress__ff_125c_3.63v__<width>us` decks and logs that a
 `--smoke` run had left under `decks/` and `logs/` belong to no roster of this
 run and are removed.
 
+### The netlists the archived decks include
+
+The stored decks include `dut_schematic.spice` and `dut_postlayout.spice`,
+the names the sweep wrote when this run was made. The bytes it used are kept
+in [`inputs/`](inputs/) (`dut_postlayout.spice` is `7184b52b…`). The files of
+those names under `../decks/` belong to the asymmetry probe and hold a
+different extraction. To re-simulate a fetched deck, put it in a scratch
+directory beside `decks/` with these two inputs, so that its relative
+includes resolve:
+
+```sh
+scratch=$(mktemp -d "$control/replay.XXXXXX")
+cp "$run"/inputs/dut_*.spice "$scratch"/
+klt artifact get "$manifest#por-output-chain-deglitch-dwell/20261228-054449-2c110134/decks/<deck>.spice" -o "$scratch/<deck>.spice"
+```
+
+The sweep now writes `dut_dwell_<variant>.spice`, so a later run overwrites
+no sibling control's input. The copies of that name committed under
+`../decks/` hold this run's bytes until then.
+
 ## What the regenerated sweep says
 
 | | retired extraction (previous file) | current extraction (this run) | moved |
