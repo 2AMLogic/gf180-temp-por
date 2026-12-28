@@ -103,10 +103,16 @@ In progress today. Each is held on a named run or receipt, not on design work.
   The campaign produces a new `por-threshold-mc` record and yield report.
 - **Negative control (#417).** Done when sampled known-bad variants make
   `klt yield` report `detected`. Needs #336.
-- **Net attribution (#321).** An attended session on the AWS build box can
-  run the existing 60-deck script against the current extraction and report
-  whether the net ranking changes. #331 tracks the shared batch mechanism
-  separately. [Decision on #321](https://github.com/2AMLogic/gf180-temp-por/issues/321#issuecomment-6054107056)
+- **Net attribution (#321).** Done: the 60-deck control ran on the batch
+  fleet from a dispatch worker through #331's path, and
+  `net_attribution_results.md` carries the star-model rows, a generated
+  comparison with the dangling-leg rows they replace, and the execution
+  record. The per-net ranking did not move (`all` still gives back 1/3 at
+  3.4 mV/µs); the 2.5 mV/µs rung is no longer a failure point of the
+  extraction at `ss`/−40 °C. #324 no longer waits on this. Still stale:
+  `run_por_edge_check.py` (#232) carries 2026-08-11 rows and baselines from
+  the dangling-leg rows and has no batch path.
+  [Decision on #321](https://github.com/2AMLogic/gf180-temp-por/issues/321#issuecomment-6054107056)
 - **Dwell sweep (#324, #508).** After the #321 refresh, #324 regenerates
   the post-layout baseline on the current extraction. For #508, the
   provenance code can be written now. Regenerating `dwell_results.md` with
@@ -161,8 +167,8 @@ Direction, each with the question to answer first.
 - **#338:** audit-host Python/klt capability; blocked until its runtime owner
   is identified.
 
-`WORK_PLAN.md` lists no Ready issue at this anchor. The #685 probe and the
-attended #321 refresh can proceed on their respective hosts.
+`WORK_PLAN.md` lists no Ready issue at this anchor. The #685 probe can
+proceed on its host; the #321 refresh ran on the fleet.
 
 ## Not planned
 
