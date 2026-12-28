@@ -15,6 +15,7 @@ re-cost fails CI here instead of silently drifting again.
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 import unittest
@@ -122,6 +123,14 @@ class RenderRegressionTests(unittest.TestCase):
         self.assertIn("**Overall: FAIL**", text)
         self.assertIn("REGRESSION", text)
 
+    def test_published_current_rows_fail_at_equality(self):
+        text = analyze_por_iq.render(
+            "fake-id", _fake_rows(3.0, 18.0), "2026-01-01T00:00:00+00:00", "test", []
+        )
+        self.assertIn("| `ff_125c_3.63v` | 3.000000 | FAIL |", text)
+        self.assertIn("| `ff_125c_3.63v` | 3.000000 | 18.000000 | 21.000000 | FAIL |", text)
+        self.assertEqual(text.count("**Overall: FAIL**"), 2)
+
     def test_first_record_does_not_claim_supersession(self):
         text = analyze_por_iq.render(
             "fake-id", _fake_rows(2.38), "2026-01-01T00:00:00+00:00", "test", []
@@ -159,6 +168,20 @@ class PorIqSpecSyncTests(unittest.TestCase):
             "the constant (citing the decision record that moved it) to "
             "match.",
         )
+
+    def test_schematic_cell_and_assembly_current_checks(self):
+        for experiment, measurement, row_id in (
+            ("temp-core-designer-check", "iq_ua", "temp-iq"),
+            ("temp-por-top-release", "iq_por_ua", "por-iq"),
+        ):
+            with self.subTest(experiment=experiment):
+                manifest = SIM_DIR / experiment / "testbench" / "tb.json"
+                check = json.loads(manifest.read_text())["checks"][measurement]
+                self.assertEqual(
+                    check["max"],
+                    _ceiling_ua(_target_column(self.spec_text, row_id)),
+                )
+                self.assertIs(check.get("exclusive_max"), True)
 
     def test_iq_total_ceiling_matches_the_ratified_spec_row(self):
         ceiling = _ceiling_ua(_target_column(self.spec_text, "iq-total"))

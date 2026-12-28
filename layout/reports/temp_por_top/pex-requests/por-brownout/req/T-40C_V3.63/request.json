@@ -109,66 +109,34 @@
       }
     ]
   },
-  "analysis": {
-    "kind": "tran",
-    "args": "20u 55m"
-  },
   "measurements": [
     {
-      "name": "vrst_pre",
-      "spice": ".meas tran vrst_pre find v(resetn) at=19.9m"
-    },
-    {
-      "name": "vdd_dip",
-      "spice": ".meas tran vdd_dip find v(vdd) at=20.03m"
-    },
-    {
-      "name": "vrst_dip",
-      "spice": ".meas tran vrst_dip find v(resetn) at=20.045m"
-    },
-    {
-      "name": "treassert",
-      "spice": ".meas tran treassert when v(resetn)=0.3 fall=1 td=20m"
-    },
-    {
-      "name": "trel2",
-      "spice": ".meas tran trel2 when v(resetn)=1.0 rise=1 td=20.052m"
-    },
-    {
-      "name": "trel2_last",
-      "spice": ".meas tran trel2_last when v(resetn)=1.0 rise=last td=20.052m"
-    },
-    {
-      "name": "vrst_final",
-      "spice": ".meas tran vrst_final find v(resetn) at=54.5m"
-    },
-    {
       "name": "resetn_pre_dip_v",
-      "spice": ".meas tran resetn_pre_dip_v param='vrst_pre'"
+      "expr": "s1.raw_m_resetn_pre_dip_v"
     },
     {
       "name": "vdd_dip_v",
-      "spice": ".meas tran vdd_dip_v param='vdd_dip'"
+      "expr": "s1.raw_m_vdd_dip_v"
     },
     {
       "name": "resetn_floor_in_dip_mv",
-      "spice": ".meas tran resetn_floor_in_dip_mv param='vrst_dip*1e3'"
+      "expr": "s1.raw_m_resetn_floor_in_dip_mv"
     },
     {
       "name": "t_reassert_us",
-      "spice": ".meas tran t_reassert_us param='(treassert-20m)*1e6'"
+      "expr": "s1.raw_m_t_reassert_us"
     },
     {
       "name": "t_pulse_regen_ms",
-      "spice": ".meas tran t_pulse_regen_ms param='(trel2-treassert)*1e3'"
+      "expr": "s1.raw_m_t_pulse_regen_ms"
     },
     {
       "name": "release_chatter_us",
-      "spice": ".meas tran release_chatter_us param='(trel2_last-trel2)*1e6'"
+      "expr": "s1.raw_m_release_chatter_us"
     },
     {
       "name": "resetn_final_v",
-      "spice": ".meas tran resetn_final_v param='vrst_final'"
+      "expr": "s1.raw_m_resetn_final_v"
     }
   ],
   "options": {
@@ -180,6 +148,73 @@
       "set noaskquit"
     ]
   },
+  "analysis_steps": [
+    {
+      "name": "s1",
+      "analysis": {
+        "kind": "tran",
+        "args": "20u 55m"
+      },
+      "measurements": [
+        {
+          "name": "vrst_pre",
+          "spice": ".meas tran vrst_pre find v(resetn) at=19.9m"
+        },
+        {
+          "name": "vdd_dip",
+          "spice": ".meas tran vdd_dip find v(vdd) at=20.03m"
+        },
+        {
+          "name": "vrst_dip",
+          "spice": ".meas tran vrst_dip find v(resetn) at=20.045m"
+        },
+        {
+          "name": "treassert",
+          "spice": ".meas tran treassert when v(resetn)=0.3 fall=1 td=20m"
+        },
+        {
+          "name": "trel2",
+          "spice": ".meas tran trel2 when v(resetn)=1.0 rise=1 td=20.052m"
+        },
+        {
+          "name": "trel2_last",
+          "spice": ".meas tran trel2_last when v(resetn)=1.0 rise=last td=20.052m"
+        },
+        {
+          "name": "vrst_final",
+          "spice": ".meas tran vrst_final find v(resetn) at=54.5m"
+        },
+        {
+          "name": "raw_m_resetn_pre_dip_v",
+          "expr": "vrst_pre"
+        },
+        {
+          "name": "raw_m_vdd_dip_v",
+          "expr": "vdd_dip"
+        },
+        {
+          "name": "raw_m_resetn_floor_in_dip_mv",
+          "expr": "vrst_dip*1e3"
+        },
+        {
+          "name": "raw_m_t_reassert_us",
+          "expr": "(treassert-20m)*1e6"
+        },
+        {
+          "name": "raw_m_t_pulse_regen_ms",
+          "expr": "(trel2-treassert)*1e3"
+        },
+        {
+          "name": "raw_m_release_chatter_us",
+          "expr": "(trel2_last-trel2)*1e6"
+        },
+        {
+          "name": "raw_m_resetn_final_v",
+          "expr": "vrst_final"
+        }
+      ]
+    }
+  ],
   "models": {
     "pdk": "gf180mcuD",
     "lib": "libs.tech/ngspice/sm141064.ngspice"

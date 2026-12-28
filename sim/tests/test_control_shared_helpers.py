@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -757,6 +758,121 @@ class ReportRegenerationTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Git history differs from the completed"):
                 rsa.main(["--report-only"])
             self.assertEqual(report.read_bytes(), original)
+
+    def _consumed_manifest(self, rsa) -> bytes:
+        """The manifest the completed run consumed: the committed one without
+        the leading row reference #878 gave `resetn_ratio_min_in_dip`."""
+        rel = rsa.band.MANIFEST.relative_to(REPO_ROOT)
+        manifest = json.loads((REPO_ROOT / rel).read_text())
+        check = manifest["checks"]["resetn_ratio_min_in_dip"]
+        prefix = "spec/target-spec.md#por-brownout clause (c) -- "
+        self.assertTrue(check["description"].startswith(prefix))
+        check["description"] = check["description"][len(prefix):]
+        return (json.dumps(manifest, indent=2) + "\n").encode()
+
+    def test_rung_shift_rebind_repins_a_manifest_that_changed_in_prose_only(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        rel = rsa.band.MANIFEST.relative_to(REPO_ROOT).as_posix()
+        consumed = self._consumed_manifest(rsa)
+        receipt = self.out / rsa.RUN_NAME
+        saved = json.loads(receipt.read_text())
+        saved["inputs"][rel] = hashlib.sha256(consumed).hexdigest()
+        saved.pop("superseded_inputs")
+        receipt.write_text(json.dumps(saved))
+        report = (self.out / rsa.RESULTS_NAME).read_bytes()
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
+                unittest.mock.patch.object(rsa, "manifest_at", return_value=consumed) as blob, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(rsa.main(["--rebind-manifest", "HEAD~1"]), 0)
+            blob.assert_called_once_with("HEAD~1", rel)
+            self.assertEqual(rsa.main(["--report-only"]), 0)
+        saved = json.loads(receipt.read_text())
+        self.assertEqual(saved["inputs"][rel], rsa.runner.sha256_file(rsa.band.MANIFEST))
+        self.assertEqual(saved["superseded_inputs"], {rel: hashlib.sha256(consumed).hexdigest()})
+        self.assertEqual((self.out / rsa.RESULTS_NAME).read_bytes(), report)
+
+    def test_rung_shift_rebind_refuses_anything_but_a_prose_change(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        rel = rsa.band.MANIFEST.relative_to(REPO_ROOT).as_posix()
+        consumed = self._consumed_manifest(rsa)
+        receipt = self.out / rsa.RUN_NAME
+        original = receipt.read_bytes()
+        moved = json.loads(consumed)
+        moved["checks"]["resetn_ratio_min_in_dip"]["max"] = 0.2
+        moved = (json.dumps(moved, indent=2) + "\n").encode()
+        deck = self.out / "decks" / "rsa-ext-ss_-40c_2.97v.spice"
+        deck_text = deck.read_text()
+        other = json.loads(consumed)
+        other["temperatures_c"] = [-40, 27, 150]
+        other = (json.dumps(other, indent=2) + "\n").encode()
+
+        def reoption():
+            deck.write_text(deck_text.replace(".options method=gear", ".options method=euler"))
+
+        for blob, pinned, tweak, reason in (
+            (consumed, hashlib.sha256(b"another manifest").hexdigest(), None,
+             "is not the manifest the completed run consumed"),
+            (moved, hashlib.sha256(moved).hexdigest(), None,
+             "beyond description and claim"),
+            (other, hashlib.sha256(other).hexdigest(), None,
+             "beyond description and claim"),
+            (consumed, hashlib.sha256(consumed).hexdigest(), reoption,
+             "not the manifest's"),
+        ):
+            with self.subTest(reason=reason, tweak=tweak):
+                saved = json.loads(original)
+                saved["inputs"][rel] = pinned
+                receipt.write_text(json.dumps(saved))
+                before = receipt.read_bytes()
+                if tweak:
+                    tweak()
+                with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
+                        unittest.mock.patch.object(rsa, "manifest_at", return_value=blob), \
+                        contextlib.redirect_stdout(io.StringIO()), \
+                        self.assertRaisesRegex(SystemExit, reason):
+                    rsa.main(["--rebind-manifest", "HEAD~1"])
+                self.assertEqual(receipt.read_bytes(), before)
+                deck.write_text(deck_text)
+
+    def test_rung_shift_rebind_rejects_an_empty_revision(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        for rev in ("", "  "):
+            with self.subTest(rev=rev), \
+                    unittest.mock.patch.object(rsa, "campaign") as campaign, \
+                    unittest.mock.patch.object(rsa.cliutil, "locate_backend_toolchain") as locate, \
+                    contextlib.redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit) as caught:
+                rsa.main(["--rebind-manifest", rev])
+            self.assertEqual(caught.exception.code, 2)
+            campaign.assert_not_called()
+            locate.assert_not_called()
+
+    def test_rung_shift_rebind_interrupted_at_publication_keeps_the_receipt(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        rel = rsa.band.MANIFEST.relative_to(REPO_ROOT).as_posix()
+        consumed = self._consumed_manifest(rsa)
+        receipt = self.out / rsa.RUN_NAME
+        saved = json.loads(receipt.read_text())
+        saved["inputs"][rel] = hashlib.sha256(consumed).hexdigest()
+        receipt.write_text(json.dumps(saved))
+        before = receipt.read_bytes()
+        replace = Path.replace
+
+        def interrupted(src, dest):
+            if Path(dest) == receipt:
+                raise KeyboardInterrupt
+            return replace(src, dest)
+
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
+                unittest.mock.patch.object(rsa, "manifest_at", return_value=consumed), \
+                unittest.mock.patch.object(Path, "replace", interrupted), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                self.assertRaises(KeyboardInterrupt):
+            rsa.main(["--rebind-manifest", "HEAD~1"])
+        self.assertEqual(receipt.read_bytes(), before)
 
     def test_rung_shift_report_rejects_missing_or_mixed_deck_provenance(self):
         rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")

@@ -264,6 +264,26 @@ class FetchLogsTests(unittest.TestCase):
             {p.name: p.read_text() for p in self.log_dir.iterdir()}, self.LOGS
         )
 
+    def test_verified_reader_fetches_only_missing_objects_and_checks_the_download(self):
+        local = self.root / "restored"
+        local.mkdir()
+        first, missing = self.LOGS
+        (local / first).write_text(self.LOGS[first])
+        _, entries = es.corner_log_manifest(self.root, "exp", "rid")
+
+        def read(run):
+            return dict(es.verified_log_bytes(
+                self.root, "exp", "rid", entries, local, klt=sys.executable,
+                env={es.BROKER_ENV: "https://broker.invalid"}, run=run,
+            ))
+
+        bad = fake_klt_get({**self.objects, self.PREFIX + missing: self.LOGS[first]})
+        with self.assertRaisesRegex(es.EvidenceStoreError, "fetched log differs"):
+            read(bad)
+        good = fake_klt_get(self.objects)
+        self.assertEqual(read(good), {name: log.encode() for name, log in self.LOGS.items()})
+        self.assertEqual([cmd[3] for cmd in self.fetched(good)], [f"{self.manifest}#{self.PREFIX}{missing}"])
+
     def test_a_failed_get_raises_naming_the_object_and_leaves_it_unfetched(self):
         run = fake_klt_get(self.objects, fail_on="ss_-40c")
         with self.assertRaisesRegex(

@@ -1,0 +1,17 @@
+Traceback (most recent call last):
+  File "/home/ubuntu/loom-scratch/dwell-336-out/grid_driver.py", line 204, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/ubuntu/loom-scratch/dwell-336-out/grid_driver.py", line 200, in main
+    return sweep.main()
+           ^^^^^^^^^^^^
+  File "/home/ubuntu/loom-scratch/dwell-336-run-full/sim/por-output-chain-deglitch/control/run_dwell_sweep.py", line 319, in main
+    ladder = run_all(jobs, args.jobs, backend, batch)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/loom-scratch/dwell-336-out/grid_driver.py", line 165, in grouped_run_all
+    keep_per_deck(outs, index)
+  File "/home/ubuntu/loom-scratch/dwell-336-out/grid_driver.py", line 129, in keep_per_deck
+    shutil.copyfile(stage / name, dest / name)
+  File "/usr/lib/python3.12/shutil.py", line 240, in copyfile
+    raise SameFileError("{!r} and {!r} are the same file".format(src, dst))
+shutil.SameFileError: PosixPath('/home/ubuntu/loom-scratch/dwell-336-run-full/sim/por-output-chain-deglitch/control/batch/d_schematic__stress__ss_-40c_3.63v__10us/request.json') and PosixPath('/home/ubuntu/loom-scratch/dwell-336-run-full/sim/por-output-chain-deglitch/control/batch/d_schematic__stress__ss_-40c_3.63v__10us/request.json') are the same file

@@ -19,14 +19,23 @@ The cases that pin the fix:
 They run on the committed schematic netlists and golden references, with a
 `subprocess.run` stand-in for `klt lvs`: no PDK, no ngspice, no klt.
 
+`sim/pex/run_pex.sh` takes `klt pex --pins` from the schematic through
+`measure.py --print-pins` instead of its own copy of the lists (#872), so the
+launcher itself is run here too, against a skeleton of the repo whose
+`build_requests.py` and `uvx` only record what they were asked to do.
+
     python3 -m unittest discover -s sim/tests -v
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
+import os
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -45,6 +54,11 @@ import postlayout  # noqa: E402
 TOP = "temp_por_top"
 TEMP_CORE = "temp_core"
 OUTPUT_CHAIN = "por_output_chain"
+SCHEMATIC_PINS = {
+    TOP: ["VDD", "VSS", "PTAT", "CTAT", "RESETn"],
+    TEMP_CORE: ["VDD", "VSS", "IBIAS", "EN", "PTAT", "CTAT"],
+    OUTPUT_CHAIN: ["VDD", "VSS", "IBIAS", "POR_RAW", "RESETn"],
+}
 #: the tail the deck writes after `AE=` on a 10 um x 10 um emitter
 #: (layout/reports/temp_core/extracted.spice)
 BJT_TAIL = "PE=40U AB=144P PB=48U AC=144P PC=48U NE=1"
@@ -152,12 +166,8 @@ def dies(test: unittest.TestCase, fn, *args, **kwargs) -> str:
 
 class SchematicPins(unittest.TestCase):
     def test_committed_cells_in_schematic_order(self):
-        """The pin lists `sim/pex/run_pex.sh` declares to `klt pex`."""
-        for cell, pins in (
-            (TOP, ["VDD", "VSS", "PTAT", "CTAT", "RESETn"]),
-            (TEMP_CORE, ["VDD", "VSS", "IBIAS", "EN", "PTAT", "CTAT"]),
-            (OUTPUT_CHAIN, ["VDD", "VSS", "IBIAS", "POR_RAW", "RESETn"]),
-        ):
+        """The pin lists `sim/pex/run_pex.sh` passes to `klt pex`."""
+        for cell, pins in SCHEMATIC_PINS.items():
             with self.subTest(cell=cell):
                 self.assertEqual(measure.schematic_pins(cell), pins)
 
@@ -189,6 +199,270 @@ class SchematicPins(unittest.TestCase):
             with mock.patch.object(measure, "REPO", Path(tmp)):
                 msg = dies(self, measure.schematic_pins, TOP)
         self.assertIn(f"no `.subckt {TOP}` in design/netlist/{TOP}.spice", msg)
+
+    def test_dies_on_a_header_without_ports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            netlists = Path(tmp) / "design" / "netlist"
+            netlists.mkdir(parents=True)
+            for header in (f".subckt {TOP} trim=1", f".subckt {TOP}\n+ trim=1"):
+                with self.subTest(header=header):
+                    (netlists / f"{TOP}.spice").write_text(f"{header}\n.ends\n")
+                    with mock.patch.object(measure, "REPO", Path(tmp)):
+                        dies(self, measure.schematic_pins, TOP)
+
+
+@contextlib.contextmanager
+def chdir(path: str):
+    """`contextlib.chdir`, which Python 3.9 lacks."""
+    old = os.getcwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(old)
+
+
+class PrintPins(unittest.TestCase):
+    """`measure.py --print-pins`: the `klt pex --pins` value, needing nothing else."""
+
+    @staticmethod
+    def cli(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(REPO / "sim" / "pex" / "measure.py"), *args],
+                              capture_output=True, text=True)
+
+    def test_prints_each_cells_pins_comma_separated(self):
+        for cell, pins in SCHEMATIC_PINS.items():
+            with self.subTest(cell=cell):
+                proc = self.cli("--cell", cell, "--print-pins")
+                self.assertEqual((proc.returncode, proc.stdout, proc.stderr),
+                                 (0, ",".join(pins) + "\n", ""))
+
+    def test_the_default_cell_is_the_top(self):
+        self.assertEqual(self.cli("--print-pins").stdout, "VDD,VSS,PTAT,CTAT,RESETn\n")
+
+    def test_without_it_the_measurement_arguments_are_still_required(self):
+        positionals = "at least one slug and the netlist are required"
+        for args, message in (
+                (("--cell", TOP), "the following arguments are required: --stage-root"),
+                (("--stage-root", "x"), positionals),
+                (("--stage-root", "x", "slug"), positionals)):
+            with self.subTest(args=args):
+                proc = self.cli(*args)
+                self.assertEqual(proc.returncode, 2)
+                self.assertIn(message, proc.stderr)
+
+    def test_after_the_option_terminator_it_is_a_netlist_name(self):
+        """`-- slug --print-pins` measures the file of that name."""
+        with tempfile.TemporaryDirectory() as tmp:
+            netlist = Path(tmp) / "--print-pins"
+            netlist.write_text("* schematic leg\n")
+            seen: list[tuple[str, str]] = []
+
+            def run_leg(slug_dir, work, dut_text, backend, klt):
+                seen.append((slug_dir.name, dut_text))
+                return []
+
+            argv = ["measure.py", "--stage-root", tmp, "--", "slug", netlist.name]
+            out = io.StringIO()
+            with chdir(tmp), \
+                    mock.patch.object(sys, "argv", argv), \
+                    mock.patch.dict(os.environ, {"KLT_PEX_SIDE": "schematic"}), \
+                    mock.patch.object(measure, "run_leg", run_leg), \
+                    contextlib.redirect_stdout(out):
+                self.assertEqual(measure.main(), 0)
+        self.assertEqual(seen, [("slug", "* schematic leg\n")])
+        self.assertEqual(json.loads(out.getvalue()), {"corners": []})
+
+    def test_measurement_options_can_precede_the_appended_netlist(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stage = root / "stage"
+            for slug in ("por-vth", "por-brownout"):
+                (stage / slug / "req").mkdir(parents=True)
+            for name in ("dut.spice", "--print-pins"):
+                (root / name).write_text("* schematic leg\n")
+            env = dict(os.environ, KLT_PEX_SIDE="schematic", PEX_REPORT_CACHE="")
+            for args in (
+                    ("por-vth", "--cell", TOP, "dut.spice"),
+                    ("por-vth", "por-brownout", "--cell", TOP, "dut.spice"),
+                    ("por-vth", "--cell", TOP, "por-brownout", "dut.spice"),
+                    ("--", "por-vth", "--print-pins"),
+                    ("por-vth", "--cell", TOP, "--", "--print-pins")):
+                with self.subTest(args=args):
+                    proc = subprocess.run(
+                        [sys.executable, str(REPO / "sim" / "pex" / "measure.py"),
+                         "--stage-root", str(stage), *args],
+                        cwd=root, env=env, capture_output=True, text=True,
+                    )
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    self.assertEqual(json.loads(proc.stdout), {"corners": []})
+
+
+class RunPexLauncher(unittest.TestCase):
+    """`sim/pex/run_pex.sh` passes `klt pex --pins` read from the schematic.
+
+    The real launcher and the real `measure.py` run in a skeleton of the repo:
+    the three committed netlists, `layout/`'s two modules and `sim/harness`.
+    `build_requests.py` is a stand-in that records its arguments, and the
+    `uvx` the launcher's klt wrapper execs records the command line instead of
+    running klt. No PDK, no klt, no fleet.
+    """
+
+    DEFAULT_SLUGS = {
+        TOP: ["por-vth", "por-brownout", "por-ramp-rate", "temp-accuracy-vt"],
+        TEMP_CORE: ["temp-core-designer-check"],
+        OUTPUT_CHAIN: ["por-output-chain-pulse", "por-output-chain-floor"],
+    }
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        repo = measure.REPO
+        pex = self.tmp / "sim" / "pex"
+        pex.mkdir(parents=True)
+        for name in ("run_pex.sh", "measure.py"):
+            shutil.copy(repo / "sim" / "pex" / name, pex / name)
+        (pex / "build_requests.py").write_text(
+            "import json, os, sys\n"
+            "with open(os.environ['PEX_TEST_STAGE_LOG'], 'a') as log:\n"
+            "    log.write(json.dumps(sys.argv[1:]) + '\\n')\n")
+        shutil.copytree(repo / "sim" / "harness", self.tmp / "sim" / "harness",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        layout = self.tmp / "layout"
+        layout.mkdir()
+        for name in ("lvs_reference.py", "postlayout.py"):
+            shutil.copy(repo / "layout" / name, layout / name)
+        netlists = self.tmp / "design" / "netlist"
+        netlists.mkdir(parents=True)
+        for cell in SCHEMATIC_PINS:
+            shutil.copy(repo / "design" / "netlist" / f"{cell}.spice", netlists / f"{cell}.spice")
+            (layout / "reports" / cell).mkdir(parents=True)
+        uvx = self.tmp / "bin" / "uvx"
+        uvx.parent.mkdir()
+        uvx.write_text("#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$PEX_TEST_KLT_LOG\"\n")
+        uvx.chmod(0o755)
+        self.stage_log = self.tmp / "stage.log"
+        self.klt_log = self.tmp / "klt.log"
+        self.env = {k: v for k, v in os.environ.items()
+                    if k not in ("KLT_VERSION", "SIM_KLT_VERSION", "PEX_BACKEND")}
+        self.env.update(PATH=f"{uvx.parent}{os.pathsep}{os.environ['PATH']}",
+                        PDK="gf180mcuD", PDK_ROOT=str(self.tmp / "pdk"),
+                        PEX_SCRATCH=str(self.tmp / "scratch"),
+                        PEX_TEST_STAGE_LOG=str(self.stage_log),
+                        PEX_TEST_KLT_LOG=str(self.klt_log))
+
+    def launch(self, *args: str) -> subprocess.CompletedProcess:
+        """Run the launcher; the default route is `temp_por_top`."""
+        for log in (self.stage_log, self.klt_log):
+            log.unlink(missing_ok=True)
+        return subprocess.run(["bash", str(self.tmp / "sim" / "pex" / "run_pex.sh"), *args],
+                              env=self.env, capture_output=True, text=True)
+
+    def klt_args(self) -> list[str]:
+        """What the launcher asked its pinned `klt` to run, after the version."""
+        args = self.klt_log.read_bytes().decode().rstrip("\0").split("\0")
+        return args[args.index("klt") + 1:]
+
+    @staticmethod
+    def option(args: list[str], flag: str) -> str:
+        return args[args.index(flag) + 1]
+
+    def staged(self) -> list[list[str]]:
+        return [json.loads(line) for line in self.stage_log.read_text().splitlines()]
+
+    def check_route(self, proc: subprocess.CompletedProcess, cell: str, slugs: list[str],
+                    pins: list[str] | None = None):
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        klt = self.klt_args()
+        self.assertEqual(klt[:2], ["pex", f"layout/cells/{cell}.gds"])
+        self.assertEqual(self.option(klt, "--top"), cell)
+        self.assertEqual(self.option(klt, "--pins"),
+                         ",".join(SCHEMATIC_PINS[cell] if pins is None else pins))
+        self.assertIn("--rename-declared-pins", klt)
+        self.assertEqual(self.option(klt, "--reference-netlist"), f"design/netlist/{cell}.spice")
+        measure_cmd = shlex.split(self.option(klt, "--measure-command"))
+        self.assertEqual(measure_cmd[:2], ["python3", "sim/pex/measure.py"])
+        self.assertEqual(self.option(measure_cmd, "--cell"), cell)
+        self.assertEqual(self.option(measure_cmd, "--stage-root"),
+                         f"layout/reports/{cell}/pex-requests")
+        self.assertEqual(measure_cmd[-len(slugs):], slugs)
+        self.assertEqual(self.staged(),
+                         [[f"layout/reports/{cell}/pex-requests", "--dut", cell, *slugs]])
+
+    def test_every_route_passes_its_own_schematic_pins_and_default_slugs(self):
+        for cell, slugs in self.DEFAULT_SLUGS.items():
+            with self.subTest(cell=cell):
+                proc = self.launch(*([] if cell == TOP else ["--cell", cell]))
+                self.check_route(proc, cell, slugs)
+
+    def test_explicit_slugs_replace_the_default_selection(self):
+        proc = self.launch("--cell", OUTPUT_CHAIN, "por-output-chain-floor")
+        self.check_route(proc, OUTPUT_CHAIN, ["por-output-chain-floor"])
+
+    def test_the_pins_follow_a_schematic_port_change(self):
+        """A launcher copy of the list would here disagree with the extracted leg."""
+        pins = ["VDD", "VSS", "PTAT", "CTAT", "RESETn", "VSENSE"]
+        (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
+            f".subckt {TOP} VDD VSS\n+ PTAT CTAT RESETn VSENSE\n.ends\n")
+        self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP], pins)
+
+    def test_backslash_continuation_passes_all_schematic_ports(self):
+        for comment in ("", " ; supply pins", " // supply pins", " $ supply pins"):
+            with self.subTest(comment=comment):
+                (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
+                    f".subckt {TOP} VDD VSS{comment} \\\\\nPTAT CTAT RESETn\n.ends\n")
+                self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP])
+
+    def test_commented_headers_pass_only_the_schematic_ports(self):
+        for header in (
+                f".subckt {TOP} VDD VSS PTAT CTAT RESETn; supply first",
+                f".subckt {TOP} VDD VSS ; supply first\n"
+                "+ PTAT CTAT RESETn params: trim = 1 ; defaults"):
+            with self.subTest(header=header):
+                (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
+                    f"{header}\n.ends\n")
+                self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP])
+
+    def test_delimited_headers_pass_only_the_schematic_ports(self):
+        for header in (
+                f".subckt {TOP} (VDD VSS PTAT CTAT RESETn)",
+                f".subckt {TOP} VDD,VSS,PTAT,CTAT,RESETn",
+                f".subckt {TOP} (VDD,VSS,$ supply first\n"
+                "+ PTAT,CTAT,RESETn)params: trim=1"):
+            with self.subTest(header=header):
+                (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
+                    f"{header}\n.ends\n")
+                self.check_route(self.launch(), TOP, self.DEFAULT_SLUGS[TOP])
+
+    def test_a_portless_subcircuit_stops_before_staging_or_klt_pex(self):
+        for suffix in (" trim=1", " params: trim=1", "\n+ PARAMS: trim = 1",
+                       " \\\\\nparams: trim=1",
+                       " \\\\\n; no external pins\nRinternal n 0 1k",
+                       " \\\\\n// no external pins\nRinternal n 0 1k",
+                       "\n; no external pins \\\\\nRinternal n 0 1k",
+                       "\n$ no external pins \\\\\nRinternal n 0 1k",
+                       " ; no ports", "", " ()", " ( )", " (,)",
+                       " () params: trim=1", " (\n+ ) ; no ports",
+                       " (,$ no ports\n+ )"):
+            with self.subTest(suffix=suffix):
+                (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(
+                    f".subckt {TOP}{suffix}\n.ends\n")
+                proc = self.launch()
+                self.assertEqual(proc.returncode, 2)
+                self.assertIn("has no ports", proc.stderr)
+                self.assertFalse(self.stage_log.exists())
+                self.assertFalse(self.klt_log.exists())
+
+    def test_a_missing_subcircuit_stops_before_staging_or_klt_pex(self):
+        committed = self.tmp / "layout" / "reports" / TOP / "pex.json"
+        committed.write_text("the committed report\n")
+        (self.tmp / "design" / "netlist" / f"{TOP}.spice").write_text(".subckt other A B\n.ends\n")
+        proc = self.launch()
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn(f"measure.py: no `.subckt {TOP}` in design/netlist/{TOP}.spice", proc.stderr)
+        self.assertFalse(self.stage_log.exists())
+        self.assertFalse(self.klt_log.exists())
+        self.assertEqual(committed.read_text(), "the committed report\n")
 
 
 class LvsCorrespondence(unittest.TestCase):
@@ -365,10 +639,438 @@ class PatchExtracted(unittest.TestCase):
         self.assertIn("xcmp.NW1: no net of its own in the layout (merged into VDD)",
                       report)
 
-    def test_refuses_a_merged_well_whose_target_is_not_a_rail(self):
+    def test_reports_a_merged_well_whose_target_is_a_net(self):
+        """`xtemp.NW2` sits on `xtemp.NT`, not a rail: since #532 drew the
+        taps the compare merges the well into it, and the merge (not the
+        target being a rail) is what says the drawn layout ties the well."""
         lvs = top_lvs(dotted=True, without=("xtemp.NW2",))
-        self.refused("xtemp.NW2 has no layout net and target xtemp.NT is not a rail",
+        out, report = self.patched(netlist(TOP, self.TOP_HEADER, bjt("Q$136")), TOP, lvs)
+        self.assertIn("xtemp.NW2: no net of its own in the layout (merged into xtemp.NT)",
+                      report)
+        self.assertNotIn("\\$96 NT 0", self.tie_lines(out))
+
+    def test_refuses_a_merged_well_whose_target_is_not_a_layout_net(self):
+        """Without its target in the correspondence the merge proves nothing."""
+        lvs = top_lvs(dotted=True, without=("xtemp.NW2", "xtemp.NT"))
+        self.refused("xtemp.NW2 has no layout net and target xtemp.NT is not a layout net",
                      netlist(TOP, self.TOP_HEADER, bjt("Q$136")), TOP, lvs)
+
+
+class HarnessErrors(unittest.TestCase):
+    """Which corner diagnostics end the run, and which are the deck's result.
+
+    A stepped request reports a derived row whose `.meas` input never crossed
+    as `derived_input_unavailable` (the input itself as `measurement`); on
+    the fleet with klt 0.10.0 that is the shape of the known por-brownout
+    non-re-assert corners, and it must reach klt pex as a null value on a
+    completed leg, not abort it.
+    """
+
+    @staticmethod
+    def corner(status: str, *diags: tuple[str, str]) -> dict:
+        return {"corner_id": "tt/27C", "status": status,
+                "diagnostics": [{"severity": "error", "code": c, "message": m} for c, m in diags]}
+
+    def test_no_value_codes_are_results(self):
+        for code in ("measurement", "derived_input_unavailable"):
+            self.assertEqual(measure.harness_errors(self.corner("error", (code, "no value"))), [])
+
+    def test_any_other_error_is_the_harness(self):
+        errs = measure.harness_errors(
+            self.corner("error", ("measurement", "no value"), ("ngspice_fatal", "exit 1")))
+        self.assertEqual([d["code"] for d in errs], ["ngspice_fatal"])
+
+    def test_non_error_severity_is_ignored(self):
+        c = self.corner("pass")
+        c["diagnostics"] = [{"severity": "info", "code": "dc_homotopy_recovery"}]
+        self.assertEqual(measure.harness_errors(c), [])
+
+
+class RunLegDiagnostics(unittest.TestCase):
+    """`run_leg` passes a no-value corner through and dies on a harness one."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(self.tmp, True))
+        req = self.tmp / "slug" / "req" / "T27C_V2.97"
+        req.mkdir(parents=True)
+        self.request = req / "request.json"
+        self.req = {"corners": {"process": [{"name": "tt"}], "temperature_c": [27.0]}}
+        self.request.write_text(json.dumps(self.req))
+
+    def leg(self, corner: dict):
+        doc = {"corner_count": 1, "corners": [corner]}
+        proc = mock.Mock(returncode=0, stdout=json.dumps(doc), stderr="")
+        with mock.patch.object(measure.subprocess, "run", return_value=proc):
+            return measure.run_leg(self.tmp / "slug", self.tmp / "work", "x", None, "klt")
+
+    def test_a_derived_row_without_an_input_value_is_passed_through(self):
+        self.req.update(analysis_steps=[{"name": "s1", "measurements": [{"name": "treassert"}]}],
+                        measurements=[{"name": "t_reassert_us"}])
+        self.request.write_text(json.dumps(self.req))
+        corner = {"corner_id": "tt/novdd/27C", "status": "error",
+                  "measurements": [{"name": "s1.treassert", "value": None, "status": "error"},
+                                   {"name": "t_reassert_us", "value": None, "status": "error"}],
+                  "diagnostics": [{"severity": "error", "code": "measurement", "message": "no"},
+                                  {"severity": "error", "code": "derived_input_unavailable",
+                                   "message": "not graded"}]}
+        corners = self.leg(corner)
+        self.assertEqual(len(corners), 1)
+        self.assertEqual(corners[0]["measurements"][1], {"name": "t_reassert_us", "value": None,
+                                                          "status": "error"})
+
+    def test_a_batch_submit_waits_for_fleet_capacity(self):
+        self.req["measurements"] = [{"name": "v"}]
+        self.request.write_text(json.dumps(self.req))
+        corner = {"corner_id": "tt/novdd/27C", "status": "pass",
+                  "measurements": [{"name": "v", "value": 1.0, "status": "pass"}]}
+        proc = mock.Mock(returncode=0, stderr="", stdout=json.dumps(
+            {"corner_count": 1, "corners": [corner],
+             "environment": {"remote": {"job_id": "klt-sim-0"}}}))
+        with mock.patch.object(measure.subprocess, "run", return_value=proc) as run:
+            measure.run_leg(self.tmp / "slug", self.tmp / "work", "x", "batch", "klt")
+        cmd = run.call_args.args[0]
+        self.assertEqual(cmd[cmd.index("--backend") + 1], "batch")
+        self.assertEqual(cmd[cmd.index("--wait-for-capacity") + 1], "600")
+
+
+def fleet_doc(job: str = "klt-sim-1", compat: str = "match", client: str = "0.10.0",
+              **runner_fields) -> dict:
+    runner_fields.setdefault("runner_klt_version", client)
+    return {"corner_count": 1,
+            "corners": [{"corner_id": "tt/novdd/27C", "status": "pass",
+                         "measurements": [{"name": "v", "value": 1.0, "status": "pass"}]}],
+            "environment": {"remote": {"job_id": job, "runner_compatibility": compat,
+                                       "client_klt_version": client, **runner_fields}}}
+
+
+class ReportCache(unittest.TestCase):
+    """A kept fleet report is reused only for the request it answers.
+
+    The fleet can refuse a submit hours into a grid (`batch_no_capacity`); the
+    requests that ran must not be paid for again on the next attempt.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.cache = self.tmp / "cache"
+        self.cache.mkdir()
+        req = self.tmp / "slug" / "req" / "T27C_V2.97"
+        req.mkdir(parents=True)
+        variant = self.tmp / "gf180mcuD"
+        lib = Path("libs.tech/ngspice/sm141064.ngspice")
+        self.model = variant / lib
+        self.model.parent.mkdir(parents=True)
+        self.model.write_text(".param vt=0.7\n")
+        self.request = req / "request.json"
+        self.req = {"models": {"pdk": variant.name, "lib": str(lib)},
+                    "corners": {"process": [{"name": "tt"}], "temperature_c": [27.0]},
+                    "measurements": [{"name": "v"}]}
+        self.request.write_text(json.dumps(self.req))
+        # the supply is a body literal, not a request field
+        (req / "body.spice").write_text(".param vdd_val=2.97\n")
+        patcher = mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": str(self.cache),
+                                               "GF180_PDK_PATH": str(variant)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def klt(*docs: dict) -> mock.Mock:
+        """A `subprocess.run` stand-in: `klt --version`, then one `klt sim`
+        answer per doc (a further submit raises StopIteration)."""
+        answers = iter(docs)
+
+        def run(cmd, **_):
+            if "--version" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, stdout="klt 0.10.0\n", stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(next(answers)), stderr="")
+
+        return mock.Mock(side_effect=run)
+
+    def leg(self, klt: mock.Mock, work: str = "work", dut: str = "dut") -> list[dict]:
+        with mock.patch.object(measure.subprocess, "run", klt):
+            return measure.run_leg(self.tmp / "slug", self.tmp / work, dut, "batch", "klt")
+
+    @staticmethod
+    def submits(klt: mock.Mock) -> int:
+        return sum("--backend" in c.args[0] for c in klt.call_args_list)
+
+    def test_a_kept_report_is_reused_without_submitting(self):
+        self.leg(self.klt(fleet_doc()))
+        kept, = self.cache.glob("*.json")
+        self.assertEqual(json.loads(kept.read_text()), fleet_doc())
+        klt = self.klt()  # nothing left to submit
+        corners = self.leg(klt, work="again")
+        self.assertEqual(corners[0]["measurements"][0]["value"], 1.0)
+        self.assertEqual(self.submits(klt), 0)
+        self.assertTrue((self.tmp / "again" / "T27C_V2.97" / "report.json").exists())
+
+    def split_report(self) -> dict:
+        """The klt 0.10.0 sharded shape after finalize_batch_remote.
+
+        The top level has job_ids and aggregate compatibility only; the
+        actual identity, version and model comparison live in each member.
+        """
+        self.req["corners"]["process"] = [{"name": "tt"}, {"name": "ss"}]
+        self.request.write_text(json.dumps(self.req))
+        digest = hashlib.sha256(self.model.read_bytes()).hexdigest()
+        doc = fleet_doc()
+        first = doc["corners"][0]
+        doc.update(corner_count=2, corners=[first, dict(first, corner_id="ss/novdd/27C")])
+        jobs = [
+            fleet_doc(job=f"shard-{i}", runner_models_lib_sha256=digest,
+                      models_lib_comparison={"status": "match"})["environment"]["remote"]
+            for i in range(2)
+        ]
+        doc["environment"]["remote"] = {
+            "fleet": jobs, "job_ids": ["shard-0", "shard-1"], "runner_compatibility": "match",
+        }
+        return doc
+
+    def test_split_report_works_with_and_without_cache(self):
+        doc = self.split_report()
+        with mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": ""}):
+            klt = self.klt(doc)
+            rows = self.leg(klt)
+            self.assertEqual(self.submits(klt), 1)
+            self.assertEqual(len(rows), 2)
+        self.assertEqual(self.leg(self.klt(doc)), rows)
+        kept, = self.cache.glob("*.json")
+        self.assertEqual(json.loads(kept.read_text()), doc)
+        retry = self.klt()
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(self.leg(retry, work="again"), rows)
+        self.assertEqual(self.submits(retry), 0)
+        self.assertIn("shard-0, shard-1", stderr.getvalue())
+
+    def test_bad_shard_identity_or_model_rejects_whole_report(self):
+        good = self.split_report()
+        for label, change in (
+            ("missing job ID", {"job_id": None}),
+            ("duplicate job ID", {"job_id": "shard-0"}),
+            ("incorrect job ID", {"job_id": "other"}),
+            ("runner mismatch", {"runner_compatibility": "mismatch"}),
+            ("runner unknown", {"runner_compatibility": None}),
+            ("model digest", {"runner_models_lib_sha256": "a" * 64}),
+            ("model comparison", {"models_lib_comparison": {"status": "mismatch"}}),
+        ):
+            with self.subTest(label=label):
+                bad = self.split_report()
+                bad["environment"]["remote"]["fleet"][1].update(change)
+                before = set(self.cache.iterdir())
+                dies(self, self.leg, self.klt(bad), dut=label)
+                self.assertEqual(set(self.cache.iterdir()), before)
+                self.leg(self.klt(good), dut=label)
+                kept, = set(self.cache.iterdir()) - before
+                kept.write_text(json.dumps(bad))
+                retry = self.klt(good)
+                self.leg(retry, dut=label)
+                self.assertEqual(self.submits(retry), 1)
+                self.assertEqual(json.loads(kept.read_text()), good)
+
+    def test_cache_checks_every_shards_exact_version(self):
+        good = self.split_report()
+        self.leg(self.klt(good))
+        kept, = self.cache.glob("*.json")
+        for field, version in (("client_klt_version", "0.10.1"),
+                               ("runner_klt_version", "0.10.1"),
+                               ("runner_klt_version", None)):
+            with self.subTest(field=field, version=version):
+                bad = self.split_report()
+                bad["environment"]["remote"]["fleet"][1][field] = version
+                kept.write_text(json.dumps(bad))
+                retry = self.klt(good)
+                self.leg(retry)
+                self.assertEqual(self.submits(retry), 1)
+                self.assertEqual(json.loads(kept.read_text()), good)
+
+    def test_invalid_measurement_rows_fail_before_cache_and_on_replay(self):
+        for field, invalid in (
+            ("value", "1.0"), ("value", True), ("value", float("nan")),
+            ("value", float("inf")), ("value", float("-inf")),
+            ("value", 10 ** 400), ("status", "broken"),
+        ):
+            with self.subTest(field=field, invalid=invalid):
+                label = f"{field}={invalid!r}"
+                bad = fleet_doc()
+                bad["corners"][0]["measurements"][0][field] = invalid
+                before = set(self.cache.iterdir())
+                msg = dies(self, self.leg, self.klt(bad), dut=label)
+                self.assertIn(field, msg)
+                self.assertEqual(set(self.cache.iterdir()), before)
+                good = fleet_doc()
+                self.leg(self.klt(good), dut=label)
+                kept, = set(self.cache.iterdir()) - before
+                kept.write_text(json.dumps(bad))
+                retry = self.klt(good)
+                self.leg(retry, dut=label)
+                self.assertEqual(self.submits(retry), 1)
+                self.assertEqual(json.loads(kept.read_text()), good)
+
+    def test_another_dut_is_another_request(self):
+        self.leg(self.klt(fleet_doc()))
+        klt = self.klt(fleet_doc(job="klt-sim-2"))
+        self.leg(klt, work="again", dut="the extracted netlist")
+        self.assertEqual(self.submits(klt), 1)
+
+    def test_another_supply_is_another_request(self):
+        """Two requests at one temperature differ only in `body.spice`."""
+        self.leg(self.klt(fleet_doc()))
+        other = self.tmp / "slug" / "req" / "T27C_V3.30"
+        shutil.copytree(self.tmp / "slug" / "req" / "T27C_V2.97", other)
+        (other / "body.spice").write_text(".param vdd_val=3.30\n")
+        klt = self.klt(fleet_doc(job="klt-sim-2"))
+        with mock.patch.object(measure.subprocess, "run", klt):
+            # T27C_V2.97 is reused; only T27C_V3.30 is submitted
+            measure.run_leg(self.tmp / "slug", self.tmp / "again", "dut", "batch", "klt")
+        self.assertEqual(self.submits(klt), 1)
+        self.assertEqual(len(list(self.cache.glob("*.json"))), 2)
+
+    def test_a_refused_or_other_version_report_is_not_reused(self):
+        self.leg(self.klt(fleet_doc(job="klt-sim-0")))
+        kept, = self.cache.glob("*.json")
+        for bad in (fleet_doc(compat="mismatch"), fleet_doc(client="0.9.0"),
+                    fleet_doc(runner_klt_version="0.9.0"), {"no": "remote"}):
+            kept.write_text(json.dumps(bad))
+            klt = self.klt(fleet_doc(job="klt-sim-1"))
+            self.leg(klt, work="again")
+            self.assertEqual(self.submits(klt), 1)
+        self.assertEqual(json.loads(kept.read_text())["environment"]["remote"]["job_id"], "klt-sim-1")
+
+    def test_changing_only_the_models_invalidates_the_cache(self):
+        self.leg(self.klt(fleet_doc()))
+        self.model.write_text(".param vt=0.9\n")
+        retry = self.klt(fleet_doc(job="new-models"))
+        self.leg(retry)
+        self.assertEqual(self.submits(retry), 1)
+        self.assertEqual(len(list(self.cache.glob("*.json"))), 2)
+
+    def test_changing_a_transitive_model_invalidates_the_cache(self):
+        self.model.write_text(".lib 'device.spice' typical\n")
+        self.model.with_name("device.spice").write_text(
+            '.lib typical\n.include "device coefficients.spice"\n.endl typical\n')
+        coefficients = self.model.with_name("device coefficients.spice")
+        coefficients.write_text(".param capacitance=2f\n")
+        self.leg(self.klt(fleet_doc()))
+        unchanged = self.klt()
+        self.leg(unchanged)
+        self.assertEqual(self.submits(unchanged), 0)
+        coefficients.write_text(".param capacitance=3f\n")
+        retry = self.klt(fleet_doc(job="new-coefficients"))
+        self.leg(retry)
+        self.assertEqual(self.submits(retry), 1)
+        self.assertEqual(len(list(self.cache.glob("*.json"))), 2)
+
+    def test_an_unresolved_model_include_disables_caching(self):
+        self.model.write_text('.include "unavailable.spice"\n')
+        klt = self.klt(fleet_doc(), fleet_doc())
+        self.leg(klt)
+        self.leg(klt)
+        self.assertEqual(self.submits(klt), 2)
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+    def test_same_size_wrong_grid_fails_before_saving_and_on_replay(self):
+        self.req["corners"]["process"].append({"name": "ss"})
+        self.request.write_text(json.dumps(self.req))
+        good = fleet_doc(job="complete")
+        first = good["corners"][0]
+        good.update(corner_count=2, corners=[first, dict(first, corner_id="ss/novdd/27C")])
+        for label, corners in (
+            ("duplicate corner", [first, first]),
+            ("unexpected corner", [first, dict(first, corner_id="ff/novdd/27C")]),
+            ("missing measurements", [dict(first, measurements=[]), good["corners"][1]]),
+            ("duplicate measurement names",
+             [dict(first, measurements=first["measurements"] * 2), good["corners"][1]]),
+        ):
+            with self.subTest(label=label):
+                bad = dict(good, corners=corners)
+                before = set(self.cache.iterdir())
+                msg = dies(self, self.leg, self.klt(bad), dut=label)
+                self.assertIn(label, msg)
+                self.assertEqual(set(self.cache.iterdir()), before)
+                self.leg(self.klt(good), dut=label)
+                kept, = set(self.cache.iterdir()) - before
+                kept.write_text(json.dumps(bad))
+                retry = self.klt(good)
+                self.leg(retry, dut=label)
+                self.assertEqual(self.submits(retry), 1)
+                self.assertEqual(json.loads(kept.read_text()), good)
+
+    def test_rejected_reports_are_resubmitted_on_retry(self):
+        fatal = fleet_doc()
+        fatal["corners"][0].update(status="error", diagnostics=[
+            {"severity": "error", "code": "ngspice_fatal", "message": "fatal"}])
+        wrong_digest = "a" * 64
+        failures = {
+            "ngspice_fatal": fatal,
+            "missing corner": dict(fleet_doc(), corners=[]),
+            "runner digest": fleet_doc(runner_models_lib_sha256=wrong_digest),
+            "fleet member digest": fleet_doc(fleet=[{"job_id": "shard",
+                                                     "runner_models_lib_sha256": wrong_digest}]),
+            "klt model mismatch": fleet_doc(models_lib_comparison={"status": "mismatch"}),
+        }
+        good = fleet_doc(job="healthy", runner_models_lib_sha256=hashlib.sha256(
+            self.model.read_bytes()).hexdigest())
+        for failure, bad in failures.items():
+            with self.subTest(failure=failure):
+                # Distinct DUTs give each subtest an initially cold cache.
+                before = set(self.cache.iterdir())
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    self.leg(self.klt(bad), dut=failure)
+                self.assertEqual(set(self.cache.iterdir()), before)
+                retry = self.klt(good)
+                self.leg(retry, dut=failure)
+                self.assertEqual(self.submits(retry), 1)
+                # Even a bad entry already on disk must be a miss.
+                kept, = set(self.cache.iterdir()) - before
+                kept.write_text(json.dumps(bad))
+                retry = self.klt(good)
+                self.leg(retry, dut=failure)
+                self.assertEqual(self.submits(retry), 1)
+                self.assertEqual(json.loads(kept.read_text()), good)
+
+    def test_no_crossing_is_reused(self):
+        self.req["measurements"] = [{"name": "treassert"}]
+        self.request.write_text(json.dumps(self.req))
+        doc = fleet_doc()
+        doc["corners"][0].update(status="error", diagnostics=[
+            {"severity": "error", "code": "measurement"},
+            {"severity": "error", "code": "derived_input_unavailable"}],
+            measurements=[{"name": "treassert", "value": None, "status": "error"}])
+        expected = self.leg(self.klt(doc))
+        retry = self.klt()
+        self.assertEqual(self.leg(retry), expected)
+        self.assertEqual(self.submits(retry), 0)
+
+    def test_an_unreadable_entry_is_not_reused(self):
+        self.leg(self.klt(fleet_doc()))
+        kept, = self.cache.glob("*.json")
+        for invalid in ("{", "[]"):
+            kept.write_text(invalid)
+            retry = self.klt(fleet_doc())
+            self.leg(retry)
+            self.assertEqual(self.submits(retry), 1)
+
+    def test_without_a_cache_directory_everything_is_submitted(self):
+        with mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": ""}):
+            self.assertIsNone(measure.report_cache())
+            klt = self.klt(fleet_doc(), fleet_doc(job="klt-sim-2"))
+            self.leg(klt)
+            self.leg(klt, work="again")
+        self.assertEqual(self.submits(klt), 2)
+        self.assertFalse(any("--version" in c.args[0] for c in klt.call_args_list))
+
+    def test_a_harness_error_ends_the_run(self):
+        corner = {"corner_id": "tt/novdd/27C", "status": "error", "measurements": [],
+                  "diagnostics": [{"severity": "error", "code": "ngspice_fatal", "message": "boom"}]}
+        proc = mock.Mock(returncode=0, stdout=json.dumps({"corner_count": 1, "corners": [corner]}),
+                         stderr="")
+        with mock.patch.object(measure.subprocess, "run", return_value=proc):
+            err = dies(self, measure.run_leg, self.tmp / "slug", self.tmp / "work", "x", None, "klt")
+        self.assertIn("ngspice_fatal", err)
+        self.assertIn("boom", err)
 
 
 if __name__ == "__main__":

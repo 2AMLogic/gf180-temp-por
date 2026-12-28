@@ -607,12 +607,19 @@ class SpiceinitTests(unittest.TestCase):
         self.assertEqual(path, workdir / ".spiceinit")
         self.assertEqual(path.read_text(), runner.spiceinit_text(home_spiceinit=home))
 
-    def test_run_point_writes_a_spiceinit_alongside_the_deck(self):
-        """The actual call site (`run_point`'s `subprocess.run(...,
-        cwd=workdir)`) writes `workdir/.spiceinit` before invoking ngspice --
-        exercised here without a real ngspice by faking `subprocess.run`.
-        Covers both the PVT composer and the Monte Carlo composer (#216/#229,
-        #443): the MC grid runs through `run_point(..., compose=compose_mc_deck)`."""
+    def test_init_workdir_creates_the_directory_and_its_startup_file(self):
+        home = self.root / "home-spiceinit"
+        home.write_text("set wnflag=1\n")
+        workdir = self.root / "not-yet" / "workdir"
+        self.assertEqual(runner.init_workdir(workdir, home_spiceinit=home), workdir)
+        self.assertTrue(workdir.is_dir())
+        self.assertEqual(
+            (workdir / ".spiceinit").read_text(), runner.spiceinit_text(home_spiceinit=home)
+        )
+
+    def _bench(self):
+        """A testbench that is both a PVT and a Monte Carlo bench, on a fake
+        PDK: the fixture the standalone-point and the sweep tests share."""
         root = self.root
         (root / "tb").mkdir()
         (root / "tb" / "x.spice").write_text("v1 out 0 dc {vdd_val}\n")
@@ -631,20 +638,34 @@ class SpiceinitTests(unittest.TestCase):
                 }
             )
         )
-        tb = testbench.load(root / "tb")
-        pdk = fake_pdk(root / "gf180mcuD")
-        pvt_point = corners.build_grid(corners.resolve_corners(["tt"]), (27,), [3.3])[0]
-        mc_point = montecarlo.build_mc_grid(
-            montecarlo.load_binding_points(tb), n=500, seed_base=1
-        )[0]
+        return testbench.load(root / "tb"), fake_pdk(root / "gf180mcuD")
 
+    def _fake_ngspice(self, seen):
+        """A stand-in for ``subprocess.run`` at the ngspice call site: each
+        simulated child reads the ``.spiceinit`` in its ``cwd`` -- a missing
+        file raises -- and records it in ``seen``; the run passes."""
         def fake_run(cmd, capture_output, text, timeout, cwd, check):
-            self.assertTrue((Path(cwd) / ".spiceinit").is_file())
+            seen.append((Path(cwd) / ".spiceinit").read_text())
             proc = mock.Mock()
             proc.stdout = "m_vout = 1.0"
             proc.stderr = ""
             proc.returncode = 0
             return proc
+
+        return fake_run
+
+    def test_run_point_writes_a_spiceinit_alongside_the_deck(self):
+        """The actual call site (`run_point`'s `subprocess.run(...,
+        cwd=workdir)`) writes `workdir/.spiceinit` before invoking ngspice --
+        exercised here without a real ngspice by faking `subprocess.run`.
+        Covers both the PVT composer and the Monte Carlo composer (#216/#229,
+        #443): the MC grid runs through the same point code with
+        `compose=compose_mc_deck`."""
+        tb, pdk = self._bench()
+        pvt_point = corners.build_grid(corners.resolve_corners(["tt"]), (27,), [3.3])[0]
+        mc_point = montecarlo.build_mc_grid(
+            montecarlo.load_binding_points(tb), n=500, seed_base=1
+        )[0]
 
         cases = [
             ("pvt", pvt_point, runner.compose_deck),
@@ -652,13 +673,69 @@ class SpiceinitTests(unittest.TestCase):
         ]
         for name, point, compose in cases:
             with self.subTest(composer=name):
-                workdir = root / f"work-{name}"
-                with mock.patch.object(runner.subprocess, "run", side_effect=fake_run):
+                workdir = self.root / f"work-{name}"
+                with mock.patch.object(runner.subprocess, "run", side_effect=self._fake_ngspice([])):
                     result = runner.run_point(tb, pdk, point, workdir, compose=compose)
 
                 self.assertEqual(result.status, "ok")
                 self.assertTrue((workdir / ".spiceinit").is_file())
                 self.assertIn("set num_threads=1", (workdir / ".spiceinit").read_text())
+
+    def test_each_local_sweep_writes_the_startup_file_once_and_every_child_reads_it_whole(self):
+        """#896: both local grids dispatch through `run_local_grid`, which
+        prepares the shared work directory once before any point starts. So
+        a two-worker sweep writes `.spiceinit` exactly once, and every
+        simulated child reads the whole file -- the host's own settings
+        carried forward *and* the thread override. While each worker rewrote
+        it per point, that truncating write could leave a sibling's starting
+        child reading an empty file. Result order and callback delivery are
+        the same as before."""
+        tb, pdk = self._bench()
+        home = self.root / "home"
+        home.mkdir()
+        (home / ".spiceinit").write_text("set wnflag=1\n")
+        expected = runner.spiceinit_text(home_spiceinit=home / ".spiceinit")
+        self.assertIn("set wnflag=1", expected)
+        self.assertIn("set num_threads=1", expected)
+
+        cases = [
+            ("pvt", runner.run_grid,
+             corners.build_grid(corners.resolve_corners(["tt", "ss"]), (-40, 125), [2.97, 3.63])),
+            ("mc", montecarlo.run_mc_grid,
+             montecarlo.build_mc_grid(
+                 montecarlo.load_binding_points(tb), n=8, seed_base=1, enforce_min=False
+             )),
+        ]
+        for name, grid, points in cases:
+            with self.subTest(grid=name):
+                self.assertGreater(len(points), 2)
+                seen = []
+                callbacks = []
+                workdir = self.root / f"sweep-{name}"
+                with mock.patch.object(Path, "home", return_value=home), \
+                     mock.patch.object(runner, "write_run_spiceinit",
+                                       wraps=runner.write_run_spiceinit) as writes, \
+                     mock.patch.object(runner.subprocess, "run",
+                                       side_effect=self._fake_ngspice(seen)):
+                    results = grid(tb, pdk, points, workdir, jobs=2, on_result=callbacks.append)
+
+                self.assertEqual(writes.call_count, 1)
+                self.assertEqual(seen, [expected] * len(points))
+                self.assertEqual([r.point.corner_id for r in results], [p.corner_id for p in points])
+                self.assertTrue(all(r.status == "ok" for r in results), [r.message for r in results])
+                self.assertCountEqual([c.point.corner_id for c in callbacks], [p.corner_id for p in points])
+
+    def test_an_empty_local_grid_prepares_nothing(self):
+        """A sweep with no points dispatches nothing and so prepares nothing:
+        no work directory is created and no startup file written, as before
+        #896 moved that preparation into the shared local grid runner."""
+        tb, pdk = self._bench()
+        workdir = self.root / "sweep-empty"
+        with mock.patch.object(runner, "write_run_spiceinit", wraps=runner.write_run_spiceinit) as writes:
+            self.assertEqual(runner.run_grid(tb, pdk, [], workdir, jobs=2), [])
+            self.assertEqual(montecarlo.run_mc_grid(tb, pdk, [], workdir, jobs=2), [])
+        self.assertEqual(writes.call_count, 0)
+        self.assertFalse(workdir.exists())
 
     def test_probe_num_threads_parses_the_echoed_value(self):
         with mock.patch.object(runner.shutil, "which", return_value="/usr/bin/ngspice"), \
@@ -1046,18 +1123,192 @@ class RunDecksTests(unittest.TestCase):
         self.assertEqual(run_deck.call_args.kwargs["backend"], klt_batch.BACKEND_LOCAL)
         self.assertIsNone(run_deck.call_args.kwargs["batch"])
 
-    def test_backend_and_batch_are_forwarded_to_run_deck(self):
-        cfg = mock.sentinel.batch_config
-        with mock.patch.object(runner, "run_deck", return_value={}) as run_deck:
-            runner.run_decks(
-                [self.JOB], Path("/nonexistent"), 1,
-                backend=klt_batch.BACKEND_BATCH, batch=cfg,
-            )
+    def test_an_invalid_batch_selection_is_refused_before_any_deck_runs(self):
+        # Batch without a config (or an unknown backend) is an error, never a
+        # quiet local run -- the same `_require_batch` rule as `run_deck_raw`.
+        for kwargs in ({"backend": klt_batch.BACKEND_BATCH, "batch": None},
+                       {"backend": "cloud"}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(klt_batch.BatchError):
+                runner.run_decks([self.JOB], Path("/nonexistent"), 1, **kwargs)
+
+
+class RunDecksBatchTests(unittest.TestCase):
+    """:func:`runner.run_decks` on the batch backend (#810), with the two
+    ``klt_batch`` seams stubbed: every deck is translated up front and the
+    units are handed to ``klt_batch.run_units`` together, so nothing is
+    submitted deck by deck and a deck left without a result is reported."""
+
+    JOBS = (("d_b", "* b\n.end\n"), ("d_a", "* a\n.end\n"), ("d_c", "* c\n.end\n"))
+    NAMES = ("d_b", "d_a", "d_c")
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.control = Path(tmp.name)
+        self.cfg = klt_batch.BatchConfig(pdk=None, stage_root=self.control / "stage")
+        self.units = {name: mock.Mock(spec=klt_batch.BatchUnit) for name, _ in self.JOBS}
+
+    def _unit_outcome(self, name, status="ok", message="", log="t_trip = 1.0e-06\n", **kw):
+        """A ``UnitOutcome`` for deck ``name``; an ``ok`` one has read a log."""
+        log_path = None
+        if status == "ok":
+            log_path = self.control / "returned-logs" / f"{name}.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            log_path.write_text(log)
+        return klt_batch.UnitOutcome(self.units[name], status, message, log_path=log_path, **kw)
+
+    def _stage(self, group, report=True):
+        """A staged request (and, unless ``report`` is False, its kept report)."""
+        stage = self.cfg.stage_root / group
+        stage.mkdir(parents=True, exist_ok=True)
+        (stage / "request.json").write_text(f'{{"group": "{group}"}}')
+        kept = stage / "report.json"
+        if report:
+            kept.write_text('{"corners": []}')
+        return stage / "request.json", kept if report else None
+
+    def _run(self, outcomes, workers=2, **kw):
+        """``run_decks(self.JOBS, ..., 'batch')``. Returns ``(what the caller
+        got -- the result map, or the raised ``DecksFailed`` --, what
+        ``run_units`` received, ``translate_deck``'s arguments per deck)``."""
+        translated = {}
+
+        def translate(text, **kwargs):
+            translated[kwargs["key"]] = (text, kwargs)
+            return self.units[kwargs["key"]]
+
+        got = None
+        with mock.patch.object(runner.klt_batch, "translate_deck", side_effect=translate), \
+                mock.patch.object(runner.klt_batch, "compat_init_lines", return_value=()), \
+                mock.patch.object(runner.klt_batch, "run_units", return_value=outcomes) as run_units:
+            try:
+                got = runner.run_decks(list(self.JOBS), self.control, workers, backend=klt_batch.BACKEND_BATCH,
+                                       batch=self.cfg, **kw)
+            except runner.DecksFailed as exc:
+                got = exc
+        return got, run_units.call_args, translated
+
+    def test_every_deck_is_translated_then_all_units_go_to_run_units_together(self):
+        request, report = self._stage("g")
+        outcomes = [self._unit_outcome(n, request_path=request, report_path=report) for n in self.NAMES]
+        result, call, translated = self._run(outcomes)
+        # keyed by deck name, in jobs order -- not grouped or completion order
+        self.assertEqual(result, {"d_b": {"t_trip": 1e-06}, "d_a": {"t_trip": 1e-06}, "d_c": {"t_trip": 1e-06}})
+        # ONE submission for the whole list, units in jobs order, under the
+        # control contract (an absent measurement is simply absent), the
+        # caller's worker cap and the fleet's whole-job ceiling
+        self.assertEqual(call.args[0], [self.units[n] for n in self.NAMES])
+        self.assertIs(call.args[1], self.cfg)
+        self.assertEqual(call.kwargs, {"tolerate_absent": True, "jobs": 2,
+                                       "max_job_seconds": klt_batch.DEFAULT_MAX_JOB_SECONDS,
+                                       "copy_group_evidence": True})
+        # each deck's own text is written, then translated from the deck directory
+        self.assertEqual((self.control / "decks" / "d_a.spice").read_text(), "* a\n.end\n")
+        self.assertEqual([text for text, _ in translated.values()], [text for _, text in self.JOBS])
+        self.assertEqual([kw["deck_dir"] for _, kw in translated.values()], [self.control / "decks"] * 3)
+        log_paths = [kw["log_path"] for _, kw in translated.values()]
+        self.assertEqual([path.name for path in log_paths], ["0.log", "1.log", "2.log"])
+        self.assertEqual({path.parent.parent for path in log_paths}, {self.control / "logs"})
+        self.assertEqual({kw["timeout_s"] for _, kw in translated.values()}, {klt_batch.DEFAULT_TIMEOUT_S})
+        self.assertTrue((self.control / "logs" / "d_a.log").is_file())
+
+    def test_the_timeout_is_the_callers_and_the_worker_cap_is_bounded_by_the_deck_count(self):
+        outcomes = [self._unit_outcome(n) for n in self.NAMES]
+        _, call, translated = self._run(outcomes, workers=8, timeout_s=300)
+        self.assertEqual({kw["timeout_s"] for _, kw in translated.values()}, {300})
+        self.assertEqual(call.kwargs["jobs"], 3)
+
+    def test_evidence_is_copied_per_deck_from_the_outcome(self):
+        request, report = self._stage("g")
+        self._run([self._unit_outcome(n, request_path=request, report_path=report) for n in self.NAMES])
+        for n in self.NAMES:
+            self.assertEqual((self.control / "logs" / f"klt-{n}.request.json").read_text(), '{"group": "g"}')
+            self.assertEqual((self.control / "logs" / f"klt-{n}.report.json").read_text(), '{"corners": []}')
+            self.assertFalse((self.control / "logs" / f"klt-{n}.refused.txt").exists())
+
+    def test_a_failed_deck_raises_instead_of_returning_a_partial_map(self):
+        refused = "klt sim refused or failed for d_a+1 (exit 1): submission refused by the fleet"
+        request, _ = self._stage("d_a+1", report=False)
+        ok_request, ok_report = self._stage("d_b")
+        outcomes = [self._unit_outcome("d_b", request_path=ok_request, report_path=ok_report),
+                    self._unit_outcome("d_a", "error", refused, request_path=request),
+                    self._unit_outcome("d_c", "error", refused, request_path=request)]
+        exc, _, _ = self._run(outcomes)
+        self.assertIsInstance(exc, runner.DecksFailed)
+        self.assertIsInstance(exc, klt_batch.BatchError)     # what `except BatchError` callers already catch
+        self.assertEqual(exc.results, {"d_b": {"t_trip": 1e-06}})
+        self.assertEqual(exc.failed, {"d_a": refused, "d_c": refused})
+        self.assertEqual(exc.failed_jobs, [("d_a", "* a\n.end\n"), ("d_c", "* c\n.end\n")])
+        self.assertIsNone(exc.halted)
         self.assertEqual(
-            run_deck.call_args.args, ("d_a", "* x\n.end\n", Path("/nonexistent"))
+            str(exc).splitlines(),
+            [("batch run left 2 of 3 deck(s) without a result (1 came back); resubmit "
+              "`failed_jobs` to run only those:"),
+             f"  d_a: {refused}",
+             f"  d_c: {refused}"],
         )
-        self.assertEqual(run_deck.call_args.kwargs["backend"], klt_batch.BACKEND_BATCH)
-        self.assertIs(run_deck.call_args.kwargs["batch"], cfg)
+        # the failed decks keep the request that was refused and a note naming
+        # every deck it carried and why; the one that came back has its own pair
+        for n in ("d_a", "d_c"):
+            self.assertFalse((self.control / "logs" / f"{n}.log").exists())
+            self.assertEqual((self.control / "logs" / f"klt-{n}.request.json").read_text(), '{"group": "d_a+1"}')
+            self.assertFalse((self.control / "logs" / f"klt-{n}.report.json").exists())
+            self.assertEqual(
+                (self.control / "logs" / f"klt-{n}.refused.txt").read_text(),
+                (f"{n}: no report came back for this deck in this run.\n"
+                 "\n"
+                 "request: d_a+1 -- decks it carried: d_a, d_c\n"
+                 f"why: {refused}\n"),
+            )
+        self.assertTrue((self.control / "logs" / "d_b.log").is_file())
+        self.assertEqual((self.control / "logs" / "klt-d_b.report.json").read_text(), '{"corners": []}')
+
+    def test_a_resubmitted_deck_sheds_its_earlier_refusal_note(self):
+        (self.control / "logs").mkdir()
+        note = self.control / "logs" / "klt-d_a.refused.txt"
+        note.write_text("stale\n")
+        request, report = self._stage("g")
+        self._run([self._unit_outcome(n, request_path=request, report_path=report) for n in self.NAMES])
+        self.assertFalse(note.exists())
+
+    def test_a_deck_never_staged_gets_the_note_and_no_request_copy(self):
+        halted = "not submitted: an earlier request in this run was rejected: fleet job j"
+        exc, _, _ = self._run([self._unit_outcome(n, "error", halted) for n in self.NAMES])
+        self.assertEqual(exc.results, {})
+        self.assertEqual(exc.failed_jobs, list(self.JOBS))
+        for n in self.NAMES:
+            self.assertFalse((self.control / "logs" / f"klt-{n}.request.json").exists())
+            self.assertIn("request: none (the deck was never staged)\n", (self.control / "logs" / f"klt-{n}.refused.txt").read_text())
+
+    def test_a_halted_run_is_named_on_the_exception(self):
+        fatal = "fleet job j: runner_compatibility='mismatch' (runner klt '0.0.1', client klt '0.0.0')"
+        halted = f"an earlier request in this run was rejected: {fatal}"
+        self.cfg.halted = halted               # what `_submit` leaves on a run-wide fatal rejection
+        exc, _, _ = self._run([self._unit_outcome("d_b", "error", f"not submitted: {halted}"),
+                               self._unit_outcome("d_a", "error", fatal),
+                               self._unit_outcome("d_c", "error", f"not submitted: {halted}")])
+        self.assertEqual(exc.halted, halted)
+        self.assertEqual(exc.results, {})
+        self.assertEqual(exc.failed_jobs, list(self.JOBS))
+        self.assertIn(f"halted on this BatchConfig ({halted}); build a fresh one to resubmit", str(exc))
+
+    def test_the_failure_listing_is_capped_but_every_deck_stays_on_the_exception(self):
+        cfg = klt_batch.BatchConfig(pdk=None, stage_root=self.control / "stage")
+        units = {f"d{i}": mock.Mock(spec=klt_batch.BatchUnit) for i in range(30)}
+        jobs = [(name, "* x\n.end\n") for name in units]
+        outcomes = [klt_batch.UnitOutcome(units[f"d{i}"], "error", f"why {i}") for i in range(30)]
+        with mock.patch.object(runner.klt_batch, "translate_deck", side_effect=lambda text, key, **kw: units[key]), \
+                mock.patch.object(runner.klt_batch, "compat_init_lines", return_value=()), \
+                mock.patch.object(runner.klt_batch, "run_units", return_value=outcomes), \
+                self.assertRaises(runner.DecksFailed) as caught:
+            runner.run_decks(jobs, self.control, 1, backend=klt_batch.BACKEND_BATCH, batch=cfg)
+        exc = caught.exception
+        self.assertEqual(len(exc.failed), 30)
+        self.assertEqual(len(exc.failed_jobs), 30)
+        listing = str(exc).splitlines()
+        self.assertIn("30 of 30 deck(s) without a result (none came back)", listing[0])
+        self.assertEqual([ln[:5] for ln in listing[1:11]], [f"  d{i}:" for i in range(10)])
+        self.assertEqual(listing[-1], "  ... and 20 more (every deck is in `failed`)")
 
 
 class ParseBareMeasurementsTests(unittest.TestCase):
@@ -1299,6 +1550,22 @@ class ChecksTests(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertEqual((failures[0]["kind"], failures[0]["at"]), ("min", "c"))
 
+    def test_current_ceilings_in_harness_and_batch_requests(self):
+        tb = testbench.load(SIM_DIR / "temp-accuracy-vt")
+        specs = {s.spec_row: s for s in runner.batch_measurement_specs(tb)}
+        for row, name, ceiling in (
+            ("por-iq", "iq_por_ua", 3.0),
+            ("temp-iq", "temp_iq_ua", 20.0),
+            ("iq-total", "iq_total_ua", 21.0),
+        ):
+            with self.subTest(row=row):
+                below = math.nextafter(ceiling, -math.inf)
+                results = [_StubResult("equal", {name: ceiling}), _StubResult("below", {name: below})]
+                failures = report.evaluate_checks({name: tb.checks[name]}, results, {})
+                self.assertEqual(failures, [{"measurement": name, "kind": "exclusive_max",
+                                             "limit": ceiling, "value": ceiling, "at": "equal"}])
+                self.assertEqual(specs[row].limits(), {"max": below})
+
     def test_max_spread_violation(self):
         failures = report.evaluate_checks(
             {"v": {"max_spread_pct": 10.0}}, self.results, self.summary
@@ -1446,8 +1713,20 @@ class MatrixConformanceTests(unittest.TestCase):
         return corners.build_grid(corners.resolve_corners(corner_names), temps, supplies)
 
     def test_full_matrix_is_recognised(self):
-        grid = self._grid(["mos"], (-40, 27, 125), corners.supply_points(3.3, 0.10))
+        grid = self._grid(["full"], (-40, 27, 125), corners.supply_points(3.3, 0.10))
         self.assertEqual(report.matrix_conformance(self.tb, grid), {"full": True, "missing": []})
+
+    def test_mos_only_grid_omits_passive_binding_corner(self):
+        grid = self._grid(["mos"], (-40, 27, 125), corners.supply_points())
+        result = report.matrix_conformance(self.tb, grid)
+        self.assertFalse(result["full"])
+        self.assertIn("bjt_ff_125c_3.30v", " ".join(result["missing"]))
+
+    def test_missing_combination_with_every_axis_present(self):
+        grid = self.tb.required_grid()
+        result = report.matrix_conformance(self.tb, grid[:-1])
+        self.assertFalse(result["full"])
+        self.assertIn(grid[-1].corner_id, " ".join(result["missing"]))
 
     def test_missing_temperature_is_flagged(self):
         grid = self._grid(["mos"], (27,), corners.supply_points(3.3, 0.10))
@@ -1549,9 +1828,7 @@ class RecordRenderingTests(unittest.TestCase):
         )
         self.tb = testbench.load(tb_dir)
         self.pdk = fake_pdk(root / "gf180mcuD")
-        self.points = corners.build_grid(
-            corners.resolve_corners(["mos"]), (-40, 27, 125), corners.supply_points(3.3, 0.10)
-        )
+        self.points = self.tb.required_grid()
         self.results = [
             runner.PointResult(point=p, status="ok", measurements={"vout": 1.0 + i * 0.01})
             for i, p in enumerate(self.points)

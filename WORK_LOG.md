@@ -9,6 +9,87 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-27
+
+- **Issue #685** (closed): Run the 15-sample POR threshold probe for PR #675 on a batch submit host
+
+### 2026-12-26
+
+- **PR #890**: T1 item 5: capture the por-output-chain-floor PVT envelope
+- **PR #889**: T1 item 5: tag the por-brownout rung and cite its klt sim envelope (#878)
+- **PR #883**: T1 item 5: cite four klt sim envelopes and a model-run for twelve rows; declare three gaps (#389)
+- **PR #888**: sim: remove the superseded dwell run drivers and their tests (#848)
+- **PR #885**: refactor(test): share the committed LVS reference check across all cells
+- **PR #887**: fix(pex): group staged units through group_units so repeated corners fail before staging (#877)
+- **PR #886**: signoff: reuse the grader version probe during --regen
+- **PR #876**: sim: derive the PEX launcher's pin order from the reference schematic (#872)
+- **Issue #880** (closed): T1 item 5: capture the por-output-chain-floor PVT envelope
+- **Issue #878** (closed): T1 item 5: cite a klt sim envelope for por-brownout from the 2.30 mV/us rung once its control binding allows the row tag
+- **Issue #383** (closed): T1 item 5 (corner verification): cite klt sim envelopes per ratified spec row for the 81-point PVT matrix
+- **Issue #389** (closed): T1 item 5 phase 3: envelopes for the remaining measured rows, cite them and regrade
+- **Issue #848** (closed): Remove the superseded grid_driver.py and resume_driver.py dwell drivers and their tests
+- **Issue #882** (closed): Share the committed LVS reference assertion across all six test cases
+- **Issue #877** (closed): Use group_units for PEX staging so repeated corners fail before request files are written
+- **Issue #874** (closed): Reuse the grader version probe during signoff regeneration
+- **Issue #872** (closed): Derive PEX launcher pin order from the reference schematic
+- **Issue #808** (closed): Recover the original temp_por_top PEX batch receipts for PR #807
+
+### 2026-12-25
+
+- **PR #863**: layout: remove the untied-cell fallback from lvs_reference.py (#839)
+- **PR #860**: signoff: refuse --regen unless the grader is the pinned one
+- **PR #832**: fix(signoff): list four doc members by path, not digest
+- **PR #847**: refactor(sim): remove unused corner batch-set mode and run_single
+- **PR #858**: layout: run the PDK's native DRC deck on temp_por_top and account for the unmodeled rules
+- **PR #807**: fix(pex): re-run the PEX grid on the committed GDS and guard the pin
+- **PR #857**: T1 item 5 phase 2: limit-graded klt sim envelope over the 81-point grid, piloted on por-vth
+- **Issue #839** (closed): Remove the untied-cell fallback from layout/lvs_reference.py: every cell has been on its exception list since #532
+- **Issue #831** (closed): Remove the off-pin write path from signoff/check.py --regen: all four off-pin tier reports it wrote were re-rendered
+- **Issue #818** (closed): Remove the whole-file README and ci.yml digests from the T1 item 9 and 10 inventories: 39 of 62 inventory commits only re-hash prose
+- **Issue #842** (closed): Remove batch-set mode for corner requests from klt_batch.run_units: only run_mc.py uses batch sets, and it submits decks
+- **Issue #845** (closed): Run the PDK's native DRC deck on temp_por_top and account for the 97 unmodeled rules
+- **Issue #551** (closed): Re-run temp_por_top PEX grid: pex.json still cites the pre-#518 GDS revision
+- **Issue #388** (closed): T1 item 5 phase 2: klt sim envelope with per-row limits over the 81-point grid, piloted on por-vth
+
+### 2026-12-23
+
+- **PR #843**: docs: trace the early POR_RAW trip to BIAS_OK gating
+- **PR #840**: docs: record refusal of the 2.80 V supply monitor in DR-034
+- **Issue #841** (closed): Identify why POR_RAW trips above 2.73 V on intermediate falling supply ramps
+- **Issue #837** (closed): Decide whether this block takes a 2.80 V supply monitor: spec rows or a recorded refusal
+
+### 2026-12-22
+
+- **PR #805**: Bump Repo Skills 0.29.20 -> 0.29.29
+- **PR #828**: fix(sim): add the - git: provenance line to the dwell sweep report
+- **Issue #508** (closed): run_dwell_sweep.py's dwell_results.md carries no `- git:` provenance line (the fleet-scale fourth of the deglitch control set)
+- **Issue #331** (closed): sim/harness/runner.py: batch (klt sim) execution path so control grids can run off dispatch workers (mechanism question from #321)
+
+### 2026-12-21
+
+- **PR #826**: test(sim): record the packed dwell sweep run on the batch fleet
+- **PR #822**: fix: make append-only CI check cover artifact manifests
+- **Issue #336** (closed): Run the packed shipped dwell sweep on the batch fleet and record the comparison
+- **Issue #816** (closed): Enforce the append-only rule for artifact manifests in CI
+- **PR #824**: feat(sim): pack the dwell sweep into bounded jobs, replay per deck
+- **PR #823**: docs: document --no-write characterization for broker-less reviewers
+- **PR #821**: fix: correct the README LVS net count and police the root README
+- **PR #819**: fix(ci): fetch full git history in pdk-checks for selftest reference clones
+- **PR #814**: docs: refresh the roadmap to 2026-12-21
+- **PR #813**: sim(por-output-chain-deglitch): record the shipped dwell smoke and the full command's capacity refusal
+- **PR #811**: feat(sim): pack batch control decks into shared klt sim requests
+- **PR #809**: sim(por-output-chain-deglitch): record the dwell sweep's batch-fleet run against the local record
+- **Issue #815** (closed): Pack the shipped dwell sweep into bounded fleet jobs and retain evidence for each deck
+- **Issue #817** (closed): Give Chipalooza reviewers a working characterization command without broker access
+- **Issue #820** (closed): Correct the stale temp_por_top LVS net count in the root README
+- **Issue #810** (closed): sim(harness): the batch path of runner.run_decks submits one fleet job per deck; pack decks through klt_batch.run_units
+
+### 2026-12-20
+
+- **PR #803**: fix(layout): restore the brownout slew rung on the extracted netlist
+- **PR #802**: sim(por-brownout-slew): attribute the 2.30 mV/us rung shift and re-take the extracted ladder
+- **Issue #777** (closed): por-brownout-slew: restore 81/81 at 2.30 mV/µs on DRC-clean post-layout extraction
+
 ### 2026-12-16
 
 - **PR #800**: Bump Repo Skills 0.27.4 -> 0.29.20
@@ -398,28 +479,4 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 - **PR #403**: fix(pex): stage three more temp_por_top experiments and harden the PEX driver
 - **PR #402**: fix(signoff): refresh stale item-10 hash, fail on stale citation hashes, correct README verdict
 - **Issue #401** (closed): T1 grading: refresh tier-report.json (item 10 cites a superseded inventory hash) and correct README's 8/11 verdict
-
-### 2026-10-27
-
-- **PR #399**: ci: quote manifest-check step name so ci.yml parses
-- **PR #397**: refactor(design): netlist cells through klt netlist instead of raw xschem
-- **PR #395**: chore: remove truncated .loom/manifest.json.tmp install leftover
-- **PR #392**: feat(signoff): cite a klt pex report for T1 item 7 (por-vth, 81 corners)
-- **PR #390**: chore(signoff): pin grader to klt 0.8.0 and declare item 5 spec_rows as gaps
-- **Issue #398** (closed): ci: .github/workflows/ci.yml is invalid YAML on main, so no CI job runs
-- **Issue #396** (closed): Replace hand-rolled xschem call in design/netlist.py with klt netlist
-- **Issue #394** (closed): Remove .loom/manifest.json.tmp: truncated install leftover
-- **Issue #387** (closed): T1 item 5 phase 1: bump the grader pin and declare spec_rows."5" with every measured row as a gap
-- **Issue #385** (closed): T1 item 7 (post-layout verification): klt pex delta report for temp_por_top
-
-### 2026-10-24
-
-- **PR #382**: feat: store new sim evidence bytes in the artifact store, commit manifests
-- **Issue #381** (closed): Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact)
-
-### 2026-10-21
-
-- **PR #380**: ci: pin checks job to ubuntu-24.04 for the Python 3.9 leg
-- **Issue #379** (closed): CI: python 3.9 matrix leg fails — setup-python has no 3.9 build for ubuntu-latest (Ubuntu 26.04)
-- **PR #377**: Bump Repo Skills 0.24.3 -> 0.24.7
 

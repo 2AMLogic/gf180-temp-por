@@ -753,7 +753,17 @@ Single-point ngspice diagnostics produced the following results using the commit
 
 The deterministic assembly V(T) bench averages both PTAT/CTAT pairs over 28–30 ms, so the supply comparison covers many cycles of each copy's independent clock. The Monte Carlo benches `temp-accuracy-mc` and `temp-accuracy-mc-defect` still require a clock-aware measurement for #453.
 
-At TT/27 °C/3.30 V, the full 30 ms assembly transient measured reset-asserted supply current of 1.181581 µA on the parent schematic (`ed6f00b8`) and 1.181639 µA on the revised schematic (`20e01f20`), a change of +0.058 nA. Both readings average the assembly rail current from 1.5 to 1.9 ms in ngspice 47. Both exceed the bench's existing 1.0 µA check. On the revised circuit, RESETn released at 10.068 ms and the PTAT pad measured 0.170 mV peak-to-peak over 27–29 ms.
+At TT/27 °C/3.30 V, the full 30 ms assembly transient measured reset-asserted supply current of 1.181581 µA on the parent schematic (`ed6f00b8`) and 1.181639 µA on the revised schematic (`20e01f20`), a change of +0.058 nA. Both readings average the assembly rail current from 1.5 to 1.9 ms in ngspice 47. Both exceed the former 1.0 µA bench check and are below the current strict 3.0 µA ceiling adopted by DR-018 (already reflected in main's schematic bench). On the revised circuit, RESETn released at 10.068 ms and the PTAT pad measured 0.170 mV peak-to-peak over 27–29 ms.
+
+The FF/125 °C/3.63 V current guard-band diagnostic was repeated on December 28
+against both the unchopped main schematic (`2870a5bd`) and the revised circuit,
+using ngspice 47 and the same open_pdks `f6eeac7d` models. Enabled cell current
+was 16.2662 µA before and 17.1980 µA after, an increase of 0.9318 µA against
+the ≤1.2 µA guard band and the cell's strict <20 µA ceiling. PTAT ripple was
+0.558 mV peak-to-peak on the revised circuit, 10 MΩ load error was −5.651%,
+and disabled IBIAS draw was 0.152164 nA on both circuits. These were
+`--no-write` single-point diagnostics; the two temperature-spread checks
+failed on each run because the other temperatures were absent.
 
 The full-grid designer, startup, phase-1 loop and assembly records for this correction are outstanding. The December 20 records above document the single-filter revision. The assembly run is required to quantify the reset-asserted `por-iq` change and check released-pad ripple across PVT.
 

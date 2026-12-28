@@ -1,22 +1,32 @@
 #!/usr/bin/env python3
-"""Tests for signoff/yield_samples.py. No klt/PDK needed.
+"""Tests for signoff/yield_samples.py. No klt/PDK/broker needed.
 
     python3 -m unittest discover -s signoff/tests -t signoff/tests
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import re
+import shutil
 import statistics
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SIGNOFF_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = SIGNOFF_DIR.parent
 sys.path.insert(0, str(SIGNOFF_DIR))
 
 import yield_samples as ys  # noqa: E402
+from harness import klt_batch, mc_report  # noqa: E402
+
+sys.path.insert(0, str(REPO_ROOT / "sim" / "tests"))
+from testutil import fake_pdk, published, stored_manifest  # noqa: E402
 
 
 class SampleSetTest(unittest.TestCase):
@@ -48,6 +58,316 @@ class SampleSetTest(unittest.TestCase):
     def test_committed_sample_sets_are_current(self):
         for experiment in ys.CAMPAIGNS:
             self.assertEqual(ys.out_path(experiment).read_text(), ys.render(ys.build_sample_set(experiment)))
+
+    def test_nominal_half_is_unchanged_by_the_control(self):
+        """The nominal samples, limits and provenance are what they were
+        before the control was attached: strip `negative_control` from the
+        committed documents and the committed nominal numbers come back."""
+        for experiment in ys.CAMPAIGNS:
+            doc = json.loads(ys.out_path(experiment).read_text())
+            for m in doc["measurements"]:
+                m.pop("negative_control")
+            rebuilt = ys.build_sample_set(experiment)
+            for a, b in zip(doc["measurements"], rebuilt["measurements"]):
+                self.assertEqual({k: v for k, v in b.items() if k != "negative_control"}, a)
+            self.assertEqual(doc["provenance"], rebuilt["provenance"])
+
+
+class NegativeControlTest(unittest.TestCase):
+    def test_every_measurement_carries_the_control(self):
+        for experiment in ys.CAMPAIGNS:
+            doc = ys.build_sample_set(experiment)
+            control_doc = ys.load_control_set(experiment)
+            control = {m["name"]: m for m in control_doc["measurements"]}
+            prov = control_doc["provenance"]
+            self.assertEqual(set(control), {m["name"] for m in doc["measurements"]})
+            for m in doc["measurements"]:
+                nc = m["negative_control"]
+                self.assertEqual(nc["samples"], control[m["name"]]["samples"], m["name"])
+                for key in ("errored", "failed_unmeasurable"):
+                    self.assertEqual(nc[key], control[m["name"]][key], m["name"])
+                self.assertEqual(len(nc["samples"]) + nc["errored"] + nc["failed_unmeasurable"], 500, m["name"])
+                for expected in (experiment, prov["record_id"], str(prov["seed"]), prov["experiment"],
+                                 "open_pdks c6d73a35", "submitting host reported open_pdks f6eeac7d",
+                                 "fleet runner's model-library hash was unavailable"):
+                    self.assertIn(expected, nc["description"])
+                self.assertIn(prov["defects"]["rdef"], nc["description"])
+
+    def test_control_is_an_independent_population(self):
+        for experiment in ys.CAMPAIGNS:
+            nominal = json.loads(ys.out_path(experiment).read_text())["provenance"]
+            control = ys.load_control_set(experiment)["provenance"]
+            span = len(nominal["corner_matrix"]) * 100_000 + nominal["draws_per_population"]
+            self.assertGreaterEqual(abs(control["seed"] - nominal["seed"]), span)
+            self.assertEqual(control["corner_matrix"], nominal["corner_matrix"])
+            self.assertEqual(control["draws_per_population"], nominal["draws_per_population"])
+
+    def test_control_degrades_every_measurement(self):
+        """A tool-free sanity check on the committed numbers (the `klt yield`
+        reports carry the graded verdict): the control's empirical yield is
+        below the nominal's for every measurement."""
+        for experiment in ys.CAMPAIGNS:
+            for m in ys.build_sample_set(experiment)["measurements"]:
+                lo, hi = m["limits"]["min"], m["limits"]["max"]
+                inside = lambda xs: sum(lo <= v <= hi for v in xs) / len(xs)
+                self.assertLess(inside(m["negative_control"]["samples"]), inside(m["samples"]), m["name"])
+
+    def test_control_document_is_checked_against_its_record(self):
+        for experiment in ys.CAMPAIGNS:
+            doc = ys.load_control_set(experiment)
+            prov = doc["provenance"]
+            self.assertTrue(prov["fleet_jobs"])
+            self.assertRegex(prov["fleet_jobs"][0], r"^klt-sim-[0-9a-f]+$")
+            self.assertEqual(hashlib.sha256((REPO_ROOT / prov["manifest"]).read_bytes()).hexdigest(), prov["manifest_sha256"])
+
+    def test_archived_temperature_control_uses_the_recorded_deck(self):
+        experiment = "temp-accuracy-mc"
+        cfg = ys.CONTROLS[experiment]
+        self.assertIn("archived_deck_commit", cfg)
+        # Current schematic includes the chopper. The archived control must
+        # still be audited against the recorded pre-DR-031 deck digest.
+        doc = ys.load_control_set(experiment)
+        self.assertEqual(doc["provenance"]["record_id"], cfg["record_id"])
+        with mock.patch.object(ys.subprocess, "check_output", return_value=b"wrong deck"):
+            with self.assertRaisesRegex(ValueError, "Testbench netlist sha256 differs"):
+                ys.load_control_set(experiment)
+
+    def test_archived_temperature_control_cannot_be_current_evidence(self):
+        experiment = "temp-accuracy-mc"
+        manifest = REPO_ROOT / "signoff/block-manifest.json"
+        data = json.loads(manifest.read_text())
+        data["evidence"]["6"].append({
+            "file": "signoff/evidence/yield/temp-accuracy-mc.yield.json",
+            "rows": ["temp-accuracy-untrimmed", "temp-accuracy-trimmed"],
+        })
+        read_text = Path.read_text
+
+        def read_with_citation(path, *args, **kwargs):
+            return json.dumps(data) if path == manifest else read_text(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "read_text", read_with_citation):
+            with self.assertRaisesRegex(ValueError, "archived control requires declared yield gaps"):
+                ys.load_control_set(experiment)
+
+    def test_a_drifted_control_document_is_refused(self):
+        doc = ys.load_control_set("por-threshold-mc")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "sim").symlink_to(REPO_ROOT / "sim", target_is_directory=True)
+            manifest = root / doc["provenance"]["manifest"]
+            manifest.parent.mkdir(parents=True)
+            shutil.copyfile(REPO_ROOT / doc["provenance"]["manifest"], manifest)
+            out = ys.control_path("por-threshold-mc", root)
+            out.parent.mkdir(parents=True)
+            out.write_text(ys.render(doc))
+            ys.load_control_set("por-threshold-mc", repo_root=root)
+            with manifest.open("a") as f:
+                f.write("\n")
+            with self.assertRaisesRegex(ValueError, "manifest_sha256 differs"):
+                ys.load_control_set("por-threshold-mc", repo_root=root)
+
+    def test_swapped_low_rail_arrays_fail_offline_check(self):
+        experiment = "temp-accuracy-mc"
+        doc = json.loads(ys.control_path(experiment).read_text())
+        rows = {m["name"]: m for m in doc["measurements"]}
+        cold = rows["terr_untrim_c@temp_lo_vdd_lo"]
+        hot = rows["terr_untrim_c@temp_hi_vdd_lo"]
+        cold["samples"], hot["samples"] = hot["samples"], cold["samples"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "swapped.samples.json"
+            path.write_text(ys.render(doc))
+            with mock.patch.object(ys, "control_path", return_value=path):
+                with self.assertRaisesRegex(ValueError, "terr_untrim_c@temp_lo_vdd_lo: sample statistics"):
+                    ys.build_sample_set(experiment)
+
+
+def _log(values: dict[str, float]) -> str:
+    return "".join(f"m_{name} = {value!r}\n" for name, value in values.items())
+
+
+class ControlExtractionTest(unittest.TestCase):
+    """`--control` reads a known-bad campaign's raw logs through the harness
+    parser and counts, never drops, the draws that came back incomplete."""
+
+    RECORD = "20990101-000000-cafe123"
+    #: a die whose 25 C reading and binding-temperature reading give a
+    #: POSITIVE trimmed curvature, so the half-LSB allowance adds.
+    NOMINAL_VALUES = {"vptat25_v": 1.3, "vptattgt_v": 1.75, "vtktgt_k": 398.15,
+                      "aoffstgt_uv": 10.0, "dvbetgt_mv": 60.0, "terr_untrim_c": 5.0}
+    POR_VALUES = {"vpor_rise_v": 2.75, "vpor_fall_v": 2.45, "v_hys_mv": 300.0,
+                  "rise_chatter_mv": 0.0, "fall_chatter_mv": 0.0,
+                  "comp_offs_rise_mv": 6.0, "comp_offs_fall_mv": 5.0}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.enter_patch(mock.patch.dict(os.environ, {ys.evidence_store.BROKER_ENV: ""}))
+        self.prepare_campaign("temp-accuracy-mc", self.NOMINAL_VALUES, "aoffstgt_uv", n=8, missing_logs=1)
+
+    def prepare_campaign(self, experiment, values, missing_measurement, *, n, missing_logs=0):
+        self.root = Path(self.tmp.name) / f"{experiment}-{n}"
+        self.experiment = experiment
+        self.control = ys.CONTROLS[experiment]["experiment"]
+        for slug in (self.experiment, self.control):
+            relative = Path("sim") / slug / "testbench"
+            shutil.copytree(REPO_ROOT / relative, self.root / relative)
+        nominal_record = Path("sim") / self.experiment / "records" / f"{ys.CAMPAIGNS[self.experiment]['record_id']}.md"
+        (self.root / nominal_record).parent.mkdir()
+        shutil.copyfile(REPO_ROOT / nominal_record, self.root / nominal_record)
+        control = dict(ys.CONTROLS[self.experiment], record_id=self.RECORD)
+        control.pop("archived_deck_commit", None)  # the fixture records its own deck
+        self.enter_patch(mock.patch.dict(ys.CONTROLS[self.experiment], control, clear=True))
+
+        tb = ys.testbench.load(self.root / "sim" / self.control)
+        self.corners = tb.experiment_dir / "corners" / self.RECORD
+        self.corners.mkdir(parents=True)
+        seed = 40123456  # run_mc.py override of the bench's default
+        binding_points = ys.montecarlo.load_binding_points(tb)
+        points = ys.montecarlo.build_mc_grid(binding_points, n, seed, enforce_min=False)
+        logs = {}
+        results = []
+        first_missing_log = n - missing_logs
+        for point in points:
+            path = self.corners / f"{point.corner_id}.log"
+            unit = klt_batch.DeckUnit(point.corner_id, point.label, "* fixture", path)
+            if point.sample >= first_missing_log:
+                outcome = klt_batch.UnitOutcome(unit, "error")
+            else:
+                readings = dict(values)
+                if point.sample == first_missing_log - 1:
+                    del readings[missing_measurement]  # other signoff readings survive
+                logs[path.name] = _log(readings)
+                path.write_text(logs[path.name])
+                outcome = klt_batch.UnitOutcome(unit, "ok", log_path=path)
+            results.append(ys.runner._unit_result(tb, point, outcome, stepped=False))
+
+        rel = ys.evidence_store.manifest_relpath(self.control, self.RECORD)
+        self.manifest = self.root / rel
+        self.manifest.parent.mkdir(parents=True)
+        self.manifest.write_text(stored_manifest(self.control, self.RECORD, logs))
+
+        derived = ys.montecarlo.apply_derive_hook(tb, results)
+        summary = ys.montecarlo.summarize_mc(results, [*tb.measure, *derived], tb.checks)
+        pdk = fake_pdk(self.root / "gf180mcuD")
+        record = mc_report.build_mc_record(
+            tb=tb, pdk=pdk, binding_points=binding_points, points=points, results=results,
+            summary=summary, ngspice="ngspice-fixture", repo_root=self.root, record_id=self.RECORD,
+            started_utc="2099-01-01T00:00:00+00:00", wall_seconds=0,
+            n_per_point=n, seed_base=seed, derived_measures=derived,
+            git={"dirty": False, "commit": "cafe123", "branch": "fixture"},
+            batch={"jobs": [{"job_id": "klt-sim-abc012"}, {"job_id": "klt-sim-def012"}]},
+        )
+        self.record = tb.experiment_dir / "records" / f"{self.RECORD}.md"
+        self.record.parent.mkdir()
+        self.record.write_text(mc_report.render_mc_record(published(record, self.control), self.control))
+
+    def enter_patch(self, patch):
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def extract(self):
+        return ys.build_control_set(self.experiment, repo_root=self.root)
+
+    def test_counts_every_draw(self):
+        doc = self.extract()
+        by_name = {m["name"]: m for m in doc["measurements"]}
+        self.assertEqual(len(by_name), 8)
+        for m in doc["measurements"]:
+            self.assertEqual((len(m["samples"]), m["errored"], m["failed_unmeasurable"]), (6, 1, 1), m["name"])
+        trimmed = by_name["terr_trim_c@temp_hi_vdd_lo"]
+        # derived per die from that die's own 25 C reading, exactly as the nominal is
+        k25 = self.NOMINAL_VALUES["vptat25_v"] / ys.montecarlo.TRIM_REFERENCE_K
+        t_k = self.NOMINAL_VALUES["vtktgt_k"]
+        curvature = self.NOMINAL_VALUES["vptattgt_v"] / k25 - t_k
+        self.assertGreater(curvature, 0)
+        self.assertAlmostEqual(trimmed["samples"][0], curvature + ys.montecarlo.TRIM_LSB_FRAC / 2 * t_k)
+        self.assertNotIn("vptat25_v", by_name)
+
+    def test_partial_draw_is_unmeasurable_for_every_row(self):
+        for experiment, values, missing_measurement in (
+            ("temp-accuracy-mc", self.NOMINAL_VALUES, "aoffstgt_uv"),
+            ("por-threshold-mc", self.POR_VALUES, "vpor_fall_v"),
+        ):
+            with self.subTest(experiment=experiment):
+                self.prepare_campaign(experiment, values, missing_measurement, n=500)
+                for m in self.extract()["measurements"]:
+                    self.assertEqual((len(m["samples"]), m["errored"], m["failed_unmeasurable"]),
+                                     (499, 0, 1), m["name"])
+
+    def test_provenance_names_record_manifest_and_fleet_jobs(self):
+        prov = self.extract()["provenance"]
+        self.assertEqual(prov["fleet_jobs"], ["klt-sim-abc012", "klt-sim-def012"])
+        self.assertEqual(prov["record"], f"sim/{self.control}/records/{self.RECORD}.md")
+        self.assertEqual(prov["manifest_sha256"], hashlib.sha256(self.manifest.read_bytes()).hexdigest())
+        # Both settings are run_mc.py overrides of this archived testbench's defaults.
+        self.assertEqual(prov["draws_per_population"], 8)
+        self.assertEqual(prov["seed"], 40123456)
+        self.assertEqual(prov["defects"], {"rdef": "6.8Meg"})
+
+    def test_offline_check_rejects_wrong_seed_or_reclassified_errors(self):
+        doc = self.extract()
+        path = ys.control_path(self.experiment, self.root)
+        path.parent.mkdir(parents=True)
+        for changes, target, error in [
+            ({"seed": 30261106}, doc["provenance"], "seed differs"),
+            ({"errored": 0, "failed_unmeasurable": 2}, doc["measurements"][0], "draw counts differ"),
+        ]:
+            with self.subTest(changes=changes), mock.patch.dict(target, changes):
+                path.write_text(ys.render(doc))
+                with self.assertRaisesRegex(ValueError, error):
+                    ys.load_control_set(self.experiment, repo_root=self.root)
+
+    def test_unlisted_log_never_fills_a_missing_draw(self):
+        log = next(self.corners.glob("*s0000.log"))
+        log.with_name(log.name.replace("s0000", "s0007")).write_bytes(log.read_bytes())
+        self.assertTrue(all(m["errored"] == 1 for m in self.extract()["measurements"]))
+
+    def test_listed_log_must_be_retrievable_and_match_both_size_and_digest(self):
+        log = next(self.corners.glob("*.log"))
+        original = log.read_bytes()
+        log.unlink()
+        for replacement in (None, b"x" * len(original), original + b"x"):
+            with self.subTest(replacement_size=None if replacement is None else len(replacement)):
+                if replacement is not None:
+                    log.write_bytes(replacement)
+                with self.assertRaisesRegex(ys.evidence_store.EvidenceStoreError, "no verified local copy"):
+                    self.extract()
+
+    def test_verified_cache_and_stage_can_complete_a_partial_restore(self):
+        expected = self.extract()
+        logs = list(self.corners.glob("*s0000.log"))
+        work = self.root / "sim" / ".work"
+        for log, directory in zip(logs, (ys.evidence_store.fetch_dir_for, ys.evidence_store.stage_dir_for)):
+            dest = directory(work, self.control, self.RECORD) / "corners"
+            dest.mkdir(parents=True)
+            log.rename(dest / log.name)
+            log.write_text("m_terr_untrim_c = 999\n")  # stale local copy
+        self.assertEqual(self.extract(), expected)
+
+    def test_manifest_log_outside_the_recorded_grid_is_refused(self):
+        data = json.loads(self.manifest.read_text())
+        data["entries"][0]["name"] = data["entries"][0]["name"].replace("s0000.log", "s0008.log")
+        self.manifest.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "outside the recorded grid"):
+            self.extract()
+
+    def test_changed_testbench_or_netlist_stops_extraction(self):
+        tb = ys.testbench.load(self.root / "sim" / self.control)
+        manifest = tb.directory / "tb.json"
+        original = manifest.read_text()
+        manifest.write_text(original.replace("30261106", "40123456"))
+        with self.assertRaisesRegex(ValueError, "Manifest sha256 differs"):
+            self.extract()
+        manifest.write_text(original)
+        with tb.netlist.open("a") as f:
+            f.write("* edited netlist\n")
+        with self.assertRaisesRegex(ValueError, "Testbench netlist sha256 differs"):
+            self.extract()
+
+    def test_a_control_sharing_the_nominal_seeds_is_refused(self):
+        self.record.write_text(self.record.read_text().replace("40123456", "20260802"))
+        with self.assertRaisesRegex(ValueError, "seed range overlaps"):
+            self.extract()
 
 
 if __name__ == "__main__":

@@ -16,6 +16,8 @@ the summary record under `sim/<experiment>/records/` links the manifest.
   tree.
 - CI (`scripts/check_artifact_manifests.py`) validates every manifest and
   fails if a stored object's bytes are tracked in git.
+- CI (`sim/check_append_only.py`) fails a pull request that edits, deletes
+  or moves an existing manifest: the record citing it would point at nothing.
 
 Manifests are append-only. Do not hand-edit them, and do not put a storage
 location (bucket, account id, URL) in one.

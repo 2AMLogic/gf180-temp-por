@@ -1,0 +1,26 @@
+{"argv": ["--backend", "batch", "--klt-pin", "0.10.0", "--smoke"], "deck": "driver", "event": "start", "klt_pin": "0.10.0", "part": "A", "repo": "dwell-336-run", "ts": "2026-12-21T07:51:18.967372Z"}
+{"deck": "d_schematic__nominal__ss_-40c_2.97v", "event": "reuse", "job": "klt-sim-b689d9190d8d", "part": "A", "ts": "2026-12-21T07:51:23.081713Z"}
+{"deck": "d_schematic__stress__ss_-40c_2.97v", "event": "reuse", "job": "klt-sim-9f4d62e1df96", "part": "A", "ts": "2026-12-21T07:51:23.084001Z"}
+{"deck": "d_schematic__nominal__ff_125c_3.63v", "event": "reuse", "job": "klt-sim-b01e1e6703a8", "part": "A", "ts": "2026-12-21T07:51:23.084195Z"}
+{"deck": "d_schematic__stress__ff_125c_3.63v", "event": "reuse", "job": "klt-sim-1b43a43aa978", "part": "A", "ts": "2026-12-21T07:51:23.084760Z"}
+{"accepted": 4, "deck": "4 decks", "event": "part-done", "failed": 0, "halted": null, "part": "A", "ts": "2026-12-21T07:51:23.085662Z"}
+{"deck": "d_schematic__stress__ss_-40c_2.97v__10us", "event": "reuse", "job": "klt-sim-af5ae09387e6", "part": "B", "ts": "2026-12-21T07:51:23.106668Z"}
+{"deck": "d_schematic__stress__ss_-40c_2.97v__40us", "event": "reuse", "job": "klt-sim-ea2595481182", "part": "B", "ts": "2026-12-21T07:51:23.112638Z"}
+{"deck": "d_schematic__stress__ss_-40c_2.97v__35us", "event": "reuse", "job": "klt-sim-8a37b1a24ab8", "part": "B", "ts": "2026-12-21T07:51:23.113064Z"}
+{"deck": "d_schematic__stress__ss_-40c_2.97v__50us", "event": "reuse", "job": "klt-sim-a694e43ac055", "part": "B", "ts": "2026-12-21T07:51:23.113811Z"}
+{"deck": "d_schematic__stress__ss_-40c_2.97v__30us", "event": "reuse", "job": "klt-sim-1b614c3d5c12", "part": "B", "ts": "2026-12-21T07:51:23.113936Z"}
+{"deck": "d_schematic__stress__ss_-40c_2.97v__15us", "event": "reuse", "job": "klt-sim-ee8b8fa0cd6a", "part": "B", "ts": "2026-12-21T07:51:23.114750Z"}
+{"deck": "d_schematic__stress__ss_-40c_2.97v__20us", "event": "reuse", "job": "klt-sim-c6ebe5a61de2", "part": "B", "ts": "2026-12-21T07:51:23.116640Z"}
+{"deck": "d_schematic__stress__ss_-40c_2.97v__25us", "event": "reuse", "job": "klt-sim-a73880d3cee3", "part": "B", "ts": "2026-12-21T07:51:23.124060Z"}
+{"deck": "d_schematic__stress__ff_125c_3.63v__15us", "event": "reuse", "job": "klt-sim-f6fe964d67b9", "part": "B", "ts": "2026-12-21T07:51:23.135536Z"}
+{"deck": "d_schematic__stress__ff_125c_3.63v__50us", "event": "reuse", "job": "klt-sim-d2ca149a878b", "part": "B", "ts": "2026-12-21T07:51:23.138265Z"}
+{"deck": "d_schematic__stress__ff_125c_3.63v__20us", "event": "reuse", "job": "klt-sim-a9e52d7d46a3", "part": "B", "ts": "2026-12-21T07:51:23.135725Z"}
+{"deck": "d_schematic__stress__ff_125c_3.63v__30us", "event": "reuse", "job": "klt-sim-29173d5a9040", "part": "B", "ts": "2026-12-21T07:51:23.140306Z"}
+{"deck": "d_schematic__stress__ff_125c_3.63v__35us", "event": "reuse", "job": "klt-sim-f413b66e254e", "part": "B", "ts": "2026-12-21T07:51:23.144680Z"}
+{"deck": "d_schematic__stress__ff_125c_3.63v__40us", "event": "reuse", "job": "klt-sim-13bb5ebf64e7", "part": "B", "ts": "2026-12-21T07:51:23.145590Z"}
+{"deck": "d_schematic__stress__ff_125c_3.63v__25us", "event": "reuse", "job": "klt-sim-2c885a52422c", "part": "B", "ts": "2026-12-21T07:51:23.146208Z"}
+{"attempt": 1, "deck": "d_schematic__stress__ff_125c_3.63v__10us", "event": "retry", "message": "BatchResultError: d_schematic__stress__ff_125c_3.63v__10us: klt sim refused or failed for d_schematic__stress__ff_125c_3.63v__10us (exit 1): klt: batch job klt-sim-4679969b0b93 submitting to s3://<bucket>/jobs/klt-sim-4679969b0b93\nklt sim: batch job klt-sim-4679969b0b93: submitted\n{\n  \"schema_version\": 1,\n  \"error\": {\n    \"command\": \"sim\",\n    \"message\": \"batch backend failed: batch-fleet-provisio", "part": "B", "seconds": 622.0, "ts": "2026-12-21T08:01:45.067095Z"}
+{"attempt": 2, "deck": "d_schematic__stress__ff_125c_3.63v__10us", "event": "retry", "message": "BatchResultError: d_schematic__stress__ff_125c_3.63v__10us: klt sim refused or failed for d_schematic__stress__ff_125c_3.63v__10us (exit 1): klt: batch job klt-sim-782d60b094fc submitting to s3://<bucket>/jobs/klt-sim-782d60b094fc\nklt sim: batch job klt-sim-782d60b094fc: submitted\n{\n  \"schema_version\": 1,\n  \"error\": {\n    \"command\": \"sim\",\n    \"message\": \"batch backend failed: batch-fleet-provisio", "part": "B", "seconds": 615.0, "ts": "2026-12-21T08:12:30.108646Z"}
+{"attempt": 3, "deck": "d_schematic__stress__ff_125c_3.63v__10us", "event": "retry", "message": "BatchResultError: d_schematic__stress__ff_125c_3.63v__10us: klt sim refused or failed for d_schematic__stress__ff_125c_3.63v__10us (exit 1): klt: batch job klt-sim-194c3de9afe3 submitting to s3://<bucket>/jobs/klt-sim-194c3de9afe3\nklt sim: batch job klt-sim-194c3de9afe3: submitted\n{\n  \"schema_version\": 1,\n  \"error\": {\n    \"command\": \"sim\",\n    \"message\": \"batch backend failed: batch-fleet-provisio", "part": "B", "seconds": 609.9, "ts": "2026-12-21T08:23:39.995748Z"}
+{"attempt": 4, "deck": "d_schematic__stress__ff_125c_3.63v__10us", "event": "accepted", "job": "klt-sim-85a74e4274cd", "part": "B", "seconds": 469.5, "ts": "2026-12-21T08:32:59.533012Z"}
+{"accepted": 16, "deck": "16 decks", "event": "part-done", "failed": 0, "halted": null, "part": "A", "ts": "2026-12-21T08:32:59.534916Z"}

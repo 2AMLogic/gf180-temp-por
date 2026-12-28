@@ -1,0 +1,13 @@
+{
+ "part_a": [],
+ "part_b": [
+  {
+   "row": "schematic / ff_125c_3.63v",
+   "width": "",
+   "local": "",
+   "batch": "2.06 V | **trips** (0.07 V) | **trips** (0.03 V) | **trips** (0.02 V) | **trips** (0.01 V) | **trips** (0.01 V) | **trips** (0.00 V) | **trips** (0.00 V)",
+   "same_classification": null,
+   "note": "no local ladder row for this netlist/point"
+  }
+ ]
+}

@@ -1,0 +1,35 @@
+{
+ "landed_manifest_first_pass": {
+  "manifest": "manifests/artifacts/por-output-chain-deglitch-dwell-20261221-074305-11167b1.manifest.json",
+  "status": "ok",
+  "entry_count": 1488,
+  "failed_count": 0,
+  "entries_ok": 1488,
+  "started": "2026-12-21T11:38:26Z",
+  "ended": "2026-12-21T12:02:16Z",
+  "exit_status": null,
+  "note": "launched without exit-code capture; 'ended' is the write time of its output"
+ },
+ "landed_manifest": {
+  "manifest": "manifests/artifacts/por-output-chain-deglitch-dwell-20261221-074305-11167b1.manifest.json",
+  "status": "ok",
+  "entry_count": 1488,
+  "failed_count": 0,
+  "entries_ok": 1488,
+  "started": "2026-12-21T12:08:23Z",
+  "ended": "2026-12-21T12:43:57Z",
+  "exit_status": "0",
+  "note": "the retained result: start, end and exit status captured by tools/verify_manifest.sh"
+ },
+ "this_record_manifest": {
+  "manifest": "manifests/artifacts/por-output-chain-deglitch-dwell-20261221-113654-0b127766.manifest.json",
+  "status": "ok",
+  "entry_count": 909,
+  "failed_count": 0,
+  "entries_ok": 909,
+  "started": "2026-12-21T12:35:48Z",
+  "ended": "2026-12-21T12:54:56Z",
+  "exit_status": "0",
+  "note": "start, end and exit status captured by tools/verify_manifest.sh"
+ }
+}

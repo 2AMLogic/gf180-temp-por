@@ -1,7 +1,11 @@
-"""Tests for sim/check_append_only.py (#353): temp git repos, no PDK.
+"""Tests for sim/check_append_only.py (#353, #816): temp git repos, no PDK.
 
 Run: python3 -m unittest discover -s sim/tests -t sim/tests -v
 """
+import contextlib
+import hashlib
+import io
+import json
 import os
 import subprocess
 import sys
@@ -12,8 +16,20 @@ from pathlib import Path
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 import check_append_only as cao  # noqa: E402
+from harness.evidence_store import validate_manifest  # noqa: E402
 
 PROTECTED = ["records/r.md", "corners/c.log", "netlist-snapshots/n.spice"]
+MANIFEST_DIR = "manifests/artifacts"
+MANIFEST = MANIFEST_DIR + "/exp-run1.manifest.json"
+
+
+def manifest_text(body):
+    sha = hashlib.sha256(body).hexdigest()
+    return json.dumps({"schema_version": 1, "entries": [{
+        "sha256": sha, "size": len(body), "kind": "evidence",
+        "name": "corners/tt.log",
+        "uri": "artifact:evidence/owner__repo/%s/%s" % (sha[:2], sha),
+    }]})
 
 
 class Repo:
@@ -48,12 +64,20 @@ class CheckAppendOnly(unittest.TestCase):
         self.r.write("sim/exp/control/logs/l.log")
         self.r.write("sim/devchar/results/d.csv")
         self.r.write("outside.txt")
+        self.r.write(MANIFEST_DIR + "/README.md")
+        self.r.write(MANIFEST, manifest_text(b"* ngspice log\nvout = 1.23\n"))
         self.r.commit("base")
         self.r.git("branch", "base")
         self.r.git("checkout", "-q", "-b", "pr")
 
     def run_check(self, base="base"):
         return cao.main(["--base", base, "--repo", self.r.root])
+
+    def run_check_stderr(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = self.run_check()
+        return rc, err.getvalue()
 
     def test_nothing_changed_passes(self):
         self.assertEqual(self.run_check(), 0)
@@ -128,6 +152,52 @@ class CheckAppendOnly(unittest.TestCase):
             self.assertEqual(self.run_check(), 1)
         self.assertIn("sim/exp/records/r.md", err.getvalue())
         self.assertIn("Append-only rule", err.getvalue())
+
+    def test_manifest_edit_fails_even_when_schema_valid(self):
+        edited = manifest_text(b"* ngspice log\nvout = 2.46\n")
+        self.assertEqual(validate_manifest(edited),
+                         (json.loads(edited)["entries"], []))
+        self.r.write(MANIFEST, edited)
+        self.r.commit()
+        rc, err = self.run_check_stderr()
+        self.assertEqual(rc, 1)
+        self.assertIn("modified: " + MANIFEST, err)
+        self.assertIn("Append-only rule", err)
+
+    def test_manifest_delete_fails(self):
+        os.remove(Path(self.r.root, MANIFEST))
+        self.r.commit()
+        rc, err = self.run_check_stderr()
+        self.assertEqual(rc, 1)
+        self.assertIn("deleted: " + MANIFEST, err)
+
+    def test_manifest_rename_fails_and_names_old_path(self):
+        self.r.git("mv", MANIFEST, MANIFEST_DIR + "/exp-run2.manifest.json")
+        self.r.commit()
+        rc, err = self.run_check_stderr()
+        self.assertEqual(rc, 1)
+        self.assertIn("deleted: " + MANIFEST, err)
+
+    def test_manifest_type_change_fails(self):
+        os.remove(Path(self.r.root, MANIFEST))
+        os.symlink("exp-run2.manifest.json", Path(self.r.root, MANIFEST))
+        self.r.commit()
+        rc, err = self.run_check_stderr()
+        self.assertEqual(rc, 1)
+        self.assertIn("type-changed: " + MANIFEST, err)
+
+    def test_new_manifest_passes(self):
+        self.r.write(MANIFEST_DIR + "/exp-run2.manifest.json",
+                     manifest_text(b"* ngspice log\nvout = 2.46\n"))
+        self.r.commit()
+        self.assertEqual(self.run_check(), 0)
+
+    def test_manifest_dir_readme_and_non_manifests_may_change(self):
+        self.r.write(MANIFEST_DIR + "/README.md", "edited\n")
+        self.r.write("manifests/README.md")
+        self.r.write(MANIFEST + ".bak")
+        self.r.commit()
+        self.assertEqual(self.run_check(), 0)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,391 @@
+{
+ "decks": {
+  "accepted": 131,
+  "identity": {
+   "identical modulo PDK install path and PDK version header": 132
+  },
+  "in_run": 132,
+  "part_a": 132,
+  "part_b": 0
+ },
+ "derived": {
+  "batch": {
+   "ladder_decks": 0,
+   "ladder_points": [
+    [
+     "schematic",
+     "ss_-40c_3.63v"
+    ],
+    [
+     "schematic",
+     "ss_-40c_3.30v"
+    ],
+    [
+     "schematic",
+     "ss_-40c_2.97v"
+    ]
+   ],
+   "never": [],
+   "points": [
+    "tt_-40c_2.97v",
+    "tt_-40c_3.30v",
+    "tt_-40c_3.63v",
+    "tt_27c_2.97v",
+    "tt_27c_3.30v",
+    "tt_27c_3.63v",
+    "tt_125c_2.97v",
+    "tt_125c_3.30v",
+    "tt_125c_3.63v",
+    "ff_-40c_2.97v",
+    "ff_-40c_3.30v",
+    "ff_-40c_3.63v",
+    "ff_27c_2.97v",
+    "ff_27c_3.30v",
+    "ff_27c_3.63v",
+    "ff_125c_2.97v",
+    "ff_125c_3.30v",
+    "ff_125c_3.63v",
+    "ss_-40c_2.97v",
+    "ss_-40c_3.30v",
+    "ss_-40c_3.63v",
+    "ss_27c_2.97v",
+    "ss_27c_3.30v",
+    "ss_27c_3.63v",
+    "ss_125c_2.97v",
+    "ss_125c_3.30v",
+    "ss_125c_3.63v",
+    "fs_-40c_2.97v",
+    "fs_-40c_3.30v",
+    "fs_-40c_3.63v",
+    "fs_27c_2.97v",
+    "fs_27c_3.30v",
+    "fs_27c_3.63v",
+    "fs_125c_2.97v",
+    "fs_125c_3.30v",
+    "fs_125c_3.63v",
+    "sf_-40c_2.97v",
+    "sf_-40c_3.30v",
+    "sf_-40c_3.63v",
+    "sf_27c_2.97v",
+    "sf_27c_3.30v",
+    "sf_27c_3.63v",
+    "sf_125c_2.97v",
+    "sf_125c_3.30v",
+    "sf_125c_3.63v",
+    "res_ff_-40c_2.97v",
+    "res_ff_-40c_3.30v",
+    "res_ff_-40c_3.63v",
+    "res_ff_27c_2.97v",
+    "res_ff_27c_3.30v",
+    "res_ff_27c_3.63v",
+    "res_ff_125c_2.97v",
+    "res_ff_125c_3.30v",
+    "res_ff_125c_3.63v",
+    "res_ss_-40c_2.97v",
+    "res_ss_-40c_3.30v",
+    "res_ss_-40c_3.63v",
+    "res_ss_27c_2.97v",
+    "res_ss_27c_3.30v",
+    "res_ss_27c_3.63v",
+    "res_ss_125c_2.97v",
+    "res_ss_125c_3.30v",
+    "res_ss_125c_3.63v",
+    "bjt_ff_-40c_2.97v",
+    "bjt_ff_-40c_3.30v",
+    "bjt_ff_-40c_3.63v",
+    "bjt_ff_27c_2.97v",
+    "bjt_ff_27c_3.30v",
+    "bjt_ff_27c_3.63v",
+    "bjt_ff_125c_2.97v",
+    "bjt_ff_125c_3.30v",
+    "bjt_ff_125c_3.63v",
+    "bjt_ss_-40c_2.97v",
+    "bjt_ss_-40c_3.30v",
+    "bjt_ss_-40c_3.63v",
+    "bjt_ss_27c_2.97v",
+    "bjt_ss_27c_3.30v",
+    "bjt_ss_27c_3.63v",
+    "bjt_ss_125c_2.97v",
+    "bjt_ss_125c_3.30v",
+    "bjt_ss_125c_3.63v"
+   ],
+   "probe_decks": 131,
+   "realized_margin_pct": 29.81393336218201,
+   "tdip_min_us": 30.0,
+   "worst_crossing_us": 23.109999999999797
+  },
+  "local": {
+   "ladder_decks": 56,
+   "ladder_points": [
+    [
+     "schematic",
+     "ss_-40c_3.63v"
+    ],
+    [
+     "schematic",
+     "ss_-40c_3.30v"
+    ],
+    [
+     "schematic",
+     "ss_-40c_2.97v"
+    ],
+    [
+     "postlayout",
+     "ss_-40c_2.97v"
+    ],
+    [
+     "postlayout",
+     "ss_-40c_3.30v"
+    ],
+    [
+     "postlayout",
+     "ss_-40c_3.63v"
+    ]
+   ],
+   "never": [],
+   "probe_decks": 324,
+   "realized_margin_pct": 29.81393336218201,
+   "tdip_min_us": 30.0,
+   "worst_crossing_us": 23.109999999999797
+  }
+ },
+ "events": {
+  "accepted": 131,
+  "failed": 0,
+  "fatal": 0,
+  "retained-rejected": 0,
+  "retry": 0,
+  "reuse": 0,
+  "submit-failed": 1
+ },
+ "gate": {
+  "accepted_decks": 131,
+  "ami_id": [
+   "ami-001472b34c8e75632"
+  ],
+  "az": [
+   "us-east-1a",
+   "us-east-1b",
+   "us-east-1c",
+   "us-east-1d",
+   "us-east-1f"
+  ],
+  "backend": [
+   "batch"
+  ],
+  "client_klt_version": [
+   "0.10.0"
+  ],
+  "client_models_lib_sha256": [
+   "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24"
+  ],
+  "closure": {
+   "dut_postlayout.spice": [
+    "None"
+   ],
+   "dut_schematic.spice": [
+    "f71217cddbbdd31985e4c8f89cc77717a77e514723ce437e8fed7e80931c9817"
+   ],
+   "dwell_sweep.spice": [
+    "d9d36d77e82eba4e7b1ff83b025f002abb5fb65a8501a7b2d8e1dcc59a2390f0"
+   ]
+  },
+  "corner_status": {
+   "pass": 131
+  },
+  "decks_in_run": 132,
+  "distinct_jobs": 131,
+  "enforced_match_ok": true,
+  "engine_binary_sha256": [
+   "b53a1e335ff21d2f323fcc433dc74e6d3f28f8e1004ed3525c8511c3cf784c9e"
+  ],
+  "engine_version": [
+   "47"
+  ],
+  "instance_type": [
+   "c6i.4xlarge",
+   "c7i.4xlarge",
+   "m6i.4xlarge",
+   "m7i.4xlarge"
+  ],
+  "job_states": [
+   "done"
+  ],
+  "klayout_version": [
+   "0.30.14"
+  ],
+  "klt_git_commit": [
+   "9152898a2cde84ba0ec2d95b1053ba3274053108"
+  ],
+  "klt_report_status_note": "klt marks a corner 'error' and the job 'failed' (exit 4) when a .meas target is never reached inside its window (diagnostic code 'measurement'); the harness accepts such a corner with that measurement listed as absent, which is the control's own contract for 'never happened'",
+  "klt_version": [
+   "0.10.0"
+  ],
+  "lifecycle": [
+   "spot"
+  ],
+  "models_lib_comparison": [
+   "match"
+  ],
+  "non_pass_corners": [],
+  "non_pass_corners_absent_on_both_sides": true,
+  "non_pass_corners_are_only_unreached_measurements": true,
+  "pdk_install_sha256": [
+   "307fa030469edc6d1f7b3b8fa42d10dc41d19525bad49cb26a8572bf45fa4918"
+  ],
+  "pdk_install_version": [
+   "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+  ],
+  "pdk_stamp_comparison": [
+   "match"
+  ],
+  "pdk_version": [
+   "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+  ],
+  "physical_cores": [
+   "8"
+  ],
+  "report_status": [
+   "pass"
+  ],
+  "runner_compatibility": [
+   "match"
+  ],
+  "runner_klt_version": [
+   "0.10.0"
+  ],
+  "runner_models_lib_sha256": [
+   "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24"
+  ]
+ },
+ "grid_coverage": {
+  "complete": false,
+  "part_a_accepted": 131,
+  "part_a_expected": 324,
+  "part_b_accepted": 0,
+  "part_b_expected": null
+ },
+ "inputs": [
+  {
+   "file": "control/dwell_sweep.spice",
+   "path": "sim/por-output-chain-deglitch/control/dwell_sweep.spice",
+   "same": true,
+   "sha256_at_record": "d9d36d77e82eba4e7b1ff83b025f002abb5fb65a8501a7b2d8e1dcc59a2390f0",
+   "sha256_at_ref": "d9d36d77e82eba4e7b1ff83b025f002abb5fb65a8501a7b2d8e1dcc59a2390f0"
+  },
+  {
+   "file": "testbench/tb.json",
+   "path": "sim/por-output-chain-deglitch/testbench/tb.json",
+   "same": true,
+   "sha256_at_record": "7722594bb5eee79ea07728d417b125481f338e5d5d52cffb1ee431d6ad3240a2",
+   "sha256_at_ref": "7722594bb5eee79ea07728d417b125481f338e5d5d52cffb1ee431d6ad3240a2"
+  },
+  {
+   "file": "design/netlist/por_output_chain.spice",
+   "path": "design/netlist/por_output_chain.spice",
+   "same": true,
+   "sha256_at_record": "f71217cddbbdd31985e4c8f89cc77717a77e514723ce437e8fed7e80931c9817",
+   "sha256_at_ref": "f71217cddbbdd31985e4c8f89cc77717a77e514723ce437e8fed7e80931c9817"
+  },
+  {
+   "file": "layout/postlayout/por_output_chain.spice",
+   "path": "layout/postlayout/por_output_chain.spice",
+   "same": false,
+   "sha256_at_record": "2722ab83a3bd292d5e206d3cad6543db15a79d66e338d8efeea338094a2c25cb",
+   "sha256_at_ref": "7184b52b21e7afbcc199d8d2ae3d52c9a0db3992d6eecdaad25d4c4a4fe700f4"
+  },
+  {
+   "file": "control/decks/dut_schematic.spice (run copy)",
+   "path": "sim/por-output-chain-deglitch/control/decks/dut_schematic.spice",
+   "same": true,
+   "sha256_at_record": "f71217cddbbdd31985e4c8f89cc77717a77e514723ce437e8fed7e80931c9817",
+   "sha256_at_ref": "f71217cddbbdd31985e4c8f89cc77717a77e514723ce437e8fed7e80931c9817"
+  },
+  {
+   "file": "control/decks/dut_postlayout.spice (run copy)",
+   "path": "sim/por-output-chain-deglitch/control/decks/dut_postlayout.spice",
+   "same": false,
+   "sha256_at_record": "2722ab83a3bd292d5e206d3cad6543db15a79d66e338d8efeea338094a2c25cb",
+   "sha256_at_ref": "f466126daa75afabfde453546d9e9ba204c6d62cd8eda2b326c79689587b7811"
+  }
+ ],
+ "label": "full",
+ "printed_tables": {
+  "missing_on_one_side_schematic": 0,
+  "part_a_cells_compared": 0,
+  "part_a_cells_differing": 0,
+  "part_a_cells_differing_beyond_one_last_digit": 0,
+  "part_a_cells_differing_beyond_one_last_digit_schematic": 0,
+  "part_a_cells_differing_postlayout": 0,
+  "part_a_cells_differing_schematic": 0,
+  "part_b_cells_compared": 0,
+  "part_b_cells_differing": 0,
+  "part_b_cells_differing_schematic": 0,
+  "part_b_classification_changes": [],
+  "part_b_classification_changes_postlayout": [],
+  "part_b_classification_changes_schematic": [],
+  "source_sha256": null,
+  "verified": false
+ },
+ "record_ref": "2d7a0b19b80474ebab837ff512d13f052f935499",
+ "ref": "0b1277664612e6cf03bde9356646c6304f2b2999",
+ "rows": {
+  "by_quantity": {
+   "ndg_max": {
+    "identical_at_print_resolution": 131,
+    "max_abs": "0.000e+00",
+    "max_rel": "0.000e+00",
+    "n": 131,
+    "outside": 0
+   },
+   "ndg_pre": {
+    "identical_at_print_resolution": 25,
+    "max_abs": "-1.100e-10",
+    "max_rel": "2.358e-05",
+    "n": 131,
+    "outside": 0
+   },
+   "pgdg_end": {
+    "identical_at_print_resolution": 41,
+    "max_abs": "6.000e-14",
+    "max_rel": "1.498e-05",
+    "n": 131,
+    "outside": 0
+   },
+   "pgdg_min": {
+    "identical_at_print_resolution": 39,
+    "max_abs": "-5.000e-12",
+    "max_rel": "-1.400e-03",
+    "n": 131,
+    "outside": 0
+   },
+   "pgdg_pre": {
+    "identical_at_print_resolution": 131,
+    "max_abs": "0.000e+00",
+    "max_rel": "0.000e+00",
+    "n": 131,
+    "outside": 0
+   },
+   "t_trip": {
+    "identical_at_print_resolution": 127,
+    "max_abs": "1.000e-08",
+    "max_rel": "-8.929e-04",
+    "n": 131,
+    "outside": 0
+   }
+  },
+  "by_quantity_postlayout": {},
+  "compared": 786,
+  "missing_on_one_side": 0,
+  "no_local_counterpart": 0,
+  "not_accepted": 1,
+  "outside_tolerance": 0,
+  "outside_tolerance_postlayout": 0,
+  "outside_tolerance_schematic": 0
+ },
+ "tolerances": {
+  "crossing_rel": 0.01,
+  "partb_abs_v": 0.01,
+  "settled_abs_v": 0.001
+ }
+}
