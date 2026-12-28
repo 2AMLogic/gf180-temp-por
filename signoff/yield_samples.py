@@ -25,7 +25,8 @@ own staging tree serves, so the producing host fetches nothing), and `--check`
 verifies the committed document against the record instead -- every
 measurement's n, mean, sigma, three-sigma bounds and empirical yield at the
 record's printed precision, its draw counts against the manifest's log list,
-and the provenance against the record -- so CI needs no broker. Each POR draw
+and the provenance against the record -- so CI needs no broker. The document
+must also be, byte for byte, what the builder writes for those samples. Each POR draw
 must also satisfy hysteresis = rise - fall, which ties its three samples to one
 index. The seed and
 the draw count are read from the record, never from ``tb.json``: ``run_mc.py``
@@ -214,14 +215,16 @@ class CampaignRun:
 def _stored(repo_root: Path, slug: str, record_id: str) -> bool:
     """Whether ``record_id``'s raw logs live in the artifact store.
 
-    Decided by the record's DR-030 manifest being installed: a record minted
-    under DR-030 cites it and keeps nothing under ``corners/``, a record from
-    before it has no manifest and commits its logs there. A local copy of a
-    stored record's logs (a run's own staging tree, a fetched cache) is only
-    ever a verified stand-in for the manifest's objects, never a second kind
-    of record.
+    Decided by the record alone: a record minted under DR-030 cites its
+    manifest and keeps nothing under ``corners/``, a record from before it
+    cites none and commits its logs there. A cited manifest is then required,
+    so a checkout missing it fails rather than reading whatever logs sit
+    locally. A local copy of a stored record's logs (a run's own staging tree,
+    a fetched cache) is only ever a verified stand-in for the manifest's
+    objects.
     """
-    return (repo_root / evidence_store.manifest_relpath(slug, record_id)).is_file()
+    record = repo_root / "sim" / slug / "records" / f"{record_id}.md"
+    return f"`{evidence_store.manifest_relpath(slug, record_id).as_posix()}`" in record.read_text()
 
 
 def _read_campaign(slug: str, record_id: str, repo_root: Path) -> CampaignRun:
@@ -254,8 +257,6 @@ def _read_campaign(slug: str, record_id: str, repo_root: Path) -> CampaignRun:
     returned: Counter[str] = Counter()
     if _stored(repo_root, slug, record_id):
         manifest = evidence_store.manifest_relpath(slug, record_id)
-        if f"`{manifest.as_posix()}`" not in text:
-            raise ValueError(f"{record} does not cite {manifest}")
         manifest_digest, logs = evidence_store.corner_log_manifest(repo_root, slug, record_id)
         labels = {f"{p.corner_id}.log": p.label for p in grid}
         unexpected = logs.keys() - labels.keys()
@@ -358,6 +359,17 @@ def _check_provenance(committed: dict, expected: dict, what: str) -> None:
         raise ValueError(f"{what}: provenance fields differ from the recorded campaign")
 
 
+def _check_document(text: str, run: CampaignRun, measurements: list[dict], what: str) -> None:
+    """Hold a committed set to the exact text the builder writes for it.
+
+    Value equality lets through what ``klt yield`` rejects: an extra top-level
+    key (``corners`` makes it read a simulation report) or a float where it
+    requires an integer (``1400.0 == 1400``).
+    """
+    if text != render({"provenance": run.provenance, "measurements": measurements}):
+        raise ValueError(f"{what}: not the document the builder writes for the recorded campaign")
+
+
 # ---------------------------------------------------------------------------
 # negative control: the committed hand-off from the known-bad campaigns
 # ---------------------------------------------------------------------------
@@ -446,13 +458,16 @@ def build_control_set(experiment: str, *, corners_dir: Path | None = None,
 def load_control_set(experiment: str, *, repo_root: Path = REPO_ROOT) -> dict:
     """Verify the committed control against the append-only record, offline."""
     path = control_path(experiment, repo_root)
-    doc = json.loads(path.read_text())
+    text = path.read_text()
+    doc = json.loads(text)
     run = _read_control_run(experiment, repo_root)
     _check_provenance(doc["provenance"], run.provenance, path.name)
     values = {m["name"]: m["samples"] for m in doc["measurements"]}
-    if doc["measurements"] != _control_measurements(run, values):
+    measurements = _control_measurements(run, values)
+    if doc["measurements"] != measurements:
         raise ValueError(f"{path.name}: measurement rows or draw counts differ from the recorded campaign")
     _check_pairing(run, experiment, values)
+    _check_document(text, run, measurements, path.name)
     return doc
 
 
@@ -516,16 +531,19 @@ def load_sample_set(experiment: str, *, repo_root: Path = REPO_ROOT) -> dict:
     lists, and the provenance must be what the record states.
     """
     path = sample_path(experiment, repo_root)
-    doc = json.loads(path.read_text())
+    text = path.read_text()
+    doc = json.loads(text)
     run = _read_campaign(experiment, CAMPAIGNS[experiment]["record_id"], repo_root)
     if not run.stored:
         raise ValueError(f"{path.name}: {experiment}'s record keeps its logs in git; re-derive the set from them")
     _check_provenance(doc["provenance"], run.provenance, path.name)
     values = {m["name"]: m["samples"] for m in doc["measurements"]}
     control_set = load_control_set(experiment, repo_root=repo_root)
-    if doc["measurements"] != _nominal_measurements(run, values, control_set, experiment):
+    measurements = _nominal_measurements(run, values, control_set, experiment)
+    if doc["measurements"] != measurements:
         raise ValueError(f"{path.name}: measurement rows or draw counts differ from the recorded campaign")
     _check_pairing(run, experiment, values)
+    _check_document(text, run, measurements, path.name)
     return doc
 
 
@@ -552,7 +570,7 @@ def check_sample_set(experiment: str) -> int:
     whose logs are committed is re-derived from them byte for byte."""
     path = sample_path(experiment)
     if _stored(REPO_ROOT, experiment, CAMPAIGNS[experiment]["record_id"]):
-        load_sample_set(experiment)
+        load_sample_set(experiment, repo_root=REPO_ROOT)
         print(f"ok   {path.relative_to(REPO_ROOT)}")
         return 0
     return _write_or_check(path, render(build_sample_set(experiment)), True, "python3 signoff/yield_samples.py")

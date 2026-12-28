@@ -92,6 +92,10 @@ class SampleSetTest(unittest.TestCase):
             ("the testbench's default N", lambda d: d["provenance"].__setitem__("draws_per_population", 500),
              "draws_per_population differs"),
             ("a provenance field removed", lambda d: d["provenance"].pop("manifest"), "manifest differs"),
+            # equal by value, but `klt yield` rejects both
+            ("a float draw count", lambda d: d["provenance"].__setitem__(
+                "draws_per_population", float(d["provenance"]["draws_per_population"])), "not the document"),
+            ("a corners array", lambda d: d.__setitem__("corners", []), "not the document"),
         ]:
             # inside the repository, so the check's repo-relative
             # "ok" line resolves; a copy anywhere else is not under the repo root
@@ -105,6 +109,28 @@ class SampleSetTest(unittest.TestCase):
                     path.write_text(ys.render(drifted))
                     with self.assertRaisesRegex(ValueError, error):
                         ys.check_sample_set("por-threshold-mc")
+
+    def test_a_cited_manifest_is_required_even_beside_local_logs(self):
+        """A partial restore -- the record without its manifest, other logs
+        under its corner directory -- is refused by both modes, never re-read
+        as a record with committed logs."""
+        experiment = "por-threshold-mc"
+        record_id = ys.CAMPAIGNS[experiment]["record_id"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bench = root / "sim" / experiment
+            shutil.copytree(ys.SIM_DIR / experiment / "testbench", bench / "testbench")
+            (bench / "records").mkdir()
+            shutil.copyfile(ys.SIM_DIR / experiment / "records" / f"{record_id}.md", bench / "records" / f"{record_id}.md")
+            shutil.copytree(ys.SIM_DIR / experiment / "corners" / "20260802-083749-3b9b414",
+                            bench / "corners" / record_id)
+            committed = ys.sample_path(experiment)
+            with mock.patch.object(ys, "REPO_ROOT", root), mock.patch.object(ys, "sample_path", return_value=committed):
+                for call in (ys.build_sample_set, ys.check_sample_set):
+                    with self.subTest(call=call.__name__), self.assertRaisesRegex(
+                        (OSError, ys.evidence_store.EvidenceStoreError), "manifest"
+                    ):
+                        call(experiment)
 
     def test_nominal_half_is_unchanged_by_the_control(self):
         """Strip `negative_control` from the committed documents and the
