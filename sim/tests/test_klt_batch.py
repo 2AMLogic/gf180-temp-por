@@ -541,6 +541,53 @@ class TranslationTests(BatchTestCase):
         self.assertEqual(step[2][-1], ("raw_m_delta", "expr", "abs(Peak_last-Peak) + Abs"))
         self.assertEqual(unit.measurements, (("m_delta", "expr", "s1.raw_m_delta"),))
 
+    def test_one_step_request_refuses_a_file_scope_crossing(self):
+        deck = textwrap.dedent("""\
+            * The 1 V to 2 V ramp never reaches t_trip's threshold.
+            V1 out 0 PWL(0 1 10u 2)
+            .temp 27
+            .meas tran t_trip when v(out)=3 rise=1
+            .control
+            tran 1u 10u
+            meas tran edge find v(out) at=5u
+            let m_edge = EDGE
+            print m_edge
+            .endc
+            .end
+        """)
+        with self.assertRaisesRegex(klt_batch.BatchIncompatible, r"file-scope `\.meas` card `t_trip`"):
+            self.translated(deck)
+
+    def test_current_probe_can_precede_a_measurement_named_for_its_source(self):
+        deck = textwrap.dedent("""\
+            * VSENSE names both a voltage source and a later measurement.
+            VSENSE out 0 PWL(0 1 10u 2)
+            R1 out 0 1k
+            .temp 27
+            .control
+            tran 1u 10u
+            let m_load = mean(i(VSENSE))
+            meas tran vsense find v(out) at=5u
+            print m_load
+            .endc
+            .end
+        """)
+        for probe in ("i(VSENSE)", "I (VSENSE)", "VSENSE#branch"):
+            with self.subTest(probe=probe):
+                unit = self.translated(deck.replace("i(VSENSE)", probe))
+                self.assertEqual(unit.steps, ())
+                self.assertEqual(unit.measurements, (
+                    ("vsense", "spice", ".meas tran vsense find v(out) at=5u"),
+                    ("m_load", "expr", f"mean({probe})"),
+                ))
+
+        # A second let can read both the source current and the bare result.
+        stepped = deck.replace(
+            "print m_load", "let m_sum = mean(i(VSENSE)) + VSENSE\nprint m_load m_sum",
+        )
+        (step,) = self.translated(stepped).steps
+        self.assertEqual(step[2][-1], ("raw_m_sum", "expr", "mean(i(VSENSE)) + vsense"))
+
     def test_control_deck_is_taken_apart(self):
         u = self.unit()
         self.assertEqual(u.process, ("ss", "res_ss"))
@@ -804,7 +851,7 @@ class TranslationTests(BatchTestCase):
         deck = deck.replace(".control\n", ".meas ac vpg_op find v(xdut.pg)\n.control\n")
         with self.assertRaises(klt_batch.BatchIncompatible) as caught:
             self.translated(deck)
-        self.assertIn("file-scope `.meas` card `vpg_op` in a deck with more than one solve",
+        self.assertIn("file-scope `.meas` card `vpg_op` cannot be exported with analysis_steps",
                       str(caught.exception))
 
     # The shape every `run_corners.py` testbench whose `measure` block derives
@@ -947,7 +994,7 @@ class TranslationTests(BatchTestCase):
         self.assertEqual(u.steps, ())
         self.assertIn(("m_pulse_ms", "expr", "(trel10-1.001e-3)*1e3"), u.measurements)
         # `v(trel1)` reads the vector `trel1`, which is the `meas` result
-        reads_node = deck.replace("let m_vdd = v(vdd)[0]", "let m_vdd = v(trel1)[0]")
+        reads_node = no_read.replace("let m_vdd = v(vdd)[0]", "let m_vdd = v(trel1)[0]")
         u = klt_batch.translate_deck(
             reads_node, key="x", log_path=self.root / "x.log", pdk=self.pdk,
             deck_dir=self.control / "decks",

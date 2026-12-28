@@ -97,6 +97,8 @@ route's ``par('...')`` inlining as a vector name. Every testbench whose
 ``measure`` block derives a quantity from ``.meas`` results -- most of this
 repo's -- takes that route; before it existed the batch backend could run
 only ``let``/``print``-only testbenches (found by #761's post-layout re-run).
+File-scope cards are refused in step requests: klt accepts only derived
+expressions at the top level and runs step cards inside its control block.
 
 Several solves with ``.meas`` cards (#768). A deck that solves more than once
 and measures a later solve with ``meas`` lines --
@@ -612,14 +614,19 @@ def _inline(expr: str, lets: dict[str, str], wrap: Callable[[str], str]) -> str:
     return expr
 
 
-_BARE_NAME_RE = re.compile(r"(?<![\w.])\w+(?![\w.(])")
+# An i(source) probe reads source#branch. Consume the whole probe before
+# looking for names. Voltage probes can read a bare vector via v(name).
+_MEAS_REF_RE = re.compile(
+    r"(?<![\w#])i\s*\(\s*[^\s(),]+\s*\)|(?<![\w.#])(?P<name>\w+)(?![\w.#]|\s*\()",
+    re.IGNORECASE,
+)
 
 
 def _bind_measurements(expr: str, names: Collection[str]) -> tuple[str, list[str]]:
     """Resolve bare references using ngspice's case-insensitive names.
 
     Use the card's spelling in the step expression and in the order check.
-    Function calls and plot-qualified names keep their original spelling.
+    Function names, current probes and plot-qualified names stay as written.
     """
     if not names:
         return expr, []
@@ -627,14 +634,14 @@ def _bind_measurements(expr: str, names: Collection[str]) -> tuple[str, list[str
     reads: set[str] = set()
 
     def resolve(match: re.Match[str]) -> str:
-        token = match.group()
-        name = declared.get(token.lower())
+        token = match.group("name")
+        name = declared.get(token.lower()) if token is not None else None
         if name is None:
-            return token
+            return match.group()
         reads.add(name)
         return name
 
-    return _BARE_NAME_RE.sub(resolve, expr), sorted(reads)
+    return _MEAS_REF_RE.sub(resolve, expr), sorted(reads)
 
 
 def _requalify(expr: str, refs: dict[str, str]) -> str:
@@ -1017,20 +1024,18 @@ def translate_deck(
                 f"{key}: `let {name}` reads `meas` result(s) {', '.join(ahead)} before "
                 "that `meas` runs"
             )
+    if file_scope_meas is not None and (extra_analyses or reads_measurement):
+        raise BatchIncompatible(
+            f"{key}: file-scope `.meas` card `{file_scope_meas}` cannot be exported with "
+            "analysis_steps: ngspice evaluates it after the control block, and klt "
+            "runs step measurements inside that block"
+        )
     steps: list = []
     if extra_analyses:
         if trace_file is not None:
             raise BatchIncompatible(
                 f"{key}: wrdata in a deck with more than one solve: klt refuses "
                 "`options.waveforms` for `analysis_steps`, so no rawfile would come back"
-            )
-        if file_scope_meas is not None:
-            # ngspice runs a file-scope card once, after the whole `.control`
-            # block, against the last solve: it belongs to no step.
-            raise BatchIncompatible(
-                f"{key}: file-scope `.meas` card `{file_scope_meas}` in a deck with more "
-                "than one solve: it belongs to no single step (write it as a control-block "
-                "`meas` after the solve it measures)"
             )
         defined: dict[str, int] = {}
         for _, name, at in control_order:
