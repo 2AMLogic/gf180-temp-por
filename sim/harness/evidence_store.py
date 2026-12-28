@@ -178,6 +178,14 @@ def staged_files(stage_dir: Path) -> list[Path]:
     return sorted(p for p in stage_dir.rglob("*") if p.is_file())
 
 
+#: Staged files per ``klt artifact put`` invocation. Each invocation pays klt's
+#: own start-up (about a second) once however many files it carries, so a
+#: several-thousand-sample Monte Carlo record is stored in a handful of calls
+#: rather than one per file (#416); the bound keeps one command line well
+#: inside the operating system's limit.
+PUT_BATCH = 500
+
+
 def publish(
     stage_dir: Path,
     repo_root: Path,
@@ -187,6 +195,11 @@ def publish(
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
 ) -> Path:
     """Put every staged file and install the manifest; return its path.
+
+    The files go in batches of :data:`PUT_BATCH` through ``klt artifact put
+    --name-prefix <experiment>/<record_id> --name-root <stage_dir>``, which
+    names each entry exactly as one ``--name`` per file would:
+    ``<experiment>/<record_id>/<path relative to the stage>``.
 
     Raises ``EvidenceStoreError`` (installing nothing under ``manifests/``) if
     there is nothing staged, any put fails, or the manifest fails validation.
@@ -201,11 +214,12 @@ def publish(
     tmp = stage_dir.parent / f".{record_id}.manifest.tmp"
     if tmp.exists():
         tmp.unlink()
-    for path in files:
-        name = f"{experiment}/{record_id}/{path.relative_to(stage_dir).as_posix()}"
+    for start in range(0, len(files), PUT_BATCH):
+        batch = files[start:start + PUT_BATCH]
         cmd = [
-            klt, "artifact", "put", "--manifest", str(tmp), "--name", name,
-            "--media-type", "text/plain", str(path),
+            klt, "artifact", "put", "--manifest", str(tmp),
+            "--name-prefix", f"{experiment}/{record_id}", "--name-root", str(stage_dir),
+            "--media-type", "text/plain", *(str(path) for path in batch),
         ]
         try:
             proc = run(cmd, capture_output=True, text=True, cwd=repo_root)
@@ -213,7 +227,8 @@ def publish(
             raise EvidenceStoreError(f"cannot run {klt!r}: {exc}") from None
         if proc.returncode != 0:
             raise EvidenceStoreError(
-                f"`klt artifact put` failed for {name} (exit {proc.returncode}); "
+                f"`klt artifact put` failed for a batch of {len(batch)} objects under "
+                f"{experiment}/{record_id}/ (exit {proc.returncode}); "
                 f"nothing recorded: {(proc.stderr or proc.stdout).strip()}"
             )
 

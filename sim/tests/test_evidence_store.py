@@ -21,19 +21,24 @@ URI = "artifact:evidence/owner__repo/ab/" + "ab" * 32
 
 
 def fake_put(fail_on=None):
-    """A stand-in for ``klt artifact put`` that appends to the --manifest file."""
+    """A stand-in for ``klt artifact put`` that names each file the way
+    ``--name-prefix``/``--name-root`` do and appends to the --manifest file."""
     calls = []
 
     def run(cmd, **kw):
         calls.append(cmd)
         if cmd[-1] == "--help":
             return subprocess.CompletedProcess(cmd, 0, "", "")
-        name = cmd[cmd.index("--name") + 1]
-        if fail_on and fail_on in name:
+        root = Path(cmd[cmd.index("--name-root") + 1])
+        prefix = cmd[cmd.index("--name-prefix") + 1]
+        files = cmd[cmd.index("--media-type") + 2:]
+        names = [f"{prefix}/{Path(f).relative_to(root).as_posix()}" for f in files]
+        if fail_on and any(fail_on in name for name in names):
             return subprocess.CompletedProcess(cmd, 1, "", "broker unreachable")
         path = Path(cmd[cmd.index("--manifest") + 1])
         doc = json.loads(path.read_text()) if path.exists() else {"schema_version": 1, "entries": []}
-        doc["entries"].append({"sha256": "ab" * 32, "size": 1, "name": name, "uri": URI})
+        for name in names:
+            doc["entries"].append({"sha256": "ab" * 32, "size": 1, "name": name, "uri": URI})
         path.write_text(json.dumps(doc, indent=2))
         return subprocess.CompletedProcess(cmd, 0, "stored", "")
 
@@ -139,6 +144,42 @@ class PublishTests(unittest.TestCase):
             empty.mkdir()
             with self.assertRaises(es.EvidenceStoreError):
                 es.publish(empty, Path(tmp), "exp", "rid", run=fake_put())
+
+    def test_many_files_go_in_bounded_batches_under_one_manifest(self):
+        """Each invocation carries at most PUT_BATCH files and pays klt's
+        start-up once; every batch merges into the one manifest, and the
+        entry names are what one --name per file would have written."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root, stage = self.stage(tmp)
+            for i in range(2 * es.PUT_BATCH + 7):
+                (stage / "corners" / f"s{i:05d}.log").write_text("x")
+            run = fake_put()
+            path = es.publish(stage, root, "exp", "rid", run=run)
+            puts = [cmd for cmd in run.calls if cmd[1:3] == ["artifact", "put"]]
+            self.assertEqual([len(cmd[cmd.index("--media-type") + 2:]) for cmd in puts],
+                             [es.PUT_BATCH, es.PUT_BATCH, 9])
+            self.assertEqual(len({cmd[cmd.index("--manifest") + 1] for cmd in puts}), 1)
+            for cmd in puts:
+                self.assertEqual(cmd[cmd.index("--name-prefix") + 1], "exp/rid")
+                self.assertEqual(Path(cmd[cmd.index("--name-root") + 1]), stage)
+                self.assertEqual(cmd[cmd.index("--media-type") + 1], "text/plain")
+            entries = json.loads(path.read_text())["entries"]
+            self.assertEqual(len(entries), 2 * es.PUT_BATCH + 9)
+            self.assertEqual([e["name"] for e in entries[:2]],
+                             ["exp/rid/corners/s00000.log", "exp/rid/corners/s00001.log"])
+            self.assertEqual([e["name"] for e in entries[-3:]],
+                             ["exp/rid/corners/s01006.log", "exp/rid/corners/ss.log",
+                              "exp/rid/corners/tt.log"])
+
+    def test_a_failed_batch_installs_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, stage = self.stage(tmp)
+            for i in range(es.PUT_BATCH + 1):
+                (stage / "corners" / f"s{i:05d}.log").write_text("x")
+            run = fake_put(fail_on="s00500.log")
+            with self.assertRaisesRegex(es.EvidenceStoreError, "batch of 3 objects.*broker unreachable"):
+                es.publish(stage, root, "exp", "rid", run=run)
+            self.assertFalse((root / "manifests").exists())
 
 
 class ProvisionTests(unittest.TestCase):
