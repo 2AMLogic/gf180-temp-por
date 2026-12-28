@@ -903,9 +903,9 @@ the `NBTOP` and `NDG` loads behind the brownout rung; the extraction now reads
 coupling, and the deglitch grid was re-run against it on the batch fleet from a
 clean tree:
 
-| Evidence (current) | Netlist provenance | Supersedes (klt 0.8.0 record) |
+| Evidence (current) | Netlist provenance | Supersedes |
 | --- | --- | --- |
-| [`sim/por-output-chain-deglitch/records/20261228-065546-844896f.md`](../sim/por-output-chain-deglitch/records/20261228-065546-844896f.md) | extracted | `20261205-101551-836d27e` |
+| [`sim/por-output-chain-deglitch/records/20261228-091433-a5254e0.md`](../sim/por-output-chain-deglitch/records/20261228-091433-a5254e0.md) | extracted | `20261228-065546-844896f` (itself superseding the klt 0.8.0 record `20261205-101551-836d27e`) |
 
 **79/81 PASS.** `dwell_pgdg_stress_us` still resolves at all 81 points and
 every corner still trips inside the 30 µs qualifying dip, but the 1 µs
@@ -1163,7 +1163,7 @@ capacitor is not free to grow"):
 - `pgdg_min_during_chatter` — the direct measurement that a 1 µs `POR_RAW`
   glitch does not move the filter output — **falls below its 2.5 V bound on the
   current extraction: 2.394 V at `ff_125c_2.97v` and 2.495 V at
-  `ff_125c_3.30v`** (record `20261228-065546-844896f`, the record's two
+  `ff_125c_3.30v`** (record `20261228-091433-a5254e0`, the record's two
   FAILs). On the 0.8.0 extraction its grid minimum was 2.680 V at the same
   corner, **+7.2 % headroom**, where the 0.6.0 extraction left +7.8 %
   (2.695 V) and the pre-#314 one +1.4 % (2.536 V). At the wider 1.05 µs burst
@@ -1260,7 +1260,7 @@ it: the `postlayout` stress column reads 19.90 µs slowest (`ss_-40c_2.97v`)
 and 5.67 µs fastest (`ff_125c_3.63v`), the nominal arm 3.99–1.18 µs, against
 the retired extraction's 20.77 / 6.14 / 4.17–1.28 µs. The deck and the control
 agree as they did on the retired extraction: at the binding point both read
-19.90 µs (`dwell_pgdg_stress_us` in record `20261228-065546-844896f` against
+19.90 µs (`dwell_pgdg_stress_us` in record `20261228-091433-a5254e0` against
 the control's `postlayout` stress column; the comparison is in the run record
 `control/batch-20261228-054449-2c110134/README.md`). The rule still lands on
 30 µs from the schematic's 23.110 µs. What the regeneration deliberately does

@@ -216,6 +216,16 @@ was read before the sweep finished from a `--no-write` run of the same grid
 refused for capacity. That run records nothing and is superseded by the
 record above, which reproduces its figures.
 
+## The current record
+
+Review of #903 corrected the width-margin and nominal-arm strings in the
+manifest (commit `a5254e01`), so the record was minted again from a clean
+detached checkout of that commit with the same command and
+`--supersedes 20261228-065546-844896f`. It is
+[`20261228-091433-a5254e0`](../../records/20261228-091433-a5254e0.md): 81/81 measured,
+the same two FAILs, and result rows identical to those of `20261228-065546-844896f`. The
+comparison table above therefore holds for it unchanged.
+
 ## What this run does not say
 
 - DR-027 §3's "the extracted netlist is *faster*, 20.77 µs worst",
