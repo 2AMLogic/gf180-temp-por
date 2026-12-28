@@ -1,4 +1,4 @@
-"""Regression tests for the batch dwell evidence in PR #809."""
+"""Regression tests for collecting and replaying the batch dwell evidence."""
 
 import csv
 import hashlib
@@ -21,11 +21,13 @@ TT = "d_schematic__stress__tt_27c_3.30v"
 FF = "d_schematic__stress__ff_27c_3.30v"
 COLD = "d_schematic__stress__tt_-40c_3.30v"
 
-with mock.patch.object(sys, "path", [str(RECORD / "tools"), str(REPO / CONTROL), *sys.path]):
+PUBLISHED = REPO / CONTROL / "batch-20261228-054449-2c110134"
+with mock.patch.object(sys, "path", [str(RECORD / "tools"), str(REPO / CONTROL), str(PUBLISHED), *sys.path]):
     import compare_dwell
     import cross_check_runs
     import dwell_evidence
     import package_evidence
+    import regen_results
     import run_dwell_sweep as sweep
 
 
@@ -55,7 +57,10 @@ class DwellEvidenceTests(BatchTestCase):
         self.started.write_text("2026-01-01T00:00:00Z")
 
     def compare(self, label, *args):
-        argv = ["compare", "--repo", str(REPO), "--ref", "HEAD", "--run-dir", str(self.run),
+        # Use the same source tree and local-record revision as the archived comparison.
+        refs = json.loads((RECORD / "full" / "summary.json").read_text())
+        argv = ["compare", "--repo", str(REPO), "--ref", refs["ref"],
+                "--record-ref", refs["record_ref"], "--run-dir", str(self.run),
                 "--label", label, "--events", str(self.events), "--out", str(self.cmp), *args]
         with mock.patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()):
             return compare_dwell.main()
@@ -180,13 +185,13 @@ class DwellEvidenceTests(BatchTestCase):
     def check_consumers(self, aborted):
         dest = self.control / "logs" / f"{TT}.log"
         dest.parent.mkdir()
-        dest.write_bytes((REPO / CONTROL / "logs" / dest.name).read_bytes())
+        baseline = b"t_trip = 2.01990e-03\npgdg_min = 0.5\n"
+        dest.write_bytes(baseline)
         self.mode("aborted" if aborted else "ok")
         out, = self.submit(self.jobs[:1])
         self.assertEqual(out.ok, not aborted)
         # Overwrite the destination even after a success. The source of fleet
         # measurements must always be the raw artifact owned by the corner.
-        baseline = (REPO / CONTROL / "logs" / dest.name).read_bytes()
         dest.write_bytes(baseline)
         self.events.write_text(json.dumps({"event": "failed" if aborted else "accepted", "deck": TT, "job": out.job_id}) + "\n")
 
@@ -227,6 +232,40 @@ class DwellEvidenceTests(BatchTestCase):
 
     def test_successful_corner_uses_original_raw_log_in_all_consumers(self):
         self.check_consumers(aborted=False)
+
+    def test_published_replay_verifies_packed_job_after_relocation(self):
+        # Produce real sidecars through the harness, with the dwell sweep's
+        # full process bundles so that both corners share a fleet report.
+        jobs = []
+        lib = f'.lib "{self.pdk.model_lib}"'
+        for name, process in ((TT, "tt"), (FF, "ff")):
+            libs = "\n".join(f"{lib} {section}" for section in sweep.corners_mod.CORNERS[process].sections)
+            jobs.append((name, self.deck(FILE_SCOPE_DECK).replace(f"{lib} tt", libs)))
+        expected = self.run_shipped(jobs, klt_batch.BatchConfig(self.pdk, self.batch_dir))
+        rows = dwell_evidence.read_events([self.events])
+        self.assertEqual(len(self.calls()), 1)
+
+        published = self.root / "published"
+        (self.control / "logs").rename(published)
+        self.batch_dir.rename(self.root / "retired-stage")  # invalidate the report's absolute paths
+        job = rows[FF][0]["job"]
+        log = published / f"{FF}.log"
+        raw = log.read_bytes()
+        entry = {"sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw)}
+        for raw_dir in (None, published):
+            self.assertEqual(regen_results.measurements(FF, job, entry, published, raw_dir), expected[FF])
+
+        with self.assertRaisesRegex(ValueError, "accepted job differs"):
+            regen_results.measurements(FF, "another-job", entry, published, None)
+        with self.assertRaisesRegex(ValueError, "differs from raw binding"):
+            regen_results.measurements(FF, job, dict(entry, sha256="0" * 64), published, None)
+        log.write_bytes((published / f"{TT}.log").read_bytes())
+        with self.assertRaisesRegex(ValueError, "restored log differs"):
+            regen_results.measurements(FF, job, entry, published, published)
+        report = published / f"klt-{FF}.report.json"
+        report.write_bytes(report.read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "report, log or accepted job differs"):
+            regen_results.measurements(FF, job, entry, published, None)
 
     def check_shipped_ledger(self, failed_sibling):
         invoke = klt_batch.invoke_klt
@@ -369,14 +408,9 @@ class DwellEvidenceTests(BatchTestCase):
                             self.control, label, evidence, comparison, 1), data)
                     # Exercise the pre-digest record as well as a comparison
                     # generated by an older tool that hashed an incorrect table.
-                    # The committed control table used to be the first sample:
-                    # it carried the retired extraction's rows. Since #324
-                    # regenerated it from this same fleet evidence it is no
-                    # longer an incorrect table, so the stale crossing it
-                    # replaced stands in instead.
                     invalid_tables = {
-                        "retired-extraction crossing": (REPO / CONTROL / table.name).read_bytes().replace(
-                            "19.90 µs |".encode(), "20.77 µs |".encode(), 1),
+                        "retired-extraction baseline": compare_dwell.git(
+                            REPO, "show", f"{expected['record_ref']}:{CONTROL}/{table.name}"),
                         "truncated ladder": data.split(b"## Part B")[0],
                         "wrong width": data.replace(b"| 10 ", b"| 11 ", 1),
                         "wrong trip classification": data.replace(b"**trips**", b"no-trip", 1),

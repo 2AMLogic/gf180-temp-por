@@ -310,6 +310,21 @@ def crossing_us(probe: dict[str, dict[str, float]], variant: str, bias_label: st
     return None if t is None else (t - T_DIP_S) * 1e6
 
 
+def probe_bounds(probe, variants, points):
+    """Derive the bound and the list of non-crossings from the stress probes."""
+    worst_us = 0.0
+    never: list[tuple[str, str]] = []
+    for variant, _ in variants:
+        for point_id, *_ in points:
+            us = crossing_us(probe, variant, PIN_BIAS, point_id)
+            if us is None:
+                never.append((variant, point_id))
+            else:
+                worst_us = max(worst_us, us)
+    tdip_us = pin_tdip_us(worst_us)
+    return worst_us, tdip_us, never
+
+
 def ladder_points(probe, variants, points) -> list[tuple[str, str]]:
     """Part B's adaptive selection, fixed before it runs: per netlist, the
     ``LADDER_POINTS_PER_VARIANT`` points whose stress-bias crossing is
@@ -401,16 +416,7 @@ def run_sweep(smoke, workers, pdk, ngspice_version, backend, batch, events) -> i
     print(f"Part A: {len(jobs)} decks ({PROBE_DIP_S * 1e6:g} us probe dip) ...")
     probe = submit(jobs, workers, backend, batch)
 
-    worst_us = 0.0
-    never: list[tuple[str, str]] = []
-    for variant, _ in variants:
-        for point_id, *_ in points:
-            us = crossing_us(probe, variant, PIN_BIAS, point_id)
-            if us is None:
-                never.append((variant, point_id))
-            else:
-                worst_us = max(worst_us, us)
-    tdip_us = pin_tdip_us(worst_us)
+    worst_us, tdip_us, never = probe_bounds(probe, variants, points)
     print(f"  slowest crossing at the {PIN_BIAS} bias: {worst_us:.3f} us"
           f" -> T_dip,min(new) = {tdip_us:g} us")
     if never:
@@ -431,13 +437,6 @@ def run_sweep(smoke, workers, pdk, ngspice_version, backend, batch, events) -> i
 
 def write_results(pdk, ngspice_version, variants, points, probe, ladder,
                   ladder_points, worst_us, tdip_us, never, smoke) -> None:
-    def meas(name: str, key: str):
-        return probe.get(name, {}).get(key)
-
-    def crossing_us(variant, bias_label, point_id):
-        t = meas(f"d_{variant}__{bias_label}__{point_id}", "t_trip")
-        return None if t is None else (t - T_DIP_S) * 1e6
-
     lines: list[str] = [
         "# por-output-chain-deglitch qualifying-dip dwell sweep"
         " — generated, do not edit",
@@ -475,7 +474,20 @@ def write_results(pdk, ngspice_version, variants, points, probe, ladder,
         lines += ["> **SMOKE RUN — two PVT points, schematic only. Not a"
                   " pinned value.**", ""]
 
-    lines += [
+    lines += result_lines(variants, points, probe, ladder, ladder_points, worst_us, tdip_us, never)
+    (CONTROL_DIR / "dwell_results.md").write_text("\n".join(lines) + "\n")
+
+
+def result_lines(variants, points, probe, ladder, ladder_points, worst_us, tdip_us, never):
+    """Render the measured results for both a live sweep and an archived run."""
+    def meas(name: str, key: str):
+        return probe.get(name, {}).get(key)
+
+    def crossing_us(variant, bias_label, point_id):
+        t = meas(f"d_{variant}__{bias_label}__{point_id}", "t_trip")
+        return None if t is None else (t - T_DIP_S) * 1e6
+
+    lines = [
         "## The pinned value",
         "",
         "The rule, fixed in the script before the sweep ran (see its module"
@@ -638,7 +650,7 @@ def write_results(pdk, ngspice_version, variants, points, probe, ladder,
         "",
     ]
 
-    (CONTROL_DIR / "dwell_results.md").write_text("\n".join(lines) + "\n")
+    return lines
 
 
 if __name__ == "__main__":

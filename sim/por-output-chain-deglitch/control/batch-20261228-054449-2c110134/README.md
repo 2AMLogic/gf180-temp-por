@@ -61,15 +61,50 @@ file as the run wrote it therefore carried `39bd1cd5… (dirty)`; it is kept
 as [`dwell_results.as-written-at-run.md`](dwell_results.as-written-at-run.md)
 for comparison.
 
-[`regen_results.py`](regen_results.py) re-derived the file the way
-`resume.py` rebuilds Part A — every Part A and Part B deck replayed through
-`runner.replay_decks` on the retained reports, nothing submitted, then the
-sweep's own `write_results` — from a detached checkout of the run's source
-commit holding this run's `decks/`, `logs/` and `batch/` evidence. The
-committed [`../dwell_results.md`](../dwell_results.md) is that output. Apart
-from the `git:` line it is **byte-identical** to the file the run wrote
-(`diff` shows line 10 only), and the line now reads what was true of the
-run: `2c110134… (clean apart from this experiment's own outputs)`.
+The published [results](../dwell_results.md) were regenerated on the
+worker by calling `runner.replay_decks` on the retained Part A and Part B
+jobs and rendering them with the sweep's `write_results`. Line 10 identifies
+the clean source checkout used for the sweep, `2c110134…`. All other bytes
+match the as-written file.
+
+## Replay in a fresh checkout
+
+Run these commands from the root of a checkout of this PR.
+
+```sh
+control=sim/por-output-chain-deglitch/control
+run=$control/batch-20261228-054449-2c110134
+output=$(mktemp)
+python3 "$run/regen_results.py" --output "$output" && cmp "$output" "$control/dwell_results.md"
+```
+
+The [replay script](regen_results.py) uses Python's standard library and the
+files in Git. For each deck it verifies that the final accepted ledger job,
+the SHA-256 of the retained report, and the named log's SHA-256 from the
+artifact manifest match the three fields in the deck's `.raw.sha256` file.
+It checks fleet provenance and selects the process and temperature within
+that job's report. The probe measurements determine the ladder roster and
+the bound through the same functions as the live sweep. Only the preamble
+is taken from the as-written file, with the source revision from [head](head).
+Every result from “The pinned value” onward is rendered from measurements.
+The expected SHA-256 of the complete output is
+`86c8f2a695db6f4a3e2d85848b27b72c2fb191b27e69857d8dabbfa5f9427d48`.
+
+To read the raw log bytes as well, pass `--raw-logs` the directory holding
+the 372 restored `<deck>.log` files. The script checks each file's size and
+digest, compares its parsed measurements with its report corner (including
+absent crossings), and renders from the parsed logs. A checkout with
+artifact broker access can fetch the logs and run the same comparison.
+
+```sh
+manifest=manifests/artifacts/por-output-chain-deglitch-dwell-20261228-054449-2c110134.manifest.json
+raw=$(mktemp -d)
+jq -r '.entries[].name | select(contains("/logs/"))' "$manifest" > "$raw/names"
+while IFS= read -r name; do
+    klt artifact get "$manifest#$name" -o "$raw/${name##*/}" || exit 1
+done < "$raw/names"
+python3 "$run/regen_results.py" --raw-logs "$raw" --output "$output" && cmp "$output" "$control/dwell_results.md"
+```
 
 ## Where the decks and raw logs are
 
@@ -82,8 +117,7 @@ object be tracked (DR-030). So, as DR-030 prescribes, this run's 372 decks
 and 372 logs are stored under their own manifest,
 [`manifests/artifacts/por-output-chain-deglitch-dwell-20261228-054449-2c110134.manifest.json`](../../../../manifests/artifacts/por-output-chain-deglitch-dwell-20261228-054449-2c110134.manifest.json)
 (744 objects, put with the harness's `evidence_store.publish` by
-[`store_run.py`](store_run.py); fetch one with `klt artifact get
-<manifest>#por-output-chain-deglitch-dwell/20261228-054449-2c110134/logs/<deck>.log`),
+[`store_run.py`](store_run.py); the raw-log replay command above fetches them),
 and `decks/d_*.spice` and `logs/d_*.log` are no longer tracked for this
 control, nor are the per-deck `logs/klt-<deck>.request.json` copies, whose
 bytes are the requests those manifests already store. What the tree keeps,
