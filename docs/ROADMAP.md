@@ -67,7 +67,8 @@ of this file (2026-11-16).
 In progress today. Each is held on a named run or receipt, not on design work.
 
 1. **Re-run the `temp_por_top` PEX grid when the layout redraws are combined.**
-   The fleet measured the #864 resistor redraw (`7e5ca12d…`) for #869.
+   PR #893 records the fleet measurements of the #864 resistor redraw
+   (`7e5ca12d…`) for #869.
    #861 tracks the separate #862 redraw. Whichever lands second needs a
    measurement of the combined GDS. [Fleet receipts](../layout/reports/temp_por_top/pex-receipts.md)
 2. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
@@ -154,8 +155,6 @@ Direction, each with the question to answer first.
 
 ## Blocked and waiting
 
-- **PR #807** (#551): awaiting review with the recovered batch receipts
-  (#808).
 - **PR #675** (#416): needs the probe in #685 run on a host that can submit
   to the batch backend, or a ruling that it may proceed without; it also
   conflicts with `main`.
@@ -177,7 +176,7 @@ proceed on its host; the #321 refresh ran on the fleet.
 
 ## Open direction questions
 
-1. Item 7's errored rows have no open issue: the `por-brownout` schematic leg never re-asserts at eight corners, and PR #807 reproduces it on the committed GDS. Should those measurements stay in the cited `klt pex` report (item 7 then stays unmet), or does a decision record remove or re-scope them?
+1. The `por-brownout` schematic leg never re-asserts at eight corners. PR #807 recorded those errors on the previous GDS, and the #869 run in PR #893 reproduced them on the resistor redraw. Should those measurements stay in the cited `klt pex` report (keeping item 7 unmet), or does a decision record change their scope?
 2. What phase and gain margin must `temp_core` hold? #459 cannot set a failing limit until a decision record states one.
 3. After DR-033, is the 0.05 mm² planning bound still a target to work toward (cell-level density, device sizing), or is "recorded not met" the wave-1 disposition and area work stops here?
 4. Is 5.0 V operation required of this block, given DR-001 fixes the 3.3 V flavor and the Chipalooza proposal leaves its 5.0 V column uncharacterized?
