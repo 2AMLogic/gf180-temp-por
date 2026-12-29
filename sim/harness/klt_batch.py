@@ -97,6 +97,8 @@ route's ``par('...')`` inlining as a vector name. Every testbench whose
 ``measure`` block derives a quantity from ``.meas`` results -- most of this
 repo's -- takes that route; before it existed the batch backend could run
 only ``let``/``print``-only testbenches (found by #761's post-layout re-run).
+File-scope cards are refused in step requests: klt accepts only derived
+expressions at the top level and runs step cards inside its control block.
 
 Several solves with ``.meas`` cards (#768). A deck that solves more than once
 and measures a later solve with ``meas`` lines --
@@ -161,10 +163,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Callable, Collection, Sequence
 from urllib.parse import quote
 
 from .pdk import Pdk
+from .testbench import inclusive_max
 
 KLT = "klt"
 BACKEND_LOCAL = "local"
@@ -462,7 +465,7 @@ def measurement_specs(
         request_name = request_names.get(name)
         if request_name is None:
             continue
-        low, high = spec.get("min"), spec.get("max")
+        low, high = spec.get("min"), inclusive_max(spec)
         if low is None and high is None:
             continue
         row = spec_row_of(spec.get("description", ""))
@@ -536,6 +539,8 @@ class BatchUnit:
     #: corner rawfile rather than scalar ``measurements`` (empty then). None
     #: for every other deck.
     trace: TraceSpec | None = None
+    #: The host input to the first-occurrence merge that produced init.
+    host_init: tuple[str, ...] = ()
 
     @property
     def process_name(self) -> str | None:
@@ -609,17 +614,34 @@ def _inline(expr: str, lets: dict[str, str], wrap: Callable[[str], str]) -> str:
     return expr
 
 
-def _names_measured(expr: str, meas_names: set[str]) -> list[str]:
-    """The ``meas_names`` that ``expr`` reads as a bare identifier.
+# An i(source) probe reads source#branch. Consume the whole probe before
+# looking for names. Voltage probes can read a bare vector via v(name).
+_MEAS_REF_RE = re.compile(
+    r"(?<![\w#])i\s*\(\s*[^\s(),]+\s*\)|(?<![\w.#])(?P<name>\w+)(?![\w.#]|\s*\()",
+    re.IGNORECASE,
+)
 
-    The same identifier rule :func:`_inline` uses: a name followed by ``(``
-    is a function call and a name preceded by ``.`` is a plot-qualified
-    reference, and neither reads a measurement.
+
+def _bind_measurements(expr: str, names: Collection[str]) -> tuple[str, list[str]]:
+    """Resolve bare references using ngspice's case-insensitive names.
+
+    Use the card's spelling in the step expression and in the order check.
+    Function names, current probes and plot-qualified names stay as written.
     """
-    return sorted(
-        name for name in meas_names
-        if re.search(rf"(?<![\w.]){re.escape(name)}(?![\w(])", expr)
-    )
+    if not names:
+        return expr, []
+    declared = {name.lower(): name for name in names}
+    reads: set[str] = set()
+
+    def resolve(match: re.Match[str]) -> str:
+        token = match.group("name")
+        name = declared.get(token.lower()) if token is not None else None
+        if name is None:
+            return match.group()
+        reads.add(name)
+        return name
+
+    return _MEAS_REF_RE.sub(resolve, expr), sorted(reads)
 
 
 def _requalify(expr: str, refs: dict[str, str]) -> str:
@@ -678,12 +700,40 @@ def _resolve_analysis_args(
     return out
 
 
+_HOST_INIT_PREFIX = "* envelope host ngspice_init: "
+_REQUEST_HASH_PREFIX = "* envelope request sha256: "
+_DESIGN_PREFIX = "* ---- design.ngspice inlined from the PDK"
+_DESIGN_END = "* ---- end design.ngspice ----"
+
+
+def envelope_host_init(body: str) -> tuple[str, ...] | None:
+    """Read the host input bound to the deck, if the envelope recorded it."""
+    header = body.partition("\n")[0]
+    if not header.startswith(_HOST_INIT_PREFIX):
+        return None
+    lines = json.loads(header[len(_HOST_INIT_PREFIX):])
+    if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+        raise BatchIncompatible("invalid envelope host ngspice_init")
+    return tuple(lines)
+
+
+def archived_design_include(body: str) -> str:
+    """Recover the external design.ngspice text embedded by translate_deck."""
+    blocks = re.findall(
+        rf"^{re.escape(_DESIGN_PREFIX)} \(sha256 [0-9a-f]{{16}}\.\.\.\) ----\n"
+        rf"(.*?)^{re.escape(_DESIGN_END)}$", body, re.MULTILINE | re.DOTALL,
+    )
+    if len(blocks) != 1:
+        raise BatchIncompatible("body.spice: expected one archived design.ngspice include")
+    return blocks[0]
+
+
 def translate_deck(
     text: str,
     *,
     key: str,
     log_path: Path,
-    pdk: Pdk,
+    pdk: Pdk | None,
     deck_dir: Path,
     lift_params: tuple[str, ...] = (),
     extra_init: tuple[str, ...] = (),
@@ -722,7 +772,6 @@ def translate_deck(
     lets: dict[str, str] = {}          # name -> fully expanded expression
     printed: list[tuple[str, int]] = []   # (let name, index of the solve it follows)
     meas: list[tuple[str, str, str]] = []
-    meas_names: set[str] = set()       # results of the deck's own control-block `meas` lines
     order: dict[str, int] = {}         # control-block `meas` / `let` name -> line position
     cards: dict[str, str] = {}         # control-block `meas` name -> its card as the deck wrote it
     card_types: dict[str, str] = {}    # control-block `meas` name -> the `.meas` type it names
@@ -750,7 +799,7 @@ def translate_deck(
         # and report a wrong value.
         at = len(extra_analyses)
         earlier = {n for n, i in solve_of.items() if i < at}
-        hit = _names_measured(expr, earlier)
+        _, hit = _bind_measurements(expr, earlier)
         if hit:
             raise BatchIncompatible(
                 f"{key}: {what} reads {', '.join(hit)} from an earlier solve by bare name; "
@@ -848,7 +897,6 @@ def translate_deck(
                 # not: there the card keeps the text the deck wrote.
                 cards[m.group(2)] = card
                 card_types[m.group(2)] = m.group(1).lower()
-                meas_names.add(m.group(2))
                 order.setdefault(m.group(2), position)
                 control_order.append(("meas", m.group(2), len(extra_analyses)))
                 solve_of[m.group(2)] = len(extra_analyses)
@@ -881,6 +929,8 @@ def translate_deck(
                 temp_c = float(stripped.split()[1])
             except (IndexError, ValueError) as exc:
                 raise BatchIncompatible(f"{key}: unparseable .temp card: {stripped}") from exc
+        elif pdk is None and low.startswith((".inc", ".lib")):
+            raise BatchIncompatible(f"{key}: model and netlist includes require a PDK")
         elif low.startswith(".lib"):
             m = _LIB_RE.match(stripped)
             if not m:
@@ -905,9 +955,9 @@ def translate_deck(
                     raise BatchIncompatible(f"{key}: PDK design include missing: {resolved}")
                 content = resolved.read_text()
                 digest = hashlib.sha256(content.encode()).hexdigest()[:16]
-                body.append(f"* ---- design.ngspice inlined from the PDK (sha256 {digest}...) ----")
+                body.append(f"{_DESIGN_PREFIX} (sha256 {digest}...) ----")
                 body.append(content.rstrip("\n"))
-                body.append("* ---- end design.ngspice ----")
+                body.append(_DESIGN_END)
                 continue
             if not resolved.is_file():
                 raise BatchIncompatible(
@@ -960,8 +1010,11 @@ def translate_deck(
     analysis = (analysis[0], _resolve_analysis_args(analysis[1], params, lift_params, key))
     if temp_c is None:
         raise BatchIncompatible(f"{key}: no .temp card; the temperature axis would be undefined")
-    reads = {name: _names_measured(lets[name], meas_names) for name, _ in printed}
-    for name, read in reads.items():
+    reads_measurement = False
+    for name, _ in printed:
+        lets[name], read = _bind_measurements(lets[name], cards.keys())
+        if read:
+            reads_measurement = True
         ahead = [n for n in read if order[n] > order[name]]
         if ahead:
             # ngspice would refuse the local deck the same way (`let` runs
@@ -971,20 +1024,18 @@ def translate_deck(
                 f"{key}: `let {name}` reads `meas` result(s) {', '.join(ahead)} before "
                 "that `meas` runs"
             )
+    if file_scope_meas is not None and (extra_analyses or reads_measurement):
+        raise BatchIncompatible(
+            f"{key}: file-scope `.meas` card `{file_scope_meas}` cannot be exported with "
+            "analysis_steps: ngspice evaluates it after the control block, and klt "
+            "runs step measurements inside that block"
+        )
     steps: list = []
     if extra_analyses:
         if trace_file is not None:
             raise BatchIncompatible(
                 f"{key}: wrdata in a deck with more than one solve: klt refuses "
                 "`options.waveforms` for `analysis_steps`, so no rawfile would come back"
-            )
-        if file_scope_meas is not None:
-            # ngspice runs a file-scope card once, after the whole `.control`
-            # block, against the last solve: it belongs to no step.
-            raise BatchIncompatible(
-                f"{key}: file-scope `.meas` card `{file_scope_meas}` in a deck with more "
-                "than one solve: it belongs to no single step (write it as a control-block "
-                "`meas` after the solve it measures)"
             )
         defined: dict[str, int] = {}
         for _, name, at in control_order:
@@ -1034,7 +1085,7 @@ def translate_deck(
             steps.append((f"s{i + 1}", (kind, args), tuple(step_meas)))
         for name, at in printed:
             add_meas(name, "expr", f"s{at + 1}.raw_{name}")
-    elif any(reads.values()):
+    elif reads_measurement:
         # A `let` that reads the result of a control-block `meas` line (route
         # (c)): the deck runs that `meas` in control mode, where its result
         # stays in the current plot under its own name, so a later `let` can
@@ -1106,6 +1157,7 @@ def translate_deck(
         analysis=analysis,
         measurements=tuple(meas),
         init=init_lines,
+        host_init=extra_init,
         timeout_s=timeout_s,
         steps=tuple(steps),
         specs=tuple(sorted(specs, key=lambda s: s.name)),
@@ -1254,15 +1306,12 @@ def _same(a: float, b: float) -> bool:
     return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
 
 
-def _request_measurements(
-    measurements: tuple[tuple[str, str, str], ...],
-    specs: tuple[MeasurementSpec, ...],
-) -> list[dict]:
+def request_measurements(unit: BatchUnit) -> list[dict]:
     """``measurements[]`` for a request: each measurement plus the ratified
     bounds (and spec row) klt should grade it against, where there are any."""
-    by_name = {s.name: s for s in specs}
+    by_name = {s.name: s for s in unit.specs}
     out = []
-    for name, form, text in measurements:
+    for name, form, text in unit.measurements:
         entry = {"name": name, form: text}
         spec = by_name.get(name)
         if spec is not None:
@@ -1284,6 +1333,18 @@ def _step_measurement(name: str, form: str, text: str) -> dict:
     if form == "intermediate":
         return {"name": name, "expr": text, "intermediate": True}
     return {"name": name, form: text}
+
+
+def request_analysis(unit: BatchUnit) -> dict:
+    """The solve(s) and ordered step measurements executed at every corner."""
+    if unit.steps:
+        steps = [
+            {"name": sname, "analysis": {"kind": kind, "args": args},
+             "measurements": [_step_measurement(n, form, txt) for n, form, txt in smeas]}
+            for sname, (kind, args), smeas in unit.steps
+        ]
+        return {"analysis_steps": steps}
+    return {"analysis": {"kind": unit.analysis[0], "args": unit.analysis[1]}}
 
 
 def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
@@ -1343,17 +1404,10 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
         "backend": BACKEND_BATCH,
         "netlist_source": "schematic",
         "corners": corners,
-        "measurements": _request_measurements(first.measurements, first.specs),
+        "measurements": request_measurements(first),
         "options": options,
+        **request_analysis(first),
     }
-    if first.steps:
-        request["analysis_steps"] = [
-            {"name": sname, "analysis": {"kind": kind, "args": args},
-             "measurements": [_step_measurement(n, form, txt) for n, form, txt in smeas]}
-            for sname, (kind, args), smeas in first.steps
-        ]
-    else:
-        request["analysis"] = {"kind": first.analysis[0], "args": first.analysis[1]}
     if process_names:
         # No `models.pdk_root` here, deliberately (#464). Pinning the root the
         # harness resolved is what klt's own multiple-installs warning asks
@@ -1381,7 +1435,8 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
     return request
 
 
-def _staged_body(body: str, stage: Path) -> str:
+def staged_body(body: str, stage: Path) -> str:
+    """Render a translated body with includes relative to its final record directory."""
     lines = []
     for line in body.splitlines():
         m = _INCLUDE_RE.match(line.strip())
@@ -1392,15 +1447,30 @@ def _staged_body(body: str, stage: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _write_staged_request(
+    body: str, request: dict, stage: Path, request_name: str = "request.json",
+    *, host_init: tuple[str, ...] | None = None,
+) -> Path:
+    data = (json.dumps(request, indent=2) + "\n").encode("utf-8")
+    deck = staged_body(body, stage)
+    if host_init is not None:
+        # The report hashes this deck. Include the final request's digest so
+        # its analysis, sampling, options and grid are bound to that report.
+        deck = (_HOST_INIT_PREFIX + json.dumps(host_init) + "\n"
+                + _REQUEST_HASH_PREFIX + hashlib.sha256(data).hexdigest() + "\n"
+                + deck)
+    stage.mkdir(parents=True, exist_ok=True)
+    (stage / request["netlist"]).write_text(deck)
+    path = stage / request_name
+    path.write_bytes(data)
+    return path
+
+
 def _stage(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig, name: str,
            request_name: str = "request.json") -> tuple[Path, dict]:
-    stage = cfg.stage_root / name
-    stage.mkdir(parents=True, exist_ok=True)
-    (stage / "body.spice").write_text(_staged_body(units[0].body, stage))
     request = _build_request(units, pdk, cfg)
-    req_path = stage / request_name
-    req_path.write_text(json.dumps(request, indent=2) + "\n")
-    return req_path, request
+    path = _write_staged_request(units[0].body, request, cfg.stage_root / name, request_name)
+    return path, request
 
 
 @dataclass(frozen=True)
@@ -1491,19 +1561,35 @@ def stage_envelope(units: list[BatchUnit], cfg: BatchConfig, name: str) -> Stage
     if not len(units) == len(cells) == len(points) * len(temps):
         raise BatchIncompatible("units are not a full process x supply x temperature grid")
 
-    path, request = _stage(units, cfg.pdk, cfg, name)
+    request = _build_request(units, cfg.pdk, cfg)
     request["corners"]["temperature_c"] = temps
     request["corners"]["temperature_param"] = _TEMP_PARAM
-    path.write_text(json.dumps(request, indent=2) + "\n")
+    # Preserve the host settings before deduplication with deck commands.
+    path = _write_staged_request(
+        units[0].body, request, cfg.stage_root / name, host_init=units[0].host_init)
     return StagedRequest(name, path, request, tuple(units), tuple(range(len(units))))
 
 
-def check_envelope(report: dict, staged: StagedRequest, cfg: BatchConfig) -> None:
+def check_envelope_input(report: dict, body: bytes, request: bytes) -> None:
+    """Verify both links from the fleet report to the exact submitted request."""
+    try:
+        recorded = report["provenance"]["input"]["content_hash"]
+    except (KeyError, TypeError) as exc:
+        raise BatchResultError("report is missing provenance.input.content_hash") from exc
+    if recorded != "sha256:" + hashlib.sha256(body).hexdigest():
+        raise BatchResultError("report provenance.input.content_hash disagrees with body.spice")
+    header = _REQUEST_HASH_PREFIX + hashlib.sha256(request).hexdigest()
+    if body.splitlines()[1:2] != [header.encode("ascii")]:
+        raise BatchResultError("body.spice is missing or disagrees with the executed request.json digest")
+
+
+def check_envelope(report: dict, staged: StagedRequest, cfg: BatchConfig | None) -> None:
     """Refuse a report that is not a complete fleet result for ``staged``.
 
     A corner that ran and missed a limit (``fail``) is a result and passes
     this check. A corner that is missing, duplicated, errored or lacks a
-    finite value for any requested measurement is not one.
+    finite value for any requested measurement is not one. During offline
+    replay, pass cfg=None to compare with the archived client PDK digest.
     """
     _fleet_gate(report, cfg)
     corners = report.get("corners")
@@ -1536,6 +1622,8 @@ def submit_envelope(staged: StagedRequest, cfg: BatchConfig, workdir: Path) -> d
                         poll + cfg.wait_for_capacity_s + cfg.client_slack_s,
                         extra_args=("--portable-paths",))
     check_envelope(report, staged, cfg)
+    body = staged.path.with_name(staged.request["netlist"])
+    check_envelope_input(report, body.read_bytes(), staged.path.read_bytes())
     staged.report_path.write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
     return report
 
@@ -1974,53 +2062,35 @@ def _klt_comparison(value) -> tuple[str | None, str]:
     return (status if isinstance(status, str) else None), str(reason)[:300]
 
 
-def _models_lib_rows(jobs: list[dict], cfg: BatchConfig) -> list[dict]:
-    """Gate a report's fleet jobs on the PDK the runner actually read, and
-    return one provenance row per job.
+def _models_lib_rows(
+    jobs: list[dict], client_hash: str | None, source: str, remedy: str,
+) -> list[dict]:
+    """Compare each runner's model digest with the client's and record the result.
 
-    Fail closed, exactly as ``runner_compatibility`` already does: a runner
-    digest that differs from this host's ``pdk.model_lib``, or klt's own
-    client-vs-runner ``mismatch`` verdict, raises :class:`BatchPdkMismatch`
-    (so no unit of the report is ``ok`` and the run halts). A job with no
-    usable runner digest -- an older runner, staged models, a model library
-    this host cannot read -- is accepted and recorded as not comparable.
+    A missing digest leaves the job's comparison unavailable. An explicit
+    mismatch invalidates the report.
     """
-    local = cfg.local_model_lib_sha256()
-    why = "a record of it would name a PDK build the simulation never read"
-    fix = (
-        "point PDK_ROOT (or sim/pdk.local.json) at the install the fleet runner uses, "
-        f"instead of {cfg.pdk.path} (found via {cfg.pdk.source})"
-    )
     rows: list[dict] = []
     for job_rec in jobs:
         job = job_rec["job_id"]
         runner_hash = _hex64(job_rec.get("runner_models_lib_sha256"))
-        klt_status, klt_reason = _klt_comparison(job_rec.get("models_lib_comparison"))
-        if klt_status == "mismatch":
+        if runner_hash is not None and client_hash is not None and runner_hash != client_hash:
             raise BatchPdkMismatch(
-                f"fleet job {job}: klt reports models_lib_comparison='mismatch' -- the "
-                "runner did not read the model library the client resolved"
-                + (f": {klt_reason}" if klt_reason else "")
-                + f"; its result is not accepted, because {why} -- {fix}"
-            )
-        if runner_hash is not None and local is not None and runner_hash != local:
-            raise BatchPdkMismatch(
-                f"fleet job {job}: the runner read model library sha256 {runner_hash}, "
-                f"but this host resolved {local} ({cfg.pdk.model_lib}); its result is "
-                f"not accepted, because {why} -- {fix}"
+                f"fleet job {job}: the runner read model library sha256 {runner_hash}. "
+                f"Expected {client_hash} from {source}. To resolve the PDK mismatch, {remedy}."
             )
         if runner_hash is None:
             comparison = {"status": "not_comparable", "reason": "runner_hash_unavailable"}
-        elif local is None:
+        elif client_hash is None:
             comparison = {"status": "not_comparable", "reason": "client_hash_unavailable"}
         else:
             comparison = {"status": "match"}
         rows.append({
             "job_id": job,
             "runner_models_lib_sha256": runner_hash,
-            "models_lib_sha256": local,
+            "models_lib_sha256": client_hash,
             "comparison": comparison,
-            "klt_models_lib_comparison": klt_status,
+            "klt_models_lib_comparison": _klt_comparison(job_rec.get("models_lib_comparison"))[0],
         })
     return rows
 
@@ -2085,7 +2155,18 @@ def _match(report_corners: list[dict], unit: BatchUnit) -> list[dict]:
     return hits
 
 
-def _fleet_gate(report: dict, cfg: BatchConfig) -> tuple[str, list[dict]]:
+def _archived_model_lib_sha256(report: dict) -> str | None:
+    """Recover the submitting client's model digest from the two klt provenance fields."""
+    client = _hex64(report["environment"].get("models_lib_sha256"))
+    deck = report.get("provenance", {}).get("deck") or {}
+    pin = deck.get("content_hash")
+    recorded = _hex64(pin.removeprefix("sha256:")) if isinstance(pin, str) else None
+    if client and recorded and client != recorded:
+        raise BatchPdkMismatch("environment.models_lib_sha256 disagrees with provenance.deck.content_hash")
+    return client or recorded
+
+
+def _fleet_gate(report: dict, cfg: BatchConfig | None) -> tuple[str, list[dict]]:
     """Gate a report's fleet job before any unit of it is judged, and name
     what its runner read -- the seam every batch path passes through, corner
     and deck-list alike.
@@ -2109,6 +2190,15 @@ def _fleet_gate(report: dict, cfg: BatchConfig) -> tuple[str, list[dict]]:
         )
     jobs = _remote_jobs(remote)
     job_id = remote.get("job_id") or ", ".join(job["job_id"] for job in jobs)
+    if cfg is None:
+        client_hash = _archived_model_lib_sha256(report)
+        source = "the archived client environment"
+        remedy = "check the PDK recorded by the submitting client and the fleet runner"
+    else:
+        client_hash = cfg.local_model_lib_sha256()
+        source = str(cfg.pdk.model_lib)
+        remedy = ("point PDK_ROOT (or sim/pdk.local.json) at the install the fleet runner uses, "
+                  f"instead of {cfg.pdk.path} (found via {cfg.pdk.source})")
     # Older single-job reports may omit compatibility. Split reports must
     # establish it for every shard; older reports with a top-level job ID
     # already carried the overall compatibility.
@@ -2123,8 +2213,20 @@ def _fleet_gate(report: dict, cfg: BatchConfig) -> tuple[str, list[dict]]:
                 "submit with a klt client that matches the fleet runner (--klt), or "
                 "update the runner image"
             )
-    # Validate every member's model comparison before any unit is judged.
-    return job_id, _models_lib_rows(jobs, cfg)
+        klt_status, klt_reason = _klt_comparison(record.get("models_lib_comparison"))
+        if klt_status == "mismatch":
+            raise BatchPdkMismatch(
+                f"fleet job {record.get('job_id') or job_id}: klt reports models_lib_comparison='mismatch'. "
+                + (f"{klt_reason}. " if klt_reason else "")
+                + f"To resolve the PDK mismatch, {remedy}."
+            )
+    return job_id, _models_lib_rows(jobs, client_hash, source, remedy)
+
+
+def archived_fleet_job_ids(report: dict) -> list[str]:
+    """Validate archived fleet provenance and return its member IDs in report order."""
+    _, jobs = _fleet_gate(report, cfg=None)
+    return [job["job_id"] for job in jobs]
 
 
 def _collect_group(
@@ -2277,18 +2379,60 @@ def wrdata_text(raw_path: Path, vectors: tuple[str, ...], numdgt: int = _NUMDGT_
     )
 
 
-def _collect_decks(units: Sequence[DeckUnit], report: dict, cfg: BatchConfig) -> list[UnitOutcome]:
+def _deck_outdir(report: dict, report_dir: Path) -> Path:
+    """Locate the streams for either klt deck-list report format (#895).
+
+    Older clients write the stream directory as a path. A scoped path is
+    relative to the client's checkout or redacted. In both cases klt writes
+    the streams beside the original report in ``report_dir``.
+    """
+    outdir = report.get("outdir")
+    if isinstance(outdir, str) and outdir:
+        return Path(outdir)
+    if isinstance(outdir, dict) and "path" in outdir:
+        scope, path = outdir.get("scope"), outdir["path"]
+        if scope in ("external", "absent") and path is None:
+            return report_dir
+        if scope == "repo" and isinstance(path, str) and path and "\x00" not in path:
+            relative = Path(path)
+            if not relative.is_absolute() and ".." not in relative.parts:
+                return report_dir
+    raise BatchResultError("report 'outdir' is not a path: the units' streams cannot be located")
+
+
+def _member_report(entry: dict, outdir: Path) -> Path | None:
+    """Locate a completed member's report in this invocation's fresh output directory.
+
+    An error *report* can contain passing units. A submission error or an empty
+    job list, however, means the member has no fleet report to collect.
+    """
+    if (entry.get("error") is not None or entry.get("job_ids") == []
+            or entry.get("status") in ("pending", "running", "dry_run", "refused")):
+        return None
+    for key in ("report", "dir"):
+        value = entry.get(key)
+        if isinstance(value, str) and value:
+            path = Path(value)
+            if key == "dir":
+                path = path / "report.json"
+            if path.is_file() and path.resolve().is_relative_to(outdir):
+                return path
+    return None
+
+
+def _collect_decks(units: Sequence[DeckUnit], report: dict, cfg: BatchConfig,
+                   report_dir: Path) -> list[UnitOutcome]:
     """Deck-list counterpart of :func:`_collect_group`: the same fleet gate
     (:func:`_fleet_gate`), then one :func:`_judge_deck` per unit, matched by
     ``decks[].id``. A unit the report does not account for is an error
     outcome; a duplicate id, or a unit nobody requested, condemns the whole
     report; and what the runner read is recorded only once every unit is
-    judged."""
+    judged. ``report_dir`` is the directory klt wrote ``report`` in, where
+    the streams sit when the report's ``outdir`` names no path
+    (:func:`_deck_outdir`)."""
     job_id, provenance = _fleet_gate(report, cfg)
-    outdir = report.get("outdir")
+    outdir = _deck_outdir(report, report_dir)
     entries = report.get("units")
-    if not isinstance(outdir, str) or not outdir:
-        raise BatchResultError("report 'outdir' is not a path: the units' streams cannot be located")
     if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
         raise BatchResultError("report 'units' is not a list of objects")
     by_id: dict[str, dict] = {}
@@ -2299,7 +2443,7 @@ def _collect_decks(units: Sequence[DeckUnit], report: dict, cfg: BatchConfig) ->
         if uid in by_id:
             raise BatchResultError(f"report contains unit {uid!r} more than once")
         by_id[uid] = entry
-    outcomes = [_judge_deck(u, by_id.pop(u.key, None), Path(outdir), job_id) for u in units]
+    outcomes = [_judge_deck(u, by_id.pop(u.key, None), outdir, job_id) for u in units]
     if by_id:
         # Extra units nobody asked for: the report does not match the request.
         raise BatchResultError(
@@ -2534,7 +2678,11 @@ class _RequestKind:
     #: Raises on a report that is not this kind's -- before any evidence of
     #: it is kept.
     validate: Callable[[StagedRequest, dict], None]
-    collect: Callable[[StagedRequest, dict], list[UnitOutcome]]
+    #: ``collect(staged, report, report_dir)``: ``report_dir`` is the
+    #: directory klt wrote ``report`` in -- the original, never the staged
+    #: evidence copy -- where a deck-list report's unit streams sit when its
+    #: own ``outdir`` names no path (#895).
+    collect: Callable[[StagedRequest, dict, Path], list[UnitOutcome]]
     bound: Callable[[StagedRequest], float]
 
 
@@ -2618,17 +2766,21 @@ def _submit(
                 raise BatchRunFatal(f"not submitted: {cfg.halted}")
             staged = kind.stage(indices, False)
             poll = cfg.poll_timeout_s or kind.bound(staged)
+            # klt writes the report -- and, for a deck list, the units'
+            # streams -- into `report_dir`; `keep` below copies the report
+            # beside the request, so the streams are read from here (#895).
+            report_dir = staged.path.parent / "klt"
             # The capacity wait is additive, not part of ``poll`` (#467): klt
             # runs it on its own clock before the poll clock starts, so a
             # submit that waits out a full refusal window and then runs must
             # not be killed by our own subprocess bound. Mirrors the
             # ``cfg.wait_for_capacity_s * waves`` term in ``do_set``.
-            report = invoke_klt(staged.path, staged.path.parent / "klt", cfg,
+            report = invoke_klt(staged.path, report_dir, cfg,
                                 poll + cfg.wait_for_capacity_s + cfg.client_slack_s)
             kind.validate(staged, report)
             keep(staged, report)
             kept = staged.report_path
-            outs = kind.collect(staged, report)
+            outs = kind.collect(staged, report, report_dir)
         except KltMissing:
             raise
         except BatchRunFatal as exc:
@@ -2643,7 +2795,12 @@ def _submit(
     def do_set(batches: list[list[int]]) -> None:
         """Submit these requests together through ``klt sim --batch-set`` (#440).
         A member klt refused, or whose report is missing/malformed, is an error
-        outcome for that member's units only -- never dropped, never ok."""
+        outcome for that member's units only -- never dropped, never ok.
+
+        Each member's report is read from the file its entry names -- by
+        ``report`` or by ``dir`` (:func:`_member_report`) -- and that file's
+        directory is where its unit streams sit when the report's ``outdir``
+        names no path (#895)."""
         if cfg.halted:
             for b in batches:
                 deliver(b, [UnitOutcome(units[i], "error", f"not submitted: {cfg.halted}") for i in b])
@@ -2652,12 +2809,18 @@ def _submit(
         longest = max(kind.bound(s) for s in staged)
         waves = -(-len(staged) // max(1, cfg.max_in_flight))
         total = (cfg.poll_timeout_s or longest) * waves + cfg.wait_for_capacity_s * waves
-        outdir = cfg.stage_root / "klt-set"
+        outdir = cfg.stage_root.resolve() / "klt-set"
         try:
+            # klt leaves a refused member's old report and streams in place.
+            # Reserve an empty output tree for this invocation, including retries.
+            try:
+                outdir.mkdir()
+            except FileExistsError:
+                outdir = Path(tempfile.mkdtemp(prefix="klt-set-", dir=outdir.parent))
             env = invoke_klt_set([s.path for s in staged], outdir, cfg, total + cfg.client_slack_s)
         except KltMissing:
             raise
-        except BatchError as exc:
+        except (BatchError, OSError) as exc:
             for s in staged:
                 outs = [UnitOutcome(u, "error", str(exc)) for u in s.units]
                 cite(s, outs, None)
@@ -2673,17 +2836,17 @@ def _submit(
             try:
                 if entry is None:
                     raise BatchResultError("klt returned no entry for this request")
-                rpt = entry.get("report")
-                if not rpt or not Path(rpt).is_file():
+                rpt = _member_report(entry, outdir)
+                if rpt is None:
                     err = entry.get("error") if isinstance(entry.get("error"), dict) else {}
                     raise BatchSubmitError(
                         f"klt sim --batch-set: request {s.path.name} {entry.get('status')!r} with no "
                         f"report ({err.get('code', '?')}: {str(err.get('message', ''))[:600]})")
-                report = json.loads(Path(rpt).read_text())
+                report = json.loads(rpt.read_text())
                 kind.validate(s, report)
                 keep(s, report)
                 kept = s.report_path
-                outs = kind.collect(s, report)
+                outs = kind.collect(s, report, rpt.parent)
             except (BatchError, OSError, json.JSONDecodeError) as exc:
                 # The whole set was already submitted in one klt call, so
                 # halting cannot un-submit a member -- but it still refuses a
@@ -2756,7 +2919,7 @@ def run_units(
         _RequestKind(
             stage=lambda indices, named: _stage_group(units, cfg, indices, named=named),
             validate=validate,
-            collect=lambda staged, report: _collect_group(
+            collect=lambda staged, report, report_dir: _collect_group(
                 list(staged.units), report, tolerate_absent, cfg),
             bound=_corner_bound,
         ),
@@ -2784,6 +2947,12 @@ def run_decks(
     caller against the log, as a local run would be. A group id klt cannot
     use raises :class:`BatchIncompatible` before anything is staged; a
     missing ``klt`` raises :class:`KltMissing`.
+
+    The report of each request is read in either shape a client writes
+    (#895): a ``--batch-set`` member entry names its report by ``report`` or
+    by ``dir``, and a report whose ``outdir`` is a committable ``{path,
+    scope}`` entry with no path has its streams resolved in the directory
+    klt wrote it in.
     """
 
     def validate(staged: StagedRequest, report: dict) -> None:
@@ -2795,7 +2964,8 @@ def run_decks(
         _RequestKind(
             stage=lambda indices, named: _stage_deck_group(units, cfg, indices, named=named),
             validate=validate,
-            collect=lambda staged, report: _collect_decks(list(staged.units), report, cfg),
+            collect=lambda staged, report, report_dir: _collect_decks(
+                list(staged.units), report, cfg, report_dir),
             bound=_deck_bound,
         ),
         jobs=jobs, on_outcome=on_outcome, evidence_dir=cfg.evidence_dir, batch_set=cfg.batch_set,

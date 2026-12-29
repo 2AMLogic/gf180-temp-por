@@ -77,7 +77,10 @@ jobs:
         run: python3 -m unittest discover -s layout/tests -t layout/tests
 
       - name: scripts/tests (artifact-manifest check unit tests, no broker/klt)
-        run: python3 -m unittest discover -s scripts/tests -t scripts/tests
+        run: |
+          # The handoff hook tests are optional locally but must run here.
+          command -v jq
+          python3 -m unittest discover -s scripts/tests -t scripts/tests
 
       - name: "scripts/check_artifact_manifests.py (manifest schema, artifact: URIs, no committed stored bytes)"
         # DR-030. Needs neither the broker nor klt; `klt artifact verify` is a
@@ -97,6 +100,9 @@ jobs:
             echo "expected klt 0.9.1, got: $(klt --version)" >&2
             exit 1
           }
+
+      - name: signoff/tests (evidence gates and row coverage)
+        run: python3 -m unittest discover -s signoff/tests -t signoff/tests
 
       - name: layout/tests, again, with klayout (gated tests execute, not skip)
         if: matrix.python-version == '3.11'

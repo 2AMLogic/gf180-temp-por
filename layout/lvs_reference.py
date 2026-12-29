@@ -919,9 +919,10 @@ def _display_path(path: Path) -> Path:
         return path
 
 
-SUBCKT_RE = re.compile(r"^\.subckt\s+(\S+)\s+(.*)$", re.IGNORECASE)
+SUBCKT_RE = re.compile(r"^\.subckt\s+(\S+)(?:\s+(.*))?$", re.IGNORECASE)
 ENDS_RE = re.compile(r"^\.ends\b", re.IGNORECASE)
 UNIT_RE = re.compile(r"^([0-9.eE+-]+)\s*([a-zA-Z]*)$")
+SCHEMATIC_INLINE_COMMENT_RE = re.compile(r";|//|(?<=[\s,])\$")
 
 SI_SUFFIX = {"": 1.0, "u": 1e-6, "um": 1e-6, "n": 1e-9, "m": 1e-3, "p": 1e-12}
 
@@ -930,19 +931,40 @@ class ReferenceError(Exception):
     pass
 
 
-def logical_lines(text: str) -> list[str]:
-    """Join SPICE ``+`` continuations; drop comments and blanks."""
+def logical_lines(text: str, *, schematic: bool = False) -> list[str]:
+    """Join physical SPICE lines into logical cards.
+
+    Schematic port reads also handle ngspice inline comments and trailing
+    backslash pairs. KLayout's extracted cards use backslashes for escapes.
+    """
     out: list[str] = []
+    full_line_comments = ("*", "$") if schematic else ("*",)
+    continue_next = False
     for raw in text.splitlines():
-        line = raw.rstrip()
-        if not line.strip() or line.lstrip().startswith("*"):
+        line = raw.strip()
+        if not line or (not continue_next and line.startswith(full_line_comments)):
             continue
-        if line.lstrip().startswith("+"):
+        if schematic:
+            # Resolve the physical continuation before stripping inline
+            # comments. A comment can carry or consume the continuation.
+            if continue_next:
+                line = f"+ {line}"
+            continue_next = line.endswith("\\\\")
+            if continue_next:
+                line = line[:-2].rstrip()
+            # A standalone semicolon comment owns its continuation lines.
+            if not line.startswith(";"):
+                line = SCHEMATIC_INLINE_COMMENT_RE.split(line, maxsplit=1)[0].rstrip()
+            if not line:
+                continue
+        if line.startswith("+"):
             if not out:
                 raise ReferenceError("continuation line with nothing to continue")
-            out[-1] = f"{out[-1]} {line.lstrip()[1:].strip()}"
+            out[-1] = f"{out[-1]} {line[1:].strip()}"
         else:
-            out.append(line.strip())
+            out.append(line)
+    if continue_next:
+        raise ReferenceError("unfinished backslash continuation")
     return out
 
 
@@ -1165,13 +1187,16 @@ def emitter_area_um2(model: str) -> float:
 def subckt_ports(text: str, name: str) -> list[str]:
     """The formal port list of ``.subckt <name> ...`` in ``text``.
 
-    ``key=value`` default parameters on the header are not ports and are
-    dropped, the same way :func:`_parse_cards` drops them on an ``X`` card.
+    Parentheses and commas delimit ports like whitespace. The list ends at
+    ``params:`` or the first parameter assignment.
     """
-    for line in logical_lines(text):
+    for line in logical_lines(text, schematic=True):
         match = SUBCKT_RE.match(line)
         if match and match.group(1) == name:
-            return [t for t in match.group(2).split() if "=" not in t]
+            header = re.sub(r"[(),]", " ", match.group(2) or "")
+            ports = re.split(r"(?:^|\s)(?:params:|\S+\s*=)", header,
+                             maxsplit=1, flags=re.IGNORECASE)[0]
+            return ports.split()
     raise ReferenceError(f"subcircuit {name!r} not found")
 
 
