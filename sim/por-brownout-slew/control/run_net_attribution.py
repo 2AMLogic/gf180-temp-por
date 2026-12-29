@@ -226,6 +226,13 @@ _spec.loader.exec_module(band)
 SCHEMATIC = REPO_ROOT / "design" / "netlist" / "temp_por_top.spice"
 EXTRACTED = REPO_ROOT / "layout" / "postlayout" / "temp_por_top.spice"
 NETLIST_DIR = CONTROL_DIR / "netlists"
+# DR-031 changed both anchors after this control's grid was run: the schematic
+# export changed, and the extraction of the unchanged layout (#458) gained a
+# header line. The two files the grid measured are archived byte for byte.
+ARCHIVED_SCHEMATIC = REPO_ROOT / "layout" / "netlist" / "pre-dr031" / "temp_por_top.spice"
+ARCHIVED_SCHEMATIC_SHA256 = "ae7021b9e44f38c5b0d14cfc73e0e2eaec23ae2f0498bfcbe09849b40f67526e"
+ARCHIVED_EXTRACTED = ARCHIVED_SCHEMATIC.with_name("temp_por_top.postlayout.spice")
+ARCHIVED_EXTRACTED_SHA256 = "289152546834414f364c03c59f05e7f2e9e5750b8db8b9398c11b279b550d09c"
 
 
 def log_dir() -> Path:
@@ -651,7 +658,9 @@ def main(argv: list[str] | None = None) -> int:
               f"{', '.join(missing[:5])}")
 
     if revision:
-        previous_facts = previous_run_facts(previous_ref, previous_reports)
+        previous_facts = previous_run_facts(previous_ref, previous_reports,
+                                            evidence["sch_sha256"],
+                                            evidence["ext_sha256"])
     write_results(evidence, manifest, variants, parasitics, results,
                   previous=previous, previous_facts=previous_facts)
     print(f"wrote {results_md()}")
@@ -1188,7 +1197,8 @@ _EXT_SHA_RE = re.compile(r"`ext` = `layout/postlayout/temp_por_top.spice` \(sha2
 _PDK_RE = re.compile(r"^- PDK: `[^`]+` @ `([^`]+)`", re.MULTILINE)
 
 
-def previous_run_facts(commit: str, reports: int) -> dict:
+def previous_run_facts(commit: str, reports: int, sch_now=None,
+                       ext_now=None) -> dict:
     """What the run at git ``commit`` measured and where, read from what it
     left there.
 
@@ -1206,7 +1216,8 @@ def previous_run_facts(commit: str, reports: int) -> dict:
     pdk = _PDK_RE.search(text)
     sch_sha = sch.group(1) if sch else None
     ext_sha = ext.group(1) if ext else None
-    sch_now, ext_now = runner.sha256_file(SCHEMATIC), runner.sha256_file(EXTRACTED)
+    sch_now = sch_now or replay_anchor_sha256(SCHEMATIC)
+    ext_now = ext_now or replay_anchor_sha256(EXTRACTED)
     sch_same = bool(sch_sha) and sch_now.startswith(sch_sha)
     ext_same = bool(ext_sha) and ext_now.startswith(ext_sha)
 
@@ -1231,7 +1242,8 @@ def previous_run_facts(commit: str, reports: int) -> dict:
         "|---|---|---|",
         "| `sch` netlist | "
         + (
-            f"`{sch_sha}…`, the same file as now"
+            f"`{sch_sha}…`, the same file as "
+            + ("now" if sch_now == runner.sha256_file(SCHEMATIC) else "this grid's")
             if sch_same
             else (f"`{sch_sha}…`" if sch_sha else "not named by that run's results file")
         )
@@ -1244,7 +1256,8 @@ def previous_run_facts(commit: str, reports: int) -> dict:
         f"| where the decks ran | {where} | see section 8 |",
     ]
     if ext_same:
-        what = "the same `ext` netlist as now"
+        what = "the same `ext` netlist as " + (
+            "now" if ext_now == runner.sha256_file(EXTRACTED) else "this grid's")
     elif was is None:
         what = "a different `ext` netlist"
     else:
@@ -1321,6 +1334,30 @@ def deck_settings(text: str, name: str, variant: Variant, vdd: float, slew: floa
     return DeckSettings(*header.groups(), tuple(re.findall(r"^\.options (.+)$", text, re.M)))
 
 
+def replay_anchor_sha256(anchor: Path) -> str:
+    """Digest of the ``sch`` or ``ext`` anchor that the committed grid measured.
+
+    This is the live file unless the results file names the archived one. The
+    archive is checked against its pin, and every bound report must still name
+    the selected digest, so no other netlist is accepted.
+    """
+    pattern, archive, pinned = (
+        (_SCH_SHA_RE, ARCHIVED_SCHEMATIC, ARCHIVED_SCHEMATIC_SHA256)
+        if anchor == SCHEMATIC
+        else (_EXT_SHA_RE, ARCHIVED_EXTRACTED, ARCHIVED_EXTRACTED_SHA256)
+    )
+    live = runner.sha256_file(anchor)
+    text = results_md().read_text() if results_md().is_file() else ""
+    recorded = pattern.search(text)
+    if (not recorded or live.startswith(recorded.group(1))
+            or not pinned.startswith(recorded.group(1))):
+        return live
+    if runner.sha256_file(archive) != pinned:
+        raise SystemExit(f"{archive.name}: archived netlist differs "
+                         "from the recorded netlist closure")
+    return pinned
+
+
 def check_fleet_inputs(name, report, settings, inputs):
     env = report["environment"]
     client = {item["path"]: item["sha256"] for item in env["netlist_closure"]}
@@ -1354,6 +1391,12 @@ def read_run(points, *, local_inputs=None):
     variants = list(dict.fromkeys(v for v, _, _ in points.values()))
     input_hashes = {v.netlist: runner.sha256_file(v.netlist) for v in variants}
     input_hashes[band.FRAGMENT] = runner.sha256_file(band.FRAGMENT)
+    # A new run (local_inputs) is always bound to the live anchors.
+    for key, anchor in (("sch_sha256", SCHEMATIC), ("ext_sha256", EXTRACTED)):
+        if anchor in input_hashes:
+            if local_inputs is None:
+                input_hashes[anchor] = replay_anchor_sha256(anchor)
+            out[key] = input_hashes[anchor]
     files = {}
     results = {}
     for name, (variant, vdd, slew) in points.items():
@@ -1614,13 +1657,21 @@ def write_results(
     )
     lines.append(
         "- Anchor netlists: `sch` = `design/netlist/temp_por_top.spice` "
-        f"(sha256 `{runner.sha256_file(SCHEMATIC)[:12]}…`); `ext` = "
+        f"(sha256 `{evidence['sch_sha256'][:12]}…`); `ext` = "
         "`layout/postlayout/temp_por_top.spice` "
-        f"(sha256 `{runner.sha256_file(EXTRACTED)[:12]}…`), which carries "
+        f"(sha256 `{evidence['ext_sha256'][:12]}…`), which carries "
         "`layout/postlayout/AUDIT.md`'s `temp_por_top` caveats — "
         + netlist_inventory_note(EXTRACTED.read_text())
         + f", {len(parasitics)} nets carrying parasitics."
     )
+    if (evidence["sch_sha256"], evidence["ext_sha256"]) != (
+            runner.sha256_file(SCHEMATIC), runner.sha256_file(EXTRACTED)):
+        lines.append(
+            "- **The anchors are the pre-DR-031 files**, archived under "
+            f"`{ARCHIVED_SCHEMATIC.parent.relative_to(REPO_ROOT).as_posix()}/`. "
+            "The paths above are where they sat when the decks ran. These rows "
+            "do not characterize the current schematic."
+        )
     lines.append(
         f"- `PASS`/`FAIL` is `{band.RESETN_RATIO_KEY} ≤ {rst_bound:g}`, the grid's "
         "own checked discriminator, recomputed from this control's own trace "
