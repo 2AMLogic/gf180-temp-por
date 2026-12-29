@@ -18,7 +18,7 @@
     ],
     "8": {
       "file": "signoff/evidence/characterization-report.json",
-      "content_hash": "sha256:1dcb075cc560d034246f030aab2ec6b8362ca356846ade2b8e6589cb0c559aeb"
+      "content_hash": "sha256:6422cf24a3b72583853ce1ab64e31446fd718cbc4171c4fa9a268b91b3229ccb"
     },
     "1": {
       "file": "signoff/evidence/t1-item-1-design-sources.json",
@@ -34,7 +34,7 @@
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",
-      "content_hash": "sha256:eda83b27ea1f9964ebd90fb6dbb3976a0f121bc893da04e30dc9622e6c6486e1"
+      "content_hash": "sha256:2e8f0502402686ac0bd97972ea111b4e5f1ac3b5860bb25fe24bf5d072cd84ed"
     },
     "7": {
       "file": "layout/reports/temp_por_top/pex.json",
@@ -113,13 +113,6 @@
         ]
       },
       {
-        "file": "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
-        "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
-        "rows": [
-          "temp-accuracy-trimmed"
-        ]
-      },
-      {
         "file": "signoff/evidence/model-run/temp-supply-sensitivity.model-run.json",
         "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
         "rows": [
@@ -158,7 +151,8 @@
         "id": "por-vth-rise"
       },
       {
-        "id": "temp-accuracy-trimmed"
+        "id": "temp-accuracy-trimmed",
+        "gap": "the corner model assumes a per-group trim gain and a half-step allowance that the ladder sweep does not establish for the shipped code-32 strap -- tracked in #910"
       },
       {
         "id": "temp-accuracy-untrimmed"

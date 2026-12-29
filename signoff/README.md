@@ -44,7 +44,7 @@ artifact, and there is no partition boundary to declare.
 | 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:fec5706f…`, the hash items 3, 4 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
 | 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:fec5706f…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below, together with the Nwell tap distance (`DF.13_LV`) measured in the same GDS — passing since [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733).** |
 | 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.12, 136/136 nets, 239/239 devices, 5/5 pins, no mismatch in any category (`mismatch_count: 3` counts three `device.geometry_not_compared` warnings, disclosed below), `body_verification.status: verified`. **A freshness caveat is disclosed below.** |
-| 5 | Full corner verification vs a ratified spec | **`met`** | 6 committed `klt sim` envelopes and two `model-run` envelopes, cited under `evidence."5"` with the rows their own `spec_row` tags name, covering all fourteen rows `spec_rows."5"` declares, with no declared gap. It is a corner verdict on schematic netlists: it says nothing about local mismatch (item 6). **Envelopes and rows are listed in the Item 5 section below.** |
+| 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | 6 committed `klt sim` envelopes and one `model-run` envelope, cited under `evidence."5"` with the rows their own `spec_row` tags name, covering 13 of the fourteen rows `spec_rows."5"` declares; `temp-accuracy-trimmed` is a declared gap ([#910](https://github.com/2AMLogic/gf180-temp-por/issues/910)). **Envelopes, rows and gaps are listed in the Item 5 section below.** |
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. The POR citation grades `met` since the N=1400 re-run ([#416](https://github.com/2AMLogic/gf180-temp-por/issues/416)); the temperature citation fails on yield, so the item stays `unmet` for those two rows. See "Item 6" below. |
 | 7 | Post-layout verification | **`unmet` / `check_failed`** | `layout/reports/temp_por_top/pex.json`, a `klt pex` report (`--measure-command` mode) on `layout/cells/temp_por_top.gds` against `design/netlist/temp_por_top.spice`: four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 13959 `delta[]` rows, **72 errored** (all `por-brownout`: the schematic leg yields no value for the `s1.treassert`, `s1.trel2` and `s1.trel2_last` cards and for every row derived from them, at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`); the cell-level rows `por-reset-pulse` and `por-reset-valid-floor`, and the trim ladder's `rtrim_*` measurements behind the `temp-trim-strategy` definition (DR-036), are covered by two further `klt pex` reports, `layout/reports/por_output_chain/pex.json` (162 corner decks, 1944 `delta[]` rows, 0 errored, status `pass`) and `layout/reports/temp_core/pex.json` (216 corner decks, 4320 rows, 0 errored, status `pass`), each graded `met` when cited alone but **not cited by the manifest**, because `klt signoff` accepts exactly one `klt pex` citation for item 7 (a list grades `invalid_evidence`); the one remaining declared gap (`spec_rows."7"`) is `temp-accuracy-trimmed` (derived, not a `.meas`; [#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). **`body_bias.status` is `biased`** (0 unbiased devices: the well taps are drawn); see the item 7 section below. |
 | 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:1dcb075c…`. **Disclosed exceptions below.** |
@@ -210,7 +210,7 @@ and identify the supporting records and conditions. The other rows document
 operating conditions, design decisions, the pinout check, analytical bounds,
 layout area, and the open TBD for the downstream digital domain's minimum
 operating voltage.
-The `temp-trim-strategy` decision records observed ladder step and range.
+The `temp-trim-strategy` decision records the observed 32→33 step and end-to-end span.
 Their extrema come from the [schematic trim sweep](../sim/temp-core-designer-check/records/20260801-073732-8b7e57f.md).
 Item 5 grades neither quantity.
 
@@ -710,10 +710,10 @@ measurement. All are schematic netlists.
 | `sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/` | 9 × 3 × 3 | `por-reset-pulse` |
 | `sim/por-brownout-slew/records/20261226-202544-db74b2c-envelope/` | 9 × 3 × 3 | `por-brownout` |
 | `sim/por-output-chain-floor/records/20261226-214406-af01374-envelope/` | 9 × 3 × 3 | `por-reset-valid-floor` |
-| `signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json` | 81 | `temp-accuracy-trimmed` |
 | `signoff/evidence/model-run/temp-supply-sensitivity.model-run.json` | 36 process/temperature groups × 3 rails | `temp-supply-sensitivity` |
 
-Both model runs read and hash the same fleet report. The producer requires
+Both model-run files read and hash the same fleet report; only the
+supply-sensitivity one is cited. The producer requires
 one PTAT reading at each of the 108 expected coordinates, including all
 27 trim references. The gate checks each model's source digest and verifies
 the source deck and request against the live testbench, including when the
@@ -728,6 +728,12 @@ For `temp-accuracy-trimmed`, `analyze_derived.derive_trimmed` computes the
 25 °C gain trim for each process and supply. All 81 non-reference errors
 fall inside ±1.5 °C. The range is −0.346…+0.847 °C, with extrema at
 `ff_-40c_3.63v` and `res_ff_125c_3.63v`.
+
+**This model is not cited by item 5, and the row is a declared gap
+([#910](https://github.com/2AMLogic/gf180-temp-por/issues/910)).** It divides
+out each group's own 25 °C gain and adds a half-step of 0.2423 %. Wave 1 straps
+code 32, and the ladder sweep measures only the 32→33 step and the end-to-end
+span, so neither a reachable gain nor the step bound is established.
 
 For `temp-supply-sensitivity`, `analyze_derived.derive_supply_window` uses
 the peak-to-peak PTAT span across 2.97, 3.30 and 3.63 V. All 36 groups meet

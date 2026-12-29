@@ -28,7 +28,7 @@ changes, and the design-intent windows in `tb.json` are unchanged.
 
 - **Ratify an LSB and range tolerance** — would give item 5 a limit to grade,
   but the numbers would be chosen after the measurement. The error the trim
-  exists to reduce is already bounded by `temp-accuracy-trimmed`.
+  exists to reduce has its own ratified limit in `temp-accuracy-trimmed`.
 - **Leave the row `measured` with a declared gap** — keeps a gap that no
   simulation can close.
 
@@ -39,6 +39,11 @@ changes, and the design-intent windows in `tb.json` are unchanged.
   would not fail item 5.
 - `temp-core-designer-check` still measures both and still backs
   `temp-vt-transfer`.
-- `temp-accuracy-trimmed` is unaffected and keeps its own evidence.
+- The `temp-accuracy-trimmed` target is unchanged, but its item 5 coverage is
+  withdrawn and declared as a gap. Review found that its corner model assumes a
+  per-group trim gain and a half-step bound that the ladder sweep does not
+  establish for the shipped code-32 strap
+  ([#910](https://github.com/2AMLogic/gf180-temp-por/issues/910)). Item 5
+  therefore stays `unmet`.
 - A later wave that wants the trim step or range guaranteed must ratify a
   limit in a new record.

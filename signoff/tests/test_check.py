@@ -1192,7 +1192,7 @@ class SimInputFreshnessTest(unittest.TestCase):
         manifest = json.loads(check.MANIFEST.read_bytes())
         entries = [entry for entry in manifest["evidence"]["5"]
                    if entry["file"].startswith("signoff/evidence/model-run/")]
-        self.assertEqual(len(entries), 2)
+        self.assertEqual([entry["rows"] for entry in entries], [["temp-supply-sensitivity"]])
         for entry in entries:
             path = self.root / entry["file"]
             path.parent.mkdir(parents=True, exist_ok=True)
