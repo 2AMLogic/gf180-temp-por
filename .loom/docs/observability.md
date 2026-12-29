@@ -1546,7 +1546,7 @@ transition.
 | `fleet.sync-error` | fleet-sync pass | 3 erroring passes in a row / a clean pass |
 | `daemon.task-dead` (key = task) | `task_liveness`, sampled each minute | loop past its staleness window / beating again or gone |
 | `forge.credential-missing` (critical) | startup credential preflight | no usable GitHub credential / a good start or github-app refresh |
-| `resync.<kind>` (`failure`, `repo-access`, `branch-protection`: key = repo; `network`, `head-query`, `pass-stuck`: key `workspaces`) | workspace resync | its alert threshold (3 in a row) / the repo or host healthy again |
+| `resync.<kind>` (`failure`, `repo-access`, `branch-protection`: key = repo; `network`, `head-query`, `pass-stuck`: key `workspaces`) | workspace resync | its alert threshold (3 in a row; a resync pull request still open at the next attempt, 6 h later) / the repo or host healthy again |
 | `forge.ratelimit-breaker` | rate-limit breaker, sampled each minute | polling held off over 15 minutes / released |
 | `version.pause-failed` (key = version) | pause roll (H7 `pause-failed`) | the failed pause / a start on another version |
 | `version.config-rejected` | pause roll | `pauseRoll.*` tuning rejected / accepted (each roll and each start) |
@@ -1646,6 +1646,7 @@ Guards: `kind_producer.rs` fails when a kind loses its last producer; `kind_expo
 | `eta.stage_occupancy` | observability/stage_occupancy.rs | daemon | logs |  |
 | `eta.stage_entry` | observability/stage_entry_fact.rs | daemon | logs |  |
 | `step.stderr` | sweep_registry/step_spawn/failure_facts.rs | daemon | logs | Bounded (2,000 B), producer-redacted diagnostic stderr tail of a failed step, joined to its `loom.sweep` span (#16734). |
+| `loom.fleet.sync` | fleet_sync/telemetry.rs | daemon | logs | One per fleet-sync pass (#17854) on a host that reads a fleet store: `ok` / `error`, a closed-set reason, whether the store came from the cache, and the store commit read. A host with no `fleet.repo` runs no pass and emits none. |
 
 
 ## 4. The backend: deploy your own Cloudflare Worker
