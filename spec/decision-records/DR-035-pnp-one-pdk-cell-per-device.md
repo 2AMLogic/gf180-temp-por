@@ -166,10 +166,15 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
   `layout/reports/temp_por_top/pex.json` is left as it was, as #518 and
   DR-033 left it, so `signoff/check.py`'s item-7 freshness gate fails until
   the grid is re-run on the batch fleet (#861, which stays open for it).
-- **The net-attribution control is re-run.** Its replay test binds the
-  retained fleet reports to `layout/postlayout/temp_por_top.spice`, so
-  `sim/por-brownout-slew/control/` is measured again on the new extraction.
-  The earlier logs remain in git history.
+- **The net-attribution control is not re-run by this change.** Its results
+  in `sim/por-brownout-slew/control/` describe the previous extraction
+  (`layout/postlayout/temp_por_top.spice` sha256 `289152546834…`), not this
+  one (`22f658c298a2…`). The re-run is owed under #913, so
+  `run_net_attribution.py --report-only` refuses on the live tree until then.
+  The script's closure check is unchanged: the unit tests replay the evidence
+  against a saved copy of the measured netlist (`sim/tests/fixtures/`), and
+  `sim/tests/test_net_attribution_freshness.py` declares the staleness by
+  digest.
 - Post-layout records that depend on a changed extraction or fragment
   describe the previous extraction. They stay valid for the netlists they
   were run on, per `sim/`'s append-only rule, but the netlist is no longer at

@@ -60,6 +60,7 @@ rna = _load_control()
 
 from harness import cliutil, klt_batch, runner  # noqa: E402
 from harness.pdk import PdkNotFound  # noqa: E402
+import net_attribution_inputs  # noqa: E402
 
 
 # --------------------------------------------------------------------------
@@ -564,30 +565,12 @@ class ReportReplayTests(unittest.TestCase):
     """Exercise the publication path against isolated copies of actual fleet artifacts."""
 
     def setUp(self):
+        net_attribution_inputs.isolate(self, rna)
+        self.control = rna.CONTROL_DIR
+        self.logs = self.control / "logs"
+        self.report = rna.results_md()
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
-        root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        # Keep the repository-relative include paths from the saved decks.
-        self.control = root / rna.CONTROL_DIR.relative_to(REPO_ROOT)
-        self.logs = self.control / "logs"
-        self.report = self.control / rna.results_md().name
-        paths = [rna.SCHEMATIC, rna.EXTRACTED, rna.band.FRAGMENT, rna.results_md(),
-                 *rna.NETLIST_DIR.glob("na-*.spice"),
-                 *(rna.CONTROL_DIR / "decks").glob("na-*.spice"),
-                 *rna.log_dir().glob("na-*.log"), *rna.log_dir().glob("klt-na-*")]
-        for src in paths:
-            dst = root / src.relative_to(REPO_ROOT)
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dst)
-
-        # Git history is immutable input. Only working files need copies.
-        def git(*args):
-            return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True)
-        stack.enter_context(mock.patch.object(rna, "_git", git))
-        for key in ("CONTROL_DIR", "SCHEMATIC", "EXTRACTED", "NETLIST_DIR"):
-            stack.enter_context(mock.patch.object(rna, key, root / getattr(rna, key).relative_to(REPO_ROOT)))
-        stack.enter_context(mock.patch.object(rna.band, "FRAGMENT", self.control / "slew_dip.spice"))
-        stack.enter_context(mock.patch.object(rna, "REPO_ROOT", root))
         stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
 
     def assert_refused(self, message):
