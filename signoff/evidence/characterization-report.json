@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "generic",
   "status": "pass",
-  "summary": "Aggregated per-spec-row characterization record for gf180-temp-por: spec/target-spec.md carries 29 anchored spec rows, each with its measured value, binding PVT corner, per-row status tag, and a link to the sim/ evidence record the verdict rests on. Disclosed exceptions that travel with this claim, not omitted from it: (a) the temp-accuracy-untrimmed and temp-accuracy-trimmed rows are recorded measured-and-NOT-MET under DR-029 (Monte Carlo mean +/- 3 sigma -19.23..+19.63 C against a +/-3 C target, ~6.5x over budget) and the target was deliberately not relaxed; (b) rows tagged 'pending #1' are measured and recorded but await the operator's ratification sweep. This envelope asserts that the aggregated characterization artifact required by T1 item 8 exists and is current for the pinned revision of spec/target-spec.md -- it does NOT assert that every spec row passes.",
+  "summary": "The pinned spec/target-spec.md aggregates characterization across 29 anchored rows for gf180-temp-por. The 14 measured or derived rows report schematic simulation or analysis results with their supporting records and conditions. The other rows document operating conditions, design decisions, the pinout check, analytical bounds, layout area, and the minimum downstream digital supply voltage, which is still TBD. The temp-trim-strategy decision cites the schematic ladder sweep for its observed LSB and range. Item 5 grades neither quantity. DR-029 records both temperature accuracy misses. Monte Carlo mean +/- 3 sigma spans -19.23..+19.63 C against the +/-3 C untrimmed target and -7.08..+7.70 C against the +/-1.5 C trimmed target. Both targets stand. Measured layout area exceeds the planning bound. Rows tagged 'pending #1' await operator disposition. Item 8 attests to the presence and currency of this characterization record.",
   "source": "spec/target-spec.md",
   "provenance": {
     "klt_version": null,
@@ -10,7 +10,7 @@
     "pdk": null,
     "deck": null,
     "input": {
-      "content_hash": "sha256:7f6aa8fe1709311846502a42858d090901af6449df17347383f2b46fb3751773"
+      "content_hash": "sha256:1dcb075cc560d034246f030aab2ec6b8362ca356846ade2b8e6589cb0c559aeb"
     }
   }
 }

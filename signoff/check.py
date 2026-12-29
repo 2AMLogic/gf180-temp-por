@@ -1614,7 +1614,7 @@ def projection(report: dict) -> dict:
 
 
 def citation_hashes(report: dict) -> dict:
-    """Every content hash a report cites, keyed by item and field.
+    """The report's evidence pins, keyed by item and citation field.
 
     Kept apart from `projection()` on purpose: new citation *fields* are not
     rot, but a hash the report cites that no longer matches the freshly
@@ -1633,6 +1633,12 @@ def citation_hashes(report: dict) -> dict:
         ):
             if value is not None:
                 out[(*key, field)] = value
+        # The singular citation repeats only the first entry of a list.
+        # Include the length so a missing entry also changes a shared key.
+        citations = item.get("citations") or []
+        out[(*key, "citations.length")] = len(citations)
+        for index, entry in enumerate(citations):
+            out[(*key, f"citations[{index}]")] = (entry.get("file"), entry.get("content_hash"))
     return out
 
 
@@ -1672,7 +1678,7 @@ def check_drift(report: dict) -> bool:
     }
     if want == got and stale:
         fail(
-            f"{REPORT.relative_to(REPO_ROOT)} cites content hashes that differ "
+            f"{REPORT.relative_to(REPO_ROOT)} cites evidence pins that differ "
             "from what the current tree grades to (verdicts unchanged):"
         )
         for key in sorted(stale, key=str):

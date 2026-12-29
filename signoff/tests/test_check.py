@@ -656,6 +656,27 @@ class CitationHashDriftTest(unittest.TestCase):
         ok, _ = self.run_drift(self.report("sha256:aa"), self.report("sha256:aa"))
         self.assertTrue(ok)
 
+    def test_item5_checks_listed_citations_with_unchanged_coverage(self):
+        first = {"file": "por-vth.json", "content_hash": "sha256:aa"}
+        second = {"file": "por-ramp-rate.json", "content_hash": "sha256:bb"}
+        graded = {"items": [{
+            "tier": "T1", "id": 5, "status": "met",
+            "citation": first, "citations": [first, second],
+            "row_coverage": {"row_sources": {"por-ramp-rate": "derived"}},
+        }]}
+        for change, listed in (
+            ("digest", [first, dict(second, content_hash="sha256:cc")]),
+            ("file", [first, dict(second, file="other.json")]),
+            ("missing citation", [first]),
+        ):
+            with self.subTest(change=change):
+                committed = copy.deepcopy(graded)
+                committed["items"][0]["citations"] = listed
+                ok, err = self.run_drift(committed, graded)
+                self.assertFalse(ok)
+                self.assertIn("citations", err)
+                self.assertIn("--regen", err)
+
 
 class Item5CoverageTest(unittest.TestCase):
     def test_missing_declarations_cannot_be_replaced_by_duplicates_or_other_rows(self):
@@ -1525,25 +1546,20 @@ class GraderSelectionTest(unittest.TestCase):
         grader.assert_not_called()
         report.write_text.assert_not_called()
 
-    def test_main_refuses_missing_item5_rows_before_grading_or_writing(self):
+    def test_main_refuses_uncited_missing_item5_row_before_grading_or_writing(self):
         pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
         stub = self.stub(pinned)
-        manifest = json.loads(check.MANIFEST.read_bytes())
-        rows = manifest["spec_rows"]["5"]
-        # A declared gap, dropped: the live manifest need not carry one.
-        rows[-1]["gap"] = "unmeasured"
-        missing = rows[-1]["id"]
-        manifest["spec_rows"]["5"] = rows[:-1]
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "block-manifest.json"
-            path.write_text(json.dumps(manifest))
+        missing = "test-uncited-measurement"
+        with mock.patch.dict(check.inventories.ROW_BASIS, {
+            missing: {"kind": check.inventories.MEASURED},
+        }):
             for flags in ([], ["--regen"]):
                 with self.subTest(flags=flags):
                     regen = mock.Mock(return_value=True)
                     grader = mock.Mock(return_value=({}, False))
                     report = mock.MagicMock()
                     ret, err = self.run_main(
-                        ["--klt", stub, *flags], MANIFEST=path, REPORT=report,
+                        ["--klt", stub, *flags], REPORT=report,
                         regen_anchored_evidence=regen, run_grader=grader,
                     )
                     self.assertEqual(ret, 1)

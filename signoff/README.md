@@ -47,7 +47,7 @@ artifact, and there is no partition boundary to declare.
 | 5 | Full corner verification vs a ratified spec | **`met`** | 6 committed `klt sim` envelopes and two `model-run` envelopes, cited under `evidence."5"` with the rows their own `spec_row` tags name, covering all fourteen rows `spec_rows."5"` declares, with no declared gap. It is a corner verdict on schematic netlists: it says nothing about local mismatch (item 6). **Envelopes and rows are listed in the Item 5 section below.** |
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. The POR citation grades `met` since the N=1400 re-run ([#416](https://github.com/2AMLogic/gf180-temp-por/issues/416)); the temperature citation fails on yield, so the item stays `unmet` for those two rows. See "Item 6" below. |
 | 7 | Post-layout verification | **`unmet` / `check_failed`** | `layout/reports/temp_por_top/pex.json`, a `klt pex` report (`--measure-command` mode) on `layout/cells/temp_por_top.gds` against `design/netlist/temp_por_top.spice`: four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 13959 `delta[]` rows, **72 errored** (all `por-brownout`: the schematic leg yields no value for the `s1.treassert`, `s1.trel2` and `s1.trel2_last` cards and for every row derived from them, at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`); the cell-level rows `por-reset-pulse` and `por-reset-valid-floor`, and the trim ladder's `rtrim_*` measurements behind the `temp-trim-strategy` definition (DR-036), are covered by two further `klt pex` reports, `layout/reports/por_output_chain/pex.json` (162 corner decks, 1944 `delta[]` rows, 0 errored, status `pass`) and `layout/reports/temp_core/pex.json` (216 corner decks, 4320 rows, 0 errored, status `pass`), each graded `met` when cited alone but **not cited by the manifest**, because `klt signoff` accepts exactly one `klt pex` citation for item 7 (a list grades `invalid_evidence`); the one remaining declared gap (`spec_rows."7"`) is `temp-accuracy-trimmed` (derived, not a `.meas`; [#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). **`body_bias.status` is `biased`** (0 unbiased devices: the well taps are drawn); see the item 7 section below. |
-| 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:7f6aa8fe…`. **Disclosed exceptions below.** |
+| 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:1dcb075c…`. **Disclosed exceptions below.** |
 | 9 | Testbenches shipped | **`met`** | `evidence/t1-item-9-testbenches.json`, bound to `evidence/inventory-testbenches.json`: all 29 spec rows classified, every measured row mapped to the committed `testbench/` and `testbench-postlayout/` files of 24 `sim/` experiments (each deck, `tb.json` and script hashed, the one testbench `README.md` listed by path, with the testbench's own PVT settings from its `tb.json`), the cold-start invocations from `sim/harness/README.md`, and the PDK pin from `.github/workflows/ci.yml`. **Binding limits below.** |
 | 10 | Repo hygiene | **`met`** | `evidence/t1-item-10-repo-hygiene.json`, bound to `evidence/inventory-repo-hygiene.json`: `LICENSE` and `spec/target-spec.md`, each hashed, and `README.md` and `.github/workflows/ci.yml`, listed by path, with four stated assertions re-checked on every run. **Binding limits below.** |
 | 11 | Power delivery (structural) | **`met`** | `layout/reports/temp_por_top/erc_supply.json` (a `klt erc` supply-spec run) plus `layout/reports/temp_por_top/lvs.json`, whose `net_correspondence` carries both supplies ([#300](https://github.com/2AMLogic/gf180-temp-por/issues/300), `ties[]` added by [#310](https://github.com/2AMLogic/gf180-temp-por/issues/310)). The report has `erc_finding_count: 0` — zero `erc.supply_short`, zero `erc.unconnected_net`, and zero `erc.missing_tie`, with all four declared `ties[]` entries graded `checked` (none `skipped`/degenerate) — pinned to `sha256:fec5706f…` (the committed GDS) and `sha256:7d95fad8…` (the committed spec). The grader reports all four ties as caller-asserted (`ties_checked_by_assertion`), three of them resting on an asserted well (`ties_checked_by_well_assertion`) — this is provenance, not a weaker bar; see `layout/README.md`'s "Item 11" section. **Produced with the released `klt 0.8.0`** (the layout pin since #400; PR #351's operator ruling had first declined to grade item 11 on an unreleased-build run and moved the report onto the released `klt 0.7.0` — see below), with the spec's own declared coverage disclosed below. |
@@ -203,19 +203,25 @@ ceiling for any of them.
 
 ### Item 8 — what the generic envelope does and does not assert
 
-`evidence/characterization-report.json` asserts that the aggregated,
-current per-spec-row characterization artifact T1 item 8 asks for **exists**
-— `spec/target-spec.md`, 29 anchored rows, each with a measured value, a
-binding PVT corner, a status tag, and a link to the `sim/` record the verdict
-rests on. It does **not** assert that every row passes, and two do not:
+`evidence/characterization-report.json` attests that the pinned
+`spec/target-spec.md` summarizes characterization across 29 anchored rows.
+The 14 measured or derived rows report results from schematic simulations
+and identify the supporting records and conditions. The other rows document
+operating conditions, design decisions, the pinout check, analytical bounds,
+layout area, and the open TBD for the downstream digital domain's minimum
+operating voltage.
+The `temp-trim-strategy` decision records observed ladder step and range.
+Their extrema come from the [schematic trim sweep](../sim/temp-core-designer-check/records/20260801-073732-8b7e57f.md).
+Item 5 grades neither quantity.
+
+The spec also records performance misses and pending decisions.
 
 - `temp-accuracy-untrimmed` / `temp-accuracy-trimmed` are recorded
-  **measured-and-not-met** under
-  [DR-029](../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md)
-  — Monte Carlo mean ±3σ of −19.23…+19.63 °C against a ±3 °C target, roughly
-  6.5× over budget. The target was deliberately **not** relaxed.
-- Rows tagged `pending #1` are measured and recorded but await the operator's
-  ratification sweep.
+  **measured-and-not-met**. Monte Carlo mean ±3σ spans −19.23…+19.63 °C
+  against the ±3 °C untrimmed target and −7.08…+7.70 °C against the ±1.5 °C
+  trimmed target. Both targets stand. [DR-029](../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md)
+- The measured layout area exceeds the planning bound. Rows tagged
+  `pending #1` await operator disposition.
 
 A generic envelope is a hand-written assertion; `klt signoff` reads its
 `status` and nothing else. The one thing that makes it checkable is the
@@ -294,16 +300,15 @@ The audits behind each `pass`:
   to or removed from `layout/cells/` without the summary moving.
   `layout/build_cells.py --check` is named, not re-run (it needs the PDK).
 - **Item 9.** Every spec row (an `<a id>` anchor in `spec/target-spec.md`)
-  must be classified. A row that claims a measurement must name `sim/`
-  experiments that ship a committed `testbench/` — all 14 `measured`/`derived`
-  rows do. Two rows' evidence directories ship no testbench of their own and
-  the inventory says so rather than hiding it: `sim/por-iq/` is a derivation
+  must be classified. All 14 `measured`/`derived` rows name `sim/`
+  experiments that ship a committed `testbench/`. Two evidence directories
+  have separate roles. `sim/por-iq/` is a derivation
   over `temp-accuracy-vt`'s raw logs (`por-iq` and `iq-total` list that
   testbench), and `sim/devchar/` is cited only as an informative physics
-  anchor. Rows that claim no simulated number (conditions, interface
-  decisions, the analytic self-heating bound, `area` from
-  `layout/reports/temp_por_top/stats.json`, and the
-  `[TBD]` `por-digital-min-vdd`) are listed as such, not as measurements.
+  anchor. The remaining rows are listed by their basis, including design
+  decisions such as `temp-trim-strategy`, the analytic self-heating bound,
+  `area` from `layout/reports/temp_por_top/stats.json`, and the
+  `[TBD]` `por-digital-min-vdd`.
   **It does not re-run a testbench or re-derive any measured value**, and it
   does not assert any row passes — the disclosed exceptions under item 8
   still apply. `sim/harness/README.md` is a path-only member: each
@@ -686,8 +691,9 @@ release crossings must agree within 1 ns at every rate and at each of the
 81 corners. For each current row the gate checks the readings against the
 strict µA ceiling in the spec's Target column, including reports produced
 with inclusive limits.
-It also compares item 5's per-citation rows, coverage and declared gaps
-with the committed tier report, even when the overall verdict stays partial.
+It also compares item 5's per-citation rows, coverage, declared gaps and
+each listed evidence file and digest with the committed tier report, even
+when the overall verdict stays the same.
 
 Each simulation envelope is one request over the whole grid, taken with
 `python3 sim/run_corners.py <testbench> --envelope` on the batch backend and
