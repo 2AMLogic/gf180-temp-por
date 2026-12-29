@@ -701,16 +701,16 @@ measurement. All are schematic netlists.
 |---|---|---|
 | `sim/por-vth/records/20261225-132634-9a4235b-envelope/` (the [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388) pilot) | 9 × 3 × 3 | `por-vth-rise`, `por-vth-fall`, `por-hysteresis` |
 | `sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/` | 9 × 3 × 3 | `por-ramp-rate` |
-| `sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/` | 9 × 3 × 4 (the 81 points plus the 25 °C trim-reference plane) | `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-vt-transfer` |
+| `sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/` | 9 × 3 × 4 (the 81 points plus the 25 °C plane) | `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-vt-transfer` |
 | `sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/` | 9 × 3 × 3 | `por-reset-pulse` |
 | `sim/por-brownout-slew/records/20261226-202544-db74b2c-envelope/` | 9 × 3 × 3 | `por-brownout` |
 | `sim/por-output-chain-floor/records/20261226-214406-af01374-envelope/` | 9 × 3 × 3 | `por-reset-valid-floor` |
-| `signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json` | 81 | `temp-accuracy-trimmed` |
+| `signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json` | 108 | `temp-accuracy-trimmed` |
 | `signoff/evidence/model-run/temp-supply-sensitivity.model-run.json` | 36 process/temperature groups × 3 rails | `temp-supply-sensitivity` |
 
 Both model runs read and hash the same fleet report. The producer requires
 one PTAT reading at each of the 108 expected coordinates, including all
-27 trim references. The gate checks each model's source digest and verifies
+27 points at 25 °C. The gate checks each model's source digest and verifies
 the source deck and request against the live testbench, including when the
 fleet report is cited only through a model. These commands reproduce the files.
 
@@ -719,10 +719,10 @@ python3 sim/temp-accuracy-vt/build_trimmed_model_run.py 20261226-083410-8dd4e76 
 python3 sim/temp-accuracy-vt/build_trimmed_model_run.py 20261226-083410-8dd4e76 --row temp-supply-sensitivity --write
 ```
 
-For `temp-accuracy-trimmed`, `analyze_derived.derive_trimmed` computes the
-25 °C gain trim for each process and supply. All 81 non-reference errors
-fall inside ±1.5 °C. The range is −0.346…+0.847 °C, with extrema at
-`ff_-40c_3.63v` and `res_ff_125c_3.63v`.
+For `temp-accuracy-trimmed`, `analyze_derived.derive_trimmed` grades the
+shipped code-32 strap, `V(PTAT)/K0 - T`, at all 108 points (DR-037). All
+fall inside ±1.5 °C. The range is −0.335…+0.099 °C, with extrema at
+`ff_25c_2.97v` and `bjt_ss_125c_3.63v`.
 
 For `temp-supply-sensitivity`, `analyze_derived.derive_supply_window` uses
 the peak-to-peak PTAT span across 2.97, 3.30 and 3.63 V. All 36 groups meet
