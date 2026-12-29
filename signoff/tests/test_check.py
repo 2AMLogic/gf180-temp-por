@@ -1632,6 +1632,41 @@ class GraderSelectionTest(unittest.TestCase):
         self.assertEqual(self.launches(stub), 1)
 
 
+class CharacterizationProsePinTest(unittest.TestCase):
+    def test_item8_quotes_the_current_spec_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            spec = root / "spec/target-spec.md"
+            readme = root / "signoff/README.md"
+            spec.parent.mkdir()
+            readme.parent.mkdir()
+            spec.write_text("first revision\n")
+            previous = check.sha256_file(spec)
+            spec.write_text("second revision\n")
+            current = check.sha256_file(spec)
+            prefix_length = len("sha256:") + 8
+
+            for quote, expected in (
+                (current, True),
+                (current[:prefix_length] + "…", True),
+                (previous[:prefix_length] + "…", False),
+                (current[:prefix_length], False),
+                ("", False),
+            ):
+                with self.subTest(quote=quote):
+                    # A correct digest elsewhere cannot satisfy the item 8 row.
+                    readme.write_text(
+                        f"| 8 | Characterization report | `{quote}` |\n\n"
+                        f"| 8 | Other table | `{current}` |\n"
+                    )
+                    with contextlib.redirect_stderr(io.StringIO()) as err:
+                        ok = check.check_characterization_prose_pin(root)
+                    self.assertEqual(ok, expected, err.getvalue())
+                    if not expected:
+                        self.assertIn("item 8", err.getvalue())
+                        self.assertIn(current, err.getvalue())
+
+
 class ProseCountTest(unittest.TestCase):
     """No document restates the graded T1 verdict as a hand-written aggregate."""
 

@@ -21,6 +21,7 @@ committed evidence and verdict against the current tree (see signoff/README.md, 
    envelope's own recorded hash* -- it never opens the underlying artifact,
    so two hand-written hashes agreeing with each other proves nothing. This
    re-hashes the file the envelope's `source` names and requires it to match.
+   The item 8 disclosure in signoff/README.md must also quote the spec's hash.
 2. **Committed DRC/LVS reports still describe the committed GDS.** Delegated
    to `layout/lvs_reference.py --check-gds-hash`, which already does exactly
    this. `klt signoff` verifies the GDS hash only for the reports the
@@ -245,6 +246,34 @@ def check_generic_envelopes() -> bool:
             continue
         print(f"ok   {rel}: pinned hash matches {source}")
     return ok
+
+
+def check_characterization_prose_pin(root: Path = REPO_ROOT) -> bool:
+    """Check the spec digest quoted in the signoff table's item 8 row."""
+    try:
+        actual = sha256_file(root / "spec/target-spec.md")
+        readme = (root / "signoff/README.md").read_text()
+    except OSError as exc:
+        fail(f"cannot verify the item 8 characterization pin: {exc}")
+        return False
+
+    rows = re.findall(
+        r"^[ \t]*\|[ \t]*8[ \t]*\|[ \t]*Characterization report[ \t]*\|.*",
+        readme, re.MULTILINE,
+    )
+    if len(rows) != 1:
+        fail(f"signoff/README.md: expected one item 8 row, found {len(rows)}")
+        return False
+    pins = re.findall(r"sha256:[^\s`|]*", rows[0])
+    if len(pins) == 1:
+        pin = pins[0]
+        if pin == actual or (
+            re.fullmatch(r"sha256:[0-9a-f]{8,63}(?:…|\.\.\.)", pin)
+            and actual.startswith(pin.rstrip(".…"))
+        ):
+            return True
+    fail(f"signoff/README.md: item 8 quotes {pins}, but spec/target-spec.md hashes to {actual}")
+    return False
 
 
 def check_committed_report_hashes() -> bool:
@@ -1793,6 +1822,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     ok = check_generic_envelopes()
+    ok = check_characterization_prose_pin() and ok
     ok = check_anchored_evidence() and ok
     ok = check_committed_report_hashes() and ok
     ok = check_erc_supply_freshness() and ok

@@ -26,9 +26,15 @@ changes, and the design-intent windows in `tb.json` are unchanged.
 
 ## Alternatives considered
 
-- **Ratify an LSB and range tolerance** — would give item 5 a limit to grade,
-  but the numbers would be chosen after the measurement. The error the trim
-  exists to reduce has its own ratified limit in `temp-accuracy-trimmed`.
+- **Allocate a trim range and quantisation budget.** The wave-1 mask fixes
+  code 32 for every die. A bound on all 63 selectable steps would matter for
+  a per-die code selection scheme. For this strap, the performance criterion
+  is the temperature error computed from the PTAT pin at the shipped setting,
+  with a ±1.5 °C [3σ] stretch. Range and step size alone cannot establish that error.
+  The proposed GF180 redesign already sizes the ladder against its error
+  budget. It trades range for a finer step (about ±3.9 % range and 0.12 % of
+  `R2` per LSB) and calls for checking the revised trim-code distribution.
+  Those values apply to the revised ladder. [DR-031 §4](DR-031-temp-core-chopped-amplifier-and-gain-fix.md#4-trim-ladder-re-balance)
 - **Leave the row `measured` with a declared gap** — keeps a gap that no
   simulation can close.
 
