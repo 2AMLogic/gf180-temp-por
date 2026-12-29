@@ -2,6 +2,21 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-29
+
+- **PR #407**: feat(pex): klt pex evidence for the temp_core and por_output_chain cells
+- **PR #406**: docs(por-brownout): root-cause the schematic leg's missing re-assert at 8 corners
+- **PR #404**: feat(pex): klt pex evidence for brownout, ramp-rate and temp-accuracy-vt
+- **Issue #405** (closed): Investigate por-brownout post-layout errors: schematic leg yields no reset re-assert at low-supply dips
+- **Issue #393** (closed): T1 item 7: klt pex coverage for cell-level post-layout benches (temp_core, por_output_chain)
+- **Issue #391** (closed): T1 item 7: extend the klt pex report to the remaining post-layout benches
+
+### 2026-10-28
+
+- **PR #403**: fix(pex): stage three more temp_por_top experiments and harden the PEX driver
+- **PR #402**: fix(signoff): refresh stale item-10 hash, fail on stale citation hashes, correct README verdict
+- **Issue #401** (closed): T1 grading: refresh tier-report.json (item 10 cites a superseded inventory hash) and correct README's 8/11 verdict
+
 ### 2026-10-27
 
 - **PR #399**: ci: quote manifest-check step name so ci.yml parses
