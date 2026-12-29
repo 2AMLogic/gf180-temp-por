@@ -103,6 +103,9 @@ In progress today. Each is held on a named run or receipt, not on design work.
   extraction at `ss`/−40 °C. #324 no longer waits on this. Still stale:
   `run_por_edge_check.py` (#232) carries 2026-08-11 rows and baselines from
   the dangling-leg rows and has no batch path.
+  The CO.6a
+  layout change (#865) has since regenerated the extraction, so those rows
+  describe the preceding one until the control is re-run (#913).
   [Decision on #321](https://github.com/2AMLogic/gf180-temp-por/issues/321#issuecomment-6054107056)
 - **Dwell sweep (#324).** Done: the shipped 372-deck sweep ran on the batch
   fleet against the current extraction and `dwell_results.md` is regenerated
