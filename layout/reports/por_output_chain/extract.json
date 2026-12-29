@@ -1045,13 +1045,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.053,
+      "device_extraction": 0.064,
       "diagnostics": 0.0,
-      "netlist_write": 0.001,
-      "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.001
+      "netlist_write": 0.019,
+      "netlist_hash": 0.037,
+      "netlist_normalized_hash": 0.003
     },
-    "total_seconds": 0.19,
-    "unattributed_seconds": 0.134
+    "total_seconds": 0.328,
+    "unattributed_seconds": 0.203
   }
 }

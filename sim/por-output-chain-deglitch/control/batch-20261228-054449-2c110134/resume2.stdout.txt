@@ -1,0 +1,7 @@
+ledgers ['full.events.jsonl', 'resume.events.jsonl']: 270 accepted, 54 still refused
+capacity wait: 1800 s
+resubmitting 54 refused Part A decks ...
+Part A replayed from retained evidence: 324 decks accepted
+  slowest crossing at the stress bias: 23.110 us -> T_dip,min(new) = 30 us
+Part B: 48 decks (finite-width ladder) ...
+wrote /home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-324/sim/por-output-chain-deglitch/control/dwell_results.md

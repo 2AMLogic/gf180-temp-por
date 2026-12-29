@@ -4,7 +4,7 @@
   "evidence": {
     "3": {
       "file": "layout/reports/temp_por_top/drc.json",
-      "content_hash": "sha256:bfb6fb5d253f9676be5e429d586e044cc5034a00c1d55e4e61ea352d16d6a13b"
+      "content_hash": "sha256:2cb79592be1a87e47e9ed99cb340d07fbb1cfd991ecff3cb70e083274a848457"
     },
     "4": {
       "file": "layout/reports/temp_por_top/lvs.json"
@@ -12,13 +12,13 @@
     "11": [
       {
         "file": "layout/reports/temp_por_top/erc_supply.json",
-        "content_hash": "sha256:bfb6fb5d253f9676be5e429d586e044cc5034a00c1d55e4e61ea352d16d6a13b"
+        "content_hash": "sha256:2cb79592be1a87e47e9ed99cb340d07fbb1cfd991ecff3cb70e083274a848457"
       },
       "layout/reports/temp_por_top/lvs.json"
     ],
     "8": {
       "file": "signoff/evidence/characterization-report.json",
-      "content_hash": "sha256:14a33fbb7f01ba9a433441ca9baec16bcc3ddf8789fda5a1ba92d82593009e6f"
+      "content_hash": "sha256:efc2413c5551cbbb6db342ed216503b2779798fda832d5e830fd4e8f1e3b043d"
     },
     "1": {
       "file": "signoff/evidence/t1-item-1-design-sources.json",
@@ -26,19 +26,19 @@
     },
     "2": {
       "file": "signoff/evidence/t1-item-2-layout.json",
-      "content_hash": "sha256:bfb6fb5d253f9676be5e429d586e044cc5034a00c1d55e4e61ea352d16d6a13b"
+      "content_hash": "sha256:2cb79592be1a87e47e9ed99cb340d07fbb1cfd991ecff3cb70e083274a848457"
     },
     "9": {
       "file": "signoff/evidence/t1-item-9-testbenches.json",
-      "content_hash": "sha256:8b8ff7a98e82f6af53a6b15e3ca3bbd4869108a1a74bccde288cd3d6e4aca2c4"
+      "content_hash": "sha256:5d9f8c6543e409925297e01ec85e44a1ee1cbf40752d45cd42f6ddfcf089d018"
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",
-      "content_hash": "sha256:dac3ff3b6d3b3b4490b9b0f735337a174e23ec8f44ba0f2b9021a8e72ba87843"
+      "content_hash": "sha256:007227fb0a6766f028c7f76aa523c5b7731a14cdcbb96761a2716c5e1a0f1be9"
     },
     "7": {
       "file": "layout/reports/temp_por_top/pex.json",
-      "content_hash": "sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9"
+      "content_hash": "sha256:7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a"
     },
     "6": [
       {
@@ -56,69 +56,125 @@
           "por-hysteresis"
         ]
       }
+    ],
+    "5": [
+      {
+        "file": "sim/por-vth/records/20261225-132634-9a4235b-envelope/report.json",
+        "content_hash": "sha256:5be46944dcf00951766a5554a3cf475ea207d344596bda21e67be99c9439966e",
+        "request_content_hash": "sha256:69aa8956823139a37beabb2332ab92f3b4470ebe5bce2ebee011ec9cdff24e4a",
+        "rows": [
+          "por-hysteresis",
+          "por-vth-fall",
+          "por-vth-rise"
+        ]
+      },
+      {
+        "file": "sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/report.json",
+        "content_hash": "sha256:bdeb98b40daa2d58404123f3db36b25e70c882bc55927edb0223ce44b1b7d22c",
+        "request_content_hash": "sha256:5351d581e9d9673c2acd62bbd9d6cc157ea68d85ffeafce40f47e091b89a0f83",
+        "rows": [
+          "por-ramp-rate"
+        ]
+      },
+      {
+        "file": "sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/report.json",
+        "content_hash": "sha256:8e77d5723c963332cb51336cd159c6151203a881a9896705bdcf0872489f8dce",
+        "request_content_hash": "sha256:b91aca37f60885978c7c9d25e25ba767c5ec1e0792492fb62c47f9e77f9ccca5",
+        "rows": [
+          "por-reset-pulse"
+        ]
+      },
+      {
+        "file": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
+        "content_hash": "sha256:aadcc69857396c3e82bf6833e1b5a9daaaee41c253057ba58c68aff54b858e91",
+        "request_content_hash": "sha256:5bafe7380d449aced51aa1f3eabdac969274cbd0bcd022b9f943ad3ff0e54552",
+        "rows": [
+          "iq-total",
+          "por-iq",
+          "temp-accuracy-untrimmed",
+          "temp-iq",
+          "temp-vt-transfer"
+        ]
+      },
+      {
+        "file": "sim/por-brownout-slew/records/20261226-202544-db74b2c-envelope/report.json",
+        "content_hash": "sha256:605073218ae288e01e21804a2c109015241700b01375e5ff40cf8c800b9d0d73",
+        "request_content_hash": "sha256:0961262de24a408226ba7b5aaf84c09daac4dc285ea07faf1453f7ff6e5a68ee",
+        "rows": [
+          "por-brownout"
+        ]
+      },
+      {
+        "file": "sim/por-output-chain-floor/records/20261226-214406-af01374-envelope/report.json",
+        "content_hash": "sha256:18a4bebb022f443f1a5185984a26b476da1cee3b377d4bc6acb66bf63b28d521",
+        "request_content_hash": "sha256:fb20c5c72197e7a7030227ff00f1d4c5bb3523ea3f4747f06ad882a69bb476b8",
+        "rows": [
+          "por-reset-valid-floor"
+        ]
+      },
+      {
+        "file": "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
+        "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
+        "rows": [
+          "temp-accuracy-trimmed"
+        ]
+      },
+      {
+        "file": "signoff/evidence/model-run/temp-supply-sensitivity.model-run.json",
+        "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
+        "rows": [
+          "temp-supply-sensitivity"
+        ]
+      }
     ]
   },
   "spec_rows": {
     "5": [
       {
-        "id": "iq-total",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "iq-total"
       },
       {
-        "id": "por-brownout",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "por-brownout"
       },
       {
-        "id": "por-hysteresis",
-        "gap": "no klt sim envelope yet; the por-vth pilot that will cover this row is #388"
+        "id": "por-hysteresis"
       },
       {
-        "id": "por-iq",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "por-iq"
       },
       {
-        "id": "por-ramp-rate",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "por-ramp-rate"
       },
       {
-        "id": "por-reset-pulse",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "por-reset-pulse"
       },
       {
-        "id": "por-reset-valid-floor",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "por-reset-valid-floor"
       },
       {
-        "id": "por-vth-fall",
-        "gap": "no klt sim envelope yet; the por-vth pilot that will cover this row is #388"
+        "id": "por-vth-fall"
       },
       {
-        "id": "por-vth-rise",
-        "gap": "no klt sim envelope yet; the por-vth pilot that will cover this row is #388"
+        "id": "por-vth-rise"
       },
       {
-        "id": "temp-accuracy-trimmed",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "temp-accuracy-trimmed"
       },
       {
-        "id": "temp-accuracy-untrimmed",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "temp-accuracy-untrimmed"
       },
       {
-        "id": "temp-iq",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "temp-iq"
       },
       {
-        "id": "temp-supply-sensitivity",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "temp-supply-sensitivity"
       },
       {
         "id": "temp-trim-strategy",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "gap": "no klt sim envelope: the row states a trim mechanism and its measured LSB and range but no pass/fail limit, and sim/temp-core-designer-check/'s rtrim_lsb_pct / rtrim_range_pct bounds are design-intent windows rather than a ratified target, so there is no limit for an envelope to grade -- tracked in #879"
       },
       {
-        "id": "temp-vt-transfer",
-        "gap": "no klt sim envelope yet; the envelope for this row is planned in #389"
+        "id": "temp-vt-transfer"
       }
     ],
     "6": [

@@ -4061,10 +4061,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:0e9a781cbde2e922ac1c13413a2da637b5432f20c753ece777f5f3c32f898676",
+      "content_hash": "sha256:b1e8ebab297a364c6e2bf6dd10cd9dafcb0adc37611e27d88e6c09bc58fa0fa6",
       "role": "layout"
     },
-    "gds_sha256": "0e9a781cbde2e922ac1c13413a2da637b5432f20c753ece777f5f3c32f898676"
+    "gds_sha256": "b1e8ebab297a364c6e2bf6dd10cd9dafcb0adc37611e27d88e6c09bc58fa0fa6"
   },
   "parasitics": null,
   "spef_path": null,
@@ -4076,14 +4076,14 @@
   },
   "timing": {
     "stages": {
-      "read_layout": 0.001,
-      "device_extraction": 0.363,
+      "read_layout": 0.003,
+      "device_extraction": 0.426,
       "diagnostics": 0.0,
-      "netlist_write": 0.006,
-      "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.013
+      "netlist_write": 0.062,
+      "netlist_hash": 0.001,
+      "netlist_normalized_hash": 0.017
     },
-    "total_seconds": 0.55,
-    "unattributed_seconds": 0.167
+    "total_seconds": 0.715,
+    "unattributed_seconds": 0.208
   }
 }

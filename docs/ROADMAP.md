@@ -33,7 +33,7 @@ of this file (2026-11-16).
 | 4 | LVS clean | met | `layout/reports/temp_por_top/lvs.json`, `status: match`; three `device.geometry_not_compared` warnings disclosed in `signoff/README.md` |
 | 5 | Corner verification | unmet, `partial_coverage` | 81-point records exist as Markdown only; 15 rows are declared gaps with no `klt sim` envelope (#383, #388, #389) |
 | 6 | Monte Carlo | unmet, `check_failed` | both `klt yield` reports fail: temperature rows miss yield (#415), POR rows under-sampled at N=500 (#416); no negative control (#417) |
-| 7 | Post-layout | unmet, `check_failed` | `klt pex` report has 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
+| 7 | Post-layout | unmet, `check_failed` | The last PEX run (`7e5ca12d…`, #869) predates #855's GDS (`2cb79592…`), so it is stale; it has the same 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
 | 8 | Characterization report | met | `spec/target-spec.md`, 29 rows; two temperature rows recorded not met (DR-029) |
 | 9 | Testbenches shipped | met | 24 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
@@ -55,6 +55,10 @@ of this file (2026-11-16).
   `.meas`-derived and two-solve decks (#768), conditional control blocks
   (#766) and packed control decks (#810), and the post-layout records were
   re-run on the compacted extraction (#761, #791, #794, #777).
+- PR #826 closed #336. The shipped 372-deck batch sweep reproduced the
+  input-identical local schematic baseline on both bias arms across all 81
+  PVT points, including the ladder classifications and the 30 µs bound.
+  [Run and comparison](../sim/por-output-chain-deglitch/control/batch-20261221-214121-fa5f1455/README.md)
 - `README.md` §Status still calls the project "early-stage"; it is accurate
   that there is no silicon and no tapeout-ready sign-off.
 
@@ -62,28 +66,14 @@ of this file (2026-11-16).
 
 In progress today. Each is held on a named run or receipt, not on design work.
 
-1. **#336, batch verification of the dwell control (`loom:very-important`).**
-   The shipped smoke passed all 20 decks with the client/runner version
-   check enforced. The full run hit the fleet capacity limit after 131 of
-   372 decks. Both schematic bias arms agreed with the local record at the
-   points reached (81/81 stress, 50/81 nominal). The full run reached no
-   ladder decks.
-   [PR #813 run verdict](../sim/por-output-chain-deglitch/control/batch-20261221-113654-0b127766/README.md#verdict)
-
-   To close #336, finish the shipped 372-deck command after a successful
-   smoke and verify its artifacts against the broker. Across the full PVT
-   grid, both schematic bias arms must reproduce the input-identical local
-   baseline within the predeclared tolerances. Check crossings, absent
-   measurements, ladder classifications and derived bounds. Post-layout
-   equivalence remains open until #324 supplies a matching baseline.
-   Completing #336 gates #331, #388, #389 and #417.
-2. **#551, re-run the `temp_por_top` PEX grid on the committed GDS.** PR #807
-   carries the regenerated report and an input-freshness guard for item 7;
-   item 7 stays unmet under it, with the same eight `por-brownout` corners
-   errored. The batch receipts were recovered from the job store
-   ([receipt](../layout/reports/temp_por_top/pex-receipts.md), #808); the PR
-   awaits review.
-3. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
+1. **Re-run the `temp_por_top` PEX grid when the layout redraws are combined.**
+   PR #893 records the fleet measurements of the #864 resistor redraw
+   (`7e5ca12d…`) for #869.
+   #855's `MT.1` corner fills also
+   moved the GDS (`2cb79592…`) and need the same rerun.
+   #861 tracks the separate #862 redraw. Whichever lands second needs a
+   measurement of the combined GDS. [Fleet receipts](../layout/reports/temp_por_top/pex-receipts.md)
+2. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
    full-grid PVT records for the revised (two-pole filter) schematic:
    designer check, startup, loop stability and top-level reset release.
 
@@ -91,26 +81,43 @@ In progress today. Each is held on a named run or receipt, not on design work.
 
 - **Item 5 chain: #388 pilot on `por-vth`, then #389, then #383.** Done when
   every expressible row has a committed, passing `klt sim` envelope cited in
-  `signoff/block-manifest.json`. Needs #336.
+  `signoff/block-manifest.json`.
 - **Temperature accuracy: #453 after #452.** Done when `klt yield` regrades
   `temp-accuracy-mc` on the revised schematic; if a row still fails it goes
   to the operator on #415, not to a relaxed row.
-- **POR yield at N ≥ 1365 (#416).** PR #675 measures both thresholds in one
-  transient. A reviewer with the `batch-runner-submit` profile can run its
-  15-sample probe now. Record rise, fall and hysteresis for three samples
-  at each of five binding points before
-  the yield campaign ([#685](https://github.com/2AMLogic/gf180-temp-por/issues/685)).
-  The campaign produces a new `por-threshold-mc` record and yield report.
+- **POR yield at N ≥ 1365 (#416).** Done: the 15-sample fleet probe
+  ([#685](https://github.com/2AMLogic/gf180-temp-por/issues/685)) returned rise,
+  fall and hysteresis at every binding point, and the N=1400 schematic
+  campaign is recorded as `por-threshold-mc` `20261228-190838-71e6e28`
+  (7000/7000 draws usable, no sample outside a ratified window). The cited
+  `klt yield` report grades every POR measurement's sample size `sufficient`.
+  Item 6 stays open on the temperature rows (#415); the post-layout POR
+  campaign still runs N=500 and belongs to item 7.
 - **Negative control (#417).** Done when sampled known-bad variants make
-  `klt yield` report `detected`. Needs #336.
-- **Net attribution (#321).** An attended session on the AWS build box can
-  run the existing 60-deck script against the current extraction and report
-  whether the net ranking changes. #331 tracks the shared batch mechanism
-  separately. [Decision on #321](https://github.com/2AMLogic/gf180-temp-por/issues/321#issuecomment-6054107056)
-- **Dwell sweep (#324, #508).** After the #321 refresh, #324 regenerates
-  the post-layout baseline on the current extraction. For #508, the
-  provenance code can be written now. Regenerating `dwell_results.md` with
-  its `- git:` line needs the working fleet run tracked by #336.
+  `klt yield` report `detected`.
+- **Net attribution (#321).** Done: the 60-deck control ran on the batch
+  fleet from a dispatch worker through #331's path, and
+  `net_attribution_results.md` carries the star-model rows, a generated
+  comparison with the dangling-leg rows they replace, and the execution
+  record. The per-net ranking did not move (`all` still gives back 1/3 at
+  3.4 mV/µs); the 2.5 mV/µs rung is no longer a failure point of the
+  extraction at `ss`/−40 °C. #324 no longer waits on this. Still stale:
+  `run_por_edge_check.py` (#232) carries 2026-08-11 rows and baselines from
+  the dangling-leg rows and has no batch path.
+  [Decision on #321](https://github.com/2AMLogic/gf180-temp-por/issues/321#issuecomment-6054107056)
+- **Dwell sweep (#324).** Done: the shipped 372-deck sweep ran on the batch
+  fleet against the current extraction and `dwell_results.md` is regenerated
+  with its `- git:` line (post-layout stress crossing 19.90 µs slowest at
+  `ss`/−40 °C/2.97 V, 5.67 µs fastest; the schematic's 23.110 µs still pins
+  30 µs and no point fails to trip). The post-layout deglitch record is
+  re-minted from the corrected manifest and agrees with the control at the
+  binding point. Both benches ran on the batch fleet. Local-versus-batch
+  post-layout equivalence still needs a local ngspice run with the same
+  extraction and deck inputs. The provenance work in #508 can proceed.
+  The new record passes 79/81 points. The 1 µs chatter check
+  `pgdg_min_during_chatter` fails at `ff`/125 °C on the 2.97 V and 3.30 V
+  rails (#904). The post-layout `por-output-chain-pulse` and `-floor` grids
+  still have no record on this extraction.
 
 ## Later
 
@@ -137,10 +144,12 @@ Direction, each with the question to answer first.
   question can be put?
 - **DRC coverage.** The curated deck skips 32 rules and does not model 97
   upstream rule ids (`signoff/README.md`, item 3). The PDK's own deck was run
-  for #845 and **does not pass the block**. The
-  [native DRC triage](../layout/native-drc-triage.md) tracks the current totals,
-  the remaining defects and the gaps shared by both decks. Whether item 3
-  should cite the native report once those defects are fixed is open.
+  for #845 and **does not pass the block**: 8 rules show real defects (13 did
+  until #851 cleared the four `PRES` rules and #855 cleared `MT.1`;
+  #849-#856 cover the rest, the high-sheet resistors first), 8 are die-level density and 2 are deck
+  artifacts. Of the 97 and 32, only `MSLOT.6` is checked by neither
+  deck ([triage](../layout/native-drc-triage.md)). Open: should item 3 cite
+  the native report once those are fixed?
 - **5.0 V rail.** `docs/chipalooza/challenge-3-proposal.md` marks its rows
   not yet characterized at 5.0 V; DR-001 fixes the 3.3 V flavor.
 - **Beyond T1.** The grader reports later tiers as `tier_not_supported`, and
@@ -148,10 +157,6 @@ Direction, each with the question to answer first.
 
 ## Blocked and waiting
 
-- **Batch backend capacity** (#336): the full dwell command was refused with
-  131 of 372 decks run. Everything under item 5 and #417 waits behind it.
-- **PR #807** (#551): awaiting review with the recovered batch receipts
-  (#808).
 - **PR #675** (#416): needs the probe in #685 run on a host that can submit
   to the batch backend, or a ruling that it may proceed without; it also
   conflicts with `main`.
@@ -160,8 +165,8 @@ Direction, each with the question to answer first.
 - **#338:** audit-host Python/klt capability; blocked until its runtime owner
   is identified.
 
-`WORK_PLAN.md` lists no Ready issue at this anchor. The #685 probe and the
-attended #321 refresh can proceed on their respective hosts.
+`WORK_PLAN.md` lists no Ready issue at this anchor. The #685 probe can
+proceed on its host; the #321 refresh ran on the fleet.
 
 ## Not planned
 
@@ -173,7 +178,7 @@ attended #321 refresh can proceed on their respective hosts.
 
 ## Open direction questions
 
-1. Item 7's errored rows have no open issue: the `por-brownout` schematic leg never re-asserts at eight corners, and PR #807 reproduces it on the committed GDS. Should those measurements stay in the cited `klt pex` report (item 7 then stays unmet), or does a decision record remove or re-scope them?
+1. The `por-brownout` schematic leg never re-asserts at eight corners. PR #807 recorded those errors on the previous GDS, and the #869 run in PR #893 reproduced them on the resistor redraw. Should those measurements stay in the cited `klt pex` report (keeping item 7 unmet), or does a decision record change their scope?
 2. What phase and gain margin must `temp_core` hold? #459 cannot set a failing limit until a decision record states one.
 3. After DR-033, is the 0.05 mm² planning bound still a target to work toward (cell-level density, device sizing), or is "recorded not met" the wave-1 disposition and area work stops here?
 4. Is 5.0 V operation required of this block, given DR-001 fixes the 3.3 V flavor and the Chipalooza proposal leaves its 5.0 V column uncharacterized?

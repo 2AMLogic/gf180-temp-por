@@ -59,6 +59,7 @@
     },
     "iq_ua": {
       "max": 20.0,
+      "exclusive_max": true,
       "description": "spec/target-spec.md#temp-iq (<20 uA). Conservative against the row as written: target-spec.md §5 rule 1 charges shared-bias-core current that must be live before POR to #por-iq, but this number includes the whole 0.5 uA IBIAS reference pushed into the pin"
     },
     "iq_dis_ua": {

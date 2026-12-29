@@ -140,7 +140,7 @@ marked *bench* use a testbench threshold. The spec requirements are in the
 | `temp-vt-transfer` | *Bench* CTAT window, 0.4–0.85 V | 0.46269…0.78359 V | 0.46269…0.78359 V | +62.69 → +62.69 mV |
 | `temp-vt-transfer` | Both outputs must stay between 0.2 V and VDD − 0.2 V. `vout_margin_v` is the minimum distance to either limit across the two pads (`bjt_ff_125c_2.97v`) | 0.262686 V | 0.262688 V | +262.686 → +262.688 mV |
 | `temp-accuracy-untrimmed` | `terr_untrim_c`, systematic contribution to ±3 °C | −0.5078…−0.1031 °C | −0.5057…−0.1011 °C | +2.4922 → +2.4943 °C |
-| `temp-accuracy-trimmed` | After 25 °C gain trim, systematic error plus half-LSB quantisation against ±1.5 °C (`res_ff_125c_3.63v`) | −0.3642…+0.7699 °C | −0.3642…+0.7677 °C | +0.7301 → +0.7323 °C |
+| `temp-accuracy-trimmed` | Shipped code-32 strap error, `terr_untrim_c`, systematic contribution to ±1.5 °C (`ff_27c_2.97v`; DR-037) | −0.5078…−0.1031 °C | −0.5057…−0.1011 °C | +0.9922 → +0.9943 °C |
 | `temp-supply-sensitivity` | Peak-to-peak over 2.97–3.63 V at fixed process and temperature, ≤0.33 °C (0.5 °C/V over 0.66 V) | 0.126020 °C | 0.125788 °C | +0.2040 → +0.2042 °C at `res_ss`, 125 °C |
 | `temp-supply-sensitivity` | *Bench* `terr_supply_c` at each rail relative to a 3.30 V reference DUT, ±0.33 °C | −0.0914…+0.0357 °C | −0.0914…+0.0360 °C | +0.2386 → +0.2386 °C |
 | `temp-iq` | Incremental `temp_iq_ua` <20 µA (`ff_125c_3.63v`) | 15.7266 µA | 15.7263 µA | +4.2734 → +4.2737 µA |
@@ -173,9 +173,10 @@ crossing was measured. At −40 °C they comprise every corner except
 `terr_untrim_c` across the three rails in each of 36 process/temperature
 groups. For trim, recover V(PTAT) from the higher-precision error column
 using the deck equation `V(PTAT) = (T_K + terr_untrim_c) × K₀`, with K₀ = 0.004308842 V/K.
-The existing `derive_trimmed` reduction uses each process/supply group's own
-25 °C anchor and adds half an LSB in the worse direction. All 81 non-anchor
-points fit the deterministic trim budget on both extractions. Local mismatch
+The `derive_trimmed` reduction grades the shipped code-32 strap,
+`V(PTAT)/K₀ − T_K`, which is `terr_untrim_c` itself
+([DR-037](../spec/decision-records/DR-037-temp-trim-row-graded-on-shipped-strap.md)),
+so every point of both extractions is within the trimmed ±1.5 °C. Local mismatch
 is covered separately by DR-029. The POR current check in the records still
 uses the withdrawn 1.0 µA ceiling and reports 54 misses on the release grid
 and 75 on the temperature grid. [Temperature reduction](../sim/temp-accuracy-vt/analyze_derived.py) · [DR-029](../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md)
@@ -584,11 +585,21 @@ at 3.40 mV/µs the extraction takes min `V_sg` from −116.1 mV to **−297.5 mV
 DR-011's *no decision* mode rather than a late one. Below the bound both arms
 pass and the extraction costs a roughly constant −140 to −180 µs of dip-window
 margin, with `POR_RAW` asserting ~68 µs → ~145 µs after the dip starts. Which
-nets' parasitics carry that is **not** established: `PG`'s own extracted
-`R_6`/`C_6` pair is 5.08 kΩ and 68.1 fF against DR-011's ≈1.25 pF estimate for
-that node, ~5 %, so a single-net explanation does not close a 28 % boundary
-shift and a per-net attribution is left to
-[#214](https://github.com/2AMLogic/gf180-temp-por/issues/214).
+nets' parasitics carry that is the per-net attribution control's question
+([`sim/por-brownout-slew/control/net_attribution_results.md`](../sim/por-brownout-slew/control/net_attribution_results.md),
+[#214](https://github.com/2AMLogic/gf180-temp-por/issues/214), re-run against
+the current star-model extraction by
+[#321](https://github.com/2AMLogic/gf180-temp-por/issues/321)). At 3.40 mV/µs,
+`xbias__PG` has the best worst-supply recovery among the four single-net
+arms. It recovers +0.04 of the `V_sg` gap at its worst supply (3.63 V)
+and +0.58 at 2.97 V. The `bias` group recovers +0.96
+at its worst supply. None of the eight manipulations restores the bound at
+all three supplies. Even the `all` arm passes only 1/3 against the
+schematic's 3/3. Other net combinations and physical re-routes remain open.
+On the current extraction the 2.50 mV/µs rung itself passes at all three
+supplies of this family (+56.5 µs at 2.97 V,
+where the previous extraction failed by −45.0 µs); where its transition edge
+sits now is for the corner-grid ladder, not a control, to say.
 
 **The `por-brownout` delta was not the extraction's at all.** That row's two
 moved numbers were read against `20260801-233807-32fbaa0`, whose own frozen

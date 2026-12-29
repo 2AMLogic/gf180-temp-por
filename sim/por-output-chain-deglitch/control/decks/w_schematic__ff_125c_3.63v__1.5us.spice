@@ -23,7 +23,7 @@
 .options method=gear
 
 .include "../glitch_width_sweep.spice"
-.include "dut_schematic.spice"
+.include "dut_width_schematic.spice"
 
 .tran 2e-08 {stop_s}
 
