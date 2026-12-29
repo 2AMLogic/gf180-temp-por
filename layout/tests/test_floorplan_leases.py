@@ -41,7 +41,7 @@ class Box:
 #: The four sub-cells as placed by the committed floorplan, in um: each
 #: sub-cell GDS's own bounding box moved by its ``TOP_PLACEMENT`` offset.
 PLACED_UM = {
-    "temp_core": (-3.0, -33.95, 566.25, 179.055),
+    "temp_core": (-3.0, -33.95, 566.25, 179.155),
     "bias_core": (-5.75, -349.95, 431.35, -63.75),
     "por_comparator": (444.25, -229.45, 889.75, -63.75),
     "por_output_chain": (663.95, -349.95, 889.75, -243.55),
@@ -84,7 +84,7 @@ class LeaseArithmeticTest(unittest.TestCase):
         )
         self.assertAlmostEqual(
             measured["VDD rail above temp_core"],
-            bc.TOP_VDD_RAIL_Y - bc.TOP_RAIL_HALF - 179.055,
+            bc.TOP_VDD_RAIL_Y - bc.TOP_RAIL_HALF - PLACED_UM["temp_core"][3],
         )
 
     def test_every_lease_band_leaves_room_for_a_growing_sub_cell(self):
@@ -103,7 +103,7 @@ class LeaseArithmeticTest(unittest.TestCase):
 
 class LeaseBitesOnBothSidesTest(unittest.TestCase):
     def test_a_sub_cell_growing_into_a_gap_fails(self):
-        message = failures(placed(temp_core=(-3.0, -41.0, 566.25, 179.055)))
+        message = failures(placed(temp_core=(-3.0, -41.0, 566.25, 179.155)))
         self.assertIn("domain-seam moat below temp_core: 3.750 um, leased [8, 16]", message)
 
     def test_comparator_can_cross_its_moat_lease_while_bias_core_stays_put(self):

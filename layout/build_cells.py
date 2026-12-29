@@ -1174,20 +1174,22 @@ RES_HEAD_UM = 4.0
 #:
 #: The overhang's ceiling is ``SB.2`` (deck rule ``sab.space.1``, 0.42 um
 #: minimum SAB-to-SAB space): two neighbouring SABs face each other across
-#: ``RES_SPACE_UM`` (``_poly_resistor``), ``DIVIDER_LEG_SPACE_UM``
-#: (``_resistor_string``) and the ``_R_PITCH`` segment gap (``_r_segment``),
-#: each overhanging toward the other, so
+#: ``RES_SPACE_UM`` (``_poly_resistor``) and ``DIVIDER_LEG_SPACE_UM``
+#: (``_resistor_string``), each overhanging toward the other, so
 #: ``space - 2 * SAB_OVERHANG_UM >= 0.42`` caps the overhang at 0.29 um.
 #: 0.25 is on the 0.005 um grid, leaves 0.50 um of SAB space, and keeps a
 #: 0.08 um margin to the cap. (``_r_segment()``'s 0.4 um overhang would
 #: leave 0.20 um here -- that is issue #518's own defect, not a number to
-#: copy.)
+#: copy. Since #851 that function, a plain ``ppolyf_u`` rather than a
+#: high-sheet body, draws its own :data:`_R_SAB_OVERLAP_UM` instead, at its
+#: rule family's own floor, against the same ``SB.2`` budget.)
 SAB_OVERHANG_UM = 0.25
 #: Minimum SAB-to-SAB space, in um -- gf180mcu DRM ``SB.2`` (deck rule
 #: ``sab.space.1``). Not a drawing dimension: this is the budget the
-#: overhang above spends, asserted against all three neighbouring gaps in
-#: the three constructions that draw a widened SAB, so a future change to
-#: any of the numbers fails at generator time instead of as a DRC violation.
+#: overhang above and ``_r_segment()``'s :data:`_R_SAB_OVERLAP_UM` spend,
+#: asserted against all three neighbouring gaps in the three constructions
+#: that draw a widened SAB, so a future change to any of the numbers fails
+#: at generator time instead of as a DRC violation.
 SAB_SPACE_MIN_UM = 0.42
 
 
@@ -3945,6 +3947,28 @@ _R_PITCH = 3.0
 _R_HEAD = 1.0
 _R_DUMMY_LEGS = 2  # unmarked, uncontacted edge legs at each end of the bank
 
+#: The marks of one segment, drawn to the DRM's p+ poly-resistor rules
+#: (``PRES.*``, which the native deck runs on all 50 bodies; #851).
+#:
+#: ``PRES.5`` asks 0.3 um of Pplus beyond the Poly2 on every side, heads
+#: included. ``PP.2`` (0.4 um minimum Pplus space) caps it there: neighbouring
+#: legs' implants face each other across the ``_R_PITCH - width`` gap, so
+#: ``gap - 2 * 0.3`` is exactly 0.4 um. The dummy legs take the same overlap,
+#: so an edge body sees the implant its interior neighbours do.
+_R_PPLUS_OVERLAP_UM = 0.3
+#: ``PRES.6`` asks 0.28 um of SAB beyond the body in width. ``SB.2`` caps it
+#: at 0.29 um, again across the ``_R_PITCH - width`` gap; the ``assert`` in
+#: :func:`_r_segment` states that budget against :data:`SAB_SPACE_MIN_UM`.
+#: It must stay strictly positive, for the reason on
+#: :data:`SAB_OVERHANG_UM`: poly left uncovered by SAB is silicided and would
+#: shunt the body in parallel.
+_R_SAB_OVERLAP_UM = 0.28
+#: ``PRES.7``: SAB to a contact on the resistor's Poly2, in um. The SAB ends
+#: with the body (``PRES.9a``), so the head contact's clearance is
+#: ``_R_HEAD / 2 - CONTACT_SIDE_UM / 2``; asserted at generator time like the
+#: ``SB.2`` budget.
+_R_SAB_CONTACT_SPACE_MIN_UM = 0.22
+
 #: rank 3's ``pnp_10p00x10p00`` unit emitter, and the 5x5 grid that holds the
 #: active 3x3 (``XQ1`` centre + ``XQ8A..XQ8H`` around it) inside a ring of
 #: dummy unit cells.
@@ -4031,28 +4055,48 @@ def _r_segment(b: CellBuilder, x: float, y: float, width: float, length: float) 
     from that region and nothing else, so the overhang is what makes the drawn
     resistance equal the one ``lvs_reference.py`` states.
 
-    The SAB overhang (:data:`SAB_OVERHANG_UM`, shared with the other two
-    widened-SAB constructions since #607; #518 originally gave this bank its
-    own ``_R_SAB_OVERHANG``) must stay strictly positive -- poly left
-    uncovered by SAB is silicided and would shunt the body in parallel, a
-    defect no deck rule and no extraction can see -- and at most 0.29 um,
-    where neighbouring segments' SAB markers would close to under
-    ``sab.space.1``'s 0.42 um; the ``assert`` below states that ceiling
-    against :data:`SAB_SPACE_MIN_UM` at generator time, like the other two
-    constructions do. Any non-negative overhang leaves the region's ``x``
-    bound at Poly2, so the resistance itself cannot move.
+    The marks are drawn to the DRM's p+ poly-resistor rules (#851), four of
+    which the native deck reported on every body of this bank as it was
+    drawn before:
+
+    * ``PRES.5`` -- Pplus at least :data:`_R_PPLUS_OVERLAP_UM` beyond the
+      Poly2 on every side, heads included;
+    * ``PRES.6`` -- SAB at least :data:`_R_SAB_OVERLAP_UM` beyond the body in
+      width. That is this family's own floor, not the shared
+      :data:`SAB_OVERHANG_UM` (0.25 um is the ``SB.10`` shape for the
+      high-sheet constructions and is below ``PRES.6``), and ``SB.2`` caps it
+      at 0.29 um across the ``_R_PITCH`` gap -- the ``assert`` below states
+      that budget against :data:`SAB_SPACE_MIN_UM`, like the other two
+      constructions do;
+    * ``PRES.7`` -- SAB at least :data:`_R_SAB_CONTACT_SPACE_MIN_UM` from the
+      head contacts. The SAB ends with the body, which leaves
+      ``_R_HEAD / 2 - CONTACT_SIDE_UM / 2`` (0.39 um) to a contact;
+    * ``PRES.9a`` -- SAB and RES_MK ends coincide, so the salicide-blocked
+      length is the length RES_MK, and with it the extractor, sees. SAB
+      ending 0.2 um past RES_MK made the drawn body 0.4 um shorter than the
+      unsalicided poly. The two differ only in their ``x`` overhang, and
+      neither has an edge inside the Poly2 that the other lacks.
+
+    Any non-negative SAB ``x``-overhang leaves the recognised region bounded
+    by Poly2 in ``x`` and by RES_MK in ``y``, so none of this moves the
+    extracted ``L``/``W``.
     """
-    # SB.2 budget (#607): neighbouring segments' SABs face each other across
-    # the _R_PITCH - width gap, each overhanging toward the other. Keep the
-    # deck's sab.space.1 minimum between them -- fail here, at generator
-    # time, rather than as a DRC violation.
-    assert _R_PITCH - width - 2 * SAB_OVERHANG_UM >= SAB_SPACE_MIN_UM
+    # Both implants and SABs extend into the gap on each side.
+    gap = _R_PITCH - width
+    assert gap - 2 * _R_PPLUS_OVERLAP_UM >= IMPLANT_MIN_SPACE_UM, "PP.2 Pplus spacing"
+    assert gap - 2 * _R_SAB_OVERLAP_UM >= SAB_SPACE_MIN_UM
+    # PRES.7: the SAB ends with the body; a head contact is centred in the
+    # half-head nearest it.
+    assert _R_HEAD / 2.0 - CONTACT_SIDE_UM / 2.0 >= _R_SAB_CONTACT_SPACE_MIN_UM
     height = length + 2.0 * _R_HEAD
+    body_y0, body_y1 = y + _R_HEAD, y + _R_HEAD + length
     b.box(POLY2, x, y, x + width, y + height)
-    b.box(PPLUS, x - 0.2, y - 0.2, x + width + 0.2, y + height + 0.2)
-    b.box(SAB, x - SAB_OVERHANG_UM, y + _R_HEAD - 0.2,
-          x + width + SAB_OVERHANG_UM, y + _R_HEAD + length + 0.2)
-    b.box(RES_MK, x - 0.3, y + _R_HEAD, x + width + 0.3, y + _R_HEAD + length)
+    b.box(PPLUS, x - _R_PPLUS_OVERLAP_UM, y - _R_PPLUS_OVERLAP_UM,
+          x + width + _R_PPLUS_OVERLAP_UM, y + height + _R_PPLUS_OVERLAP_UM)
+    # PRES.9a: SAB and RES_MK share their ends.
+    b.box(SAB, x - _R_SAB_OVERLAP_UM, body_y0,
+          x + width + _R_SAB_OVERLAP_UM, body_y1)
+    b.box(RES_MK, x - 0.3, body_y0, x + width + 0.3, body_y1)
     for end in (y + _R_HEAD / 2.0, y + height - _R_HEAD / 2.0):
         b.contact(x + width / 2.0, end)
         b.box(METAL1, x + 0.1, end - 0.4, x + width - 0.1, end + 0.4)
@@ -4196,8 +4240,9 @@ def _temp_core_resistor_bank(
         # met here for resistors), and a contacted unmarked one would be
         # flagged by #288's diagnostic. Uncontacted poly is neither.
         b.box(POLY2, leg_x(index), y0, leg_x(index) + width, y0 + tallest + 2 * _R_HEAD)
-        b.box(PPLUS, leg_x(index) - 0.2, y0 - 0.2,
-              leg_x(index) + width + 0.2, y0 + tallest + 2 * _R_HEAD + 0.2)
+        b.box(PPLUS, leg_x(index) - _R_PPLUS_OVERLAP_UM, y0 - _R_PPLUS_OVERLAP_UM,
+              leg_x(index) + width + _R_PPLUS_OVERLAP_UM,
+              y0 + tallest + 2 * _R_HEAD + _R_PPLUS_OVERLAP_UM)
         col += 1
 
     for head, tail, segments in plan:
@@ -4223,8 +4268,9 @@ def _temp_core_resistor_bank(
 
     for index in range(_R_DUMMY_LEGS):
         b.box(POLY2, leg_x(col), y0, leg_x(col) + width, y0 + tallest + 2 * _R_HEAD)
-        b.box(PPLUS, leg_x(col) - 0.2, y0 - 0.2,
-              leg_x(col) + width + 0.2, y0 + tallest + 2 * _R_HEAD + 0.2)
+        b.box(PPLUS, leg_x(col) - _R_PPLUS_OVERLAP_UM, y0 - _R_PPLUS_OVERLAP_UM,
+              leg_x(col) + width + _R_PPLUS_OVERLAP_UM,
+              y0 + tallest + 2 * _R_HEAD + _R_PPLUS_OVERLAP_UM)
         col += 1
         del index
 
