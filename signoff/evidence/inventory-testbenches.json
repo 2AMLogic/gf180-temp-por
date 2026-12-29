@@ -546,7 +546,7 @@
       "files": [
         {
           "path": "sim/por-output-chain-deglitch/testbench-postlayout/tb.json",
-          "sha256": "sha256:2481ec26f320aece685ac6ed572a2c94cf744545c1e3aeaa6e48e9557416a0d0"
+          "sha256": "sha256:d250ecaceeac62088eddf2398bbcc4954806fe3198866b42f6075c718896bede"
         },
         {
           "path": "sim/por-output-chain-deglitch/testbench-postlayout/tb_por_deglitch_postlayout.spice",
@@ -794,15 +794,15 @@
       "files": [
         {
           "path": "sim/por-threshold-mc-defect/testbench/stimulus.spice",
-          "sha256": "sha256:5ce38b07c8300ee7eb3011079424153af1c807949b9ca6fcf86007a78cb7f2f3"
+          "sha256": "sha256:17db77a32c8599df845efecbae7466fb67d4e5eea86b5a606c942e78e1f8b645"
         },
         {
           "path": "sim/por-threshold-mc-defect/testbench/tb.json",
-          "sha256": "sha256:09ea095a1b0da959a101a5e25b579e979e9f57030c0ff7a6cdcc519bdcf900c0"
+          "sha256": "sha256:488d3cb3734c5fd0d5e556fff2d3d556c6265781214b8ed5655afbe3bb69839f"
         },
         {
           "path": "sim/por-threshold-mc-defect/testbench/tb_por_threshold_mc_defect.spice",
-          "sha256": "sha256:f90e26842a833caf9afa91a8564c52fce59c5ffba93a74da8d8c42348f77dd7e"
+          "sha256": "sha256:de4b839ffa5db864b9b5e48421ef40c105b40580f18ef616033c511733dd533b"
         }
       ]
     },
@@ -1184,7 +1184,7 @@
         },
         {
           "path": "sim/temp-accuracy-mc-defect/testbench/tb.json",
-          "sha256": "sha256:2b62bb3257f23c0047074b1456abb7c11497684fcdf84d2908e1c929ebc0d9a2"
+          "sha256": "sha256:fedc5cafd05b222330f36ee61b76f0ac0d7140ce2b6b2670d9e9e5119cefa5f0"
         },
         {
           "path": "sim/temp-accuracy-mc-defect/testbench/tb_temp_accuracy_mc_defect.spice",

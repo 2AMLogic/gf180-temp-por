@@ -97,6 +97,8 @@ route's ``par('...')`` inlining as a vector name. Every testbench whose
 ``measure`` block derives a quantity from ``.meas`` results -- most of this
 repo's -- takes that route; before it existed the batch backend could run
 only ``let``/``print``-only testbenches (found by #761's post-layout re-run).
+File-scope cards are refused in step requests: klt accepts only derived
+expressions at the top level and runs step cards inside its control block.
 
 Several solves with ``.meas`` cards (#768). A deck that solves more than once
 and measures a later solve with ``meas`` lines --
@@ -161,7 +163,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Callable, Collection, Sequence
 from urllib.parse import quote
 
 from .pdk import Pdk
@@ -612,17 +614,34 @@ def _inline(expr: str, lets: dict[str, str], wrap: Callable[[str], str]) -> str:
     return expr
 
 
-def _names_measured(expr: str, meas_names: set[str]) -> list[str]:
-    """The ``meas_names`` that ``expr`` reads as a bare identifier.
+# An i(source) probe reads source#branch. Consume the whole probe before
+# looking for names. Voltage probes can read a bare vector via v(name).
+_MEAS_REF_RE = re.compile(
+    r"(?<![\w#])i\s*\(\s*[^\s(),]+\s*\)|(?<![\w.#])(?P<name>\w+)(?![\w.#]|\s*\()",
+    re.IGNORECASE,
+)
 
-    The same identifier rule :func:`_inline` uses: a name followed by ``(``
-    is a function call and a name preceded by ``.`` is a plot-qualified
-    reference, and neither reads a measurement.
+
+def _bind_measurements(expr: str, names: Collection[str]) -> tuple[str, list[str]]:
+    """Resolve bare references using ngspice's case-insensitive names.
+
+    Use the card's spelling in the step expression and in the order check.
+    Function names, current probes and plot-qualified names stay as written.
     """
-    return sorted(
-        name for name in meas_names
-        if re.search(rf"(?<![\w.]){re.escape(name)}(?![\w(])", expr)
-    )
+    if not names:
+        return expr, []
+    declared = {name.lower(): name for name in names}
+    reads: set[str] = set()
+
+    def resolve(match: re.Match[str]) -> str:
+        token = match.group("name")
+        name = declared.get(token.lower()) if token is not None else None
+        if name is None:
+            return match.group()
+        reads.add(name)
+        return name
+
+    return _MEAS_REF_RE.sub(resolve, expr), sorted(reads)
 
 
 def _requalify(expr: str, refs: dict[str, str]) -> str:
@@ -753,7 +772,6 @@ def translate_deck(
     lets: dict[str, str] = {}          # name -> fully expanded expression
     printed: list[tuple[str, int]] = []   # (let name, index of the solve it follows)
     meas: list[tuple[str, str, str]] = []
-    meas_names: set[str] = set()       # results of the deck's own control-block `meas` lines
     order: dict[str, int] = {}         # control-block `meas` / `let` name -> line position
     cards: dict[str, str] = {}         # control-block `meas` name -> its card as the deck wrote it
     card_types: dict[str, str] = {}    # control-block `meas` name -> the `.meas` type it names
@@ -781,7 +799,7 @@ def translate_deck(
         # and report a wrong value.
         at = len(extra_analyses)
         earlier = {n for n, i in solve_of.items() if i < at}
-        hit = _names_measured(expr, earlier)
+        _, hit = _bind_measurements(expr, earlier)
         if hit:
             raise BatchIncompatible(
                 f"{key}: {what} reads {', '.join(hit)} from an earlier solve by bare name; "
@@ -879,7 +897,6 @@ def translate_deck(
                 # not: there the card keeps the text the deck wrote.
                 cards[m.group(2)] = card
                 card_types[m.group(2)] = m.group(1).lower()
-                meas_names.add(m.group(2))
                 order.setdefault(m.group(2), position)
                 control_order.append(("meas", m.group(2), len(extra_analyses)))
                 solve_of[m.group(2)] = len(extra_analyses)
@@ -993,8 +1010,11 @@ def translate_deck(
     analysis = (analysis[0], _resolve_analysis_args(analysis[1], params, lift_params, key))
     if temp_c is None:
         raise BatchIncompatible(f"{key}: no .temp card; the temperature axis would be undefined")
-    reads = {name: _names_measured(lets[name], meas_names) for name, _ in printed}
-    for name, read in reads.items():
+    reads_measurement = False
+    for name, _ in printed:
+        lets[name], read = _bind_measurements(lets[name], cards.keys())
+        if read:
+            reads_measurement = True
         ahead = [n for n in read if order[n] > order[name]]
         if ahead:
             # ngspice would refuse the local deck the same way (`let` runs
@@ -1004,20 +1024,18 @@ def translate_deck(
                 f"{key}: `let {name}` reads `meas` result(s) {', '.join(ahead)} before "
                 "that `meas` runs"
             )
+    if file_scope_meas is not None and (extra_analyses or reads_measurement):
+        raise BatchIncompatible(
+            f"{key}: file-scope `.meas` card `{file_scope_meas}` cannot be exported with "
+            "analysis_steps: ngspice evaluates it after the control block, and klt "
+            "runs step measurements inside that block"
+        )
     steps: list = []
     if extra_analyses:
         if trace_file is not None:
             raise BatchIncompatible(
                 f"{key}: wrdata in a deck with more than one solve: klt refuses "
                 "`options.waveforms` for `analysis_steps`, so no rawfile would come back"
-            )
-        if file_scope_meas is not None:
-            # ngspice runs a file-scope card once, after the whole `.control`
-            # block, against the last solve: it belongs to no step.
-            raise BatchIncompatible(
-                f"{key}: file-scope `.meas` card `{file_scope_meas}` in a deck with more "
-                "than one solve: it belongs to no single step (write it as a control-block "
-                "`meas` after the solve it measures)"
             )
         defined: dict[str, int] = {}
         for _, name, at in control_order:
@@ -1067,7 +1085,7 @@ def translate_deck(
             steps.append((f"s{i + 1}", (kind, args), tuple(step_meas)))
         for name, at in printed:
             add_meas(name, "expr", f"s{at + 1}.raw_{name}")
-    elif any(reads.values()):
+    elif reads_measurement:
         # A `let` that reads the result of a control-block `meas` line (route
         # (c)): the deck runs that `meas` in control mode, where its result
         # stays in the current plot under its own name, so a later `let` can
@@ -2361,18 +2379,60 @@ def wrdata_text(raw_path: Path, vectors: tuple[str, ...], numdgt: int = _NUMDGT_
     )
 
 
-def _collect_decks(units: Sequence[DeckUnit], report: dict, cfg: BatchConfig) -> list[UnitOutcome]:
+def _deck_outdir(report: dict, report_dir: Path) -> Path:
+    """Locate the streams for either klt deck-list report format (#895).
+
+    Older clients write the stream directory as a path. A scoped path is
+    relative to the client's checkout or redacted. In both cases klt writes
+    the streams beside the original report in ``report_dir``.
+    """
+    outdir = report.get("outdir")
+    if isinstance(outdir, str) and outdir:
+        return Path(outdir)
+    if isinstance(outdir, dict) and "path" in outdir:
+        scope, path = outdir.get("scope"), outdir["path"]
+        if scope in ("external", "absent") and path is None:
+            return report_dir
+        if scope == "repo" and isinstance(path, str) and path and "\x00" not in path:
+            relative = Path(path)
+            if not relative.is_absolute() and ".." not in relative.parts:
+                return report_dir
+    raise BatchResultError("report 'outdir' is not a path: the units' streams cannot be located")
+
+
+def _member_report(entry: dict, outdir: Path) -> Path | None:
+    """Locate a completed member's report in this invocation's fresh output directory.
+
+    An error *report* can contain passing units. A submission error or an empty
+    job list, however, means the member has no fleet report to collect.
+    """
+    if (entry.get("error") is not None or entry.get("job_ids") == []
+            or entry.get("status") in ("pending", "running", "dry_run", "refused")):
+        return None
+    for key in ("report", "dir"):
+        value = entry.get(key)
+        if isinstance(value, str) and value:
+            path = Path(value)
+            if key == "dir":
+                path = path / "report.json"
+            if path.is_file() and path.resolve().is_relative_to(outdir):
+                return path
+    return None
+
+
+def _collect_decks(units: Sequence[DeckUnit], report: dict, cfg: BatchConfig,
+                   report_dir: Path) -> list[UnitOutcome]:
     """Deck-list counterpart of :func:`_collect_group`: the same fleet gate
     (:func:`_fleet_gate`), then one :func:`_judge_deck` per unit, matched by
     ``decks[].id``. A unit the report does not account for is an error
     outcome; a duplicate id, or a unit nobody requested, condemns the whole
     report; and what the runner read is recorded only once every unit is
-    judged."""
+    judged. ``report_dir`` is the directory klt wrote ``report`` in, where
+    the streams sit when the report's ``outdir`` names no path
+    (:func:`_deck_outdir`)."""
     job_id, provenance = _fleet_gate(report, cfg)
-    outdir = report.get("outdir")
+    outdir = _deck_outdir(report, report_dir)
     entries = report.get("units")
-    if not isinstance(outdir, str) or not outdir:
-        raise BatchResultError("report 'outdir' is not a path: the units' streams cannot be located")
     if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
         raise BatchResultError("report 'units' is not a list of objects")
     by_id: dict[str, dict] = {}
@@ -2383,7 +2443,7 @@ def _collect_decks(units: Sequence[DeckUnit], report: dict, cfg: BatchConfig) ->
         if uid in by_id:
             raise BatchResultError(f"report contains unit {uid!r} more than once")
         by_id[uid] = entry
-    outcomes = [_judge_deck(u, by_id.pop(u.key, None), Path(outdir), job_id) for u in units]
+    outcomes = [_judge_deck(u, by_id.pop(u.key, None), outdir, job_id) for u in units]
     if by_id:
         # Extra units nobody asked for: the report does not match the request.
         raise BatchResultError(
@@ -2618,7 +2678,11 @@ class _RequestKind:
     #: Raises on a report that is not this kind's -- before any evidence of
     #: it is kept.
     validate: Callable[[StagedRequest, dict], None]
-    collect: Callable[[StagedRequest, dict], list[UnitOutcome]]
+    #: ``collect(staged, report, report_dir)``: ``report_dir`` is the
+    #: directory klt wrote ``report`` in -- the original, never the staged
+    #: evidence copy -- where a deck-list report's unit streams sit when its
+    #: own ``outdir`` names no path (#895).
+    collect: Callable[[StagedRequest, dict, Path], list[UnitOutcome]]
     bound: Callable[[StagedRequest], float]
 
 
@@ -2702,17 +2766,21 @@ def _submit(
                 raise BatchRunFatal(f"not submitted: {cfg.halted}")
             staged = kind.stage(indices, False)
             poll = cfg.poll_timeout_s or kind.bound(staged)
+            # klt writes the report -- and, for a deck list, the units'
+            # streams -- into `report_dir`; `keep` below copies the report
+            # beside the request, so the streams are read from here (#895).
+            report_dir = staged.path.parent / "klt"
             # The capacity wait is additive, not part of ``poll`` (#467): klt
             # runs it on its own clock before the poll clock starts, so a
             # submit that waits out a full refusal window and then runs must
             # not be killed by our own subprocess bound. Mirrors the
             # ``cfg.wait_for_capacity_s * waves`` term in ``do_set``.
-            report = invoke_klt(staged.path, staged.path.parent / "klt", cfg,
+            report = invoke_klt(staged.path, report_dir, cfg,
                                 poll + cfg.wait_for_capacity_s + cfg.client_slack_s)
             kind.validate(staged, report)
             keep(staged, report)
             kept = staged.report_path
-            outs = kind.collect(staged, report)
+            outs = kind.collect(staged, report, report_dir)
         except KltMissing:
             raise
         except BatchRunFatal as exc:
@@ -2727,7 +2795,12 @@ def _submit(
     def do_set(batches: list[list[int]]) -> None:
         """Submit these requests together through ``klt sim --batch-set`` (#440).
         A member klt refused, or whose report is missing/malformed, is an error
-        outcome for that member's units only -- never dropped, never ok."""
+        outcome for that member's units only -- never dropped, never ok.
+
+        Each member's report is read from the file its entry names -- by
+        ``report`` or by ``dir`` (:func:`_member_report`) -- and that file's
+        directory is where its unit streams sit when the report's ``outdir``
+        names no path (#895)."""
         if cfg.halted:
             for b in batches:
                 deliver(b, [UnitOutcome(units[i], "error", f"not submitted: {cfg.halted}") for i in b])
@@ -2736,12 +2809,18 @@ def _submit(
         longest = max(kind.bound(s) for s in staged)
         waves = -(-len(staged) // max(1, cfg.max_in_flight))
         total = (cfg.poll_timeout_s or longest) * waves + cfg.wait_for_capacity_s * waves
-        outdir = cfg.stage_root / "klt-set"
+        outdir = cfg.stage_root.resolve() / "klt-set"
         try:
+            # klt leaves a refused member's old report and streams in place.
+            # Reserve an empty output tree for this invocation, including retries.
+            try:
+                outdir.mkdir()
+            except FileExistsError:
+                outdir = Path(tempfile.mkdtemp(prefix="klt-set-", dir=outdir.parent))
             env = invoke_klt_set([s.path for s in staged], outdir, cfg, total + cfg.client_slack_s)
         except KltMissing:
             raise
-        except BatchError as exc:
+        except (BatchError, OSError) as exc:
             for s in staged:
                 outs = [UnitOutcome(u, "error", str(exc)) for u in s.units]
                 cite(s, outs, None)
@@ -2757,17 +2836,17 @@ def _submit(
             try:
                 if entry is None:
                     raise BatchResultError("klt returned no entry for this request")
-                rpt = entry.get("report")
-                if not rpt or not Path(rpt).is_file():
+                rpt = _member_report(entry, outdir)
+                if rpt is None:
                     err = entry.get("error") if isinstance(entry.get("error"), dict) else {}
                     raise BatchSubmitError(
                         f"klt sim --batch-set: request {s.path.name} {entry.get('status')!r} with no "
                         f"report ({err.get('code', '?')}: {str(err.get('message', ''))[:600]})")
-                report = json.loads(Path(rpt).read_text())
+                report = json.loads(rpt.read_text())
                 kind.validate(s, report)
                 keep(s, report)
                 kept = s.report_path
-                outs = kind.collect(s, report)
+                outs = kind.collect(s, report, rpt.parent)
             except (BatchError, OSError, json.JSONDecodeError) as exc:
                 # The whole set was already submitted in one klt call, so
                 # halting cannot un-submit a member -- but it still refuses a
@@ -2840,7 +2919,7 @@ def run_units(
         _RequestKind(
             stage=lambda indices, named: _stage_group(units, cfg, indices, named=named),
             validate=validate,
-            collect=lambda staged, report: _collect_group(
+            collect=lambda staged, report, report_dir: _collect_group(
                 list(staged.units), report, tolerate_absent, cfg),
             bound=_corner_bound,
         ),
@@ -2868,6 +2947,12 @@ def run_decks(
     caller against the log, as a local run would be. A group id klt cannot
     use raises :class:`BatchIncompatible` before anything is staged; a
     missing ``klt`` raises :class:`KltMissing`.
+
+    The report of each request is read in either shape a client writes
+    (#895): a ``--batch-set`` member entry names its report by ``report`` or
+    by ``dir``, and a report whose ``outdir`` is a committable ``{path,
+    scope}`` entry with no path has its streams resolved in the directory
+    klt wrote it in.
     """
 
     def validate(staged: StagedRequest, report: dict) -> None:
@@ -2879,7 +2964,8 @@ def run_decks(
         _RequestKind(
             stage=lambda indices, named: _stage_deck_group(units, cfg, indices, named=named),
             validate=validate,
-            collect=lambda staged, report: _collect_decks(list(staged.units), report, cfg),
+            collect=lambda staged, report, report_dir: _collect_decks(
+                list(staged.units), report, cfg, report_dir),
             bound=_deck_bound,
         ),
         jobs=jobs, on_outcome=on_outcome, evidence_dir=cfg.evidence_dir, batch_set=cfg.batch_set,
