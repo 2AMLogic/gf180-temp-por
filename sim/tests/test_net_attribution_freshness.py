@@ -19,7 +19,7 @@ RESULTS = (REPO_ROOT / "sim" / "por-brownout-slew" / "control"
            / "net_attribution_results.md")
 #: live netlist sha256 -> the issue tracking the re-run.
 DECLARED_STALE = {
-    "144bd51d3f72b72dd456b4414f46f7c9b9ae40df963dcbd6a99d6c9c970f4539": "#913",
+    "b8586952b3518d4b1eaf9663d9a571bd82879a924d3743aa806732e96b1dec5d": "#913",
 }
 
 

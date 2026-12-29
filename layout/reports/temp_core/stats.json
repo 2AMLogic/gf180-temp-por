@@ -7,15 +7,15 @@
     "left": -3.0,
     "bottom": -33.95,
     "right": 566.25,
-    "top": 179.055,
+    "top": 179.155,
     "width": 569.25,
-    "height": 213.005
+    "height": 213.10500000000002
   },
   "total": {
-    "area_um2": 82058.491,
-    "density": 0.6767537781535208,
-    "merged_area_um2": 81738.90410000001,
-    "merged_density": 0.6741180772115747,
+    "area_um2": 83281.215,
+    "density": 0.6865155420950023,
+    "merged_area_um2": 82961.62810000002,
+    "merged_density": 0.6838810779616445,
     "polygon_count": 5811,
     "vertex_count": 23248,
     "flattened_polygon_count": 5811,
@@ -24,6 +24,6 @@
   "layers": null,
   "density_windows": null,
   "provenance": {
-    "gds_sha256": "277aa19ca53653b0bf647bcbb9393fda38db18725ff39d472110e34d695f03df"
+    "gds_sha256": "3258c37ff07eca8bfbcea444b311aae70c5051e5b486ad506d0a6a21ba2377fd"
   }
 }

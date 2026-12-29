@@ -16,15 +16,24 @@ CI = Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml"
 
 
 class SignoffStepsRunLastTest(unittest.TestCase):
-    def test_signoff_steps_are_the_last_two_of_the_checks_job(self):
+    def test_signoff_steps_run_once_each_at_the_end_of_the_checks_job(self):
         job = CI.read_text().split("\n  checks:\n", 1)[1].split("\n  pdk-checks:\n", 1)[0]
-        runs = re.findall(r"^        run: (.+)$", job, re.MULTILINE)
+        steps = re.split(r"^      - ", job, flags=re.MULTILINE)[1:]
+        signoff_commands = (
+            "python3 -m unittest discover -s signoff/tests -t signoff/tests",
+            "python3 signoff/check.py",
+        )
+        signoff_runs = []
+        for index, step in enumerate(steps):
+            commands = re.findall(
+                r"^(?:        run: |          )(python3 [^\n]+)$", step, re.MULTILINE,
+            )
+            signoff_runs.extend(
+                (index, command) for command in commands if command in signoff_commands
+            )
         self.assertEqual(
-            runs[-2:],
-            [
-                "python3 -m unittest discover -s signoff/tests -t signoff/tests",
-                "python3 signoff/check.py",
-            ],
+            signoff_runs,
+            list(enumerate(signoff_commands, start=len(steps) - len(signoff_commands))),
         )
 
 

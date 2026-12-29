@@ -17,7 +17,7 @@
 * ---- Forked from ------------------------------------------------------
 *
 * Forked from layout/postlayout/temp_core.spice (sha256
-* 68c19f2faa06c899839b087c0d6e59044274fc5b21572bc340dd4b07e6373c42)
+* 7240e77f401655dd0b20f476fee3220554ad87a8d3245c64d03ad20609d55cc9)
 *
 * That digest is checked on every CI run by sim/tests/test_postlayout_forks.py:
 * if layout/postlayout/temp_core.spice is regenerated (new layout, new klt)
@@ -25,7 +25,7 @@
 * it did between #314 and #316. `python3 sim/build_tb.py --check` cannot
 * catch it -- this fragment is deliberately outside that mechanism, exactly
 * like its schematic sibling. When it does fail: re-diff this file against
-* the regenerated netlist, re-apply the four edits below by hand, and update
+* the regenerated netlist, re-apply the edits below by hand, and update
 * the digest.
 *
 * ---- What changed vs layout/postlayout/temp_core.spice -------------------
@@ -122,7 +122,7 @@ vac   pg_fb xdut.pg dc 0 ac 1
 *   One star per net: <net> is the hub, <net>__t<k> each device
 *   terminal on it, R<net>_t<k> the arm between them.
 *   klt 0.8.0, deck gf180mcu,
-*   GDS sha256 277aa19ca53653b0...
+*   GDS sha256 3258c37ff07eca8b...
 * Net names are the schematic's, restored through klt lvs's own net
 *   correspondence -- match, 69/69 nets, every one paired.
 *

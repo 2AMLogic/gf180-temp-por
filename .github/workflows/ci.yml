@@ -101,9 +101,6 @@ jobs:
             exit 1
           }
 
-      - name: signoff/tests (evidence gates and row coverage)
-        run: python3 -m unittest discover -s signoff/tests -t signoff/tests
-
       - name: layout/tests, again, with klayout (gated tests execute, not skip)
         if: matrix.python-version == '3.11'
         # #645. The layout/tests step above runs on both matrix legs BEFORE
@@ -162,7 +159,7 @@ jobs:
       # step skips every later one, so they stay LAST: a stale report still
       # turns the job red without hiding the other gates.
       # scripts/tests/test_ci_step_order.py holds this order.
-      - name: signoff/tests (ERC freshness gate unit tests, no PDK/klt)
+      - name: signoff/tests (evidence gates and row coverage)
         run: python3 -m unittest discover -s signoff/tests -t signoff/tests
 
       - name: signoff/check.py (re-grade the T1 manifest; fail on evidence rot)
