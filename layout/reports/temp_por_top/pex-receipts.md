@@ -120,4 +120,3 @@ committed files.
 | extracted | `temp-accuracy-vt` | `T125C_V3.63` | `klt-sim-9e78f23b2af6` (9) | 0.10.0 / 0.10.0 | done (0) |
 
 **Same for every job listed:** runner klt 0.10.0, client klt 0.10.0, `runner_compatibility` match, runner model library SHA-256 `f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24`.
-

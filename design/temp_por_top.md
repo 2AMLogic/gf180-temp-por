@@ -584,11 +584,21 @@ at 3.40 mV/µs the extraction takes min `V_sg` from −116.1 mV to **−297.5 mV
 DR-011's *no decision* mode rather than a late one. Below the bound both arms
 pass and the extraction costs a roughly constant −140 to −180 µs of dip-window
 margin, with `POR_RAW` asserting ~68 µs → ~145 µs after the dip starts. Which
-nets' parasitics carry that is **not** established: `PG`'s own extracted
-`R_6`/`C_6` pair is 5.08 kΩ and 68.1 fF against DR-011's ≈1.25 pF estimate for
-that node, ~5 %, so a single-net explanation does not close a 28 % boundary
-shift and a per-net attribution is left to
-[#214](https://github.com/2AMLogic/gf180-temp-por/issues/214).
+nets' parasitics carry that is the per-net attribution control's question
+([`sim/por-brownout-slew/control/net_attribution_results.md`](../sim/por-brownout-slew/control/net_attribution_results.md),
+[#214](https://github.com/2AMLogic/gf180-temp-por/issues/214), re-run against
+the current star-model extraction by
+[#321](https://github.com/2AMLogic/gf180-temp-por/issues/321)). At 3.40 mV/µs,
+`xbias__PG` has the best worst-supply recovery among the four single-net
+arms. It recovers +0.04 of the `V_sg` gap at its worst supply (3.63 V)
+and +0.58 at 2.97 V. The `bias` group recovers +0.96
+at its worst supply. None of the eight manipulations restores the bound at
+all three supplies. Even the `all` arm passes only 1/3 against the
+schematic's 3/3. Other net combinations and physical re-routes remain open.
+On the current extraction the 2.50 mV/µs rung itself passes at all three
+supplies of this family (+56.5 µs at 2.97 V,
+where the previous extraction failed by −45.0 µs); where its transition edge
+sits now is for the corner-grid ladder, not a control, to say.
 
 **The `por-brownout` delta was not the extraction's at all.** That row's two
 moved numbers were read against `20260801-233807-32fbaa0`, whose own frozen

@@ -13,9 +13,13 @@ netlist pasted in verbatim -- so this script re-expresses the same
 experiment as: stimulus fragment + one `.include "dut.spice"`.
 
 It adds no measurement of its own. The deck is composed by the harness's own
-`compose_deck`, taken apart by `klt_batch.translate_deck`, and staged by
-`klt_batch._stage`, so the analysis, the `.meas` cards, the PVT grid and the
-checks come from the experiment's committed `tb.json` unchanged.
+`compose_deck`, taken apart by `klt_batch.translate_deck`, grouped by
+`klt_batch.group_units` and staged by `klt_batch._stage`, so the analysis, the
+`.meas` cards, the PVT grid and the checks come from the experiment's committed
+`tb.json` unchanged. The grouping is the harness's one home for that rule, so
+a repeated corner -- `--temps 27 27`, or a bench that lists a temperature
+twice -- is refused there, before any request file is written; the CLI prints
+that refusal as one `error:` line and exits 3.
 
 MECHANICAL EDITS (all visible in the staged files)
 
@@ -58,6 +62,7 @@ sys.path.insert(0, str(REPO / "sim"))
 
 from harness import corners as corners_mod  # noqa: E402
 from harness import klt_batch, runner, testbench  # noqa: E402
+from harness.cliutil import EXIT_ENVIRONMENT  # noqa: E402
 from harness.pdk import find_pdk  # noqa: E402
 
 VECTOR_FN = re.compile(r"\b(maximum|minimum|mean|sum|length|vector)\s*\(", re.I)
@@ -145,11 +150,9 @@ def stage(slug: str, outdir: Path, temps: list[float] | None, dut: str) -> list[
             text, key=p.corner_id, log_path=exp / "unused.log", pdk=pdk, deck_dir=exp,
             lift_params=(), extra_init=init))
     cfg = klt_batch.BatchConfig(pdk=pdk, stage_root=exp / "req", evidence_dir=None)
-    groups: dict[tuple, list] = {}
-    for u in units:
-        groups.setdefault(klt_batch._unit_group_key(u), []).append(u)
     out = []
-    for members in groups.values():
+    for indices in klt_batch.group_units(units):
+        members = [units[i] for i in indices]
         vdd = corners_mod.parse_corner_id(members[0].key)[2]
         name = f"T{members[0].temp_c:g}C_V{vdd}"
         req_path, request = klt_batch._stage(members, pdk, cfg, name)
@@ -181,7 +184,11 @@ def main() -> int:
                     help="schematic netlist (design/netlist/<dut>.spice) the stimulus instantiates")
     a = ap.parse_args()
     for s in a.slugs:
-        stage(s, a.outdir.resolve(), a.temps, a.dut)
+        try:
+            stage(s, a.outdir.resolve(), a.temps, a.dut)
+        except klt_batch.BatchError as exc:
+            print(f"error: {s}: {exc}", file=sys.stderr)
+            return EXIT_ENVIRONMENT
     return 0
 
 

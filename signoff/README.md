@@ -41,11 +41,11 @@ artifact, and there is no partition boundary to declare.
 | # | Item | Verdict | What actually backs it |
 |---|---|---|---|
 | 1 | Design sources | **`met`** | `evidence/t1-item-1-design-sources.json`, a generic envelope bound (`artifact_binding.input_verified: true`) to `evidence/inventory-design-sources.json`: the 5 xschem schematics under `design/` and the 5 derived `design/netlist/*.spice`, each with its sha256, plus the regeneration gate `design/netlist.py --check`. **Binding limits below.** |
-| 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:7e5ca12d…`, the hash items 3, 4 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
+| 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:7e5ca12d…`, the hash items 3, 4, 7 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
 | 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:7e5ca12d…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below, together with the Nwell tap distance (`DF.13_LV`) measured in the same GDS — passing since [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733).** |
 | 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.12, 136/136 nets, 239/239 devices, 5/5 pins, no mismatch in any category (`mismatch_count: 3` counts three `device.geometry_not_compared` warnings, disclosed below), `body_verification.status: verified`. **A freshness caveat is disclosed below.** |
-| 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | The 81-point PVT matrix exists under `sim/*/records/`, but as this repo's own Markdown evidence records — there is no `klt sim` JSON envelope to cite. The manifest already declares `spec_rows."5"` (every `measured`/`derived` row in `evidence/inventory-testbenches.json`, each a gap naming the issue that will cover it: [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388), [#389](https://github.com/2AMLogic/gf180-temp-por/issues/389)); The 0.9.1 grader surfaces the declared gaps as `partial_coverage` (0.8.0 held `no_evidence`); the pin move changed this label only, no evidence moved. |
-| 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. See "Item 6" below for why both row sets fail. |
+| 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | 6 committed `klt sim` envelopes and two `model-run` envelopes, cited under `evidence."5"` with the rows their own `spec_row` tags name, covering 14 of the fifteen rows `spec_rows."5"` declares; the other one is a declared gap, naming its follow-up issue. **Envelopes, rows and gaps are listed in the Item 5 section below.** |
+| 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. The POR citation grades `met` since the N=1400 re-run ([#416](https://github.com/2AMLogic/gf180-temp-por/issues/416)); the temperature citation fails on yield, so the item stays `unmet` for those two rows. See "Item 6" below. |
 | 7 | Post-layout verification | **`unmet` / `check_failed`** | **Item 7 cites this branch's GDS.** Both `layout/reports/temp_por_top/pex.json` and the manifest pin name `sha256:7e5ca12d…`, the resistor redraw (#864, measured on #864's branch by #869). The run compared that layout with `design/netlist/temp_por_top.spice` across four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 13959 `delta[]` rows, **72 errored** (all `por-brownout`: the schematic leg yields no value for the `s1.treassert`, `s1.trel2` and `s1.trel2_last` cards and for every row derived from them, at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`); the three cell-level rows `por-reset-pulse`, `por-reset-valid-floor` and `temp-trim-strategy` are covered by two further `klt pex` reports, `layout/reports/por_output_chain/pex.json` (162 corner decks, 1944 `delta[]` rows, 0 errored, status `pass`) and `layout/reports/temp_core/pex.json` (216 corner decks, 4320 rows, 0 errored, status `pass`), each graded `met` when cited alone but **not cited by the manifest**, because `klt signoff` accepts exactly one `klt pex` citation for item 7 (a list grades `invalid_evidence`); the one remaining declared gap (`spec_rows."7"`) is `temp-accuracy-trimmed` (derived, not a `.meas`; [#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). **`body_bias.status` is `biased`** (0 unbiased devices: the well taps are drawn); see the item 7 section below. |
 | 8 | Characterization report | **`met`** | `evidence/characterization-report.json`, a generic envelope wrapping `spec/target-spec.md`, pinned to `sha256:516efb9b…`. **Disclosed exceptions below.** |
 | 9 | Testbenches shipped | **`met`** | `evidence/t1-item-9-testbenches.json`, bound to `evidence/inventory-testbenches.json`: all 29 spec rows classified, every measured row mapped to the committed `testbench/` and `testbench-postlayout/` files of 24 `sim/` experiments (each deck, `tb.json` and script hashed, the one testbench `README.md` listed by path, with the testbench's own PVT settings from its `tb.json`), the cold-start invocations from `sim/harness/README.md`, and the PDK pin from `.github/workflows/ci.yml`. **Binding limits below.** |
@@ -143,7 +143,7 @@ The committed report is
 `signoff/evidence/tap-distance/temp_por_top.tap-distance.json`, run with the
 pinned grader (`uvx --from "klayout-tools[yield]==0.9.1" klt tap-distance …`;
 the output is byte-reproducible). Its `input_hash` is the sha256 of the
-committed `layout/cells/temp_por_top.gds` — the hash items 3, 4 and 11 pin —
+committed `layout/cells/temp_por_top.gds` — the hash items 3, 4, 7 and 11 pin —
 and `check.py`'s `check_tap_distance_disclosure` keeps it that way. It fails
 if the report stops describing the committed GDS, if a distance, a status, a
 violation count or the invocation in this section drifts from the report, or
@@ -332,12 +332,10 @@ between this block and T1.
 
 ## Item 7 — `klt pex` evidence, its `body_bias` status, and what was patched
 
-Item 7 was re-measured on the resistor redraw (#869); the report, receipts and
-manifest pin in this branch are bound to `sha256:7e5ca12d…`. #861's PNP redraw
-and #867 / #865 each need their own run on their own GDS.
-[#861](https://github.com/2AMLogic/gf180-temp-por/issues/861) tracks the PEX
-run for #862's separate PNP redraw. The second PR to merge needs a run on the
-combined GDS.
+The fleet measured the #864 resistor redraw for #869. The report, receipts
+and manifest pin identify the committed GDS (`sha256:7e5ca12d…`).
+#862, #865 and #867 change the same top cell. Each needs a PEX run on the GDS
+it will merge, including any redraws that landed first. [PEX run for #862](https://github.com/2AMLogic/gf180-temp-por/issues/861)
 
 `layout/reports/temp_por_top/pex.json` is `klt pex 0.8.0` run with
 `--measure-command` (`sim/pex/run_pex.sh` reproduces it; the staged requests are
@@ -646,14 +644,173 @@ PR.
 of record. If it changes a `met` row to `unmet`, the claim genuinely got
 weaker and the table above has to be corrected in the same commit.
 
+## Item 5 — `klt sim` envelopes per ratified row
+
+`spec_rows."5"` declares the fifteen rows that
+`evidence/inventory-testbenches.json` classifies `measured` or `derived`.
+The gate compares the declarations with the row classification used to build
+that inventory. `evidence."5"` names the rows claimed for each citation.
+Both gate modes reject aliases such as `"5.analog"` or `"05"` before grading
+or rewriting evidence. They also reject missing, unexpected or duplicate row
+IDs. The pinned grader credits a named row when the envelope has a passing, limits-bearing
+measurement tagged with that row. For simulation reports it compares the
+manifest pin to the report's `provenance.input.content_hash`.
+`signoff/check.py` re-hashes the staged `body.spice` and every included
+testbench in `environment.netlist_closure` against the recorded digests.
+Each direct simulation citation pins the sibling `request.json` bytes in
+`request_content_hash`. New envelopes also embed the finalized request's
+SHA-256 in `body.spice`, binding the request to the deck digest in the fleet
+report. The four records listed below predate this format. The gate checks
+them against the reviewed request/report pairs using independent byte
+digests. The gate rebuilds the envelope from the live `tb.json`
+with the same harness code as `--envelope` and the PDK settings embedded
+in the archived deck. Both the read-only gate and `--regen` compare the
+executable SPICE cards, including stimulus parameters and solver options,
+and the request's solves, sampling cards and measurement expressions.
+New envelopes record the submitting host's ngspice initialization in a
+comment in the hash-bound deck, before the producer combines it with the
+bench commands and removes duplicates. Older envelopes with ambiguous
+host settings can supply the original list in the citation's
+`host_ngspice_init` field.
+
+The gate matches the distinct coordinates in each report to the full process,
+temperature and supply grid, including the four passive corners, the ratified
+2.97, 3.30 and 3.63 V rails, and any additional rails or temperature planes
+the experiment declares. Every requested output and published step
+measurement must have one finite reading per
+coordinate. Its limits and extrema must agree with the request and readings.
+For each limited measurement, the reported binding corner must have the
+recorded value and attain the smallest signed margin in the grid. Any tied
+corner is valid. Signoff applies the harness's grid-wide spread bounds
+to those readings, including the pulse, PTAT and CTAT spread floors. It
+also runs the producer's fleet acceptance checks using the archived client
+model-library digest for the comparison with each runner.
+
+For the four untagged ramp-rate chatter checks, the first and last RESETn
+release crossings must agree within 1 ns at every rate and at each of the
+81 corners. For each current row the gate checks the readings against the
+strict µA ceiling in the spec's Target column, including reports produced
+with inclusive limits.
+It also compares item 5's per-citation rows, coverage and declared gaps
+with the committed tier report, even when the overall verdict stays partial.
+
+Each simulation envelope is one request over the whole grid, taken with
+`python3 sim/run_corners.py <testbench> --envelope` on the batch backend and
+committed under `sim/<experiment>/records/<record-id>-envelope/` as
+`request.json`, `body.spice` and klt's `report.json`, with a README that
+records the command, the fleet job and the binding corner of each tagged
+measurement. All are schematic netlists.
+
+| Envelope | Grid | Rows covered |
+|---|---|---|
+| `sim/por-vth/records/20261225-132634-9a4235b-envelope/` (the [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388) pilot) | 9 × 3 × 3 | `por-vth-rise`, `por-vth-fall`, `por-hysteresis` |
+| `sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/` | 9 × 3 × 3 | `por-ramp-rate` |
+| `sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/` | 9 × 3 × 4 (the 81 points plus the 25 °C trim-reference plane) | `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-vt-transfer` |
+| `sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/` | 9 × 3 × 3 | `por-reset-pulse` |
+| `sim/por-brownout-slew/records/20261226-202544-db74b2c-envelope/` | 9 × 3 × 3 | `por-brownout` |
+| `sim/por-output-chain-floor/records/20261226-214406-af01374-envelope/` | 9 × 3 × 3 | `por-reset-valid-floor` |
+| `signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json` | 81 | `temp-accuracy-trimmed` |
+| `signoff/evidence/model-run/temp-supply-sensitivity.model-run.json` | 36 process/temperature groups × 3 rails | `temp-supply-sensitivity` |
+
+Both model runs read and hash the same fleet report. The producer requires
+one PTAT reading at each of the 108 expected coordinates, including all
+27 trim references. The gate checks each model's source digest and verifies
+the source deck and request against the live testbench, including when the
+fleet report is cited only through a model. These commands reproduce the files.
+
+```bash
+python3 sim/temp-accuracy-vt/build_trimmed_model_run.py 20261226-083410-8dd4e76 --write
+python3 sim/temp-accuracy-vt/build_trimmed_model_run.py 20261226-083410-8dd4e76 --row temp-supply-sensitivity --write
+```
+
+For `temp-accuracy-trimmed`, `analyze_derived.derive_trimmed` computes the
+25 °C gain trim for each process and supply. All 81 non-reference errors
+fall inside ±1.5 °C. The range is −0.346…+0.847 °C, with extrema at
+`ff_-40c_3.63v` and `res_ff_125c_3.63v`.
+
+For `temp-supply-sensitivity`, `analyze_derived.derive_supply_window` uses
+the peak-to-peak PTAT span across 2.97, 3.30 and 3.63 V. All 36 groups meet
+the 0.33 °C limit. The largest span is 0.1216104 °C at `res_ss`, 125 °C,
+between 2.97 and 3.63 V. The fleet report also records a per-point shift
+from nominal. Only the full-window model is cited for this row.
+
+What the envelopes do and do not say:
+
+- **The corner share only.** `temp-accuracy-untrimmed` and
+  `temp-accuracy-trimmed` are `[3σ]` rows; whatever item 5 cites for them
+  bounds the systematic/corner term against the ratified target and says
+  nothing about local mismatch, which is item 6's Monte Carlo evidence and
+  reads far outside the target (DR-029). A passing citation here does not make
+  either row met.
+- **`por-iq` and `iq-total` bounds.** `por-iq` is graded against the spec
+  table's current target, <3.0 µA (DR-018's re-cost from the withdrawn
+  1.0 µA); the two decks that measure it carried the withdrawn 1.0 µA until
+  #389. `iq-total` is an independently ratified ceiling since DR-018, and
+  `temp-accuracy-vt` now bounds its direct released-state measurement at
+  <21 µA, a reading the manifest had reported unchecked.
+- **Retained failures no envelope cites.** `sim/por-brownout/` (0/81: its
+  1 µs dip edge is outside clause (c), DR-011), `sim/por-brownout-spurious/`
+  (0/81, DR-013) and `sim/por-glitch/` (0/81, DR-014) stand as Markdown
+  records. A failing envelope cannot be a coverage citation -- it would grade
+  the whole item `check_failed` -- and none of them measures a ratified bound
+  the row claims.
+
+**`por-reset-valid-floor`: the below-floor pull-down, on the schematic cell
+([#880](https://github.com/2AMLogic/gf180-temp-por/issues/880)).** The
+envelope is `sim/por-output-chain-floor/`: `RESETn` against a slow 0 V → VDD
+ramp with `POR_RAW` held low, into the 5 pF reset-pulse load. All 81 corners
+pass the row's valid-low bound, V(`RESETn`) ≤ min(0.1 × VDD, 0.3 V), over
+this measured range: the 0.3 V half over the whole ramp, the 0.1 × VDD half
+only where VDD > 1 mV. The deck masks the ratio at and below 1 mV, so the
+envelope is no evidence for that half there. The report also carries two
+run-level warnings, `batch_ngspice_init_unverified` and `process_leg_check`
+(the resistor and BJT legs read identically to typical); the envelope's
+README describes both. The ratio half binds at `sf`, +125 °C, 2.97 V (0.551 % against
+10 %) and the absolute half at `ss`, −40 °C, 2.97 V (1.74 mV against
+300 mV): the two binding corners the row names, each reproduced from the
+row's August schematic record, 20260802-205904-bdc077d. The ratio maximum
+is tied across the three `sf` / 125 °C supplies. This is the corner share
+of one cell on a schematic netlist. Re-assertion after a brownout dip is
+`por-brownout`'s (DR-011), and post-layout verification of the row is
+item 7's.
+
+**`por-brownout`: qualifying-dip re-assertion only
+([#878](https://github.com/2AMLogic/gf180-temp-por/issues/878)).** The
+envelope is the 2.30 mV/µs rung of `sim/por-brownout-slew/`: a 1.0 V dip
+held 50 µs, meeting the row's clauses (a) to (c), with
+`m_resetn_ratio_min_in_dip` ≤ 0.1 tagged for the row. All 81 corners pass;
+the maximum binds at `fs`, −40 °C, 3.63 V (−3.63e-07 against 0.1). It says
+that `RESETn` reaches valid-low inside such a dip at every corner, and
+nothing more. DR-013's spurious-assert findings are about the voltage
+`POR_RAW` asserts at during the dip and recovery -- 74 of 81 corners above
+`VPOR↑,max` at 2.30 mV/µs -- and DR-014's about `VDD`-level glitch
+rejection on a 300 ns excursion. Both stand as recorded and neither is
+relaxed by this citation; post-layout verification of the row is item 7's.
+Tagging the check changed only the `description` of the rung's manifest, a
+recorded input of the rung-shift attribution control. That control's
+receipt was re-bound rather than re-run
+(`run_rung_shift_attribution.py --rebind-manifest`), after checking that
+every saved deck still carries the manifest's options and that its report
+reproduces byte for byte.
+
+**Declared gap: `temp-trim-strategy`
+([#879](https://github.com/2AMLogic/gf180-temp-por/issues/879)).** The row states a trim mechanism and its measured LSB
+and range but no pass/fail limit; `temp-core-designer-check`'s windows for
+them are design intent, not a ratified target. It needs an operator decision:
+ratify a tolerance, or reclassify the row as a definition.
+
 ## Item 6 — statistical rows, graded against the ratified `[3σ]` basis
 
-The five `[3σ]` rows are covered by two `klt yield` reports, built from the
-raw ngspice logs already committed under `sim/*/corners/` (no simulation was
-re-run). `signoff/yield_samples.py` reads them through the harness's own
-parser (and its `derive_temp_trim` hook for `terr_trim_c`) and writes
-`evidence/yield/<experiment>.samples.json`; CI re-derives them with
-`python3 signoff/yield_samples.py --check`. The reports are then:
+The five `[3σ]` rows are covered by two `klt yield` reports. The temperature
+one is built from the raw ngspice logs committed under
+`sim/temp-accuracy-mc/corners/` (that campaign was not re-run); the POR one
+from the N=1400 re-run of `por-threshold-mc` on the batch fleet
+([#416](https://github.com/2AMLogic/gf180-temp-por/issues/416)), whose logs are
+DR-030 evidence in the artifact store. `signoff/yield_samples.py` reads the
+logs through the harness's own parser (and its `derive_temp_trim` hook for
+`terr_trim_c`) and writes `evidence/yield/<experiment>.samples.json`; CI
+re-checks them with `python3 signoff/yield_samples.py --check`. The reports
+are then:
 
 ```
 klt yield signoff/evidence/yield/<experiment>.samples.json --target-ci-halfwidth 0.05 --format json \
@@ -665,11 +822,20 @@ on that release; `uvx --from "klayout-tools[yield]==0.9.1" klt yield --help`
 runs). Output is byte-reproducible.
 
 - **Records**: the schematic-level `20260802-082345-989ce7a` (temperature) and
-  `20260802-083749-3b9b414` (POR); the `-postlayout` re-runs belong to item 7.
-- **Seed / N / corners**: seed base 20260802 (per-sample
-  `.option seed = base + binding_index*100000 + sample`), N=500 per binding
-  point, local mismatch only at each row's own binding corner; the corner
-  combination is in each report's `source.provenance.corner_matrix`.
+  `20261228-190838-71e6e28` (POR; supersedes `20260802-083749-3b9b414` as the
+  cited POR campaign); the `-postlayout` re-runs belong to item 7. The POR
+  record's raw logs and netlist snapshot are named by
+  `manifests/artifacts/por-threshold-mc-20261228-190838-71e6e28.manifest.json`.
+- **Seed / N / corners**: temperature — seed base 20260802, N=500 per binding
+  point; POR — seed base 42000000, N=1400 per binding point (7000 draws on
+  five `klt sim --batch-set` fleet jobs, one per binding point; seeds
+  42000000–42401399, disjoint from the temperature campaign, the #685 probe at
+  41000000 and both negative controls). Per-sample
+  `.option seed = base + binding_index*100000 + sample`, local mismatch only at
+  each row's own binding corner; the corner combination is in each report's
+  `source.provenance.corner_matrix`. `tb.json`'s `mc.n`/`mc.seed_base` are the
+  testbench's run defaults, not what either cited record ran: the sample set
+  takes both from the record.
 - **Limits** are the rows' ratified windows from each `tb.json`; unchanged.
 - **`target_yield` = 0.9973**: the Gaussian mass inside mean ± 3σ, which is
   what spec section 2's `[3σ]` basis stands for.
@@ -682,30 +848,81 @@ Results (see the reports for per-binding-point numbers):
 
 | row set | verdict | why |
 |---|---|---|
-| `temp-accuracy-untrimmed`, `temp-accuracy-trimmed` | `fail`, sample size `sufficient` | Empirical yield 33–40 % (±3 °C) and 38–66 % (±1.5 °C) against 99.73 %. Already recorded as not met in the spec / DR-029; this is the same finding, now machine-graded. Not relaxed. |
-| `por-vth-rise`, `por-vth-fall`, `por-hysteresis` | `fail`, sample size `insufficient` | 500/500 samples inside the window at every point (Cpk 2.9–23), but N = 500 cannot show a 99.73 % yield at 95 % confidence: 0 failures bounds yield only to ≥ 99.26 %. The tool asks for N ≥ 1 365 per point. The measurement is not worse than the record says; it is under-sampled for this claim. |
+| `temp-accuracy-untrimmed`, `temp-accuracy-trimmed` | `fail`, sample size `sufficient` | Empirical yield 33.4–40.4 % (±3 °C) and 37.2–65.8 % (±1.5 °C) against the 99.73 % target. Both rows also fail in DR-029. |
+| `por-vth-rise`, `por-vth-fall`, `por-hysteresis` | `pass`, sample size `sufficient` | 1400/1400 samples inside the window at every one of the 15 (row, binding point) combinations, with zero errored or unmeasurable draws; N = 1400 clears the 1 365 the tool asks for, so 0 failures bounds yield to ≥ 99.7369 % at 95 % confidence, above the 99.73 % target. Cpk 2.9–23, in line with the superseded N=500 record. [#416](https://github.com/2AMLogic/gf180-temp-por/issues/416) |
 
-**Negative control: not declared.** The only existing control
-(`sim/temp-accuracy-mc/control/`) proves the mismatch switch and seeding
-mechanism on 2 + 2 dice at 27 °C; it is not a sample set of a known-bad
-variant of these measurements, and `por-threshold-mc` has none. Repackaging it
-as one would be circular, so the reports carry `negative_control: not_declared`
-(a disclosure, not a refusal). A real control needs sampled runs of a seeded
-bad variant, which is batch-fleet work.
+**Negative control: detected on every measurement
+([#417](https://github.com/2AMLogic/gf180-temp-por/issues/417)).** A yield
+statistic that has never been shown to notice a bad design is an assumption,
+so each measurement in both sample sets carries the samples of a seeded,
+known-bad variant of its own campaign (`negative_control`). `klt yield` reads
+`detected` when the variant's empirical yield is lower **and** its exact
+Clopper-Pearson interval does not overlap the nominal's. The variants are
+separate testbenches, each the nominal stimulus plus declared defect cards,
+run at the same binding points with the unchanged row limits and an
+independent seed base (30261106; the nominal's 20260802 range cannot overlap
+it) — `sim/tests/test_defect_variants.py` holds them to exactly that:
 
-*Status of that work (#417, partial):* the known-bad variants are defined as
-`sim/temp-accuracy-mc-defect/` (a 10 Mohm leak from temp_core's NB node to VSS)
-and `sim/por-threshold-mc-defect/` (a 100 Mohm leak from por_comparator's SNS
-node to VSS). Each is its nominal sibling plus that one shunt resistor, an
-independent seed range and the unchanged row limits
-(`sim/tests/test_defect_variants.py`). **No sampled run exists yet**, so the
-disclosure above still stands: the sample sets carry no `negative_control` and
-the reports still read `not_declared`. Two things block the runs: the
-temperature deck needs two `dc temp` solves per die and `klt sim` takes one
-analysis per request, and the POR campaign submits one `klt sim` request per
-sample (about 10 samples/min on the fleet, hours for 2 500 samples).
+| control | defects | record | fleet jobs |
+|---|---|---|---|
+| `sim/temp-accuracy-mc-defect/` | a 6.8 MΩ leak from temp_core's NB node to VSS | `20261227-201633-19f87ee` | `klt-sim-106040f80a97`, `klt-sim-4ccdc179c75e`, `klt-sim-e24d78524fd3`, `klt-sim-c4f466856152` |
+| `sim/por-threshold-mc-defect/` | a 56 MΩ leak from the divider tap SNS to VSS, and a 560 kΩ shunt across the switched hysteresis segment (SNSB-VSS) | `20261227-201827-19f87ee` | `klt-sim-212f57c67339`, `klt-sim-7448c45f12b7`, `klt-sim-ef71a52b430b`, `klt-sim-4294166291f8`, `klt-sim-b4bcd9aec33d` |
 
-Follow-ups: [#415](https://github.com/2AMLogic/gf180-temp-por/issues/415)
-(temperature design gap), [#416](https://github.com/2AMLogic/gf180-temp-por/issues/416)
-(POR at N ≥ 1 365), [#417](https://github.com/2AMLogic/gf180-temp-por/issues/417)
-(sampled negative control).
+Both control campaigns ran 500 samples per binding point on the batch fleet
+with `klt sim --batch-set` deck-list requests and klt 0.10.0. All 4,500 samples
+returned. The POR control keeps that N=500 while its nominal campaign is now
+N=1400; `klt yield` grades the control as its own population with its own
+denominator, so the comparison below does not depend on the nominal's size.
+Fleet probes of 4–8 seeds per point informed the defect sizes. The initial
+10 MΩ NB leak left untrimmed yield within about 10 percentage points of
+nominal at one binding point. The initial 100 MΩ SNS leak shifted both POR
+edges together, leaving too little change in hysteresis. The second POR shunt
+loads the switched hysteresis segment directly.
+
+**PDK builds behind each pair.** Both control records identify
+`open_pdks f6eeac7d` on the submitting host. The temperature nominal record
+identifies `open_pdks c6d73a35`, so that pair straddles two PDK builds and
+cannot isolate the effect of the defect from a change in device models
+([DR-032](../spec/decision-records/DR-032-open-pdks-revision-for-sim-evidence.md)).
+The POR nominal record (`20261228-190838-71e6e28`) also reports `f6eeac7d` on
+its submitting host, so the POR pair's host revisions match. The model library
+the fleet runners read is unknown: they reported no model-library hash for
+either campaign, and both records class that comparison `not_comparable`. Each
+control job and each POR nominal job reported `runner_compatibility: match`,
+which compares the klt client and runner, not the models.
+
+| Measurement | Nominal empirical yield | Control empirical yield |
+|---|---:|---:|
+| Temperature, untrimmed | 33.4–40.4 % | 0–6.8 % |
+| Temperature, trimmed | 37.2–65.8 % | 0 % |
+| POR rise | 100 % | 0–2 % |
+| POR fall and hysteresis | 100 % | 0 % |
+
+All 8 temperature and 15 POR comparisons read
+`negative_control.verdict: detected`, with zero errored or unmeasurable draws.
+Item 6 still grades `unmet / check_failed` against the nominal row requirements.
+
+The control records cite their DR-030 manifests under `manifests/artifacts/`.
+`python3 signoff/yield_samples.py --control` checks the testbench and netlist
+hashes against each record and uses the seed and draw count recorded for the
+run. It verifies the size and SHA-256 of each listed log before parsing it,
+fetching missing objects from the artifact store. An unavailable listed log
+stops extraction. Only a draw absent from the manifest counts as `errored`.
+The temperature control uses the same per-die trim calculation as the nominal.
+
+CI runs `python3 signoff/yield_samples.py --check` offline. For each binding
+point and measurement it checks the committed control samples against the
+recorded count, mean, standard deviation, three-sigma bounds and empirical
+yield at the record's printed precision. It also checks draw accounting
+against the manifest before attaching the control to the nominal samples.
+The nominal POR set gets the same treatment, since its logs are in the
+artifact store: `--check` verifies the committed samples against the record's
+Result table and the manifest's log list, and the provenance (record, seed,
+draw count, manifest digest, fleet jobs) against the record itself. The
+temperature set, whose logs are committed, is still re-derived from them byte
+for byte. Nothing in `--check` needs the broker.
+
+Follow-up: [#415](https://github.com/2AMLogic/gf180-temp-por/issues/415)
+(temperature design gap). [#416](https://github.com/2AMLogic/gf180-temp-por/issues/416)
+(POR at N ≥ 1 365) is closed by the record cited above; the post-layout POR
+campaign (`20261205-175315-8956644`) still runs N=500 and belongs to item 7.

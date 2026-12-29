@@ -20,20 +20,37 @@ from testutil import fake_klt_get, stored_manifest  # noqa: E402
 URI = "artifact:evidence/owner__repo/ab/" + "ab" * 32
 
 
-def fake_put(fail_on=None):
-    """A stand-in for ``klt artifact put`` that appends to the --manifest file."""
+BULK_HELP = "--name NAME  --name-prefix PREFIX  --name-root DIR"
+
+
+def fake_put(fail_on=None, help_text=BULK_HELP):
+    """A stand-in for ``klt artifact put`` that names each file the way
+    ``--name-prefix``/``--name-root`` do and appends to the --manifest file.
+    A ``help_text`` without those flags stands for an older client, which
+    rejects them and takes one ``--name`` per file."""
     calls = []
 
     def run(cmd, **kw):
         calls.append(cmd)
         if cmd[-1] == "--help":
-            return subprocess.CompletedProcess(cmd, 0, "", "")
-        name = cmd[cmd.index("--name") + 1]
-        if fail_on and fail_on in name:
+            return subprocess.CompletedProcess(cmd, 0, help_text, "")
+        files = cmd[cmd.index("--media-type") + 2:]
+        if "--name-prefix" in cmd:
+            if "--name-prefix" not in help_text:
+                return subprocess.CompletedProcess(cmd, 2, "", "unrecognized arguments")
+            root = Path(cmd[cmd.index("--name-root") + 1])
+            prefix = cmd[cmd.index("--name-prefix") + 1]
+            names = [f"{prefix}/{Path(f).relative_to(root).as_posix()}" for f in files]
+        else:
+            if len(files) != 1:
+                return subprocess.CompletedProcess(cmd, 2, "", "--name takes a single file")
+            names = [cmd[cmd.index("--name") + 1]]
+        if fail_on and any(fail_on in name for name in names):
             return subprocess.CompletedProcess(cmd, 1, "", "broker unreachable")
         path = Path(cmd[cmd.index("--manifest") + 1])
         doc = json.loads(path.read_text()) if path.exists() else {"schema_version": 1, "entries": []}
-        doc["entries"].append({"sha256": "ab" * 32, "size": 1, "name": name, "uri": URI})
+        for name in names:
+            doc["entries"].append({"sha256": "ab" * 32, "size": 1, "name": name, "uri": URI})
         path.write_text(json.dumps(doc, indent=2))
         return subprocess.CompletedProcess(cmd, 0, "stored", "")
 
@@ -90,6 +107,25 @@ class PublishTests(unittest.TestCase):
             self.assertTrue(all(e["uri"].startswith("artifact:") for e in entries))
             self.assertTrue(entries[0]["name"].startswith("exp/rid/corners/"))
 
+    def test_a_client_without_bulk_naming_gets_one_name_per_file(self):
+        """Both client capabilities install the same entry names."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root, stage = self.stage(tmp)
+            run = fake_put(help_text="--name NAME")
+            path = es.publish(stage, root, "exp", "rid", run=run)
+            puts = [cmd for cmd in run.calls if cmd[-1] != "--help"]
+            self.assertEqual(len(puts), 2)
+            self.assertEqual([e["name"] for e in json.loads(path.read_text())["entries"]],
+                             ["exp/rid/corners/ss.log", "exp/rid/corners/tt.log"])
+
+    def test_a_failed_per_file_put_installs_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, stage = self.stage(tmp)
+            run = fake_put(fail_on="tt.log", help_text="--name NAME")
+            with self.assertRaisesRegex(es.EvidenceStoreError, "tt.log.*nothing recorded"):
+                es.publish(stage, root, "exp", "rid", run=run)
+            self.assertFalse((root / "manifests").exists())
+
     def test_partial_put_installs_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root, stage = self.stage(tmp)
@@ -124,6 +160,8 @@ class PublishTests(unittest.TestCase):
 
     def assert_manifest_rejected(self, doc, problem):
         def run(cmd, **kw):
+            if cmd[-1] == "--help":
+                return subprocess.CompletedProcess(cmd, 0, BULK_HELP, "")
             Path(cmd[cmd.index("--manifest") + 1]).write_text(json.dumps(doc))
             return subprocess.CompletedProcess(cmd, 0, "", "")
 
@@ -139,6 +177,42 @@ class PublishTests(unittest.TestCase):
             empty.mkdir()
             with self.assertRaises(es.EvidenceStoreError):
                 es.publish(empty, Path(tmp), "exp", "rid", run=fake_put())
+
+    def test_many_files_go_in_bounded_batches_under_one_manifest(self):
+        """Each invocation carries at most PUT_BATCH files and pays klt's
+        start-up once; every batch merges into the one manifest, and the
+        entry names are what one --name per file would have written."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root, stage = self.stage(tmp)
+            for i in range(2 * es.PUT_BATCH + 7):
+                (stage / "corners" / f"s{i:05d}.log").write_text("x")
+            run = fake_put()
+            path = es.publish(stage, root, "exp", "rid", run=run)
+            puts = [cmd for cmd in run.calls if cmd[1:3] == ["artifact", "put"] and cmd[-1] != "--help"]
+            self.assertEqual([len(cmd[cmd.index("--media-type") + 2:]) for cmd in puts],
+                             [es.PUT_BATCH, es.PUT_BATCH, 9])
+            self.assertEqual(len({cmd[cmd.index("--manifest") + 1] for cmd in puts}), 1)
+            for cmd in puts:
+                self.assertEqual(cmd[cmd.index("--name-prefix") + 1], "exp/rid")
+                self.assertEqual(Path(cmd[cmd.index("--name-root") + 1]), stage)
+                self.assertEqual(cmd[cmd.index("--media-type") + 1], "text/plain")
+            entries = json.loads(path.read_text())["entries"]
+            self.assertEqual(len(entries), 2 * es.PUT_BATCH + 9)
+            self.assertEqual([e["name"] for e in entries[:2]],
+                             ["exp/rid/corners/s00000.log", "exp/rid/corners/s00001.log"])
+            self.assertEqual([e["name"] for e in entries[-3:]],
+                             ["exp/rid/corners/s01006.log", "exp/rid/corners/ss.log",
+                              "exp/rid/corners/tt.log"])
+
+    def test_a_failed_batch_installs_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, stage = self.stage(tmp)
+            for i in range(es.PUT_BATCH + 1):
+                (stage / "corners" / f"s{i:05d}.log").write_text("x")
+            run = fake_put(fail_on="s00500.log")
+            with self.assertRaisesRegex(es.EvidenceStoreError, "batch of 3 objects.*broker unreachable"):
+                es.publish(stage, root, "exp", "rid", run=run)
+            self.assertFalse((root / "manifests").exists())
 
 
 class ProvisionTests(unittest.TestCase):
@@ -263,6 +337,26 @@ class FetchLogsTests(unittest.TestCase):
         self.assertEqual(
             {p.name: p.read_text() for p in self.log_dir.iterdir()}, self.LOGS
         )
+
+    def test_verified_reader_fetches_only_missing_objects_and_checks_the_download(self):
+        local = self.root / "restored"
+        local.mkdir()
+        first, missing = self.LOGS
+        (local / first).write_text(self.LOGS[first])
+        _, entries = es.corner_log_manifest(self.root, "exp", "rid")
+
+        def read(run):
+            return dict(es.verified_log_bytes(
+                self.root, "exp", "rid", entries, local, klt=sys.executable,
+                env={es.BROKER_ENV: "https://broker.invalid"}, run=run,
+            ))
+
+        bad = fake_klt_get({**self.objects, self.PREFIX + missing: self.LOGS[first]})
+        with self.assertRaisesRegex(es.EvidenceStoreError, "fetched log differs"):
+            read(bad)
+        good = fake_klt_get(self.objects)
+        self.assertEqual(read(good), {name: log.encode() for name, log in self.LOGS.items()})
+        self.assertEqual([cmd[3] for cmd in self.fetched(good)], [f"{self.manifest}#{self.PREFIX}{missing}"])
 
     def test_a_failed_get_raises_naming_the_object_and_leaves_it_unfetched(self):
         run = fake_klt_get(self.objects, fail_on="ss_-40c")

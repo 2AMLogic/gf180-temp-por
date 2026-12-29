@@ -55,6 +55,10 @@ of this file (2026-11-16).
   `.meas`-derived and two-solve decks (#768), conditional control blocks
   (#766) and packed control decks (#810), and the post-layout records were
   re-run on the compacted extraction (#761, #791, #794, #777).
+- PR #826 closed #336. The shipped 372-deck batch sweep reproduced the
+  input-identical local schematic baseline on both bias arms across all 81
+  PVT points, including the ladder classifications and the 30 µs bound.
+  [Run and comparison](../sim/por-output-chain-deglitch/control/batch-20261221-214121-fa5f1455/README.md)
 - `README.md` §Status still calls the project "early-stage"; it is accurate
   that there is no silicon and no tapeout-ready sign-off.
 
@@ -62,27 +66,11 @@ of this file (2026-11-16).
 
 In progress today. Each is held on a named run or receipt, not on design work.
 
-1. **#336, batch verification of the dwell control (`loom:very-important`).**
-   The shipped smoke passed all 20 decks with the client/runner version
-   check enforced. The full run hit the fleet capacity limit after 131 of
-   372 decks. Both schematic bias arms agreed with the local record at the
-   points reached (81/81 stress, 50/81 nominal). The full run reached no
-   ladder decks.
-   [PR #813 run verdict](../sim/por-output-chain-deglitch/control/batch-20261221-113654-0b127766/README.md#verdict)
-
-   To close #336, finish the shipped 372-deck command after a successful
-   smoke and verify its artifacts against the broker. Across the full PVT
-   grid, both schematic bias arms must reproduce the input-identical local
-   baseline within the predeclared tolerances. Check crossings, absent
-   measurements, ladder classifications and derived bounds. Post-layout
-   equivalence remains open until #324 supplies a matching baseline.
-   Completing #336 gates #331, #388, #389 and #417.
-2. **Re-run the `temp_por_top` PEX grid after the layout redraws.** PR #807
-   added the item 7 freshness check; #869 re-measured the resistor redraw in
-   #864 on `7e5ca12d…`, and its [batch receipts](../layout/reports/temp_por_top/pex-receipts.md)
-   cover that GDS. #861 tracks the separate #862 redraw. Whichever lands second
-   must measure the combined layout.
-3. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
+1. **Re-run the `temp_por_top` PEX grid when the layout redraws are combined.**
+   The fleet measured the #864 resistor redraw (`7e5ca12d…`) for #869.
+   #861 tracks the separate #862 redraw. Whichever lands second needs a
+   measurement of the combined GDS. [Fleet receipts](../layout/reports/temp_por_top/pex-receipts.md)
+2. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
    full-grid PVT records for the revised (two-pole filter) schematic:
    designer check, startup, loop stability and top-level reset release.
 
@@ -90,26 +78,43 @@ In progress today. Each is held on a named run or receipt, not on design work.
 
 - **Item 5 chain: #388 pilot on `por-vth`, then #389, then #383.** Done when
   every expressible row has a committed, passing `klt sim` envelope cited in
-  `signoff/block-manifest.json`. Needs #336.
+  `signoff/block-manifest.json`.
 - **Temperature accuracy: #453 after #452.** Done when `klt yield` regrades
   `temp-accuracy-mc` on the revised schematic; if a row still fails it goes
   to the operator on #415, not to a relaxed row.
-- **POR yield at N ≥ 1365 (#416).** PR #675 measures both thresholds in one
-  transient. A reviewer with the `batch-runner-submit` profile can run its
-  15-sample probe now. Record rise, fall and hysteresis for three samples
-  at each of five binding points before
-  the yield campaign ([#685](https://github.com/2AMLogic/gf180-temp-por/issues/685)).
-  The campaign produces a new `por-threshold-mc` record and yield report.
+- **POR yield at N ≥ 1365 (#416).** Done: the 15-sample fleet probe
+  ([#685](https://github.com/2AMLogic/gf180-temp-por/issues/685)) returned rise,
+  fall and hysteresis at every binding point, and the N=1400 schematic
+  campaign is recorded as `por-threshold-mc` `20261228-190838-71e6e28`
+  (7000/7000 draws usable, no sample outside a ratified window). The cited
+  `klt yield` report grades every POR measurement's sample size `sufficient`.
+  Item 6 stays open on the temperature rows (#415); the post-layout POR
+  campaign still runs N=500 and belongs to item 7.
 - **Negative control (#417).** Done when sampled known-bad variants make
-  `klt yield` report `detected`. Needs #336.
-- **Net attribution (#321).** An attended session on the AWS build box can
-  run the existing 60-deck script against the current extraction and report
-  whether the net ranking changes. #331 tracks the shared batch mechanism
-  separately. [Decision on #321](https://github.com/2AMLogic/gf180-temp-por/issues/321#issuecomment-6054107056)
-- **Dwell sweep (#324, #508).** After the #321 refresh, #324 regenerates
-  the post-layout baseline on the current extraction. For #508, the
-  provenance code can be written now. Regenerating `dwell_results.md` with
-  its `- git:` line needs the working fleet run tracked by #336.
+  `klt yield` report `detected`.
+- **Net attribution (#321).** Done: the 60-deck control ran on the batch
+  fleet from a dispatch worker through #331's path, and
+  `net_attribution_results.md` carries the star-model rows, a generated
+  comparison with the dangling-leg rows they replace, and the execution
+  record. The per-net ranking did not move (`all` still gives back 1/3 at
+  3.4 mV/µs); the 2.5 mV/µs rung is no longer a failure point of the
+  extraction at `ss`/−40 °C. #324 no longer waits on this. Still stale:
+  `run_por_edge_check.py` (#232) carries 2026-08-11 rows and baselines from
+  the dangling-leg rows and has no batch path.
+  [Decision on #321](https://github.com/2AMLogic/gf180-temp-por/issues/321#issuecomment-6054107056)
+- **Dwell sweep (#324).** Done: the shipped 372-deck sweep ran on the batch
+  fleet against the current extraction and `dwell_results.md` is regenerated
+  with its `- git:` line (post-layout stress crossing 19.90 µs slowest at
+  `ss`/−40 °C/2.97 V, 5.67 µs fastest; the schematic's 23.110 µs still pins
+  30 µs and no point fails to trip). The post-layout deglitch record is
+  re-minted from the corrected manifest and agrees with the control at the
+  binding point. Both benches ran on the batch fleet. Local-versus-batch
+  post-layout equivalence still needs a local ngspice run with the same
+  extraction and deck inputs. The provenance work in #508 can proceed.
+  The new record passes 79/81 points. The 1 µs chatter check
+  `pgdg_min_during_chatter` fails at `ff`/125 °C on the 2.97 V and 3.30 V
+  rails (#904). The post-layout `por-output-chain-pulse` and `-floor` grids
+  still have no record on this extraction.
 
 ## Later
 
@@ -149,8 +154,6 @@ Direction, each with the question to answer first.
 
 ## Blocked and waiting
 
-- **Batch backend capacity** (#336): the full dwell command was refused with
-  131 of 372 decks run. Everything under item 5 and #417 waits behind it.
 - **PR #807** (#551): awaiting review with the recovered batch receipts
   (#808).
 - **PR #675** (#416): needs the probe in #685 run on a host that can submit
@@ -161,8 +164,8 @@ Direction, each with the question to answer first.
 - **#338:** audit-host Python/klt capability; blocked until its runtime owner
   is identified.
 
-`WORK_PLAN.md` lists no Ready issue at this anchor. The #685 probe and the
-attended #321 refresh can proceed on their respective hosts.
+`WORK_PLAN.md` lists no Ready issue at this anchor. The #685 probe can
+proceed on its host; the #321 refresh ran on the fleet.
 
 ## Not planned
 
