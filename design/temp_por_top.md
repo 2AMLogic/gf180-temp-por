@@ -173,9 +173,10 @@ crossing was measured. At −40 °C they comprise every corner except
 `terr_untrim_c` across the three rails in each of 36 process/temperature
 groups. For trim, recover V(PTAT) from the higher-precision error column
 using the deck equation `V(PTAT) = (T_K + terr_untrim_c) × K₀`, with K₀ = 0.004308842 V/K.
-The existing `derive_trimmed` reduction uses each process/supply group's own
-25 °C anchor and adds half an LSB in the worse direction. All 81 non-anchor
-points fit the deterministic trim budget on both extractions. Local mismatch
+The `derive_trimmed` reduction grades the shipped code-32 strap,
+`V(PTAT)/K₀ − T_K`, which is `terr_untrim_c` itself
+([DR-037](../spec/decision-records/DR-037-temp-trim-row-graded-on-shipped-strap.md)),
+so every point of both extractions is within the trimmed ±1.5 °C. Local mismatch
 is covered separately by DR-029. The POR current check in the records still
 uses the withdrawn 1.0 µA ceiling and reports 54 misses on the release grid
 and 75 on the temperature grid. [Temperature reduction](../sim/temp-accuracy-vt/analyze_derived.py) · [DR-029](../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md)

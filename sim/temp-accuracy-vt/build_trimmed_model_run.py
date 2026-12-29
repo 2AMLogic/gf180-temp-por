@@ -3,11 +3,11 @@
 
     python3 sim/temp-accuracy-vt/build_trimmed_model_run.py <record-id> [--row ROW] [--write]
 
-The default row is temp-accuracy-trimmed. Its 81 corner results use the 25 C
-gain reference for each process and supply. For temp-supply-sensitivity the
-36 process/temperature groups each use all three rails. Both models require
+The default row is temp-accuracy-trimmed. Its 108 corner results grade the
+shipped code-32 strap through the published transfer (DR-037). For
+temp-supply-sensitivity the 36 process/temperature groups each use all three rails. Both models require
 the same 108 distinct PTAT readings and pin the report bytes they consume.
-The trim results describe systematic error and ladder quantisation. See the
+The trim results describe systematic/corner error only. See the
 Monte Carlo record in sim/temp-accuracy-mc/ for local mismatch (DR-029).
 """
 
@@ -35,7 +35,7 @@ MODEL_DIR = REPO_ROOT / "signoff" / "evidence" / "model-run"
 TRIM_ROW = "temp-accuracy-trimmed"
 SUPPLY_ROW = "temp-supply-sensitivity"
 
-# The trim and supply-window models require the 25 C reference plane.
+# Both models read the whole grid, including the 25 C plane.
 GRID = _corners.build_grid(
     _corners.resolve_corners(["full"]),
     (*_corners.DEFAULT_TEMPERATURES_C, 25),
@@ -44,7 +44,7 @@ GRID = _corners.build_grid(
 
 
 def envelope_points(report: dict) -> dict[str, dict[str, float]]:
-    """Validate the complete PVT grid before either cross-corner derivation."""
+    """Validate the complete PVT grid before either derivation."""
     try:
         indexed = _corners.index_envelope_corners(report, GRID)
     except (KeyError, TypeError, ValueError) as exc:
@@ -78,13 +78,13 @@ def build(record_id: str, row: str = TRIM_ROW) -> dict:
 
     if row == TRIM_ROW:
         method = (
-            "sim/temp-accuracy-vt/analyze_derived.py derive_trimmed: for each (process, supply) "
-            "group of the source envelope's 108-point grid, K25 = V(PTAT, 25 C) / 298.15 K on that "
-            "group's own 25 C point; T_hat(T) = V(PTAT, T) / K25; the trimmed error at every other "
-            "temperature is the curvature residual T_hat - T plus the trim ladder's half-LSB "
-            "quantisation (harness/montecarlo.py temp_trim_terms, TRIM_LSB_FRAC), summed in the worse "
-            "direction. The systematic/corner share of the row; the [3 sigma] local-mismatch share is "
-            "sim/temp-accuracy-mc/'s (DR-029). klt does not execute this model."
+            "sim/temp-accuracy-vt/analyze_derived.py derive_trimmed: at every point of the "
+            "source envelope's 108-point grid, the signed error V(PTAT, T) / K0 - T of the "
+            "shipped code-32 metal strap, through the published transfer "
+            "K0 = 4.308842 mV/K (spec/target-spec.md#temp-vt-transfer). No per-corner gain "
+            "calibration and no trim-step allowance (DR-037). The systematic/corner share of "
+            "the row; the [3 sigma] local-mismatch share is sim/temp-accuracy-mc/'s (DR-029). "
+            "klt does not execute this model."
         )
         limit = analyze_derived.TARGET_TRIMMED_C
         limits = {"min": -limit, "max": limit}
@@ -97,9 +97,7 @@ def build(record_id: str, row: str = TRIM_ROW) -> dict:
                 "corner_id": r["corner_id"],
                 "status": "pass" if r["status"] == "PASS" else "fail",
                 "value": r["trimmed_error_c"],
-                "curvature_c": r["curvature_c"],
-                "quant_c": r["quant_c"],
-                "k25_mvk": r["k25_mvk"],
+                "vptat_v": r["vptat_v"],
             })
     elif row == SUPPLY_ROW:
         method = (

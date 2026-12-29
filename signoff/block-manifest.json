@@ -18,7 +18,7 @@
     ],
     "8": {
       "file": "signoff/evidence/characterization-report.json",
-      "content_hash": "sha256:14a33fbb7f01ba9a433441ca9baec16bcc3ddf8789fda5a1ba92d82593009e6f"
+      "content_hash": "sha256:b680149cdaa149070eea1864405c5517d63e8793a0aabf06d892a844f6bc12f5"
     },
     "1": {
       "file": "signoff/evidence/t1-item-1-design-sources.json",
@@ -34,7 +34,7 @@
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",
-      "content_hash": "sha256:dac3ff3b6d3b3b4490b9b0f735337a174e23ec8f44ba0f2b9021a8e72ba87843"
+      "content_hash": "sha256:626fc2fd7b2ef4887b1f036a6271eb42b7a4fdc952200544cad3b02927a6335e"
     },
     "7": {
       "file": "layout/reports/temp_por_top/pex.json",

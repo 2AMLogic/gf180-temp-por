@@ -373,7 +373,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:14a33fbb7f01ba9a433441ca9baec16bcc3ddf8789fda5a1ba92d82593009e6f",
+        "content_hash": "sha256:b680149cdaa149070eea1864405c5517d63e8793a0aabf06d892a844f6bc12f5",
         "input_verified": null,
         "exit_status": 0,
         "attestation": {
@@ -427,7 +427,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:dac3ff3b6d3b3b4490b9b0f735337a174e23ec8f44ba0f2b9021a8e72ba87843",
+        "content_hash": "sha256:626fc2fd7b2ef4887b1f036a6271eb42b7a4fdc952200544cad3b02927a6335e",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -436,7 +436,7 @@
             "path": "signoff/evidence/inventory-repo-hygiene.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:dac3ff3b6d3b3b4490b9b0f735337a174e23ec8f44ba0f2b9021a8e72ba87843",
+          "content_hash": "sha256:626fc2fd7b2ef4887b1f036a6271eb42b7a4fdc952200544cad3b02927a6335e",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 10 (Repo hygiene): .github/workflows/ci.yml, LICENSE, README.md, spec/target-spec.md with the stated assertions. Every member file is listed, each with its sha256 except these documentation members, listed by path only: .github/workflows/ci.yml, README.md. Those are checked for presence and for the text the inventory quotes from them, not byte for byte, so a wording edit leaves the inventory unchanged. signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the hashed files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-repo-hygiene.json"

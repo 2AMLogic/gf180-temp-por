@@ -110,13 +110,12 @@ class BuildTests(unittest.TestCase):
         }
         self.assertEqual(envelope["kind"], "model-run")
         self.assertEqual(envelope["spec_row"], "temp-accuracy-trimmed")
-        self.assertEqual(envelope["corner_count"], 81)
+        self.assertEqual(envelope["corner_count"], 108)
         self.assertEqual(len(envelope["corners"]), len(rows))
         for corner in envelope["corners"]:
             row = rows[corner["corner_id"]]
             self.assertEqual(corner["value"], row["trimmed_error_c"])
-            self.assertEqual(corner["curvature_c"], row["curvature_c"])
-            self.assertEqual(corner["quant_c"], row["quant_c"])
+            self.assertEqual(corner["vptat_v"], row["vptat_v"])
             self.assertEqual(corner["status"], "pass" if row["status"] == "PASS" else "fail")
 
     def test_the_measurement_is_the_row_bounded_by_the_ratified_limit(self):
@@ -143,6 +142,27 @@ class BuildTests(unittest.TestCase):
         failing = [c for c in envelope["corners"] if c["status"] != "pass"]
         self.assertEqual([c["corner_id"] for c in failing], ["ff_125c_3.63v"])
 
+    def test_a_common_gain_error_is_not_calibrated_away(self):
+        """The strap is fixed, so a gain shift on every reading must show (#910)."""
+        committed = json.loads((bm.MODEL_DIR / f"{bm.TRIM_ROW}.model-run.json").read_bytes())
+        report = json.loads((bm.REPO_ROOT / committed["source"]).read_bytes())
+        baseline, _ = self.build(report)
+        self.assertEqual(baseline["status"], "pass")
+        (m,) = baseline["measurements"]
+        self.assertAlmostEqual(m["min"]["value"], -0.3347, places=4)
+        self.assertEqual(m["min"]["corner_id"], "ff_25c_2.97v")
+        self.assertAlmostEqual(m["max"]["value"], 0.0990, places=4)
+        self.assertEqual(m["max"]["corner_id"], "bjt_ss_125c_3.63v")
+
+        for corner in report["corners"]:
+            for reading in corner["measurements"]:
+                if reading["name"] == "s1.raw_m_vptat_v":
+                    reading["value"] *= 1.006
+        shifted, _ = self.build(report)
+        self.assertEqual(shifted["status"], "fail")
+        (m,) = shifted["measurements"]
+        self.assertAlmostEqual(m["max"]["value"], 2.4885, places=4)
+
     def test_a_missing_value_or_a_non_passing_source_is_refused(self):
         report = synthetic_report(lambda p, t, v: 1.0)
         report["corners"][0]["measurements"] = []
@@ -153,7 +173,7 @@ class BuildTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.build(report)
 
-    def test_missing_binding_point_or_trim_reference_is_refused(self):
+    def test_missing_binding_point_or_25c_point_is_refused(self):
         for temp in (125, 25):
             with self.subTest(temp=temp):
                 report = synthetic_report(lambda p, t, v: 1.0)
@@ -220,7 +240,7 @@ class BuildTests(unittest.TestCase):
             "job_ids": ids,
             "fleet": [{"job_id": job_id, "runner_compatibility": "match"} for job_id in ids],
         }
-        for row, count in ((bm.TRIM_ROW, 81), (bm.SUPPLY_ROW, 36)):
+        for row, count in ((bm.TRIM_ROW, 108), (bm.SUPPLY_ROW, 36)):
             with self.subTest(row=row):
                 envelope, source = self.build(report, row)
                 self.assertEqual(envelope["status"], "pass")
