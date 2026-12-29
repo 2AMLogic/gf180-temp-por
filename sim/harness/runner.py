@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass, field, replace as dataclass_replace
@@ -84,11 +84,13 @@ def ngspice_version() -> str:
 # `omp_set_num_threads()` itself, overriding the environment. The only lever
 # is `set num_threads=1` in a `.spiceinit` ngspice reads at startup.
 SPICEINIT_NAME = ".spiceinit"
+THREAD_SETTING = "set num_threads=1"
 
 
 def spiceinit_text(home_spiceinit: Path | None = None) -> str:
-    """The per-run ``.spiceinit`` text ``run_point`` writes into ``workdir``
-    to force single-threaded ngspice (see the module comment above, #216).
+    """The per-run ``.spiceinit`` text the harness writes into a run's
+    ``workdir`` (:func:`init_workdir`) to force single-threaded ngspice (see
+    the module comment above, #216).
 
     ngspice reads *either* a project-local ``./.spiceinit`` *or*
     ``$HOME/.spiceinit`` at startup, never both -- so writing a bare
@@ -118,20 +120,40 @@ def spiceinit_text(home_spiceinit: Path | None = None) -> str:
     lines += [
         "* ---- #216: nested OpenMP parallelism fights this harness's own -----",
         "* ---- process-level `-j` parallelism; force ngspice single-threaded -",
-        "set num_threads=1",
+        THREAD_SETTING,
     ]
     return "\n".join(lines) + "\n"
 
 
 def write_run_spiceinit(workdir: Path, home_spiceinit: Path | None = None) -> Path:
     """Write ``workdir/.spiceinit`` (``spiceinit_text`` above) and return its
-    path. Idempotent and safe to call once per point sharing a ``workdir``
-    (as ``run_grid``'s parallel points do) -- every call writes identical
-    content.
+    path.
+
+    Not safe to call from parallel workers sharing a ``workdir`` while
+    ngspice children are starting in it: every call writes identical content,
+    but only after truncating the file, and a child that opens it in that
+    window reads it empty -- no host settings, no thread override (#896).
+    Call it once, before any point runs; :func:`init_workdir` is that call.
     """
     path = workdir / SPICEINIT_NAME
     path.write_text(spiceinit_text(home_spiceinit))
     return path
+
+
+def init_workdir(workdir: Path, home_spiceinit: Path | None = None) -> Path:
+    """Create ``workdir`` and write its ``.spiceinit``: the whole of a local
+    run's work-directory initialization, which every point then runs after.
+
+    Both local entry points go through this one initializer, so the startup
+    file a sweep runs with is written exactly once, before any ngspice child
+    can read it (#896): :func:`run_point` for a standalone point, and
+    :func:`run_local_grid` before it dispatches a sweep, whose workers call
+    :func:`run_point_prepared` directly. The host's own startup file is read
+    once per initializer call, so a sweep reads it once, not once per point.
+    """
+    workdir.mkdir(parents=True, exist_ok=True)
+    write_run_spiceinit(workdir, home_spiceinit)
+    return workdir
 
 
 _NUM_THREADS_RE = re.compile(r"NUM_THREADS=(\d+)")
@@ -318,6 +340,11 @@ def parse_measurements(text: str) -> dict[str, float]:
     return found
 
 
+def missing_measurements(tb: Testbench, measurements: dict[str, float]) -> list[str]:
+    """Required measurements absent from a draw, in testbench order."""
+    return [name for name in tb.measure if name not in measurements]
+
+
 class RawLogs(NamedTuple):
     """A record's raw logs: which of the two kinds they are, and the path a
     record citing them names.
@@ -417,14 +444,19 @@ def load_points(
     passes ``"replace"`` so one bad byte does not take the whole
     measurement set down.
     """
+    return dict(iter_points(corners_dir, record_id, errors=errors))
+
+
+def iter_points(
+    corners_dir: Path, record_id: str, *, errors: str = "strict",
+) -> Iterator[tuple[str, dict[str, float]]]:
+    """Yield each log's stem and parsed measurements in filename order."""
     log_dir = log_dir_for(corners_dir, record_id)
-    points = {
-        p.stem: parse_measurements(p.read_text(errors=errors))
-        for p in sorted(log_dir.glob("*.log"))
-    }
-    if not points:
+    paths = sorted(log_dir.glob("*.log"))
+    if not paths:
         raise FileNotFoundError(f"no *.log files under {log_dir}")
-    return points
+    for path in paths:
+        yield path.stem, parse_measurements(path.read_text(errors=errors))
 
 
 def parse_prints(text: str) -> dict[str, float]:
@@ -1000,7 +1032,7 @@ def replay_decks(
                 group = klt_batch.replay_group(members, report, batch, tolerate_absent=tolerate_absent)
                 stage_matches = (
                     retained(stage / "report.json") == report_bytes
-                    and retained(stage / "body.spice") == klt_batch._staged_body(members[0].body, stage).encode()
+                    and retained(stage / "body.spice") == klt_batch.staged_body(members[0].body, stage).encode()
                 )
                 for out in group:
                     paths = evidence[out.unit.key]
@@ -1243,7 +1275,7 @@ def git_describe(repo_root: Path, generated: tuple[str, ...]) -> str:
     return f"{_git('rev-parse', 'HEAD')} ({state})"
 
 
-def run_point(
+def run_point_prepared(
     tb: Testbench,
     pdk: Pdk,
     point: PvtPoint,
@@ -1252,29 +1284,21 @@ def run_point(
     log_dir: Path | None = None,
     compose=compose_deck,
 ) -> PointResult:
-    """Simulate one PVT point. Never raises for simulation failure.
+    """The ngspice invocation behind :func:`run_point`, for a ``workdir``
+    that :func:`init_workdir` has already prepared: it creates neither the
+    directory nor its ``.spiceinit``. This is what a local grid's workers
+    run (:func:`run_local_grid`), so a sweep's startup file is written once
+    up front and never rewritten under a starting ngspice child (#896).
 
-    ``compose`` is the deck composer, ``(tb, pdk, point) -> str``; it defaults
-    to :func:`compose_deck`. The Monte Carlo path passes its own composer so
-    both grids share this one ngspice-invocation path.
-
-    ``workdir`` holds the generated deck (scratch, disposable). ``log_dir``
-    -- when given -- is where the raw ngspice output lands as
-    ``<corner-id>.log``; that is the ``sim/<slug>/corners/<record-id>/``
-    directory from ``sim/README.md``. It defaults to ``workdir`` so a
-    throwaway run does not touch the evidence tree.
+    ``timeout_s``, ``log_dir``, ``compose`` and the return value mean what
+    they mean for :func:`run_point`; this one never raises for simulation
+    failure either.
     """
-    workdir.mkdir(parents=True, exist_ok=True)
     log_dir = workdir if log_dir is None else log_dir
     log_dir.mkdir(parents=True, exist_ok=True)
     deck_path = workdir / f"{point.corner_id}.spice"
     log_path = log_dir / f"{point.corner_id}.log"
     deck_path.write_text(compose(tb, pdk, point))
-    # #216: force single-threaded ngspice via a per-run .spiceinit so this
-    # harness's own process-level `-j` parallelism doesn't contend with a
-    # nested OpenMP team inside each ngspice process. Every point in a grid
-    # shares `workdir`, so concurrent points each re-write identical content.
-    write_run_spiceinit(workdir)
 
     started = time.monotonic()
     try:
@@ -1305,7 +1329,7 @@ def run_point(
     log_path.write_text(output)
 
     measurements = parse_measurements(output)
-    missing = [name for name in tb.measure if name not in measurements]
+    missing = missing_measurements(tb, measurements)
 
     if missing:
         errors = "; ".join(_ERROR_RE.findall(output)[:3])
@@ -1333,12 +1357,53 @@ def run_point(
     )
 
 
-def run_local_grid(run_one, points: list, jobs: int, on_result) -> list[PointResult]:
+def run_point(
+    tb: Testbench,
+    pdk: Pdk,
+    point: PvtPoint,
+    workdir: Path,
+    timeout_s: int = DEFAULT_TIMEOUT_S,
+    log_dir: Path | None = None,
+    compose=compose_deck,
+) -> PointResult:
+    """Simulate one PVT point. Never raises for simulation failure.
+
+    ``compose`` is the deck composer, ``(tb, pdk, point) -> str``; it defaults
+    to :func:`compose_deck`. The Monte Carlo path passes its own composer so
+    both grids share this one ngspice-invocation path.
+
+    ``workdir`` holds the generated deck (scratch, disposable). A standalone
+    call prepares it itself -- :func:`init_workdir` creates it and writes the
+    per-run ``.spiceinit`` (#216) -- before :func:`run_point_prepared` runs
+    ngspice there. A grid sending many points into one ``workdir`` prepares
+    it once through :func:`run_local_grid` instead, so its workers never
+    rewrite that file under each other's starting ngspice child (#896).
+
+    ``log_dir`` -- when given -- is where the raw ngspice output lands as
+    ``<corner-id>.log``; that is the ``sim/<slug>/corners/<record-id>/``
+    directory from ``sim/README.md``. It defaults to ``workdir`` so a
+    throwaway run does not touch the evidence tree.
+    """
+    init_workdir(workdir)
+    return run_point_prepared(
+        tb, pdk, point, workdir, timeout_s=timeout_s, log_dir=log_dir, compose=compose,
+    )
+
+
+def run_local_grid(run_one, points: list, jobs: int, on_result, init=None) -> list[PointResult]:
     """Run ``run_one(point)`` over ``points`` locally, optionally threaded.
 
     Shared local loop behind :func:`run_grid` and ``montecarlo.run_mc_grid``.
     ``on_result`` fires as each point finishes; the returned list is in
     ``points`` order regardless of ``jobs``.
+
+    ``init`` -- when given -- is this loop's one preparation of the work
+    directory the points share: it runs once, in the calling thread, before
+    the first ``run_one``, and not at all for an empty grid. Both grids pass
+    :func:`init_workdir` here, so a sweep's ``.spiceinit`` is written exactly
+    once up front (#896) rather than rewritten by every worker -- a rewrite
+    that truncates the file under a sibling worker's starting ngspice child,
+    which then reads it empty. Every ``run_one`` may rely on that.
     """
     results: list[PointResult | None] = [None] * len(points)
 
@@ -1350,6 +1415,8 @@ def run_local_grid(run_one, points: list, jobs: int, on_result) -> list[PointRes
             on_result(result)
         return result
 
+    if points and init is not None:
+        init()
     if jobs <= 1:
         for item in enumerate(points):
             _one(item)
@@ -1387,8 +1454,8 @@ def run_grid(
             jobs=jobs, timeout_s=timeout_s, on_result=on_result, log_dir=log_dir,
         )
     return run_local_grid(
-        lambda point: run_point(tb, pdk, point, workdir, timeout_s=timeout_s, log_dir=log_dir),
-        points, jobs, on_result,
+        lambda point: run_point_prepared(tb, pdk, point, workdir, timeout_s=timeout_s, log_dir=log_dir),
+        points, jobs, on_result, init=lambda: init_workdir(workdir),
     )
 
 
@@ -1436,6 +1503,7 @@ def _batch_units(
     log_dir: Path,
     specs: tuple[klt_batch.MeasurementSpec, ...],
     strict: bool,
+    init: tuple[str, ...] | None = None,
 ) -> tuple[list["klt_batch.BatchUnit"], dict[str, int], list[tuple[int, PointResult]]]:
     """Compose each point's deck and take it apart into a ``BatchUnit``.
 
@@ -1450,7 +1518,8 @@ def _batch_units(
     an ``error`` result: a request set is all-or-nothing, so a point is never
     quietly missing from it.
     """
-    init = klt_batch.compat_init_lines()
+    if init is None:
+        init = klt_batch.compat_init_lines()
     index_of: dict[str, int] = {}
     units: list[klt_batch.BatchUnit] = []
     failed: list[tuple[int, PointResult]] = []
@@ -1515,12 +1584,16 @@ def stage_batch_envelope(
     batch: "klt_batch.BatchConfig",
     name: str,
     timeout_s: int = DEFAULT_TIMEOUT_S,
+    *,
+    init: tuple[str, ...] | None = None,
 ) -> "klt_batch.StagedRequest":
-    """:func:`stage_batch_grid`, as ONE request over the whole grid (#388)."""
+    """Stage one request over the whole grid. For replay, ``init`` supplies
+    the submitting host's ngspice setup in place of its local .spiceinit.
+    """
     workdir.mkdir(parents=True, exist_ok=True)
     units, _, _ = _batch_units(
         tb, pdk, points, workdir, compose_deck, ("vdd_val",), timeout_s, workdir,
-        batch_measurement_specs(tb), strict=True,
+        batch_measurement_specs(tb), strict=True, init=init,
     )
     return klt_batch.stage_envelope(units, batch, name)
 
@@ -1563,7 +1636,7 @@ def _unit_result(tb: Testbench, point, out: klt_batch.UnitOutcome, *, stepped: b
             if value is not None and bare not in measurements and vname in {
                     n for n, _, _ in out.unit.measurements}:
                 measurements[bare] = value
-    missing = [name for name in tb.measure if name not in measurements]
+    missing = missing_measurements(tb, measurements)
     base = dict(point=point, measurements=measurements, seconds=out.seconds,
                 deck=deck_name, log=out.log_path.name)
     if missing:

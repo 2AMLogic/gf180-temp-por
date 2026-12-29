@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import re
 import shutil
 import sys
@@ -682,7 +683,8 @@ class SharedTrimModelTests(unittest.TestCase):
                 )
 
     def test_scripts_route_the_formula_through_the_shared_helper(self):
-        for script in self.SCRIPTS:
+        # analyze_derived.py no longer applies a per-die trim (DR-037).
+        for script in self.SCRIPTS[1:]:
             src = script.read_text()
             self.assertIn("from harness.montecarlo import", src, str(script))
             self.assertIn("temp_trim_terms(", src, str(script))
@@ -811,6 +813,43 @@ class SummarizeTests(unittest.TestCase):
         self.assertEqual(set(summary), {"a", "b"})
         self.assertEqual(summary["a"]["terr_c"]["n"], 2)
         self.assertEqual(summary["b"]["terr_c"]["n"], 1)
+
+    def test_summarize_values_grades_the_limits_it_is_given(self):
+        """The bounds are inclusive and `None` is unbounded; an exclusive
+        ceiling is the caller's to translate (`inclusive_max`)."""
+        flat = [2.0, 2.0]  # zero spread: mean ± 3σ sits exactly on 2.0
+        stats = montecarlo.summarize_values(flat, 2.0, 2.0)
+        self.assertEqual(stats["n"], 2)
+        self.assertEqual((stats["mean"], stats["stdev"], stats["sigma3_lo"], stats["sigma3_hi"]), (2.0, 0.0, 2.0, 2.0))
+        self.assertEqual((stats["spec_min"], stats["spec_max"]), (2.0, 2.0))
+        self.assertEqual((stats["empirical_yield"], stats["parametric_3sigma_pass"]), (1.0, True))
+        below = math.nextafter(2.0, -math.inf)
+        stats = montecarlo.summarize_values(flat, 2.0, below)
+        self.assertEqual((stats["empirical_yield"], stats["parametric_3sigma_pass"]), (0.0, False))
+        stats = montecarlo.summarize_values([1.0, 5.0], None, None)
+        self.assertEqual((stats["spec_min"], stats["spec_max"]), (None, None))
+        self.assertEqual((stats["empirical_yield"], stats["parametric_3sigma_pass"]), (1.0, True))
+        self.assertEqual(montecarlo.summarize_values([1.0], None, None), {"n": 1})
+        self.assertEqual(montecarlo.summarize_values([], None, None), {"n": 0})
+
+    def test_live_summary_feeds_the_shared_calculation_filtered_draws_and_an_inclusive_ceiling(self):
+        """`summarize_binding_point` is `summarize_values` over the ok draws
+        that measured the name, with the check's `exclusive_max` translated."""
+        spec = {"min": 0.0, "max": 1.0, "exclusive_max": True}
+        results = [self._result("a", v) for v in (0.5, 1.0)]
+        stray = self._result("a", 9.0)
+        results += [
+            PointResult(point=stray.point, status="error", measurements={"terr_c": 9.0}),
+            PointResult(point=stray.point, status="ok", measurements={}),
+        ]
+        stats = montecarlo.summarize_binding_point(results, ["terr_c"], {"terr_c": spec})["terr_c"]
+        self.assertEqual(stats["n"], 2)
+        self.assertEqual(stats["spec_max"], math.nextafter(1.0, -math.inf))
+        self.assertEqual(stats["empirical_yield"], 0.5)
+        self.assertEqual(
+            stats, montecarlo.summarize_values([0.5, 1.0], spec["min"], testbench.inclusive_max(spec))
+        )
+        self.assertEqual(montecarlo.summarize_binding_point(results, ["terr_c", "absent"], {})["absent"], {"n": 0})
 
 
 class RecordRenderingTests(unittest.TestCase):

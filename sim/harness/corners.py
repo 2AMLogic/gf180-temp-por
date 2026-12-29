@@ -235,3 +235,41 @@ def build_grid(
         )
     ]
     return points
+
+
+# klt reports the process bundle and deck parameters in both the id and
+# structured fields. Decode the numeric values before comparing so 3.3 and
+# 3.30 denote one coordinate, without rounding off-grid values onto a rail.
+_KLT_CORNER = re.compile(
+    r"([a-z_+]+)/novdd/(-?\d+(?:\.\d+)?)C/params:temp_c=(-?\d+(?:\.\d+)?),vdd_val=(\d+(?:\.\d+)?)"
+)
+
+
+def index_envelope_corners(report: dict, grid: list[PvtPoint]) -> dict[str, dict]:
+    """Require exactly one klt result per expected PVT point, keyed by harness id."""
+    expected = {("+".join(p.corner.sections), p.temp_c, p.vdd): p.corner_id for p in grid}
+    indexed = {}
+    for corner in report["corners"]:
+        key = corner["corner_id"]
+        match = _KLT_CORNER.fullmatch(key)
+        if match is None:
+            raise ValueError(f"unexpected corner: {key}")
+        process, temp, deck_temp, vdd = match.groups()
+        temperature = float(temp)
+        coordinate = (process, temperature, float(vdd))
+        cid = expected.get(coordinate)
+        if cid is None:
+            raise ValueError(f"unexpected corner: {key}")
+        params = corner["params"]
+        reported = (corner["process"], corner["temperature_c"], params["vdd_val"])
+        if coordinate != reported or not (float(deck_temp) == temperature == params["temp_c"]):
+            raise ValueError(f"{cid}: reported PVT coordinates disagree with corner_id {key}")
+        if cid in indexed:
+            raise ValueError(f"duplicate corner: {cid}")
+        indexed[cid] = corner
+    missing = set(expected.values()) - indexed.keys()
+    if missing:
+        raise ValueError(f"incomplete PVT grid, missing corners: {', '.join(sorted(missing))}")
+    if report["corner_count"] != len(indexed):
+        raise ValueError("corner_count disagrees with the measured PVT grid")
+    return indexed

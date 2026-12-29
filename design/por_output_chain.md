@@ -198,8 +198,9 @@ for [`por-brownout`](../spec/target-spec.md#por-brownout) is the
   > the bound in force at the time. What changed is *not* this cell: #11's
   > `IBIAS` question landed at **0.182× nominal** ([DR-024](../spec/decision-records/DR-024-por-output-chain-real-ibias-delivery.md)),
   > not the idealised 0.5× the 10 µs ceiling was set against, and at that
-  > current the dwell is **6.14–23.11 µs** across the grid and both netlist
-  > levels (`sim/por-output-chain-deglitch/control/dwell_results.md`, #251) —
+  > current the dwell is **5.67–23.11 µs** across the grid and both netlist
+  > levels (`sim/por-output-chain-deglitch/control/dwell_results.md`, #251,
+  > regenerated on the current extraction by #324) —
   > over the old ceiling and under the new one, with +29.8 % margin. Two
   > consequences worth naming rather than leaving implicit: the *ceiling* is
   > no longer the comfortable side of this design's margin by the factor the
@@ -894,7 +895,27 @@ the manifests beside them under `manifests/artifacts/`. No verdict moved:
 every timing figure came back within 1.5 % of the 0.6.0 extraction, toward
 schematic, and the floor did not move at all. The tables in
 ["The pulse-width / dwell-time delta"](#the-pulse-width--dwell-time-delta)
-below carry this extraction as their last column.
+below carry this extraction as their fourth column.
+
+**Deglitch on the current extraction (#324).** `d865fa6f` (2026-12-20) trimmed
+the `NBTOP` and `NDG` loads behind the brownout rung; the extraction now reads
+151 cards on 18/18 nets, ΣR 64 904 Ω, ΣC 901.0 fF, of which 8.239 fF is
+coupling, and the deglitch grid was re-run against it on the batch fleet from a
+clean tree:
+
+| Evidence (current) | Netlist provenance | Supersedes |
+| --- | --- | --- |
+| [`sim/por-output-chain-deglitch/records/20261228-091433-a5254e0.md`](../sim/por-output-chain-deglitch/records/20261228-091433-a5254e0.md) | extracted | `20261228-065546-844896f` (itself superseding the klt 0.8.0 record `20261205-101551-836d27e`) |
+
+**79/81 PASS.** `dwell_pgdg_stress_us` still resolves at all 81 points and
+every corner still trips inside the 30 µs qualifying dip, but the 1 µs
+chatter check `pgdg_min_during_chatter` now fails at `ff_125c_2.97v` (2.394 V
+against its 2.5 V floor) and `ff_125c_3.30v` (2.495 V), and the 1.05 µs burst
+leaves the one-shot's timer node 17 mV above its own floor at
+`ff_125c_3.63v` — see ["The pulse-width / dwell-time
+delta"](#the-pulse-width--dwell-time-delta) below. The pulse and floor grids
+have not been re-run on this extraction; their latest records are the klt
+0.8.0 ones in the table above.
 
 ### What "extracted" means for this cell specifically
 
@@ -1109,44 +1130,59 @@ rising one against schematic; the asymmetry is diagnosed in
 below. On the 0.6.0 extraction every falling-edge dwell is **+7.4 % to
 +13.3 %** longer than on the retired one, and every rising-edge dwell **+5.9 %
 to +7.1 %** longer — several times the ~2 % the one-shot moved. On the klt
-0.8.0 extraction they then come back **−1.51 % to −0.65 %** (falling) and
+0.8.0 extraction they then came back **−1.51 % to −0.65 %** (falling) and
 **−0.77 % to −0.65 %** (rising) — the same direction and size as the one-shot
-this time. At matched corners (nominal `IBIAS`, `dwell_pgdg_1x_us`):
+this time. On the current extraction, which trimmed the `NDG` load the
+dwell is set by, every falling-edge dwell shortens again: `dwell_pgdg_stress_us`
+by **−17.6 % to −10.2 %** against the 0.8.0 record. At matched corners
+(nominal `IBIAS`, `dwell_pgdg_1x_us`):
 
-| Corner | Schematic | Pre-#314 extraction | Star extraction (0.6.0) | klt 0.8.0 (current) | Δ vs. 0.6.0 | Δ vs. schematic |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ff_125c_2.97v` | 1.86 | 1.34 | 1.50 | 1.48 | −1.3 % | −20.4 % |
-| `ff_125c_3.63v` | 2.01 | 1.28 | 1.45 | **1.43** | −1.4 % | **−28.9 %** |
-| `ss_-40c_2.97v` | 4.41 | 4.17 | 4.48 | 4.45 | −0.7 % | +0.9 % |
-| `ss_-40c_3.63v` | 4.58 | 4.06 | 4.39 | 4.35 | −0.9 % | −5.0 % |
+| Corner | Schematic | Pre-#314 extraction | Star extraction (0.6.0) | klt 0.8.0 (#761) | NDG/NBTOP trim (current) | 0.8.0 Δ vs. 0.6.0 | 0.8.0 Δ vs. schematic | current Δ vs. schematic |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `ff_125c_2.97v` | 1.86 | 1.34 | 1.50 | 1.48 | **1.25** | −1.3 % | −20.4 % | −32.8 % |
+| `ff_125c_3.63v` | 2.01 | 1.28 | 1.45 | 1.43 | **1.19** | −1.4 % | −28.9 % | −40.8 % |
+| `ss_-40c_2.97v` | 4.41 | 4.17 | 4.48 | 4.45 | 3.99 | −0.7 % | +0.9 % | −9.5 % |
+| `ss_-40c_3.63v` | 4.58 | 4.06 | 4.39 | 4.35 | 3.88 | −0.9 % | −5.0 % | −15.3 % |
 
 So the asymmetry against schematic **persists** — the falling edge is still
-shorter than schematic at 80 of 81 points, the rising edge (`dwell_rise_1x_us`)
-+15.5 % to +22.7 % longer on the current extraction (+16.3 % to +23.6 % on the
-0.6.0 one) — but the erosion of the falling edge is partly reversed. That
+shorter than schematic at 80 of 81 points on the klt 0.8.0 extraction, its
+rising edge (`dwell_rise_1x_us`) +15.5 % to +22.7 % longer there (+16.3 % to
++23.6 % on the 0.6.0 one) — and on the current extraction the erosion of the
+falling edge is no longer partly reversed but deepened. That
 matters on the side of this filter the design treats as tight
 (["Deglitch dwell"](#deglitch-dwell--cdg-is-bounded-on-both-sides): "this
 capacitor is not free to grow"):
 
-- The grid-wide minimum falling dwell at nominal `IBIAS` is **1.43 µs at
-  `ff_125c_3.63v`** (1.45 µs on the 0.6.0 extraction, 1.28 µs pre-#314,
-  1.86 µs schematic). Against the **1.07 µs** dwell of the documented prior
-  failure (the pre-resize `CDG` = 98 fF cut, which let a 1 µs qualifying
-  glitch through at 30/81 points), that is **34 % above** it, where the 0.6.0
-  extraction sat 36 % above, the pre-#314 one 20 % and the schematic 74 %.
+- The grid-wide minimum falling dwell at nominal `IBIAS` is **1.19 µs at
+  `ff_125c_3.63v`** (1.43 µs on the 0.8.0 extraction, 1.45 µs on 0.6.0,
+  1.28 µs pre-#314, 1.86 µs schematic). Against the **1.07 µs** dwell of the
+  documented prior failure (the pre-resize `CDG` = 98 fF cut, which let a 1 µs
+  qualifying glitch through at 30/81 points), that is **11 % above** it, where
+  the 0.8.0 extraction sat 34 % above, the 0.6.0 one 36 %, the pre-#314 one
+  20 % and the schematic 74 %.
 - `pgdg_min_during_chatter` — the direct measurement that a 1 µs `POR_RAW`
-  glitch does not move the filter output — has a grid minimum of **2.680 V at
-  `ff_125c_2.97v`** against its 2.5 V bound: **+7.2 % headroom**, where the
-  0.6.0 extraction left +7.8 % (2.695 V) and the pre-#314 one +1.4 % (2.536 V).
-  At the wider 1.05 µs burst (`pgdg_min_during_wide_chatter`) the minimum is
-  2.626 V (2.643 V on 0.6.0, 2.452 V pre-#314), and `tim_loss_wide_pct` is
-  still negative at all 81 points (worst −0.093 %), i.e. the one-shot loses no
-  charge anywhere on the grid.
+  glitch does not move the filter output — **falls below its 2.5 V bound on the
+  current extraction: 2.394 V at `ff_125c_2.97v` and 2.495 V at
+  `ff_125c_3.30v`** (record `20261228-091433-a5254e0`, the record's two
+  FAILs). On the 0.8.0 extraction its grid minimum was 2.680 V at the same
+  corner, **+7.2 % headroom**, where the 0.6.0 extraction left +7.8 %
+  (2.695 V) and the pre-#314 one +1.4 % (2.536 V). At the wider 1.05 µs burst
+  (`pgdg_min_during_wide_chatter`) the minimum is 2.275 V (2.626 V on 0.8.0,
+  2.643 V on 0.6.0, 2.452 V pre-#314), and `tim_loss_wide_pct` is no longer
+  negative everywhere: **+46.7 % at `ff_125c_3.63v`**, where
+  `tim_min_during_wide_chatter_v` bottoms at **0.267 V against its 0.25 V
+  bound** (0.8.0: never below 0.39 V, worst −0.093 %). The wide burst now
+  discharges nearly half of the one-shot's timer node at that one corner
+  without restarting it (`tpulse_after_chatter_ms` = 6.68 ms there, inside
+  its 1–9 ms bounds) — the movement that precedes the flip this check's
+  limit-free companions exist to report.
 
-No check fails at any of the three extractions; the point is the direction. The
-falling-edge margin the #182 section calls "visibly less headroom against a
-real extracted layout than the schematic ever measured" is still less than
-schematic, by less than that section measured.
+No check failed at any of the three earlier extractions; the point there was
+the direction. On the current extraction the direction has become a failure:
+two corners no longer reject a 1 µs `POR_RAW` glitch outright. The falling-edge
+margin the #182 section calls "visibly less headroom against a real extracted
+layout than the schematic ever measured" is still less than schematic, and on
+this extraction less again.
 
 #### `dwell_pgdg_stress_us` against DR-027's 30 µs: the slowest crossing moved, the bound does not
 
@@ -1156,11 +1192,11 @@ at the real delivered `IBIAS` (91.0251 nA) — the quantity
 `por-brownout`'s `T_dip,min` = 30 µs from. It is published per corner precisely
 so a re-run can show this:
 
-| | Schematic | Pre-#314 extraction | Star extraction (0.6.0) | klt 0.8.0 (current) |
-| --- | ---: | ---: | ---: | ---: |
-| slowest crossing, grid max | 23.12 µs (`ss_-40c_3.63v`)¹ | 20.77 µs (`ss_-40c_2.97v`) | 22.34 µs (`ss_-40c_2.97v`) | **22.16 µs (`ss_-40c_2.97v`)** |
-| fastest crossing, grid min | 9.58 µs (`ff_125c_2.97v`) | 6.14 µs (`ff_125c_3.63v`) | 6.99 µs (`ff_125c_3.63v`) | 6.89 µs (`ff_125c_3.63v`) |
-| margin of the slowest crossing to the 30 µs bound | +29.8 %¹ | +44.4 % | +34.3 % | **+35.4 %** |
+| | Schematic | Pre-#314 extraction | Star extraction (0.6.0) | klt 0.8.0 (#761) | NDG/NBTOP trim (current) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| slowest crossing, grid max | 23.12 µs (`ss_-40c_3.63v`)¹ | 20.77 µs (`ss_-40c_2.97v`) | 22.34 µs (`ss_-40c_2.97v`) | 22.16 µs (`ss_-40c_2.97v`) | **19.90 µs (`ss_-40c_2.97v`)** |
+| fastest crossing, grid min | 9.58 µs (`ff_125c_2.97v`) | 6.14 µs (`ff_125c_3.63v`) | 6.99 µs (`ff_125c_3.63v`) | 6.89 µs (`ff_125c_3.63v`) | 5.68 µs (`ff_125c_3.63v`) |
+| margin of the slowest crossing to the 30 µs bound | +29.8 %¹ | +44.4 % | +34.3 % | +35.4 % | **+50.8 %** |
 
 ¹ The deck reports this crossing to 10 ns; DR-027 and
 `control/dwell_results.md` quote it as **23.110 µs**, and the +29.8 % is
@@ -1203,15 +1239,35 @@ extracted crossing alone would give 25 µs and would have to pass 27.27 µs,
 triggered: `dwell_pgdg_stress_us` resolved at all 81 points and
 `pgdg_min_during_halfib_dip_v` peaks at 0.0309 V (`sf_-40c_3.63v`).
 
-What was **not** re-run: `control/run_dwell_sweep.py`, the 324-run open-ended
-probe sweep the bound was cut from, whose `control/dwell_results.md`
-`postlayout` columns and DR-027 §3's "20.77 µs worst" still describe the
-retired extraction. The deck measures the same crossing at the same bias — on
-the retired extraction the deck and the control agreed exactly (20.77 µs at
-`ss_-40c_2.97v`) — so the grid's 22.16 µs is the current number (22.34 µs on
-the 0.6.0 extraction), but regenerating the
-control (and leaving the decision record's wording to the operator) is tracked
-as [#324](https://github.com/2AMLogic/gf180-temp-por/issues/324).
+On the current extraction — the 2026-12-20 trim of the `NBTOP` and `NDG` loads
+behind the brownout rung — the slowest crossing comes back **2.26 µs
+(−10.2 %) shorter, at the same corner: 19.90 µs at `ss_-40c_2.97v`**, and every
+point moved by −17.6 % to −10.2 % (−2.26 to −1.21 µs). The three `ss_-40c`
+rows read 19.90 / 19.57 / 19.18 µs. It is now 3.21 µs (13.9 %) under the
+23.110 µs the bound was cut from; the margin to the bound is +50.8 %; and the
+pinned value is still **30 µs** — the extracted crossing alone would give
+25 µs (1.10 × 19.90 = 21.89 µs) and would have to pass 27.27 µs, 7.4 µs from
+here, to move the rule. The never-trips contingency is still not triggered:
+`dwell_pgdg_stress_us` resolved at all 81 points and
+`pgdg_min_during_halfib_dip_v` peaks at 0.0241 V (`sf_-40c_3.63v`).
+
+**The control sweep is regenerated on this extraction too**
+([#324](https://github.com/2AMLogic/gf180-temp-por/issues/324)). What this
+section used to carry as "not re-run" — `control/run_dwell_sweep.py`, the
+372-deck open-ended probe sweep the bound was cut from — ran on the batch
+fleet against this netlist, and `control/dwell_results.md` is regenerated from
+it: the `postlayout` stress column reads 19.90 µs slowest (`ss_-40c_2.97v`)
+and 5.67 µs fastest (`ff_125c_3.63v`), the nominal arm 3.99–1.18 µs, against
+the retired extraction's 20.77 / 6.14 / 4.17–1.28 µs. The deck and the control
+agree as they did on the retired extraction: at the binding point both read
+19.90 µs (`dwell_pgdg_stress_us` in record `20261228-091433-a5254e0` against
+the control's `postlayout` stress column; the comparison is in the run record
+`control/batch-20261228-054449-2c110134/README.md`). The rule still lands on
+30 µs from the schematic's 23.110 µs. What the regeneration deliberately does
+not touch is DR-027 §3's "the extracted netlist is *faster*, 20.77 µs worst"
+and `spec/target-spec.md#por-brownout`'s "6.14–23.11 µs": both are ratified
+text that still describes the record they cite, and whether they are
+annotated with the current numbers is an operator decision, surfaced on #324.
 
 ### Reproducing this section's evidence
 

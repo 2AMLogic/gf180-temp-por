@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -450,21 +451,27 @@ def _mask_netlist_shas(text: str) -> str:
     return _NETLIST_SHA_RE.sub("sha256 `<masked>`", text)
 
 
-def _from_section_2(text: str) -> str:
-    """``text`` from its "## 2 —" heading on, trailing blank line stripped.
+def _through_section_6(text: str) -> str:
+    """``text`` up to its "## 7 —" or "## 8 —" heading, trailing blank
+    line stripped.
 
-    ``net_attribution_results.md``'s hand-added #316 note and its section 1
-    (anchor-netlist shas, parasitic-model prose, the ΣC/ΣR table) describe
-    the CURRENT ``layout/postlayout/`` extraction, while the committed rows
-    were measured against the pre-#314 one -- the note block in the file
-    says exactly that, and section 1's per-arm numbers are recomputed from
-    the current netlist by design. Everything from section 2 on is read out
-    of the committed logs, the manifest and arithmetic, and must regenerate
-    byte-for-byte. The trailing blank line is stripped because the committed
-    file has carried one since its first commit that
-    ``write_text(... + "\n")`` never writes.
+    ``net_attribution_results.md`` sections 1-6 -- the header bullets, the
+    arm inventory and every margin, verdict, event-time and recovered cell --
+    are recomputed from the committed netlists, the committed logs, the
+    manifest and arithmetic, and must regenerate byte-for-byte. (Before #321
+    the comparison had to start at section 2: the file carried a hand-added
+    #316 note over rows measured against a superseded netlist, and its
+    section 1 described the netlist on disk rather than the one measured. A
+    re-run regenerates the whole file, so nothing is hand-added any more.)
+    Sections 7 and 8 are covered by the full report replay in
+    `test_run_net_attribution.py`. Ignore the blank line between sections.
     """
-    return text[text.index("## 2 —"):].rstrip("\n")
+    cut = len(text)
+    for heading in ("\n## 7 — ", "\n## 8 — "):
+        found = text.find(heading)
+        if found != -1:
+            cut = min(cut, found)
+    return text[:cut].rstrip("\n")
 
 
 def _fixed_datetime(committed: str) -> SimpleNamespace:
@@ -511,9 +518,8 @@ class ReportRegenerationTests(unittest.TestCase):
     Two comparisons are scoped rather than whole-file, for input drift the
     committed files themselves document -- ``_mask_netlist_shas`` (the
     design netlist has changed since ``results.md`` was generated) and
-    ``_from_section_2`` (``net_attribution_results.md``'s note and
-    section 1 belong to a different extraction than its rows were measured
-    against).
+    ``_through_section_6`` (``net_attribution_results.md``'s sections 7
+    and 8 are exercised by the full replay test).
     """
 
     CONTROL = SIM_DIR / "por-brownout-slew" / "control"
@@ -758,6 +764,121 @@ class ReportRegenerationTests(unittest.TestCase):
                 rsa.main(["--report-only"])
             self.assertEqual(report.read_bytes(), original)
 
+    def _consumed_manifest(self, rsa) -> bytes:
+        """The manifest the completed run consumed: the committed one without
+        the leading row reference #878 gave `resetn_ratio_min_in_dip`."""
+        rel = rsa.band.MANIFEST.relative_to(REPO_ROOT)
+        manifest = json.loads((REPO_ROOT / rel).read_text())
+        check = manifest["checks"]["resetn_ratio_min_in_dip"]
+        prefix = "spec/target-spec.md#por-brownout clause (c) -- "
+        self.assertTrue(check["description"].startswith(prefix))
+        check["description"] = check["description"][len(prefix):]
+        return (json.dumps(manifest, indent=2) + "\n").encode()
+
+    def test_rung_shift_rebind_repins_a_manifest_that_changed_in_prose_only(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        rel = rsa.band.MANIFEST.relative_to(REPO_ROOT).as_posix()
+        consumed = self._consumed_manifest(rsa)
+        receipt = self.out / rsa.RUN_NAME
+        saved = json.loads(receipt.read_text())
+        saved["inputs"][rel] = hashlib.sha256(consumed).hexdigest()
+        saved.pop("superseded_inputs")
+        receipt.write_text(json.dumps(saved))
+        report = (self.out / rsa.RESULTS_NAME).read_bytes()
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
+                unittest.mock.patch.object(rsa, "manifest_at", return_value=consumed) as blob, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(rsa.main(["--rebind-manifest", "HEAD~1"]), 0)
+            blob.assert_called_once_with("HEAD~1", rel)
+            self.assertEqual(rsa.main(["--report-only"]), 0)
+        saved = json.loads(receipt.read_text())
+        self.assertEqual(saved["inputs"][rel], rsa.runner.sha256_file(rsa.band.MANIFEST))
+        self.assertEqual(saved["superseded_inputs"], {rel: hashlib.sha256(consumed).hexdigest()})
+        self.assertEqual((self.out / rsa.RESULTS_NAME).read_bytes(), report)
+
+    def test_rung_shift_rebind_refuses_anything_but_a_prose_change(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        rel = rsa.band.MANIFEST.relative_to(REPO_ROOT).as_posix()
+        consumed = self._consumed_manifest(rsa)
+        receipt = self.out / rsa.RUN_NAME
+        original = receipt.read_bytes()
+        moved = json.loads(consumed)
+        moved["checks"]["resetn_ratio_min_in_dip"]["max"] = 0.2
+        moved = (json.dumps(moved, indent=2) + "\n").encode()
+        deck = self.out / "decks" / "rsa-ext-ss_-40c_2.97v.spice"
+        deck_text = deck.read_text()
+        other = json.loads(consumed)
+        other["temperatures_c"] = [-40, 27, 150]
+        other = (json.dumps(other, indent=2) + "\n").encode()
+
+        def reoption():
+            deck.write_text(deck_text.replace(".options method=gear", ".options method=euler"))
+
+        for blob, pinned, tweak, reason in (
+            (consumed, hashlib.sha256(b"another manifest").hexdigest(), None,
+             "is not the manifest the completed run consumed"),
+            (moved, hashlib.sha256(moved).hexdigest(), None,
+             "beyond description and claim"),
+            (other, hashlib.sha256(other).hexdigest(), None,
+             "beyond description and claim"),
+            (consumed, hashlib.sha256(consumed).hexdigest(), reoption,
+             "not the manifest's"),
+        ):
+            with self.subTest(reason=reason, tweak=tweak):
+                saved = json.loads(original)
+                saved["inputs"][rel] = pinned
+                receipt.write_text(json.dumps(saved))
+                before = receipt.read_bytes()
+                if tweak:
+                    tweak()
+                with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
+                        unittest.mock.patch.object(rsa, "manifest_at", return_value=blob), \
+                        contextlib.redirect_stdout(io.StringIO()), \
+                        self.assertRaisesRegex(SystemExit, reason):
+                    rsa.main(["--rebind-manifest", "HEAD~1"])
+                self.assertEqual(receipt.read_bytes(), before)
+                deck.write_text(deck_text)
+
+    def test_rung_shift_rebind_rejects_an_empty_revision(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        for rev in ("", "  "):
+            with self.subTest(rev=rev), \
+                    unittest.mock.patch.object(rsa, "campaign") as campaign, \
+                    unittest.mock.patch.object(rsa.cliutil, "locate_backend_toolchain") as locate, \
+                    contextlib.redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit) as caught:
+                rsa.main(["--rebind-manifest", rev])
+            self.assertEqual(caught.exception.code, 2)
+            campaign.assert_not_called()
+            locate.assert_not_called()
+
+    def test_rung_shift_rebind_interrupted_at_publication_keeps_the_receipt(self):
+        rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
+        self._copy_rung_shift_run(rsa)
+        rel = rsa.band.MANIFEST.relative_to(REPO_ROOT).as_posix()
+        consumed = self._consumed_manifest(rsa)
+        receipt = self.out / rsa.RUN_NAME
+        saved = json.loads(receipt.read_text())
+        saved["inputs"][rel] = hashlib.sha256(consumed).hexdigest()
+        receipt.write_text(json.dumps(saved))
+        before = receipt.read_bytes()
+        replace = Path.replace
+
+        def interrupted(src, dest):
+            if Path(dest) == receipt:
+                raise KeyboardInterrupt
+            return replace(src, dest)
+
+        with unittest.mock.patch.object(rsa, "CONTROL_DIR", self.out), \
+                unittest.mock.patch.object(rsa, "manifest_at", return_value=consumed), \
+                unittest.mock.patch.object(Path, "replace", interrupted), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                self.assertRaises(KeyboardInterrupt):
+            rsa.main(["--rebind-manifest", "HEAD~1"])
+        self.assertEqual(receipt.read_bytes(), before)
+
     def test_rung_shift_report_rejects_missing_or_mixed_deck_provenance(self):
         rsa = _load(self.CONTROL / "run_rung_shift_attribution.py", "rung_shift_attribution")
         ss, ff = rsa.BINDING_POINTS
@@ -809,27 +930,26 @@ class ReportRegenerationTests(unittest.TestCase):
 
     def test_net_attribution_report_tables_reproduce_from_the_logs(self):
         rna = _load(self.CONTROL / "run_net_attribution.py", "run_net_attribution")
-        from harness import cliutil, runner
+        from harness import cliutil
 
         manifest = cliutil.load_manifest(rna.band.MANIFEST)
         parasitics = rna.parasitics_by_net(rna.EXTRACTED)
         variants = rna.build_variants(parasitics)
-        results = runner.read_bare_logs(self.CONTROL, "na-*.log")
         committed = (self.CONTROL / "net_attribution_results.md").read_text()
-        with unittest.mock.patch.object(rna, "CONTROL_DIR", self.out):
-            rna.write_results(
-                self._stub_pdk(committed), manifest, variants, parasitics,
-                results,
-            )
+        results, evidence = rna.read_run(rna.deck_points(variants))
+        with unittest.mock.patch.object(rna, "results_md",
+                                        return_value=self.out / "net_attribution_results.md"):
+            rna.write_results(evidence, manifest, variants, parasitics, results)
 
         self.assertEqual(
-            _from_section_2(
+            _through_section_6(
                 (self.out / "net_attribution_results.md").read_text()
             ),
-            _from_section_2(committed),
-            "net_attribution_results.md's log-derived sections (2 onward) no "
-            "longer regenerate from the committed logs -- the consolidated "
-            "helpers changed a margin, verdict or event-time cell",
+            _through_section_6(committed),
+            "net_attribution_results.md's sections 1-6 no longer regenerate "
+            "byte-for-byte from the committed netlists and logs -- a "
+            "consolidated helper changed a margin, verdict or event-time "
+            "cell, or the header stops describing the netlist on disk",
         )
 
     def test_por_edge_check_report_reproduces_from_the_committed_logs(self):

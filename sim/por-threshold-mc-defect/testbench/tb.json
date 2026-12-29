@@ -1,6 +1,6 @@
 {
   "name": "por-threshold-mc-defect",
-  "description": "NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with one deliberate, documented defect -- a 100 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 100Meg', stimulus.spice) -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.",
+  "description": "NEGATIVE CONTROL for por-threshold-mc (issue #417): the same Monte Carlo campaign with two deliberate, documented defects -- a 56 Mohm leak from the divider tap (por_comparator node SNS) to VSS ('Rdef xdut.sns 0 56Meg') and a 560 kohm shunt across the switched hysteresis resistor segment ('Rhysdef xdut.snsb 0 560k'), both in stimulus.spice -- and an independent seed_base (30261106; the nominal 20260802 draws seeds 20260802..20261300+4e5, so the ranges cannot overlap). Nothing else differs from sim/por-threshold-mc/testbench/. Sized on the fleet (4 seeds per binding point): the leak lifts both edges by 0.17..0.36 V and the shunt drops the hysteresis to 67..74 mV, so every measurement sits outside its window at every binding point while the rising edge stays at least 0.15 V below the 2.97 V ramp peak. The checks block is the nominal row limits, unchanged: this campaign is expected to FAIL them.",
   "claim": "negative control for sim/por-threshold-mc/ -- a known-bad variant a yield analysis must flag; evidence only, supports no spec row",
   "netlist": "tb_por_threshold_mc_defect.spice",
   "nominal_supply_v": 3.3,
@@ -90,6 +90,7 @@
     }
   },
   "params": {
-    "rdef": "100Meg"
+    "rdef": "56Meg",
+    "rhys": "560k"
   }
 }

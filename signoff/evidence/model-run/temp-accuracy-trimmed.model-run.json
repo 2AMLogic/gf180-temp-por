@@ -1,0 +1,694 @@
+{
+  "schema_version": 1,
+  "kind": "model-run",
+  "status": "pass",
+  "method": "sim/temp-accuracy-vt/analyze_derived.py derive_trimmed: at every point of the source envelope's 108-point grid, the signed error V(PTAT, T) / K0 - T of the shipped code-32 metal strap, through the published transfer K0 = 4.308842 mV/K (spec/target-spec.md#temp-vt-transfer). No per-corner gain calibration and no trim-step allowance (DR-037). The systematic/corner share of the row; the [3 sigma] local-mismatch share is sim/temp-accuracy-mc/'s (DR-029). klt does not execute this model.",
+  "source": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
+  "source_kind": "klt sim envelope klt-sim-3828f9139054",
+  "spec_row": "temp-accuracy-trimmed",
+  "provenance": {
+    "input": {
+      "path": {
+        "path": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
+        "scope": "repo"
+      },
+      "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205"
+    }
+  },
+  "measurements": [
+    {
+      "name": "m_terr_trimmed_c",
+      "limits": {
+        "min": -1.5,
+        "max": 1.5
+      },
+      "unit": "C",
+      "spec_row": "temp-accuracy-trimmed",
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "ff_25c_2.97v",
+        "value": -0.3347169146605893,
+        "margin": 1.1652830853394107
+      },
+      "min": {
+        "corner_id": "ff_25c_2.97v",
+        "value": -0.3347169146605893
+      },
+      "max": {
+        "corner_id": "bjt_ss_125c_3.63v",
+        "value": 0.09899590191514562
+      }
+    }
+  ],
+  "corner_count": 108,
+  "corners": [
+    {
+      "corner_id": "bjt_ff_-40c_2.97v",
+      "status": "pass",
+      "value": -0.21943536105524686,
+      "vptat_v": 1.003661
+    },
+    {
+      "corner_id": "bjt_ff_25c_2.97v",
+      "status": "pass",
+      "value": -0.27182298631510093,
+      "vptat_v": 1.28351
+    },
+    {
+      "corner_id": "bjt_ff_27c_2.97v",
+      "status": "pass",
+      "value": -0.2715175678291075,
+      "vptat_v": 1.292129
+    },
+    {
+      "corner_id": "bjt_ff_125c_2.97v",
+      "status": "pass",
+      "value": -0.08713299304082511,
+      "vptat_v": 1.71519
+    },
+    {
+      "corner_id": "bjt_ff_-40c_3.30v",
+      "status": "pass",
+      "value": -0.20202929232493716,
+      "vptat_v": 1.003736
+    },
+    {
+      "corner_id": "bjt_ff_25c_3.30v",
+      "status": "pass",
+      "value": -0.22958425952958805,
+      "vptat_v": 1.283692
+    },
+    {
+      "corner_id": "bjt_ff_27c_3.30v",
+      "status": "pass",
+      "value": -0.22835051737797585,
+      "vptat_v": 1.292315
+    },
+    {
+      "corner_id": "bjt_ff_125c_3.30v",
+      "status": "pass",
+      "value": -0.00985004787833077,
+      "vptat_v": 1.715523
+    },
+    {
+      "corner_id": "bjt_ff_-40c_3.63v",
+      "status": "pass",
+      "value": -0.1966914312476149,
+      "vptat_v": 1.003759
+    },
+    {
+      "corner_id": "bjt_ff_25c_3.63v",
+      "status": "pass",
+      "value": -0.21310651446492557,
+      "vptat_v": 1.283763
+    },
+    {
+      "corner_id": "bjt_ff_27c_3.63v",
+      "status": "pass",
+      "value": -0.21164069139689445,
+      "vptat_v": 1.292387
+    },
+    {
+      "corner_id": "bjt_ff_125c_3.63v",
+      "status": "pass",
+      "value": 0.019856309421413698,
+      "vptat_v": 1.715651
+    },
+    {
+      "corner_id": "bjt_ss_-40c_2.97v",
+      "status": "pass",
+      "value": -0.13054837007251763,
+      "vptat_v": 1.004044
+    },
+    {
+      "corner_id": "bjt_ss_25c_2.97v",
+      "status": "pass",
+      "value": -0.17968686250276278,
+      "vptat_v": 1.283907
+    },
+    {
+      "corner_id": "bjt_ss_27c_2.97v",
+      "status": "pass",
+      "value": -0.17938144401671252,
+      "vptat_v": 1.292526
+    },
+    {
+      "corner_id": "bjt_ss_125c_2.97v",
+      "status": "pass",
+      "value": -0.011242533376730535,
+      "vptat_v": 1.715517
+    },
+    {
+      "corner_id": "bjt_ss_-40c_3.30v",
+      "status": "pass",
+      "value": -0.11383854409140781,
+      "vptat_v": 1.004116
+    },
+    {
+      "corner_id": "bjt_ss_25c_3.30v",
+      "status": "pass",
+      "value": -0.13791229755003087,
+      "vptat_v": 1.284087
+    },
+    {
+      "corner_id": "bjt_ss_27c_3.30v",
+      "status": "pass",
+      "value": -0.13667855539841867,
+      "vptat_v": 1.29271
+    },
+    {
+      "corner_id": "bjt_ss_125c_3.30v",
+      "status": "pass",
+      "value": 0.06580833086940174,
+      "vptat_v": 1.715849
+    },
+    {
+      "corner_id": "bjt_ss_-40c_3.63v",
+      "status": "pass",
+      "value": -0.108036521181333,
+      "vptat_v": 1.004141
+    },
+    {
+      "corner_id": "bjt_ss_25c_3.63v",
+      "status": "pass",
+      "value": -0.12027414790333069,
+      "vptat_v": 1.284163
+    },
+    {
+      "corner_id": "bjt_ss_27c_3.63v",
+      "status": "pass",
+      "value": -0.11880832483529957,
+      "vptat_v": 1.292787
+    },
+    {
+      "corner_id": "bjt_ss_125c_3.63v",
+      "status": "pass",
+      "value": 0.09899590191514562,
+      "vptat_v": 1.715992
+    },
+    {
+      "corner_id": "ff_-40c_2.97v",
+      "status": "pass",
+      "value": -0.30530530012472923,
+      "vptat_v": 1.003291
+    },
+    {
+      "corner_id": "ff_25c_2.97v",
+      "status": "pass",
+      "value": -0.3347169146605893,
+      "vptat_v": 1.283239
+    },
+    {
+      "corner_id": "ff_27c_2.97v",
+      "status": "pass",
+      "value": -0.333251091592615,
+      "vptat_v": 1.291863
+    },
+    {
+      "corner_id": "ff_125c_2.97v",
+      "status": "pass",
+      "value": -0.11962432133736911,
+      "vptat_v": 1.71505
+    },
+    {
+      "corner_id": "ff_-40c_3.30v",
+      "status": "pass",
+      "value": -0.2899879596420476,
+      "vptat_v": 1.003357
+    },
+    {
+      "corner_id": "ff_25c_3.30v",
+      "status": "pass",
+      "value": -0.2985122917015701,
+      "vptat_v": 1.283395
+    },
+    {
+      "corner_id": "ff_27c_3.30v",
+      "status": "pass",
+      "value": -0.29658230680075803,
+      "vptat_v": 1.292021
+    },
+    {
+      "corner_id": "ff_125c_3.30v",
+      "status": "pass",
+      "value": -0.05673039299188076,
+      "vptat_v": 1.715321
+    },
+    {
+      "corner_id": "ff_-40c_3.63v",
+      "status": "pass",
+      "value": -0.28441801764833485,
+      "vptat_v": 1.003381
+    },
+    {
+      "corner_id": "ff_25c_3.63v",
+      "status": "pass",
+      "value": -0.28203454663690763,
+      "vptat_v": 1.283466
+    },
+    {
+      "corner_id": "ff_27c_3.63v",
+      "status": "pass",
+      "value": -0.27964039990325773,
+      "vptat_v": 1.292094
+    },
+    {
+      "corner_id": "ff_125c_3.63v",
+      "status": "pass",
+      "value": -0.027256116608555203,
+      "vptat_v": 1.715448
+    },
+    {
+      "corner_id": "fs_-40c_2.97v",
+      "status": "pass",
+      "value": -0.1816061716813806,
+      "vptat_v": 1.003824
+    },
+    {
+      "corner_id": "fs_25c_2.97v",
+      "status": "pass",
+      "value": -0.23213714961002552,
+      "vptat_v": 1.283681
+    },
+    {
+      "corner_id": "fs_27c_2.97v",
+      "status": "pass",
+      "value": -0.2318317311240321,
+      "vptat_v": 1.2923
+    },
+    {
+      "corner_id": "fs_125c_2.97v",
+      "status": "pass",
+      "value": -0.08388386021118777,
+      "vptat_v": 1.715204
+    },
+    {
+      "corner_id": "fs_-40c_3.30v",
+      "status": "pass",
+      "value": -0.1644321838674898,
+      "vptat_v": 1.003898
+    },
+    {
+      "corner_id": "fs_25c_3.30v",
+      "status": "pass",
+      "value": -0.19036258465735045,
+      "vptat_v": 1.283861
+    },
+    {
+      "corner_id": "fs_27c_3.30v",
+      "status": "pass",
+      "value": -0.18912884250573825,
+      "vptat_v": 1.292484
+    },
+    {
+      "corner_id": "fs_125c_3.30v",
+      "status": "pass",
+      "value": -0.00660091504863658,
+      "vptat_v": 1.715537
+    },
+    {
+      "corner_id": "fs_-40c_3.63v",
+      "status": "pass",
+      "value": -0.15909432279016755,
+      "vptat_v": 1.003921
+    },
+    {
+      "corner_id": "fs_25c_3.63v",
+      "status": "pass",
+      "value": -0.17365275867621222,
+      "vptat_v": 1.283933
+    },
+    {
+      "corner_id": "fs_27c_3.63v",
+      "status": "pass",
+      "value": -0.17218693560823795,
+      "vptat_v": 1.292557
+    },
+    {
+      "corner_id": "fs_125c_3.63v",
+      "status": "pass",
+      "value": 0.02473000866592656,
+      "vptat_v": 1.715672
+    },
+    {
+      "corner_id": "res_ff_-40c_2.97v",
+      "status": "pass",
+      "value": -0.26167408784075974,
+      "vptat_v": 1.003479
+    },
+    {
+      "corner_id": "res_ff_25c_2.97v",
+      "status": "pass",
+      "value": -0.28830073137982026,
+      "vptat_v": 1.283439
+    },
+    {
+      "corner_id": "res_ff_27c_2.97v",
+      "status": "pass",
+      "value": -0.2870669892281512,
+      "vptat_v": 1.292062
+    },
+    {
+      "corner_id": "res_ff_125c_2.97v",
+      "status": "pass",
+      "value": -0.03909224334518058,
+      "vptat_v": 1.715397
+    },
+    {
+      "corner_id": "res_ff_-40c_3.30v",
+      "status": "pass",
+      "value": -0.2472850710236969,
+      "vptat_v": 1.003541
+    },
+    {
+      "corner_id": "res_ff_25c_3.30v",
+      "status": "pass",
+      "value": -0.25395275575198184,
+      "vptat_v": 1.283587
+    },
+    {
+      "corner_id": "res_ff_27c_3.30v",
+      "status": "pass",
+      "value": -0.25202277085116975,
+      "vptat_v": 1.292213
+    },
+    {
+      "corner_id": "res_ff_125c_3.30v",
+      "status": "pass",
+      "value": 0.019392147588632724,
+      "vptat_v": 1.715649
+    },
+    {
+      "corner_id": "res_ff_-40c_3.63v",
+      "status": "pass",
+      "value": -0.24217929086282197,
+      "vptat_v": 1.003563
+    },
+    {
+      "corner_id": "res_ff_25c_3.63v",
+      "status": "pass",
+      "value": -0.23886749618571912,
+      "vptat_v": 1.283652
+    },
+    {
+      "corner_id": "res_ff_27c_3.63v",
+      "status": "pass",
+      "value": -0.23670543036854497,
+      "vptat_v": 1.292279
+    },
+    {
+      "corner_id": "res_ff_125c_3.63v",
+      "status": "pass",
+      "value": 0.04492104839306421,
+      "vptat_v": 1.715759
+    },
+    {
+      "corner_id": "res_ss_-40c_2.97v",
+      "status": "pass",
+      "value": -0.13078045098890811,
+      "vptat_v": 1.004043
+    },
+    {
+      "corner_id": "res_ss_25c_2.97v",
+      "status": "pass",
+      "value": -0.2024307923103379,
+      "vptat_v": 1.283809
+    },
+    {
+      "corner_id": "res_ss_27c_2.97v",
+      "status": "pass",
+      "value": -0.20282161657354436,
+      "vptat_v": 1.292425
+    },
+    {
+      "corner_id": "res_ss_125c_2.97v",
+      "status": "pass",
+      "value": -0.08109888921427455,
+      "vptat_v": 1.715216
+    },
+    {
+      "corner_id": "res_ss_-40c_3.30v",
+      "status": "pass",
+      "value": -0.11151773492736083,
+      "vptat_v": 1.004126
+    },
+    {
+      "corner_id": "res_ss_25c_3.30v",
+      "status": "pass",
+      "value": -0.15531836628031215,
+      "vptat_v": 1.284012
+    },
+    {
+      "corner_id": "res_ss_27c_3.30v",
+      "status": "pass",
+      "value": -0.15478086687789983,
+      "vptat_v": 1.292632
+    },
+    {
+      "corner_id": "res_ss_125c_3.30v",
+      "status": "pass",
+      "value": 0.008252263601207233,
+      "vptat_v": 1.715601
+    },
+    {
+      "corner_id": "res_ss_-40c_3.63v",
+      "status": "pass",
+      "value": -0.10594779293364809,
+      "vptat_v": 1.00415
+    },
+    {
+      "corner_id": "res_ss_25c_3.63v",
+      "status": "pass",
+      "value": -0.13791229755003087,
+      "vptat_v": 1.284087
+    },
+    {
+      "corner_id": "res_ss_27c_3.63v",
+      "status": "pass",
+      "value": -0.13714271723119964,
+      "vptat_v": 1.292708
+    },
+    {
+      "corner_id": "res_ss_125c_3.63v",
+      "status": "pass",
+      "value": 0.040511510981389165,
+      "vptat_v": 1.71574
+    },
+    {
+      "corner_id": "sf_-40c_2.97v",
+      "status": "pass",
+      "value": -0.18299865717978037,
+      "vptat_v": 1.003818
+    },
+    {
+      "corner_id": "sf_25c_2.97v",
+      "status": "pass",
+      "value": -0.23701084885448154,
+      "vptat_v": 1.28366
+    },
+    {
+      "corner_id": "sf_27c_2.97v",
+      "status": "pass",
+      "value": -0.23670543036854497,
+      "vptat_v": 1.292279
+    },
+    {
+      "corner_id": "sf_125c_2.97v",
+      "status": "pass",
+      "value": -0.05324917924582451,
+      "vptat_v": 1.715336
+    },
+    {
+      "corner_id": "sf_-40c_3.30v",
+      "status": "pass",
+      "value": -0.1655925884495275,
+      "vptat_v": 1.003893
+    },
+    {
+      "corner_id": "sf_25c_3.30v",
+      "status": "pass",
+      "value": -0.19407587931976877,
+      "vptat_v": 1.283845
+    },
+    {
+      "corner_id": "sf_27c_3.30v",
+      "status": "pass",
+      "value": -0.19307421808457548,
+      "vptat_v": 1.292467
+    },
+    {
+      "corner_id": "sf_125c_3.30v",
+      "status": "pass",
+      "value": 0.026586655997164144,
+      "vptat_v": 1.71568
+    },
+    {
+      "corner_id": "sf_-40c_3.63v",
+      "status": "pass",
+      "value": -0.16002264645581477,
+      "vptat_v": 1.003917
+    },
+    {
+      "corner_id": "sf_25c_3.63v",
+      "status": "pass",
+      "value": -0.17620564875664968,
+      "vptat_v": 1.283922
+    },
+    {
+      "corner_id": "sf_27c_3.63v",
+      "status": "pass",
+      "value": -0.1747398256886754,
+      "vptat_v": 1.292546
+    },
+    {
+      "corner_id": "sf_125c_3.63v",
+      "status": "pass",
+      "value": 0.060470469792107906,
+      "vptat_v": 1.715826
+    },
+    {
+      "corner_id": "ss_-40c_2.97v",
+      "status": "pass",
+      "value": -0.08459634862450116,
+      "vptat_v": 1.004242
+    },
+    {
+      "corner_id": "ss_25c_2.97v",
+      "status": "pass",
+      "value": -0.1518371525342559,
+      "vptat_v": 1.284027
+    },
+    {
+      "corner_id": "ss_27c_2.97v",
+      "status": "pass",
+      "value": -0.15222797679746236,
+      "vptat_v": 1.292643
+    },
+    {
+      "corner_id": "ss_125c_2.97v",
+      "status": "pass",
+      "value": -0.02888068302343072,
+      "vptat_v": 1.715441
+    },
+    {
+      "corner_id": "ss_-40c_3.30v",
+      "status": "pass",
+      "value": -0.0662619562286011,
+      "vptat_v": 1.004321
+    },
+    {
+      "corner_id": "ss_25c_3.30v",
+      "status": "pass",
+      "value": -0.10542096925343003,
+      "vptat_v": 1.284227
+    },
+    {
+      "corner_id": "ss_27c_3.30v",
+      "status": "pass",
+      "value": -0.10488346985101771,
+      "vptat_v": 1.292847
+    },
+    {
+      "corner_id": "ss_125c_3.30v",
+      "status": "pass",
+      "value": 0.059774227042908024,
+      "vptat_v": 1.715823
+    },
+    {
+      "corner_id": "ss_-40c_3.63v",
+      "status": "pass",
+      "value": -0.06069201423488835,
+      "vptat_v": 1.004345
+    },
+    {
+      "corner_id": "ss_25c_3.63v",
+      "status": "pass",
+      "value": -0.08847906235598657,
+      "vptat_v": 1.2843
+    },
+    {
+      "corner_id": "ss_27c_3.63v",
+      "status": "pass",
+      "value": -0.08747740112079327,
+      "vptat_v": 1.292922
+    },
+    {
+      "corner_id": "ss_125c_3.63v",
+      "status": "pass",
+      "value": 0.09203347442303311,
+      "vptat_v": 1.715962
+    },
+    {
+      "corner_id": "tt_-40c_2.97v",
+      "status": "pass",
+      "value": -0.18230241443058048,
+      "vptat_v": 1.003821
+    },
+    {
+      "corner_id": "tt_25c_2.97v",
+      "status": "pass",
+      "value": -0.23469003969046298,
+      "vptat_v": 1.28367
+    },
+    {
+      "corner_id": "tt_27c_2.97v",
+      "status": "pass",
+      "value": -0.2341525402881075,
+      "vptat_v": 1.29229
+    },
+    {
+      "corner_id": "tt_125c_2.97v",
+      "status": "pass",
+      "value": -0.058354959406699436,
+      "vptat_v": 1.715314
+    },
+    {
+      "corner_id": "tt_-40c_3.30v",
+      "status": "pass",
+      "value": -0.16512842661671812,
+      "vptat_v": 1.003895
+    },
+    {
+      "corner_id": "tt_25c_3.30v",
+      "status": "pass",
+      "value": -0.1924513129049501,
+      "vptat_v": 1.283852
+    },
+    {
+      "corner_id": "tt_27c_3.30v",
+      "status": "pass",
+      "value": -0.1914496516697568,
+      "vptat_v": 1.292474
+    },
+    {
+      "corner_id": "tt_125c_3.30v",
+      "status": "pass",
+      "value": 0.018927985755794907,
+      "vptat_v": 1.715647
+    },
+    {
+      "corner_id": "tt_-40c_3.63v",
+      "status": "pass",
+      "value": -0.15979056553939586,
+      "vptat_v": 1.003918
+    },
+    {
+      "corner_id": "tt_25c_3.63v",
+      "status": "pass",
+      "value": -0.1755094060074498,
+      "vptat_v": 1.283925
+    },
+    {
+      "corner_id": "tt_27c_3.63v",
+      "status": "pass",
+      "value": -0.17404358293947553,
+      "vptat_v": 1.292549
+    },
+    {
+      "corner_id": "tt_125c_3.63v",
+      "status": "pass",
+      "value": 0.05002682855393914,
+      "vptat_v": 1.715781
+    }
+  ]
+}

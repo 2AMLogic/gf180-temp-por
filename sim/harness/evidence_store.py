@@ -36,6 +36,7 @@ import os
 import re
 import shutil
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Callable, Mapping
 
@@ -177,6 +178,29 @@ def staged_files(stage_dir: Path) -> list[Path]:
     return sorted(p for p in stage_dir.rglob("*") if p.is_file())
 
 
+#: Staged files per ``klt artifact put`` invocation. Each invocation pays klt's
+#: own start-up (about a second) once however many files it carries, so a
+#: several-thousand-sample Monte Carlo record is stored in a handful of calls
+#: rather than one per file (#416); the bound keeps one command line well
+#: inside the operating system's limit.
+PUT_BATCH = 500
+
+
+def _names_many_files(klt: str, run: Callable) -> bool:
+    """Whether this ``klt artifact put`` has ``--name-prefix``/``--name-root``.
+
+    Older clients that pass :func:`preflight` take only one ``--name`` per
+    file, so the capability is read from the client's own help text.
+    """
+    try:
+        probe = run([klt, "artifact", "put", "--help"], capture_output=True, text=True)
+    except OSError as exc:
+        raise EvidenceStoreError(f"cannot run {klt!r}: {exc}") from None
+    if probe.returncode != 0:
+        raise EvidenceStoreError(f"{klt!r} has no usable `artifact put`")
+    return all(flag in probe.stdout for flag in ("--name-prefix", "--name-root"))
+
+
 def publish(
     stage_dir: Path,
     repo_root: Path,
@@ -186,6 +210,10 @@ def publish(
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
 ) -> Path:
     """Put every staged file and install the manifest; return its path.
+
+    Each entry is named ``<experiment>/<record_id>/<path relative to the
+    stage>``. A client with ``--name-prefix``/``--name-root`` takes the files in
+    batches of :data:`PUT_BATCH`; an older one gets one ``--name`` per file.
 
     Raises ``EvidenceStoreError`` (installing nothing under ``manifests/``) if
     there is nothing staged, any put fails, or the manifest fails validation.
@@ -200,11 +228,20 @@ def publish(
     tmp = stage_dir.parent / f".{record_id}.manifest.tmp"
     if tmp.exists():
         tmp.unlink()
-    for path in files:
-        name = f"{experiment}/{record_id}/{path.relative_to(stage_dir).as_posix()}"
+    prefix = f"{experiment}/{record_id}"
+    bulk = _names_many_files(klt, run)
+    size = PUT_BATCH if bulk else 1
+    for start in range(0, len(files), size):
+        batch = files[start:start + size]
+        if bulk:
+            naming = ["--name-prefix", prefix, "--name-root", str(stage_dir)]
+            what = f"a batch of {len(batch)} objects under {prefix}/"
+        else:
+            what = f"{prefix}/{batch[0].relative_to(stage_dir).as_posix()}"
+            naming = ["--name", what]
         cmd = [
-            klt, "artifact", "put", "--manifest", str(tmp), "--name", name,
-            "--media-type", "text/plain", str(path),
+            klt, "artifact", "put", "--manifest", str(tmp), *naming,
+            "--media-type", "text/plain", *(str(path) for path in batch),
         ]
         try:
             proc = run(cmd, capture_output=True, text=True, cwd=repo_root)
@@ -212,7 +249,7 @@ def publish(
             raise EvidenceStoreError(f"cannot run {klt!r}: {exc}") from None
         if proc.returncode != 0:
             raise EvidenceStoreError(
-                f"`klt artifact put` failed for {name} (exit {proc.returncode}); "
+                f"`klt artifact put` failed for {what} (exit {proc.returncode}); "
                 f"nothing recorded: {(proc.stderr or proc.stdout).strip()}"
             )
 
@@ -248,15 +285,16 @@ def _is_fetched(path: Path, entry: Mapping) -> bool:
         return False
 
 
-def _manifest_entries(repo_root: Path, rel: Path) -> list[dict]:
+def _read_manifest(repo_root: Path, rel: Path) -> tuple[str, list[dict]]:
     try:
-        text = (repo_root / rel).read_text()
+        data = (repo_root / rel).read_bytes()
+        text = data.decode("utf-8")
     except (OSError, UnicodeError) as exc:
         raise EvidenceStoreError(f"{rel.as_posix()}: cannot be read ({exc})") from None
     entries, errors = validate_manifest(text, rel.as_posix())
     if errors:
         raise EvidenceStoreError("\n".join(errors))
-    return entries
+    return hashlib.sha256(data).hexdigest(), entries
 
 
 def _get_entry(repo_root: Path, manifest: Path, entry: dict, path: Path,
@@ -284,7 +322,8 @@ def fetch_snapshot(
     manifest_rel = manifest_relpath(experiment, record_id)
     rel = Path(STAGE_SNAPSHOTS) / f"{record_id}.spice"
     name = f"{experiment}/{record_id}/{rel.as_posix()}"
-    matches = [e for e in _manifest_entries(repo_root, manifest_rel) if e["name"] == name]
+    _, entries = _read_manifest(repo_root, manifest_rel)
+    matches = [e for e in entries if e["name"] == name]
     if len(matches) != 1:
         raise EvidenceStoreError(f"{manifest_rel}: expected exactly one snapshot named {name}")
     entry = matches[0]
@@ -306,6 +345,67 @@ def fetch_snapshot(
     if not _matches_entry(data, entry):
         raise EvidenceStoreError(f"{name}: snapshot differs from its artifact manifest")
     return data
+
+
+def corner_log_manifest(repo_root: Path, experiment: str, record_id: str) -> tuple[str, dict[str, dict]]:
+    """Return the manifest digest and its top-level corner logs keyed by filename."""
+    rel = manifest_relpath(experiment, record_id)
+    prefix = f"{experiment}/{record_id}/{STAGE_CORNERS}/"
+    digest, entries = _read_manifest(repo_root, rel)
+    logs = {}
+    for entry in entries:
+        name = entry["name"]
+        if name.startswith(prefix) and name.endswith(".log"):
+            filename = name[len(prefix):]
+            if "/" in filename:
+                continue
+            if filename in logs:
+                raise EvidenceStoreError(f"{rel}: duplicate log {name}")
+            logs[filename] = entry
+    if not logs:
+        raise EvidenceStoreError(f"{rel}: names no {STAGE_CORNERS}/*.log object")
+    return digest, logs
+
+
+def verified_log_bytes(
+    repo_root: Path, experiment: str, record_id: str, logs: dict[str, dict],
+    local_dir: Path, *, klt: str = "klt",
+    env: Mapping[str, str] | None = None,
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> Iterator[tuple[str, bytes]]:
+    """Read the listed corner logs, verifying the bytes passed to the parser.
+
+    A record may be partially restored or still staged by its producer. Fetch
+    only objects without a matching local copy. Failure to retrieve a listed
+    object invalidates the read of the record.
+    """
+    work_dir = repo_root / "sim" / ".work"
+    cache = fetch_dir_for(work_dir, experiment, record_id) / STAGE_CORNERS
+    stage = stage_dir_for(work_dir, experiment, record_id) / STAGE_CORNERS
+    manifest = repo_root / manifest_relpath(experiment, record_id)
+    broker_ready = False
+    for filename, entry in logs.items():
+        for directory in (local_dir, cache, stage):
+            try:
+                data = (directory / filename).read_bytes()
+            except FileNotFoundError:
+                continue
+            if _matches_entry(data, entry):
+                break
+        else:
+            if not broker_ready:
+                try:
+                    preflight(verb="get", klt=klt, env=env, run=run)
+                except EvidenceStoreError as exc:
+                    raise EvidenceStoreError(f"{entry['name']}: no verified local copy: {exc}") from None
+                cache.mkdir(parents=True, exist_ok=True)
+                broker_ready = True
+            path = cache / filename
+            _get_entry(repo_root, manifest, entry, path, klt, run)
+            data = path.read_bytes()
+            if not _matches_entry(data, entry):
+                raise EvidenceStoreError(f"{entry['name']}: fetched log differs from its artifact manifest")
+        yield filename, data
 
 
 def fetch_logs(
@@ -337,17 +437,7 @@ def fetch_logs(
     """
     rel = manifest_relpath(experiment, record_id)
     manifest = repo_root / rel
-    entries = _manifest_entries(repo_root, rel)
-    prefix = f"{experiment}/{record_id}/{STAGE_CORNERS}/"
-    logs = [
-        entry
-        for entry in entries
-        if entry["name"].startswith(prefix)
-        and entry["name"].endswith(".log")
-        and "/" not in entry["name"][len(prefix):]
-    ]
-    if not logs:
-        raise EvidenceStoreError(f"{rel.as_posix()}: names no {STAGE_CORNERS}/*.log object")
+    _, logs = corner_log_manifest(repo_root, experiment, record_id)
     try:
         preflight(verb="get", klt=klt, env=env, run=run)
     except EvidenceStoreError as exc:
@@ -355,8 +445,8 @@ def fetch_logs(
 
     log_dir = fetch_dir_for(work_dir, experiment, record_id) / STAGE_CORNERS
     log_dir.mkdir(parents=True, exist_ok=True)
-    for entry in logs:
-        path = log_dir / entry["name"][len(prefix):]
+    for filename, entry in logs.items():
+        path = log_dir / filename
         if _is_fetched(path, entry):
             continue
         _get_entry(repo_root, manifest, entry, path, klt, run)
