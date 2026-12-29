@@ -2202,7 +2202,7 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a`,
+  sha256:2cb79592be1a87e47e9ed99cb340d07fbb1cfd991ecff3cb70e083274a848457`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
   sha256:7d95fad80fa55ffb6c8902fe6b719b8ba163baeaca9ca3e12229a1d21eb7123c`,

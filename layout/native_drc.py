@@ -303,7 +303,7 @@ def render(report: dict, curated: dict) -> str:
         "below is absent from the stream. That makes both decks vacuous, except",
         "for the three `metaltop` rules: the curated deck looks for a separate",
         "`53/0` layer, while the native deck treats Metal5 as the top metal and",
-        "so does check it (`MT.1` has markers).",
+        f"so does check it (`MT.1`: {counts.get('MT.1', 0)} markers).",
         "",
         "| Curated id | Native counterpart | Curated gating layer | Drawn | Native markers |",
         "|---|---|---|---|---|",

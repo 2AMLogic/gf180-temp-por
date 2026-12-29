@@ -122,7 +122,7 @@
   ],
   "environment": {
     "engine": "klayout",
-    "engine_version": "0.30.14",
+    "engine_version": "0.30.12",
     "netgen_binary": null,
     "layout_sha256": "942e85d7e9acbb954cf449611d3b32b7c4d42008d7e27a0c34ffdb0acf4a69d7",
     "reference_sha256": "e0208f8b3e422579160889ccb6358e74761e1e1d4bb2771a49a83595c279d318",
@@ -130,7 +130,7 @@
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.14",
+    "klayout_version": "0.30.12",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -152,7 +152,7 @@
       "content_hash": "sha256:942e85d7e9acbb954cf449611d3b32b7c4d42008d7e27a0c34ffdb0acf4a69d7",
       "role": "layout"
     },
-    "klayout_version_mismatch": true
+    "klayout_version_mismatch": false
   },
   "mismatches": [
     {

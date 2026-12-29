@@ -932,17 +932,17 @@ R_18_t3 \$18__t3 \$18 2466.48644396
 * device instance _18 r0 *1 0,0 
 C_18 \$18 vsubs 6.103956e-14
 * device instance _19_t0 r0 *1 0,0 
-R_19_t0 \$19__t0 \$19 650.504693683
+R_19_t0 \$19__t0 \$19 650.503184899
 * device instance _19_t1 r0 *1 0,0 
-R_19_t1 \$19__t1 \$19 1283.41874361
+R_19_t1 \$19__t1 \$19 1283.41576684
 * device instance _19_t2 r0 *1 0,0 
-R_19_t2 \$19__t2 \$19 598.646841769
+R_19_t2 \$19__t2 \$19 598.645453265
 * device instance _19_t3 r0 *1 0,0 
-R_19_t3 \$19__t3 \$19 1207.80634194
+R_19_t3 \$19__t3 \$19 1207.80354055
 * device instance _19_t4 r0 *1 0,0 
-R_19_t4 \$19__t4 \$19 1131.564179
+R_19_t4 \$19__t4 \$19 1131.56155445
 * device instance _19 r0 *1 0,0 
-C_19 \$19 vsubs 6.4398567e-14
+C_19 \$19 vsubs 6.439893e-14
 * device instance _20_t0 r0 *1 0,0 
 R_20_t0 \$20__t0 \$20 2457.1921
 * device instance _20_t1 r0 *1 0,0 
@@ -1144,11 +1144,11 @@ R_38_t5 \$38__t5 \$38 2006.77353988
 * device instance _38 r0 *1 0,0 
 C_38 \$38 vsubs 4.4219369e-14
 * device instance _40_t0 r0 *1 0,0 
-R_40_t0 \$40__t0 \$40 1471.21745
+R_40_t0 \$40__t0 \$40 1471.21215
 * device instance _40_t1 r0 *1 0,0 
-R_40_t1 \$40__t1 \$40 1471.21745
+R_40_t1 \$40__t1 \$40 1471.21215
 * device instance _40 r0 *1 0,0 
-C_40 \$40 vsubs 3.1218603e-14
+C_40 \$40 vsubs 3.1218966e-14
 * device instance _41_t0 r0 *1 0,0 
 R_41_t0 \$41__t0 \$41 9.125
 * device instance _41_t1 r0 *1 0,0 
@@ -1716,11 +1716,11 @@ RNT_t17 NT__t17 NT 193.534068722
 * device instance NT r0 *1 0,0 
 CNT NT vsubs 8.5988494e-14
 * device instance NZ_t0 r0 *1 0,0 
-RNZ_t0 NZ__t0 NZ 53.731
+RNZ_t0 NZ__t0 NZ 53.72555
 * device instance NZ_t1 r0 *1 0,0 
-RNZ_t1 NZ__t1 NZ 53.731
+RNZ_t1 NZ__t1 NZ 53.72555
 * device instance NZ r0 *1 0,0 
-CNZ NZ vsubs 3.4560113e-14
+CNZ NZ vsubs 3.4560475e-14
 * device instance PB_t0 r0 *1 0,0 
 RPB_t0 PB__t0 PB 1586.66771476
 * device instance PB_t1 r0 *1 0,0 

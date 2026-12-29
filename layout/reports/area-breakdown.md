@@ -15,7 +15,7 @@ Against the ≤ 0.05 mm² planning budget
 **fail**, margin -525,086.2 µm²
 (`layout/reports/temp_por_top/economy.json`).
 
-GDS sha256: `7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a`
+GDS sha256: `2cb79592be1a87e47e9ed99cb340d07fbb1cfd991ecff3cb70e083274a848457`
 
 ## Footprint by contributor
 
@@ -113,9 +113,9 @@ sums to 100 %.
 | `pnp` | 1,690.0 (1.4 %) | 0.0 (0.0 %) | 0.0 (0.0 %) | 1,296.0 (1.1 %) | 2,986.0 |
 | `mos` | 1,027.2 (0.8 %) | 113.6 (0.2 %) | 443.7 (1.8 %) | 1,849.3 (1.5 %) | 3,433.8 |
 | `tap` | 2,992.7 (2.4 %) | 1,921.4 (2.6 %) | 1,306.2 (5.4 %) | 3,431.8 (2.8 %) | 9,652.1 |
-| `route` | 5,542.2 (4.4 %) | 1,159.3 (1.6 %) | 2,808.3 (11.7 %) | 5,717.2 (4.7 %) | 15,227.0 |
+| `route` | 5,542.3 (4.4 %) | 1,159.3 (1.6 %) | 2,808.3 (11.7 %) | 5,717.2 (4.7 %) | 15,227.2 |
 | `well/implant` | 5,945.6 (4.8 %) | 743.8 (1.0 %) | 1,359.5 (5.7 %) | 7,383.6 (6.1 %) | 15,432.5 |
-| `spacing` | 93,667.2 (74.9 %) | 31,277.0 (42.4 %) | 14,495.4 (60.3 %) | 90,183.4 (74.3 %) | 229,623.0 |
+| `spacing` | 93,667.1 (74.9 %) | 31,277.0 (42.4 %) | 14,495.4 (60.3 %) | 90,183.3 (74.3 %) | 229,622.8 |
 | box µm² (w x h µm) | 125,098.0 (437.10 x 286.200) | 73,819.3 (445.50 x 165.700) | 24,025.1 (225.80 x 106.400) | 121,310.0 (569.25 x 213.105) | 344,252.5 |
 
 ## Reading the numbers
@@ -124,11 +124,11 @@ sums to 100 %.
   row records (DR-022). It is not a sum of drawn shapes: moving one
   instance changes it without changing a single polygon.
 - `klt economy` measures what is drawn. The union of every drawn layer is
-  140,003.7 µm² (24.3 % of the footprint, its
+  140,003.9 µm² (24.3 % of the footprint, its
   `utilization`), and the other 75.7 % is
   empty. That emptiness counts the spacing *inside* sub-cells too, where
   the `whitespace` row above counts only the assembly's own.
-- `klt stats`' `total.area_um2` (403,027.7 µm²) is a
+- `klt stats`' `total.area_um2` (403,028.4 µm²) is a
   third quantity: every layer's own area added up, stacked layers counted
   once each. The `density` it reports is that sum over the footprint, not
   the fraction of the block that is covered.

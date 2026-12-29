@@ -33,7 +33,7 @@ of this file (2026-11-16).
 | 4 | LVS clean | met | `layout/reports/temp_por_top/lvs.json`, `status: match`; three `device.geometry_not_compared` warnings disclosed in `signoff/README.md` |
 | 5 | Corner verification | unmet, `partial_coverage` | 81-point records exist as Markdown only; 15 rows are declared gaps with no `klt sim` envelope (#383, #388, #389) |
 | 6 | Monte Carlo | unmet, `check_failed` | both `klt yield` reports fail: temperature rows miss yield (#415), POR rows under-sampled at N=500 (#416); no negative control (#417) |
-| 7 | Post-layout | unmet, `check_failed` | The PEX run on this branch's GDS (`7e5ca12d…`, #869) has the same 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
+| 7 | Post-layout | unmet, `check_failed` | The last PEX run (`7e5ca12d…`, #869) predates #855's GDS (`2cb79592…`), so it is stale; it has the same 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
 | 8 | Characterization report | met | `spec/target-spec.md`, 29 rows; two temperature rows recorded not met (DR-029) |
 | 9 | Testbenches shipped | met | 24 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
@@ -69,6 +69,8 @@ In progress today. Each is held on a named run or receipt, not on design work.
 1. **Re-run the `temp_por_top` PEX grid when the layout redraws are combined.**
    PR #893 records the fleet measurements of the #864 resistor redraw
    (`7e5ca12d…`) for #869.
+   #855's `MT.1` corner fills also
+   moved the GDS (`2cb79592…`) and need the same rerun.
    #861 tracks the separate #862 redraw. Whichever lands second needs a
    measurement of the combined GDS. [Fleet receipts](../layout/reports/temp_por_top/pex-receipts.md)
 2. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
@@ -142,9 +144,9 @@ Direction, each with the question to answer first.
   question can be put?
 - **DRC coverage.** The curated deck skips 32 rules and does not model 97
   upstream rule ids (`signoff/README.md`, item 3). The PDK's own deck was run
-  for #845 and **does not pass the block**: 9 rules show real defects (13 did
-  until #851 cleared the four `PRES` rules; #849-#856 cover the rest, the
-  high-sheet resistors first), 8 are die-level density and 2 are deck
+  for #845 and **does not pass the block**: 8 rules show real defects (13 did
+  until #851 cleared the four `PRES` rules and #855 cleared `MT.1`;
+  #849-#856 cover the rest, the high-sheet resistors first), 8 are die-level density and 2 are deck
   artifacts. Of the 97 and 32, only `MSLOT.6` is checked by neither
   deck ([triage](../layout/native-drc-triage.md)). Open: should item 3 cite
   the native report once those are fixed?
