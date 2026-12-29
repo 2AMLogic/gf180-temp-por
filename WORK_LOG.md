@@ -9,6 +9,72 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #893**: pex: measure temp_por_top on #864's resistor redraw (sha256:7e5ca12d)
+- **Issue #869** (closed): Obtain the batch PEX measurements for PR #864’s resistor redraw
+- **Issue #416** (closed): POR threshold rows: N=500 cannot demonstrate the 99.73 % [3σ] yield; need a larger campaign
+
+### 2026-12-28
+
+- **PR #907**: signoff: POR threshold rows at N=1400 -- sample size sufficient (#416)
+- **PR #891**: Bump Repo Skills 0.29.29 -> 0.31.2
+- **PR #675**: fix: derive POR batch thresholds from one transient step
+- **PR #903**: Regenerate the dwell sweep against the star extraction; correct the post-layout deglitch manifest and re-mint its record (#324)
+- **PR #905**: Share the Monte Carlo summary calculation with the signoff verifier
+- **PR #902**: Re-run the net-attribution control on the batch fleet against the star model
+- **Issue #324** (closed): Regenerate the deglitch dwell sweep against the star extraction: the post-layout slowest crossing moved from 20.77 to 22.34 µs
+- **Issue #901** (closed): Share the Monte Carlo summary calculation with the signoff verifier
+- **Issue #321** (closed): run_net_attribution.py's 60-deck grid has no off-host execution path, so the post-#314 re-run cannot be taken from a dispatch worker
+
+### 2026-12-27
+
+- **PR #894**: signoff: sampled negative controls for the Monte Carlo yield campaigns (T1 item 6)
+- **PR #898**: sim harness: read the current klt client's deck-list reports without a pin (#895)
+- **PR #899**: sim: write the ngspice startup file once per local sweep (#896)
+- **Issue #417** (closed): Item 6: sampled negative control for the Monte Carlo yield campaigns
+- **Issue #895** (closed): sim harness: the deck-list batch collector cannot read klt 0.10.14 reports; run_mc.py needs --klt-pin 0.10.0 on the fleet runner's build
+- **Issue #896** (closed): Write the ngspice startup file once per local sweep
+- **Issue #685** (closed): Run the 15-sample POR threshold probe for PR #675 on a batch submit host
+
+### 2026-12-26
+
+- **PR #890**: T1 item 5: capture the por-output-chain-floor PVT envelope
+- **PR #889**: T1 item 5: tag the por-brownout rung and cite its klt sim envelope (#878)
+- **PR #883**: T1 item 5: cite four klt sim envelopes and a model-run for twelve rows; declare three gaps (#389)
+- **PR #888**: sim: remove the superseded dwell run drivers and their tests (#848)
+- **PR #885**: refactor(test): share the committed LVS reference check across all cells
+- **PR #887**: fix(pex): group staged units through group_units so repeated corners fail before staging (#877)
+- **PR #886**: signoff: reuse the grader version probe during --regen
+- **PR #876**: sim: derive the PEX launcher's pin order from the reference schematic (#872)
+- **Issue #880** (closed): T1 item 5: capture the por-output-chain-floor PVT envelope
+- **Issue #878** (closed): T1 item 5: cite a klt sim envelope for por-brownout from the 2.30 mV/us rung once its control binding allows the row tag
+- **Issue #383** (closed): T1 item 5 (corner verification): cite klt sim envelopes per ratified spec row for the 81-point PVT matrix
+- **Issue #389** (closed): T1 item 5 phase 3: envelopes for the remaining measured rows, cite them and regrade
+- **Issue #848** (closed): Remove the superseded grid_driver.py and resume_driver.py dwell drivers and their tests
+- **Issue #882** (closed): Share the committed LVS reference assertion across all six test cases
+- **Issue #877** (closed): Use group_units for PEX staging so repeated corners fail before request files are written
+- **Issue #874** (closed): Reuse the grader version probe during signoff regeneration
+- **Issue #872** (closed): Derive PEX launcher pin order from the reference schematic
+- **Issue #808** (closed): Recover the original temp_por_top PEX batch receipts for PR #807
+
+### 2026-12-25
+
+- **PR #863**: layout: remove the untied-cell fallback from lvs_reference.py (#839)
+- **PR #860**: signoff: refuse --regen unless the grader is the pinned one
+- **PR #832**: fix(signoff): list four doc members by path, not digest
+- **PR #847**: refactor(sim): remove unused corner batch-set mode and run_single
+- **PR #858**: layout: run the PDK's native DRC deck on temp_por_top and account for the unmodeled rules
+- **PR #807**: fix(pex): re-run the PEX grid on the committed GDS and guard the pin
+- **PR #857**: T1 item 5 phase 2: limit-graded klt sim envelope over the 81-point grid, piloted on por-vth
+- **Issue #839** (closed): Remove the untied-cell fallback from layout/lvs_reference.py: every cell has been on its exception list since #532
+- **Issue #831** (closed): Remove the off-pin write path from signoff/check.py --regen: all four off-pin tier reports it wrote were re-rendered
+- **Issue #818** (closed): Remove the whole-file README and ci.yml digests from the T1 item 9 and 10 inventories: 39 of 62 inventory commits only re-hash prose
+- **Issue #842** (closed): Remove batch-set mode for corner requests from klt_batch.run_units: only run_mc.py uses batch sets, and it submits decks
+- **Issue #845** (closed): Run the PDK's native DRC deck on temp_por_top and account for the 97 unmodeled rules
+- **Issue #551** (closed): Re-run temp_por_top PEX grid: pex.json still cites the pre-#518 GDS revision
+- **Issue #388** (closed): T1 item 5 phase 2: klt sim envelope with per-row limits over the 81-point grid, piloted on por-vth
+
 ### 2026-12-23
 
 - **PR #843**: docs: trace the early POR_RAW trip to BIAS_OK gating
@@ -422,32 +488,4 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 ### 2026-11-01
 
 - **PR #408**: Bump Repo Skills 0.24.7 -> 0.25.1
-
-### 2026-10-29
-
-- **PR #407**: feat(pex): klt pex evidence for the temp_core and por_output_chain cells
-- **PR #406**: docs(por-brownout): root-cause the schematic leg's missing re-assert at 8 corners
-- **PR #404**: feat(pex): klt pex evidence for brownout, ramp-rate and temp-accuracy-vt
-- **Issue #405** (closed): Investigate por-brownout post-layout errors: schematic leg yields no reset re-assert at low-supply dips
-- **Issue #393** (closed): T1 item 7: klt pex coverage for cell-level post-layout benches (temp_core, por_output_chain)
-- **Issue #391** (closed): T1 item 7: extend the klt pex report to the remaining post-layout benches
-
-### 2026-10-28
-
-- **PR #403**: fix(pex): stage three more temp_por_top experiments and harden the PEX driver
-- **PR #402**: fix(signoff): refresh stale item-10 hash, fail on stale citation hashes, correct README verdict
-- **Issue #401** (closed): T1 grading: refresh tier-report.json (item 10 cites a superseded inventory hash) and correct README's 8/11 verdict
-
-### 2026-10-27
-
-- **PR #399**: ci: quote manifest-check step name so ci.yml parses
-- **PR #397**: refactor(design): netlist cells through klt netlist instead of raw xschem
-- **PR #395**: chore: remove truncated .loom/manifest.json.tmp install leftover
-- **PR #392**: feat(signoff): cite a klt pex report for T1 item 7 (por-vth, 81 corners)
-- **PR #390**: chore(signoff): pin grader to klt 0.8.0 and declare item 5 spec_rows as gaps
-- **Issue #398** (closed): ci: .github/workflows/ci.yml is invalid YAML on main, so no CI job runs
-- **Issue #396** (closed): Replace hand-rolled xschem call in design/netlist.py with klt netlist
-- **Issue #394** (closed): Remove .loom/manifest.json.tmp: truncated install leftover
-- **Issue #387** (closed): T1 item 5 phase 1: bump the grader pin and declare spec_rows."5" with every measured row as a gap
-- **Issue #385** (closed): T1 item 7 (post-layout verification): klt pex delta report for temp_por_top
 

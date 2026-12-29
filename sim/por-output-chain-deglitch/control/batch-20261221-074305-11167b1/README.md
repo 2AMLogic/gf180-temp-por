@@ -23,8 +23,8 @@ Partial evidence for [#336](https://github.com/2AMLogic/gf180-temp-por/issues/33
 | run | how it was driven | started (UTC) | ended (UTC) | decks | accepted | recorded refusals (deck rows) | exit |
 | --- | --- | --- | --- | ---: | ---: | ---: | --- |
 | smoke | the literal command `run_dwell_sweep.py --backend batch --klt-pin 0.10.0 --smoke` | 07:43:05Z | 07:49:12Z | 20 | 19 | 1 refused | 1 |
-| smoke, completed | `tools/resume_driver.py`, same arguments: re-validates the retained reports, resubmits the rest | 07:51:18Z | 08:32:59Z | 20 | 20 | 3 | 0 |
-| full grid | `tools/grid_driver.py`, same arguments without `--smoke` (§6) | 08:04:25Z | 09:18:01Z | 372 | 372 | 144 | 0 |
+| smoke, completed | `resume_driver.py` (removed, §8), same arguments: re-validates the retained reports, resubmits the rest | 07:51:18Z | 08:32:59Z | 20 | 20 | 3 | 0 |
+| full grid | `grid_driver.py` (removed, §8), same arguments without `--smoke` (§6) | 08:04:25Z | 09:18:01Z | 372 | 372 | 144 | 0 |
 
 The full-grid driver was launched 3 times (08:04:25Z, 09:13:33Z, 09:15:20Z). The first launch ran all of Part A and the first attempt of Part B, then stopped on the driver's own bug: for a single-unit request the request directory is already the deck's directory, and the driver's copy-next-to-the-deck step copied a file onto itself (`full-driver-launch-1.stderr.txt`). The second launch was stopped within a minute, on purpose: its first fix re-validated each retained nine-corner report against one deck alone, which the harness rightly rejects (`report contains 8 corner(s) that match no requested unit`), so it began resubmitting Part A; it was killed before any result changed. The third launch re-validates a retained report against every deck of its request: it reused all 361 retained decks and submitted only the 11 ladder decks that had been refused. No result was discarded or overwritten; the `retained-rejected` count in `full/events.jsonl` is that second launch.
 
@@ -342,7 +342,7 @@ Printed-cell differences are listed in `full/printed_table_diffs.json`. On the s
 
 **The full grid was not submitted by the literal per-deck command.** In batch mode `run_dwell_sweep.py` hands each deck to `runner.run_decks`, which runs one blocking `klt sim` per deck, and the fleet runs one request per Spot instance, sized `c7i.4xlarge` (16 vCPU) for a simulation that takes well under a second. With a vCPU budget of 224 that admits at most 14 such jobs fleet-wide, and this sweep is 372 decks. Measured today: with capacity available, the smoke's first 19 decks went through at about 3 a minute at the command's default of 8 concurrent submissions, which puts the literal full grid at two hours of a fully available fleet; the previous builder step timed out at about one job a minute while the fleet sat at its budget. Neither fits a builder step alongside the evidence work.
 
-`tools/grid_driver.py` keeps the sweep's own `main()`, which composes every deck (the same bytes), derives Part B from Part A and writes `dwell_results.md`, and replaces only `run_all`: the same decks go through the harness's existing packed path, `klt_batch.run_units` with `group_units`, which is how `sim/run_corners.py` mints every 81-point record. Units that share a body and a temperature become one request, a process matrix: this sweep's Part A decks form 36 requests of 9 process corners each, and Part B's ladder decks (which share nothing) stay one request apiece, 84 launches instead of 372. Each unit is translated, gated and judged by the same harness code as in the per-deck path. Two request-envelope differences follow and are disclosed rather than hidden: nine corners share a job, and the per-unit wall-clock timeout is 120 s instead of the harness default of 1800 s (klt's whole-job ceiling is 3600 s, which the default leaves room for exactly one unit per job). Every request still carried `--wait-for-capacity 600` and the same enforced version gate.
+`grid_driver.py` (removed, §8) keeps the sweep's own `main()`, which composes every deck (the same bytes), derives Part B from Part A and writes `dwell_results.md`, and replaces only `run_all`: the same decks go through the harness's existing packed path, `klt_batch.run_units` with `group_units`, which is how `sim/run_corners.py` mints every 81-point record. Units that share a body and a temperature become one request, a process matrix: this sweep's Part A decks form 36 requests of 9 process corners each, and Part B's ladder decks (which share nothing) stay one request apiece, 84 launches instead of 372. Each unit is translated, gated and judged by the same harness code as in the per-deck path. Two request-envelope differences follow and are disclosed rather than hidden: nine corners share a job, and the per-unit wall-clock timeout is 120 s instead of the harness default of 1800 s (klt's whole-job ceiling is 3600 s, which the default leaves room for exactly one unit per job). Every request still carried `--wait-for-capacity 600` and the same enforced version gate.
 
 **Fleet state during the step** (`klt sim --list-jobs`):
 
@@ -723,12 +723,15 @@ From a fleet worker: `klt artifact verify <manifest>` or `klt artifact get <mani
 
 | file | role |
 | --- | --- |
-| `run_smoke.sh` | the literal smoke command, in the disposable clone |
-| `resume_driver.py`, `run_smoke_resume.sh` | completes a sweep after transient refusals |
-| `grid_driver.py`, `run_full.sh` | the sweep's `main()` with the harness's grouped submission |
-| `dwell_evidence.py` | checks retained jobs before restarting and replays the collector to identify each accepted corner's original raw log |
+| `dwell_evidence.py` | checks every retained job through the fleet gate before any evidence is read, and replays the collector to identify each accepted corner's original raw log |
 | `cross_check_runs.py` | the same deck measured by two batch runs, compared |
 | `compare_dwell.py` | reads the local record from git and the batch run from the clone; writes the CSVs, `summary.json`, `tables.md` |
 | `package_evidence.py`, `render_report.py` | staging, manifest and this page |
 | `probe_grouping.py`, `dryrun_grouping.py` | the offline check that found the 36 × 9 grouping, and klt's `--dry-run` of those requests (`status: valid`) |
 | `tolerances.md` | the bars recorded before the packed grid was submitted |
+
+**Removed since the run (#848).** The two run drivers, `grid_driver.py` and `resume_driver.py`, and their launch wrappers (`run_smoke.sh`, `run_smoke_resume.sh`, `run_full.sh`, `run_full_resume.sh`, `run_full_resume2.sh`) are no longer under `tools/`: the shipped `run_dwell_sweep.py --backend batch --events` makes the packed submission and writes the event ledger itself. This page still describes them, because that is how these runs were made. Their last version is readable at commit `de9c78d564e8a01e90dcca92986c2cc8475e309f`, under `tools/` in this directory:
+
+```
+git show de9c78d564e8a01e90dcca92986c2cc8475e309f:sim/por-output-chain-deglitch/control/batch-20261221-074305-11167b1/tools/grid_driver.py
+```

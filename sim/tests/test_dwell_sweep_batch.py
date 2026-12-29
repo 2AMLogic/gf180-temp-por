@@ -68,7 +68,7 @@ class DwellSweepBatchTests(BatchTestCase):
         fragment = self.control / "dwell_sweep.spice"
         fragment.write_bytes((CONTROL / "dwell_sweep.spice").read_bytes())
         for variant, path in self.sweep.VARIANTS:   # the DUT netlist each deck includes
-            (self.decks / f"dut_{variant}.spice").write_text(path.read_text())
+            (self.decks / f"dut_dwell_{variant}.spice").write_text(path.read_text())
         for target, value in (("CONTROL_DIR", self.control), ("FRAGMENT", fragment)):
             patcher = mock.patch.object(self.sweep, target, value)
             patcher.start()

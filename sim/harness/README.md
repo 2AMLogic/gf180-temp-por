@@ -112,9 +112,9 @@ naming `sim/README.md` ratifies — and one raw log under
 Override any axis from the command line:
 
 ```bash
-python3 sim/run_corners.py smoke-bias --corner-set mos -j 4
-python3 sim/run_corners.py smoke-bias --corners tt res_ss --temps -40 125
-python3 sim/run_corners.py smoke-bias --supply 5.0 --supply-tol 0.10   # 5 V flavor
+python3 sim/run_corners.py smoke-bias --corner-set mos -j 4 --no-write
+python3 sim/run_corners.py smoke-bias --corners tt res_ss --temps -40 125 --no-write
+python3 sim/run_corners.py smoke-bias --supply 5.0 --supply-tol 0.10 --no-write   # 5 V flavor
 ```
 
 ### Job parallelism (`-j`/`--jobs`)
@@ -156,14 +156,22 @@ variable calls `omp_set_num_threads()` itself at startup, overriding whatever
 the environment set. The only lever that works is `set num_threads=1` inside
 a `.spiceinit` ngspice reads at startup (or a deck's own `.control` block).
 
-`run_point()` (`sim/harness/runner.py`) handles this for you: before invoking
-ngspice, it writes a `.spiceinit` into the point's work directory forcing
-`set num_threads=1`. The Monte Carlo path (`sim/run_mc.py` and its own `-j`-parallel
-`run_mc_grid()` in `sim/harness/montecarlo.py`) goes through the same
-function, `run_point(..., compose=compose_mc_deck)` (#443), so it gets the
-identical `runner.write_run_spiceinit` call (#229) -- it is exposed to the
-same nested-OpenMP contention as the deterministic-grid path, since it runs
-under the same process/thread `-j` model. Because ngspice reads *either* a project-local
+`run_point()` (`sim/harness/runner.py`) handles this for you by writing a
+`.spiceinit` forcing `set num_threads=1` into the run's work directory before
+any ngspice is invoked there. A standalone `run_point()` call prepares the
+directory itself; a local sweep — the deterministic grid's `run_grid()` and
+the Monte Carlo grid's `-j`-parallel `run_mc_grid()` in
+`sim/harness/montecarlo.py` — does it **once per sweep**: both dispatch
+through the shared local loop, `run_local_grid()`, which creates the work
+directory and writes its `.spiceinit` (`init_workdir()`, #896) before the
+first point starts, and every worker then runs the same point code with that
+file already in place. The Monte Carlo path does so with its own deck
+composer (`compose_mc_deck`, #443), so both sweeps get the identical startup
+file and are exposed to the same nested-OpenMP contention, since they run
+under the same process/thread `-j` model. The file is not rewritten per point
+on purpose: the write truncates it before refilling it, and a ngspice child
+another worker is starting in that window would read it empty — no host
+settings, no thread override. Because ngspice reads *either* a project-local
 `./.spiceinit` *or* `$HOME/.spiceinit` at startup — never both — that per-run
 file also carries forward whatever your own `$HOME/.spiceinit` sets verbatim
 (the host that surfaced #216 needs `set wnflag=1` there for gf180mcu model
@@ -181,11 +189,12 @@ would otherwise silently blow through `--timeout` on every point.
 
 **Subsets need a reason.** `sim/README.md` requires every record's *Corner
 matrix run* field to be the full mandated matrix "unless the record states why
-a subset was used". The runner enforces that: if the grid you asked for is
-missing a mandated temperature, a mandated supply, or has fewer than three
-process corners, it refuses to write a record unless you supply
-`--subset-reason '<why>'` (which is copied verbatim into the record), or pass
-`--no-write` because you are only debugging.
+a subset was used". A full record covers every combination of the nine process
+corners (including the four passive corners), the mandated temperatures and supply
+rails, and any additional planes declared by the testbench. If a point is
+missing, give the reason with `--subset-reason '<why>'` to record the subset,
+or use `--no-write` for a debugging run. A submitted `--envelope` requires
+the exact full grid.
 
 ```bash
 # debugging: runs, records nothing
@@ -266,7 +275,8 @@ expect `"analyses": ["tran 10u 5m"]` plus reducing measure expressions there.
 
 | Key | Applies to | Meaning |
 |---|---|---|
-| `min` / `max` | every point | hard limit; failure names the offending corner-id |
+| `min` / `max` | every point | inclusive lower and upper limits |
+| `exclusive_max: true` | every point | requires the reading to be strictly below `max` |
 | `max_spread_pct` | the grid | `(max−min)/\|mean\|` must stay under the limit |
 | `min_spread_pct` | the grid | must *exceed* it — asserts the sweep really moved |
 
@@ -488,6 +498,29 @@ klt version instead of a local ngspice.
   from six consecutive local re-runs of the same deck — with a different value
   in the local and the fleet run that printed it, and the fleet's byte-exact
   stream keeps that `\r` where a local text-mode capture drops it.
+* Report shapes the collector reads (#895). The client that submits a
+  request also writes its report, and a current client writes two fields of
+  a deck-list run differently from an older one; the collector reads both,
+  so the default command needs no client pin for either:
+  - a `klt sim --batch-set` member entry names its report by `report` (the
+    file the client wrote) or by `dir` (the member's directory, which holds
+    it as `report.json` in the set manifest). Each submission gets a fresh
+    output directory, `<stage>/klt-set/` on the first run and a
+    `<stage>/klt-set-*/` sibling when that directory already exists. The
+    collector accepts member reports only from the current submission.
+    A refusal or missing report fails that member's samples. A completed
+    report with mixed outcomes is judged one unit at a time.
+  - a deck-list report's `outdir` is a plain path (klt 0.10.0 and earlier)
+    or a scoped path (klt 0.10.1 and later, klayout-tools 727dc0cea).
+    The `external` and `absent` scopes require `"path": null`. The `repo`
+    scope requires a nonempty path relative to the checkout. For these
+    scoped values the collector reads each unit's `stdout` and `stderr`
+    beside the original report, under `<member>/<deck id>/` for a set or
+    under the single request's `-o` directory. A malformed `outdir`
+    rejects the report. A missing stream fails only its unit.
+  The client itself is unchanged: the default is the host's `klt` on
+  `PATH`, and `--klt` / `--klt-pin` (next bullet) select another only when
+  the fleet runner refuses that build.
 * Once batch is selected there is no local fallback: a missing `klt`, refused
   submission, invalid report, timeout, missing/duplicate/unrequested corner
   or deck, non-`pass` corner, deck the engine did not exit 0 from, missing log
@@ -507,7 +540,16 @@ klt version instead of a local ngspice.
   whose runner is on 0.5.0. A pin that still disagrees with the runner is
   refused exactly as before; the full PVT smoke grid is unchanged. Measured
   for #767 (2026-12-05): the fleet image runs klt `0.9.0`, so from a host
-  whose `klt` is `0.10.1.dev` a submit needs `--klt-pin 0.9.0`.
+  whose `klt` is `0.10.1.dev` a submit needs `--klt-pin 0.9.0`. Measured for
+  #895 (2026-12-27, `--no-write` probe): the fleet image runs klt `0.10.0`
+  and accepted a host client of `0.10.14.dev1248` with
+  `runner_compatibility: match` -- `python3 sim/run_mc.py temp-accuracy-mc
+  --backend batch --n 2 --no-write` with no `--klt`/`--klt-pin` returned 8/8
+  samples ok on four fleet jobs (`klt-sim-6dcc54bd7784`, `-c8abb3af0af7`,
+  `-e0a4d6e28252`, `-5624beb94421`), every report carrying `outdir` as
+  `{"path": null, "scope": "external"}` and its streams beside the member's
+  `report.json`. A pin is for a runner that refuses the host's build, not
+  for the report shapes.
 * PDK skew (#468): on batch the device models come from the **fleet runner's
   own PDK image**, not from the install `harness.pdk.find_pdk()` resolved on
   this host — and the two can differ (two `gf180mcuD` installs on the same
@@ -685,6 +727,9 @@ klt sim /tmp/por-vth-req/requests/<group>/<group>.json --dry-run --format json
   (`worst_case.corner_id`) and the true `min`/`max` extremes. A check with
   neither bound (a grid-level `max_spread_pct`) contributes no `limits` at
   all — an empty `limits` would read as "never fails".
+  For a strict ceiling (`exclusive_max: true`), the request's inclusive
+  `limits.max` is the largest representable float below the ceiling. This
+  preserves the strict comparison in klt versions with inclusive limits.
 * A measurement that substantiates a ratified spec row also carries
   `spec_row`, which klt consumes for row coverage. The row id is read from the
   **leading** `spec/target-spec.md#<row-id>` reference of the check's
@@ -728,7 +773,7 @@ one path that submits them.)
 | File | Content |
 |------|---------|
 | `request.json` | the submitted request, with every ratified limit and `spec_row` |
-| `body.spice` | the deck body the request names |
+| `body.spice` | the deck body, including the submitting host's ngspice initialization for replay |
 | `report.json` | klt's report: per-corner values, `status` and `margin`, and per measurement `worst_case` (the binding corner) |
 
 ```bash
@@ -748,7 +793,11 @@ python3 sim/run_corners.py por-vth --envelope
 * A corner that misses a limit is a result: the report is kept and the command
   exits 1. A refused submit, a runner or PDK mismatch, or a missing, errored or
   valueless corner keeps nothing and exits 3. There is no local fallback.
-* Only the full mandated PVT matrix is recorded.
+* By default, an envelope stages every coordinate of the full PVT matrix.
+  This includes all nine process corners, the ratified 2.97, 3.30 and
+  3.63 V rails, and any additional rails or temperatures in the manifest,
+  such as the 25 °C trim reference. Submission requires every coordinate
+  exactly once. Use axis overrides with a dry run to stage a subset.
 * The per-job ceiling warning klt prints is a serial worst case
   (`timeout x units`), not a runtime estimate.
 
