@@ -604,12 +604,19 @@ class SpiceinitTests(unittest.TestCase):
         self.assertEqual(path, workdir / ".spiceinit")
         self.assertEqual(path.read_text(), runner.spiceinit_text(home_spiceinit=home))
 
-    def test_run_point_writes_a_spiceinit_alongside_the_deck(self):
-        """The actual call site (`run_point`'s `subprocess.run(...,
-        cwd=workdir)`) writes `workdir/.spiceinit` before invoking ngspice --
-        exercised here without a real ngspice by faking `subprocess.run`.
-        Covers both the PVT composer and the Monte Carlo composer (#216/#229,
-        #443): the MC grid runs through `run_point(..., compose=compose_mc_deck)`."""
+    def test_init_workdir_creates_the_directory_and_its_startup_file(self):
+        home = self.root / "home-spiceinit"
+        home.write_text("set wnflag=1\n")
+        workdir = self.root / "not-yet" / "workdir"
+        self.assertEqual(runner.init_workdir(workdir, home_spiceinit=home), workdir)
+        self.assertTrue(workdir.is_dir())
+        self.assertEqual(
+            (workdir / ".spiceinit").read_text(), runner.spiceinit_text(home_spiceinit=home)
+        )
+
+    def _bench(self):
+        """A testbench that is both a PVT and a Monte Carlo bench, on a fake
+        PDK: the fixture the standalone-point and the sweep tests share."""
         root = self.root
         (root / "tb").mkdir()
         (root / "tb" / "x.spice").write_text("v1 out 0 dc {vdd_val}\n")
@@ -628,20 +635,34 @@ class SpiceinitTests(unittest.TestCase):
                 }
             )
         )
-        tb = testbench.load(root / "tb")
-        pdk = fake_pdk(root / "gf180mcuD")
-        pvt_point = corners.build_grid(corners.resolve_corners(["tt"]), (27,), [3.3])[0]
-        mc_point = montecarlo.build_mc_grid(
-            montecarlo.load_binding_points(tb), n=500, seed_base=1
-        )[0]
+        return testbench.load(root / "tb"), fake_pdk(root / "gf180mcuD")
 
+    def _fake_ngspice(self, seen):
+        """A stand-in for ``subprocess.run`` at the ngspice call site: each
+        simulated child reads the ``.spiceinit`` in its ``cwd`` -- a missing
+        file raises -- and records it in ``seen``; the run passes."""
         def fake_run(cmd, capture_output, text, timeout, cwd, check):
-            self.assertTrue((Path(cwd) / ".spiceinit").is_file())
+            seen.append((Path(cwd) / ".spiceinit").read_text())
             proc = mock.Mock()
             proc.stdout = "m_vout = 1.0"
             proc.stderr = ""
             proc.returncode = 0
             return proc
+
+        return fake_run
+
+    def test_run_point_writes_a_spiceinit_alongside_the_deck(self):
+        """The actual call site (`run_point`'s `subprocess.run(...,
+        cwd=workdir)`) writes `workdir/.spiceinit` before invoking ngspice --
+        exercised here without a real ngspice by faking `subprocess.run`.
+        Covers both the PVT composer and the Monte Carlo composer (#216/#229,
+        #443): the MC grid runs through the same point code with
+        `compose=compose_mc_deck`."""
+        tb, pdk = self._bench()
+        pvt_point = corners.build_grid(corners.resolve_corners(["tt"]), (27,), [3.3])[0]
+        mc_point = montecarlo.build_mc_grid(
+            montecarlo.load_binding_points(tb), n=500, seed_base=1
+        )[0]
 
         cases = [
             ("pvt", pvt_point, runner.compose_deck),
@@ -649,13 +670,69 @@ class SpiceinitTests(unittest.TestCase):
         ]
         for name, point, compose in cases:
             with self.subTest(composer=name):
-                workdir = root / f"work-{name}"
-                with mock.patch.object(runner.subprocess, "run", side_effect=fake_run):
+                workdir = self.root / f"work-{name}"
+                with mock.patch.object(runner.subprocess, "run", side_effect=self._fake_ngspice([])):
                     result = runner.run_point(tb, pdk, point, workdir, compose=compose)
 
                 self.assertEqual(result.status, "ok")
                 self.assertTrue((workdir / ".spiceinit").is_file())
                 self.assertIn("set num_threads=1", (workdir / ".spiceinit").read_text())
+
+    def test_each_local_sweep_writes_the_startup_file_once_and_every_child_reads_it_whole(self):
+        """#896: both local grids dispatch through `run_local_grid`, which
+        prepares the shared work directory once before any point starts. So
+        a two-worker sweep writes `.spiceinit` exactly once, and every
+        simulated child reads the whole file -- the host's own settings
+        carried forward *and* the thread override. While each worker rewrote
+        it per point, that truncating write could leave a sibling's starting
+        child reading an empty file. Result order and callback delivery are
+        the same as before."""
+        tb, pdk = self._bench()
+        home = self.root / "home"
+        home.mkdir()
+        (home / ".spiceinit").write_text("set wnflag=1\n")
+        expected = runner.spiceinit_text(home_spiceinit=home / ".spiceinit")
+        self.assertIn("set wnflag=1", expected)
+        self.assertIn("set num_threads=1", expected)
+
+        cases = [
+            ("pvt", runner.run_grid,
+             corners.build_grid(corners.resolve_corners(["tt", "ss"]), (-40, 125), [2.97, 3.63])),
+            ("mc", montecarlo.run_mc_grid,
+             montecarlo.build_mc_grid(
+                 montecarlo.load_binding_points(tb), n=8, seed_base=1, enforce_min=False
+             )),
+        ]
+        for name, grid, points in cases:
+            with self.subTest(grid=name):
+                self.assertGreater(len(points), 2)
+                seen = []
+                callbacks = []
+                workdir = self.root / f"sweep-{name}"
+                with mock.patch.object(Path, "home", return_value=home), \
+                     mock.patch.object(runner, "write_run_spiceinit",
+                                       wraps=runner.write_run_spiceinit) as writes, \
+                     mock.patch.object(runner.subprocess, "run",
+                                       side_effect=self._fake_ngspice(seen)):
+                    results = grid(tb, pdk, points, workdir, jobs=2, on_result=callbacks.append)
+
+                self.assertEqual(writes.call_count, 1)
+                self.assertEqual(seen, [expected] * len(points))
+                self.assertEqual([r.point.corner_id for r in results], [p.corner_id for p in points])
+                self.assertTrue(all(r.status == "ok" for r in results), [r.message for r in results])
+                self.assertCountEqual([c.point.corner_id for c in callbacks], [p.corner_id for p in points])
+
+    def test_an_empty_local_grid_prepares_nothing(self):
+        """A sweep with no points dispatches nothing and so prepares nothing:
+        no work directory is created and no startup file written, as before
+        #896 moved that preparation into the shared local grid runner."""
+        tb, pdk = self._bench()
+        workdir = self.root / "sweep-empty"
+        with mock.patch.object(runner, "write_run_spiceinit", wraps=runner.write_run_spiceinit) as writes:
+            self.assertEqual(runner.run_grid(tb, pdk, [], workdir, jobs=2), [])
+            self.assertEqual(montecarlo.run_mc_grid(tb, pdk, [], workdir, jobs=2), [])
+        self.assertEqual(writes.call_count, 0)
+        self.assertFalse(workdir.exists())
 
     def test_probe_num_threads_parses_the_echoed_value(self):
         with mock.patch.object(runner.shutil, "which", return_value="/usr/bin/ngspice"), \
@@ -1470,6 +1547,22 @@ class ChecksTests(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertEqual((failures[0]["kind"], failures[0]["at"]), ("min", "c"))
 
+    def test_current_ceilings_in_harness_and_batch_requests(self):
+        tb = testbench.load(SIM_DIR / "temp-accuracy-vt")
+        specs = {s.spec_row: s for s in runner.batch_measurement_specs(tb)}
+        for row, name, ceiling in (
+            ("por-iq", "iq_por_ua", 3.0),
+            ("temp-iq", "temp_iq_ua", 20.0),
+            ("iq-total", "iq_total_ua", 21.0),
+        ):
+            with self.subTest(row=row):
+                below = math.nextafter(ceiling, -math.inf)
+                results = [_StubResult("equal", {name: ceiling}), _StubResult("below", {name: below})]
+                failures = report.evaluate_checks({name: tb.checks[name]}, results, {})
+                self.assertEqual(failures, [{"measurement": name, "kind": "exclusive_max",
+                                             "limit": ceiling, "value": ceiling, "at": "equal"}])
+                self.assertEqual(specs[row].limits(), {"max": below})
+
     def test_max_spread_violation(self):
         failures = report.evaluate_checks(
             {"v": {"max_spread_pct": 10.0}}, self.results, self.summary
@@ -1617,8 +1710,20 @@ class MatrixConformanceTests(unittest.TestCase):
         return corners.build_grid(corners.resolve_corners(corner_names), temps, supplies)
 
     def test_full_matrix_is_recognised(self):
-        grid = self._grid(["mos"], (-40, 27, 125), corners.supply_points(3.3, 0.10))
+        grid = self._grid(["full"], (-40, 27, 125), corners.supply_points(3.3, 0.10))
         self.assertEqual(report.matrix_conformance(self.tb, grid), {"full": True, "missing": []})
+
+    def test_mos_only_grid_omits_passive_binding_corner(self):
+        grid = self._grid(["mos"], (-40, 27, 125), corners.supply_points())
+        result = report.matrix_conformance(self.tb, grid)
+        self.assertFalse(result["full"])
+        self.assertIn("bjt_ff_125c_3.30v", " ".join(result["missing"]))
+
+    def test_missing_combination_with_every_axis_present(self):
+        grid = self.tb.required_grid()
+        result = report.matrix_conformance(self.tb, grid[:-1])
+        self.assertFalse(result["full"])
+        self.assertIn(grid[-1].corner_id, " ".join(result["missing"]))
 
     def test_missing_temperature_is_flagged(self):
         grid = self._grid(["mos"], (27,), corners.supply_points(3.3, 0.10))
@@ -1720,9 +1825,7 @@ class RecordRenderingTests(unittest.TestCase):
         )
         self.tb = testbench.load(tb_dir)
         self.pdk = fake_pdk(root / "gf180mcuD")
-        self.points = corners.build_grid(
-            corners.resolve_corners(["mos"]), (-40, 27, 125), corners.supply_points(3.3, 0.10)
-        )
+        self.points = self.tb.required_grid()
         self.results = [
             runner.PointResult(point=p, status="ok", measurements={"vout": 1.0 + i * 0.01})
             for i, p in enumerate(self.points)

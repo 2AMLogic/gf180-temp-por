@@ -122,6 +122,14 @@ class RenderRegressionTests(unittest.TestCase):
         self.assertIn("**Overall: FAIL**", text)
         self.assertIn("REGRESSION", text)
 
+    def test_published_current_rows_fail_at_equality(self):
+        text = analyze_por_iq.render(
+            "fake-id", _fake_rows(3.0, 18.0), "2026-01-01T00:00:00+00:00", "test", []
+        )
+        self.assertIn("| `ff_125c_3.63v` | 3.000000 | FAIL |", text)
+        self.assertIn("| `ff_125c_3.63v` | 3.000000 | 18.000000 | 21.000000 | FAIL |", text)
+        self.assertEqual(text.count("**Overall: FAIL**"), 2)
+
     def test_first_record_does_not_claim_supersession(self):
         text = analyze_por_iq.render(
             "fake-id", _fake_rows(2.38), "2026-01-01T00:00:00+00:00", "test", []
