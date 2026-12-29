@@ -78,10 +78,13 @@ pinned PDK is installed.
    surroundings.
 4. **Every ring on VSS.** Every PNP in this block is diode-connected (base
    and collector both `VSS`, which is the substrate), so one Metal1 moat
-   covers each unit's base and collector rings, a strap joins every
-   neighbouring pair of units, and each array has one tie to its `VSS` rail
-   or track. The base tie LVS already resolved (`BJT_WELL_RESOLVED_CELLS`)
-   now resolves through the device's own ring.
+   covers each unit's base and collector rings. The arrays join those moats
+   differently (`_pnp_lattice`). `temp_core` straps every neighbouring pair
+   of units, along both axes. `bias_core` straps only vertical neighbours,
+   within a column, and a common Metal1 bar above the array joins the
+   columns. Each array has one tie to its `VSS` rail or track. The base tie
+   LVS already resolved (`BJT_WELL_RESOLVED_CELLS`) now resolves through the
+   device's own ring.
 5. **Nothing else moves.** The arrays keep their pitch, slots and emitter
    positions, and the empty frame the shared wells occupied stays as the
    envelope the MiM caps and resistor banks are placed from
@@ -157,18 +160,28 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
   n+ ring) instead of nine hand-kept boxes. `pnp_collector_rings` declares
   140 boxes in top-cell coordinates, four bands per collector ring. The
   boxes must be updated if the arrays move or the ring dimensions change.
-- **No post-layout simulation is re-run for this change.** The post-layout
-  netlists and the sixteen `sim/*/testbench-postlayout/` fragments are
-  rebuilt from the new extraction; `layout/reports/temp_por_top/pex.json`
-  is left as it was, as #518 and DR-033 left it, so `signoff/check.py`'s
-  item-7 freshness gate fails until the PEX grid is re-run on the batch
-  fleet — filed as #861. Every post-layout `sim/` record therefore
-  describes the previous extraction; they stay valid for the netlists they
-  were run on, per `sim/`'s append-only rule. The
-  `sim/*/testbench-postlayout/*.spice` paths those records name are
-  overwritten here, so the netlist a record ran on is no longer at that path
-  in the tree: recover it from git history, starting from the commit the
-  record ID ends with (e.g. `f608aa5`).
+- **The post-layout PEX grid is not re-run by this change.** Sixteen of the
+  `sim/*/testbench-postlayout/` fragments are rebuilt from the new
+  extraction, along with the post-layout netlists.
+  `layout/reports/temp_por_top/pex.json` is left as it was, as #518 and
+  DR-033 left it, so `signoff/check.py`'s item-7 freshness gate fails until
+  the grid is re-run on the batch fleet (#861, which stays open for it).
+- **The net-attribution control is re-run.** Its replay test binds the
+  retained fleet reports to `layout/postlayout/temp_por_top.spice`, so
+  `sim/por-brownout-slew/control/` is measured again on the new extraction.
+  The earlier logs remain in git history.
+- Post-layout records that depend on a changed extraction or fragment
+  describe the previous extraction. They stay valid for the netlists they
+  were run on, per `sim/`'s append-only rule, but the netlist is no longer at
+  the recorded path in the tree: recover it from git history, starting from
+  the commit the record ID ends with (e.g. `f608aa5`). Records whose
+  netlist this redraw leaves byte-identical are unaffected. For example,
+  `por-comparator-designer-check`'s committed fragment still hashes to the
+  value its record `20261205-100529-2de05f7` names (`f24d2c5f…`).
+- Tool versions: `layout/reports/` is produced by the klt build pinned in
+  `layout/toolchain.json` (0.8.0). The KLayout module beneath it is not
+  pinned; these reports record 0.30.12, where the ones they replace recorded
+  0.30.14.
 - The interconnect parasitics the extraction carries on `NC`, `NA`, `EC`
   and `ER` move with the redrawn rings (more Metal1 around each emitter),
   so a post-layout re-run should be read as its own record, not as a

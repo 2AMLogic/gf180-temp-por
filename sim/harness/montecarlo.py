@@ -531,10 +531,10 @@ def temp_trim_terms(
 def derive_temp_trim(measurements: dict[str, float]) -> dict[str, float]:
     """Per-sample trimmed temperature error from a die's own 25 C anchor.
 
-    Same renormalisation ``sim/temp-accuracy-vt/analyze_derived.py`` performs
-    on the deterministic grid (see that script's module docstring for the
-    full rationale), applied per MC sample instead of per corner-sweep point:
-    each die's *own* 25 C reading stands in for the one-point calibration a
+    This models an ideal per-die trim that wave 1 cannot perform: its ladder
+    is metal-strapped at code 32, and the deterministic row is graded on that
+    strap instead (DR-037, which also records what this means for the Monte
+    Carlo figure). Each die's *own* 25 C reading stands in for the one-point calibration a
     real 25 C production trim would perform on that same die, so
     ``k25`` is per-sample, not the shared nominal constant
     ``terr_untrim_c`` uses.
