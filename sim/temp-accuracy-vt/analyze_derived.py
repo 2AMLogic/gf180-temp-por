@@ -6,8 +6,8 @@ summary) from a `temp-accuracy-vt` record's own raw per-point logs.
 
 WHY THIS EXISTS (read before touching the numbers)
 
-`temp-accuracy-trimmed` is the one row of issue #13's set that cannot be a
-direct measurement, for two independent reasons:
+Issue #13 used the recorded grid to model a selectable 25 C gain.
+Two features of the experiment determine how to interpret that model.
 
 1. **`.temp` is a single global value per ngspice run.** "Error after a
    one-point 25 C gain trim" is by definition a statement relating a point's
@@ -23,13 +23,9 @@ direct measurement, for two independent reasons:
    committed netlist already *is* the wave-1-trimmed circuit, and issue #13
    is measurement-only (no schematic edits).
 
-So what the `[3 sigma]` stretch row actually asks — *what does a one-point
-25 C gain trim leave behind?* — is answered the way `design/temp_core.md`'s
-own error budget answers it: renormalise each (corner, supply) group's gain
-on its own 25 C point and ask how far off the renormalised read is at the
-other temperatures. A single shared metal code cannot do better than a
-per-corner-optimal calibration, so this is the mechanism's best case, which
-is the right thing to compare a stretch goal against.
+The historical corner model gives each (process corner, supply) group a
+separate gain based on that group's 25 C reading. Wave 1 fixes code 32
+across dice. Its item 5 corner coverage is tracked separately in #910.
 
 This is a DERIVATION FROM RECORDED EVIDENCE, not a substitute for it. The
 source record keeps its own checks and its own PASS/FAIL and remains the
@@ -46,15 +42,10 @@ WHAT IT COMPUTES
    reading. The trim-referenced gain is `K25 = V25 / 298.15 K`. A perfectly
    executed 25 C gain trim on that corner reports `T_hat(T) =
    V(PTAT,T) / K25`, so the residual curvature is `T_hat(T) - T`, evaluated
-   at every other temperature of the group. On top of that sits the trim
-   mechanism's own **quantisation**: the ladder is discrete
-   (1 LSB = 0.2287-0.2423 % of `R2`, `design/temp_core.md`), so a real trim
-   lands within half an LSB of the ideal gain. Half an LSB of *gain* error
-   costs `(LSB/2) * T` in reported temperature — 0.36 C at the 25 C trim
-   point, which is the +/-0.35 C `design/temp_core.md` quotes, and more at
-   125 C. The two are summed in the worse direction, exactly as that
-   document's budget does (curvature +/-0.256 C + quantisation +/-0.35 C =
-   +/-0.61 C).
+   at every other temperature of the group. The model assumes a gain step
+   of 0.2423 %, the largest observed 32-to-33 step. It adds half that
+   fraction times the reading's absolute temperature, with the sign of
+   the curvature. This allowance is 0.361 C at 25 C and 0.482 C at 125 C.
 
 2. **`#temp-vt-transfer` published summary.** The per-point `ptat_k_mvk` and
    `vptat_v`/`vctat_v` columns are already in the source record; what a
@@ -105,12 +96,6 @@ from harness.runner import load_points, raw_logs_for  # noqa: E402
 # transfer constant, K0 = 4.308842 mV/K (tt, 25 C). Used for the supply
 # cross-check; the trim derivation deliberately uses each corner's OWN K25.
 K0 = 4.308842e-3
-
-# The 25 C gain-trim model itself -- TRIM_LSB_FRAC (1 LSB = 0.2287-0.2423 %
-# of R2 as measured over the 216-point grid, quoted at the wider end so the
-# quantisation allowance is conservative), TRIM_REFERENCE_K, and the
-# curvature + half-LSB decomposition -- lives in sim/harness/montecarlo.py,
-# the single copy both this script and analyze_breakdown.py share.
 
 TARGET_TRIMMED_C = 1.5  # spec/target-spec.md#temp-accuracy-trimmed (stretch)
 TARGET_SUPPLY_C = 0.33  # spec/target-spec.md#temp-supply-sensitivity
@@ -327,11 +312,11 @@ def render(record_id: str, trimmed, vt, supply, when: str, author: str) -> str:
         f"# Record {record_id}-derived",
         "",
         f"- **Record ID**: `{record_id}-derived`",
-        "- **Claim**: `spec/target-spec.md#temp-accuracy-trimmed` — temperature "
-        "error after the ratified 1-point 25 °C gain trim "
-        "([`temp-trim-strategy`](../../../spec/target-spec.md#temp-trim-strategy), "
-        "wave-1 code `100000b`), ±1.5 °C stretch, `[3σ]` · `conditional #15`. "
-        "Also carries the published cross-point reductions of "
+        "- **Claim**: Modeled PTAT temperature error with a separate 25 °C gain "
+        "for each process/supply group, compared with the ±1.5 °C stretch. "
+        "Wave 1 fixes [the ladder](../../../spec/target-spec.md#temp-trim-strategy) "
+        "at code 32. "
+        "The report also gives the cross-point reductions of "
         "`spec/target-spec.md#temp-vt-transfer` (K₀ at the 25 °C reference, "
         "CTAT slope, output range) and a stricter full-window reading of "
         "`spec/target-spec.md#temp-supply-sensitivity` than the per-point "
@@ -349,21 +334,18 @@ def render(record_id: str, trimmed, vt, supply, when: str, author: str) -> str:
         "mandated grid plus the 25 °C trim-reference plane this derivation "
         "renormalises against.",
         "- **Statistical convention**: N/A — deterministic corners only "
-        "(`sw_stat_mismatch=0`). `temp-accuracy-trimmed` is a `[3σ]` row, so "
-        "this bounds its **systematic/corner share only**; the mismatch share "
-        "is #15's Monte Carlo job and target-spec.md marks the row "
-        "`conditional #15` for that reason.",
+        "(`sw_stat_mismatch=0`). The per-group gain is a model assumption. "
+        "Item 5 tracks the fixed-strap corner check in #910.",
         "- **Result**:",
         "",
         "### `spec/target-spec.md#temp-accuracy-trimmed` — ±1.5 °C (stretch)",
         "",
         "Residual left by a *perfect* one-point 25 °C gain trim on each "
         "(corner, supply) group's own data — `T̂(T) = V(PTAT,T) / K₂₅` with "
-        "`K₂₅ = V(PTAT,25 °C)/298.15 K` — plus the trim ladder's own half-LSB "
-        f"quantisation (`½ × {TRIM_LSB_FRAC * 100:.4g} % × T`, i.e. the ±0.35 °C "
-        "`design/temp_core.md` quotes at the trim point, scaled per point). "
-        "The two are summed in the worse direction. The 25 °C points "
-        "themselves are omitted: their residual is 0 by construction.",
+        "`K₂₅ = V(PTAT,25 °C)/298.15 K` — plus a modeled half-step "
+        f"of `½ × {TRIM_LSB_FRAC * 100:.4g} % × T` at the point's temperature in kelvin. "
+        "The half-step takes the sign of the curvature. The table omits the "
+        "25 °C reference points, where the curvature term is zero by construction.",
         "",
         "| process | supply (V) | T (°C) | K₂₅ (mV/K) | curvature (°C) | ½-LSB quant (°C) | trimmed error (°C) | status |",
         "|---|---|---|---|---|---|---|---|",
@@ -384,10 +366,7 @@ def render(record_id: str, trimmed, vt, supply, when: str, author: str) -> str:
         out.append(
             f"**Worst case: {lo['trimmed_error_c']:+.4f} °C (`{lo['corner_id']}`) … "
             f"{hi['trimmed_error_c']:+.4f} °C (`{hi['corner_id']}`)** against the "
-            f"±{TARGET_TRIMMED_C} °C stretch — "
-            f"{max(abs(lo['trimmed_error_c']), abs(hi['trimmed_error_c'])) / TARGET_TRIMMED_C * 100:.0f} % "
-            f"of the budget consumed by the systematic + quantisation terms, "
-            f"leaving the remainder for the mismatch share #15 owns."
+            f"±{TARGET_TRIMMED_C} °C stretch under the per-group gain model."
         )
         out.append("")
     out.append(f"**{n_trim - n_trim_fail}/{n_trim} points within ±{TARGET_TRIMMED_C} °C.**")

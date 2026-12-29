@@ -478,8 +478,8 @@ def run_mc_grid(
 # ---------------------------------------------------------------------------
 
 #: design/temp_core.md "Trim: single 25 C gain trim" / analyze_derived.py:
-#: one trim LSB as a fraction of R2, quoted at the wider (conservative) end
-#: of the measured 0.2287-0.2423 % range. Public (no underscore): the trim
+#: assumed selectable gain step as a fraction of R2, taken from the largest
+#: measured 32-to-33 step over PVT. Public (no underscore): the trim
 #: model's constants are part of the derive hook's contract, and derived
 #: analysis (sim/temp-accuracy-mc/analyze_breakdown.py) re-uses them rather
 #: than reciting a second copy.
@@ -499,7 +499,7 @@ class TempTrimTerms(NamedTuple):
     k25: float
     #: residual curvature: the trimmed read minus the true temperature (C)
     curvature_c: float
-    #: the trim ladder's own half-LSB quantisation allowance at ``t_k`` (C)
+    #: the model's half-step allowance at the reading's temperature ``t_k`` (C)
     quant_c: float
     #: curvature and quantisation summed in the worse direction (C)
     total_c: float
