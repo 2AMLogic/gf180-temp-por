@@ -683,7 +683,8 @@ class SharedTrimModelTests(unittest.TestCase):
                 )
 
     def test_scripts_route_the_formula_through_the_shared_helper(self):
-        for script in self.SCRIPTS:
+        # analyze_derived.py no longer applies a per-die trim (DR-037).
+        for script in self.SCRIPTS[1:]:
             src = script.read_text()
             self.assertIn("from harness.montecarlo import", src, str(script))
             self.assertIn("temp_trim_terms(", src, str(script))
