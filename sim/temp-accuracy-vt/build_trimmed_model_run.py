@@ -35,18 +35,10 @@ MODEL_DIR = REPO_ROOT / "signoff" / "evidence" / "model-run"
 TRIM_ROW = "temp-accuracy-trimmed"
 SUPPLY_ROW = "temp-supply-sensitivity"
 
-# Both models read the whole grid, including the 25 C plane.
-GRID = _corners.build_grid(
-    _corners.resolve_corners(["full"]),
-    (*_corners.DEFAULT_TEMPERATURES_C, 25),
-    _corners.supply_points(),
-)
-
-
 def envelope_points(report: dict) -> dict[str, dict[str, float]]:
     """Validate the complete PVT grid before either derivation."""
     try:
-        indexed = _corners.index_envelope_corners(report, GRID)
+        indexed = _corners.index_envelope_corners(report, analyze_derived.GRID)
     except (KeyError, TypeError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
     points = {}

@@ -56,6 +56,7 @@ the three ratified temperature anchors for the K25 summary in item 2.
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from pathlib import Path
 
@@ -67,7 +68,13 @@ sys.path.insert(0, str(EXPERIMENT_DIR.parent))
 
 from harness import evidence_store  # noqa: E402
 from harness.cliutil import add_author_arg, now_iso, write_derived_record  # noqa: E402
-from harness.corners import parse_corner_id  # noqa: E402
+from harness.corners import (  # noqa: E402
+    DEFAULT_TEMPERATURES_C,
+    build_grid,
+    parse_corner_id,
+    resolve_corners,
+    supply_points,
+)
 from harness.montecarlo import TRIM_REFERENCE_K  # noqa: E402
 from harness.report import RecordExists, source_provenance  # noqa: E402
 from harness.runner import load_points, raw_logs_for  # noqa: E402
@@ -81,6 +88,12 @@ K0 = 4.308842e-3
 TARGET_TRIMMED_C = 1.5  # spec/target-spec.md#temp-accuracy-trimmed (stretch)
 TARGET_SUPPLY_C = 0.33  # spec/target-spec.md#temp-supply-sensitivity
 
+# The grid every derivation needs: all process corners and supplies at the
+# ratified temperatures plus the 25 C plane.
+GRID = build_grid(
+    resolve_corners(["full"]), (*DEFAULT_TEMPERATURES_C, 25), supply_points()
+)
+
 def parse_corner_ids(points: dict[str, dict[str, float]]) -> dict[str, tuple[str, float, str]]:
     """Map each parseable corner id to its ``(process, temp_c, supply)``.
 
@@ -93,6 +106,22 @@ def parse_corner_ids(points: dict[str, dict[str, float]]) -> dict[str, tuple[str
         if fields is not None:
             parsed[corner_id] = fields
     return parsed
+
+
+def grid_problems(points: dict[str, dict[str, float]]) -> list[str]:
+    """Why ``points`` is not the whole grid with both pad readings, if it is not.
+
+    The derivations only visit the points they are given, so without this an
+    absent corner or reading would shrink the tally and still read as PASS.
+    """
+    expected = {p.corner_id for p in GRID}
+    problems = [f"{cid}: missing corner" for cid in sorted(expected - points.keys())]
+    problems += [f"{cid}: unexpected corner" for cid in sorted(points.keys() - expected)]
+    for cid in sorted(expected & points.keys()):
+        for name in ("vptat_v", "vctat_v"):
+            if not math.isfinite(points[cid].get(name, math.nan)):
+                problems.append(f"{cid}: no finite {name} measurement")
+    return problems
 
 
 # --------------------------------------------------------------------------
@@ -393,10 +422,15 @@ def main(argv: list[str] | None = None) -> int:
     except evidence_store.EvidenceStoreError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    parsed = parse_corner_ids(points)
-    if not parsed:
-        print("no parseable corner-ids in that record", file=sys.stderr)
+    problems = grid_problems(points)
+    if problems:
+        print(
+            f"error: record {args.record_id} is incomplete evidence "
+            f"({len(problems)} problems): " + "; ".join(problems[:5]),
+            file=sys.stderr,
+        )
         return 2
+    parsed = parse_corner_ids(points)
 
     trimmed = derive_trimmed(points, parsed)
     vt = derive_vt(points, parsed)

@@ -13,8 +13,10 @@ model over a synthetic envelope report, and the fail path.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import sys
 import tempfile
@@ -198,6 +200,32 @@ class BuildTests(unittest.TestCase):
         corner["corner_id"] = klt_corner_id("tt", -40, 2.971)
         with self.assertRaisesRegex(SystemExit, "unexpected corner"):
             self.build(report)
+
+    def test_the_raw_log_analyzer_refuses_incomplete_evidence(self):
+        complete = {
+            p.corner_id: {"vptat_v": analyze_derived.K0 * (p.temp_c + 273.15), "vctat_v": 0.65}
+            for p in analyze_derived.GRID
+        }
+        no_25c = {c: m for c, m in complete.items() if "_25c_" not in c}
+        no_point = {c: m for c, m in complete.items() if c != "ff_25c_2.97v"}
+        no_reading = {**complete, "ff_25c_2.97v": {"vctat_v": 0.65}}
+        for name, points, rc in (
+            ("complete", complete, 0),
+            ("no 25 C plane", no_25c, 2),
+            ("no binding point", no_point, 2),
+            ("no PTAT reading", no_reading, 2),
+        ):
+            with self.subTest(name), \
+                    mock.patch.object(analyze_derived, "load_points", return_value=points), \
+                    mock.patch.object(analyze_derived, "source_provenance", return_value="x."), \
+                    mock.patch.object(analyze_derived, "raw_logs_for",
+                                      return_value=mock.Mock(citation="logs", stored=False)), \
+                    contextlib.redirect_stdout(io.StringIO()) as out, \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(analyze_derived.main([RECORD_ID]), rc)
+                if rc:
+                    self.assertEqual(out.getvalue(), "")
+                    self.assertIn("ff_25c_2.97v", err.getvalue())
 
     def test_local_logs_and_markdown_cannot_supply_model_provenance(self):
         # This real record has both the 108 legacy logs and the Markdown derivation.
