@@ -531,10 +531,10 @@ def temp_trim_terms(
 def derive_temp_trim(measurements: dict[str, float]) -> dict[str, float]:
     """Per-sample trimmed temperature error from a die's own 25 C anchor.
 
-    Same renormalisation ``sim/temp-accuracy-vt/analyze_derived.py`` performs
-    on the deterministic grid (see that script's module docstring for the
-    full rationale), applied per MC sample instead of per corner-sweep point:
-    each die's *own* 25 C reading stands in for the one-point calibration a
+    This models an ideal per-die trim that wave 1 cannot perform: its ladder
+    is metal-strapped at code 32, and the deterministic row is graded on that
+    strap instead (DR-037, which also records what this means for the Monte
+    Carlo figure). Each die's *own* 25 C reading stands in for the one-point calibration a
     real 25 C production trim would perform on that same die, so
     ``k25`` is per-sample, not the shared nominal constant
     ``terr_untrim_c`` uses.
@@ -691,6 +691,54 @@ def group_samples(
 # ---------------------------------------------------------------------------
 
 
+def summarize_values(values: list[float], low: float | None, high: float | None) -> dict:
+    """Distribution statistics for one measurement's values against its limits.
+
+    The one arithmetic behind every Monte Carlo figure this repo quotes. The
+    live summary (:func:`summarize_binding_point`) computes a record's Result
+    row from it, and the signoff verifier re-derives a control record's row
+    from it before accepting the committed sample set
+    (``signoff/yield_samples.py``), so the two cannot drift apart and reject
+    a reproducible record (#901).
+
+    Reports both the **empirical yield** (fraction of the values landing
+    inside ``[low, high]``) and the **parametric [3σ]** bound (``mean ±
+    3*stdev`` against the same limits). ``low`` / ``high`` are the limits as
+    inclusive bounds, ``None`` meaning unbounded; which bounds those are is
+    the caller's to resolve -- the live path passes its check spec through
+    :func:`testbench.inclusive_max` (an ``exclusive_max`` ceiling excludes
+    its endpoint), signoff its own inclusive sample-set limits.
+
+    Fewer than two values have no sample standard deviation and come back as
+    ``{"n": n}``: the caller's cue for a ``no data`` row.
+    """
+    n = len(values)
+    if n < 2:
+        return {"n": n}
+    mean = statistics.fmean(values)
+    stdev = statistics.stdev(values)
+    sigma3_lo = mean - 3.0 * stdev
+    sigma3_hi = mean + 3.0 * stdev
+    in_bounds = [
+        v for v in values
+        if (low is None or v >= low) and (high is None or v <= high)
+    ]
+    parametric_pass = (low is None or sigma3_lo >= low) and (high is None or sigma3_hi <= high)
+    return {
+        "n": n,
+        "mean": mean,
+        "stdev": stdev,
+        "min": min(values),
+        "max": max(values),
+        "sigma3_lo": sigma3_lo,
+        "sigma3_hi": sigma3_hi,
+        "spec_min": low,
+        "spec_max": high,
+        "empirical_yield": len(in_bounds) / n,
+        "parametric_3sigma_pass": parametric_pass,
+    }
+
+
 def summarize_binding_point(
     results: list[PointResult],
     measure_names: list[str],
@@ -706,39 +754,18 @@ def summarize_binding_point(
     granularity, so the parametric bound is what actually stands in for "the
     3-sigma point of the fitted distribution" and the empirical figure is a
     sanity cross-check, not the headline number.
+
+    Only ``ok`` draws that measured the name enter its statistics, and the
+    arithmetic is :func:`summarize_values` on the check's own bounds.
     """
     summary: dict[str, dict] = {}
     ok = [r for r in results if r.status == "ok"]
     for name in measure_names:
-        values = [r.measurements[name] for r in ok if name in r.measurements]
-        n = len(values)
-        if n < 2:
-            summary[name] = {"n": n}
-            continue
-        mean = statistics.fmean(values)
-        stdev = statistics.stdev(values)
         spec = checks.get(name, {})
-        low, high = spec.get("min"), inclusive_max(spec)
-        sigma3_lo = mean - 3.0 * stdev
-        sigma3_hi = mean + 3.0 * stdev
-        in_bounds = [
-            v for v in values
-            if (low is None or v >= low) and (high is None or v <= high)
-        ]
-        parametric_pass = (low is None or sigma3_lo >= low) and (high is None or sigma3_hi <= high)
-        summary[name] = {
-            "n": n,
-            "mean": mean,
-            "stdev": stdev,
-            "min": min(values),
-            "max": max(values),
-            "sigma3_lo": sigma3_lo,
-            "sigma3_hi": sigma3_hi,
-            "spec_min": low,
-            "spec_max": high,
-            "empirical_yield": len(in_bounds) / n,
-            "parametric_3sigma_pass": parametric_pass,
-        }
+        summary[name] = summarize_values(
+            [r.measurements[name] for r in ok if name in r.measurements],
+            spec.get("min"), inclusive_max(spec),
+        )
     return summary
 
 

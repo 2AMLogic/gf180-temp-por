@@ -284,7 +284,7 @@
         "**Declare item 6 a gap** for the analog partition. The digital partition of the same block may still use `not_applicable`. **Several statistical rows, only some evidenced** (issue #2908): item 6 is a claim about *every* statistical row, so a manifest may declare the row set under `spec_rows.\"6\"` and cite one `klt yield` report per row set (`rows` on each citation). Item 6 grades `met` only when every declared row is covered by a passing citation against a ratified target. A row with no citation (`uncovered_rows`), a row declared a `gap` because no evidence can exist yet (`declared_gaps`), or a row declared `ratified: false` (`unratified_rows`, evidence against a proposed limit is provisional) grades `unmet` / `partial_coverage`, never `met`. Without a declaration the item grades as before; a `not_applicable` entry contradicts a declared row set and is `invalid_evidence`."
       ],
       "status": "unmet",
-      "reason": "check_failed",
+      "reason": "partial_coverage",
       "graded_by_build": true,
       "citation": null,
       "citations_graded": [
@@ -295,19 +295,12 @@
             "por-vth-fall",
             "por-hysteresis"
           ],
-          "status": "unmet",
-          "reason": "check_failed"
+          "status": "met",
+          "reason": null
         }
       ],
       "detail": {
-        "failed_citations": [
-          "signoff/evidence/yield/por-threshold-mc.yield.json"
-        ],
-        "failed_rows": [
-          "por-hysteresis",
-          "por-vth-fall",
-          "por-vth-rise"
-        ],
+        "failed_rows": [],
         "uncovered_rows": [],
         "declared_gaps": [
           {
@@ -320,7 +313,11 @@
           }
         ],
         "unratified_rows": [],
-        "row_sources": {}
+        "row_sources": {
+          "por-hysteresis": "derived",
+          "por-vth-fall": "derived",
+          "por-vth-rise": "derived"
+        }
       }
     },
     {
@@ -352,7 +349,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:14a33fbb7f01ba9a433441ca9baec16bcc3ddf8789fda5a1ba92d82593009e6f",
+        "content_hash": "sha256:d786d096f8b90a5155340365061f455cd577975b02990e5db9a10659de190dbc",
         "input_verified": null,
         "exit_status": 0,
         "attestation": {
@@ -375,7 +372,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:687cc89b5bcbc9053bc220a5135400f79437c9473979125217b5e20c9515a821",
+        "content_hash": "sha256:a8ad809115e584600cee4581151fb62568fddd109678c44955cdd36c4673796b",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -384,7 +381,7 @@
             "path": "signoff/evidence/inventory-testbenches.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:687cc89b5bcbc9053bc220a5135400f79437c9473979125217b5e20c9515a821",
+          "content_hash": "sha256:a8ad809115e584600cee4581151fb62568fddd109678c44955cdd36c4673796b",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 9 (Testbenches shipped): the committed testbench files of 24 sim/ experiments mapped to all 29 spec rows, the cold-start invocation and the pinned PDK revision. Every member file is listed, each with its sha256 except these documentation members, listed by path only: sim/harness/README.md, sim/por-brownout-slew/testbench/README.md. Those are checked for presence and for the text the inventory quotes from them, not byte for byte, so a wording edit leaves the inventory unchanged. signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the hashed files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-testbenches.json"
@@ -406,7 +403,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:dac3ff3b6d3b3b4490b9b0f735337a174e23ec8f44ba0f2b9021a8e72ba87843",
+        "content_hash": "sha256:f8296828a4b52f11c4cd17e454db7aaa8c55228c8c2c23ae18286b6ca0b15eaa",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -415,7 +412,7 @@
             "path": "signoff/evidence/inventory-repo-hygiene.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:dac3ff3b6d3b3b4490b9b0f735337a174e23ec8f44ba0f2b9021a8e72ba87843",
+          "content_hash": "sha256:f8296828a4b52f11c4cd17e454db7aaa8c55228c8c2c23ae18286b6ca0b15eaa",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 10 (Repo hygiene): .github/workflows/ci.yml, LICENSE, README.md, spec/target-spec.md with the stated assertions. Every member file is listed, each with its sha256 except these documentation members, listed by path only: .github/workflows/ci.yml, README.md. Those are checked for presence and for the text the inventory quotes from them, not byte for byte, so a wording edit leaves the inventory unchanged. signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the hashed files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-repo-hygiene.json"

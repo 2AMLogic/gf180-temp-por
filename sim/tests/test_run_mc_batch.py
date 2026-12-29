@@ -113,6 +113,31 @@ class McDeckGroupingTests(McBatchFixture):
     """#767: one deck-list request per binding point, holding that binding
     point's samples and nothing else."""
 
+    def test_por_threshold_samples_measure_both_edges_in_one_seeded_transient(self):
+        self.tb = testbench.load(SIM_DIR / "por-threshold-mc")
+        self.points = montecarlo.build_mc_grid(
+            montecarlo.load_binding_points(self.tb), 3, 41000000, enforce_min=False,
+        )
+        self.label_of = {p.corner_id: p.label for p in self.points}
+        results, _ = self.grid(batch_set=True)
+        requests = self.requests()
+        self.assertEqual(len(requests), 5)
+        self.assertEqual(len(results), 15)
+        for result in results:
+            point = result.point
+            self.assertEqual(result.status, "ok", result.message)
+            self.assertEqual(result.measurements.keys(), self.tb.measure.keys())
+            request = requests[point.label]
+            self.assertEqual(len(request["decks"]), 3)
+            self.assertIn(point.corner_id, [deck["id"] for deck in request["decks"]])
+            path = self.root / "stage" / point.label / f"{point.corner_id}.spice"
+            lines = [line.strip() for line in path.read_text().splitlines()]
+            self.assertEqual([line for line in lines if line.startswith(".option seed=")],
+                             [f".option seed={point.seed}"])
+            self.assertEqual([line for line in lines if line.startswith(("tran ", "meas "))],
+                             list(self.tb.analyses))
+            self.assertIn("let m_v_hys_mv = (vpor_rise-vpor_fall)*1e3", lines)
+
     def test_one_deck_list_per_binding_point_holding_exactly_its_samples(self):
         res, _ = self.grid()
         self.assertTrue(all(r.status == "ok" for r in res), [r.message for r in res])

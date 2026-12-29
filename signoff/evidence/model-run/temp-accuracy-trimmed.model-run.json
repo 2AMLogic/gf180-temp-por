@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "model-run",
   "status": "pass",
-  "method": "sim/temp-accuracy-vt/analyze_derived.py derive_trimmed: for each (process, supply) group of the source envelope's 108-point grid, K25 = V(PTAT, 25 C) / 298.15 K on that group's own 25 C point; T_hat(T) = V(PTAT, T) / K25; the trimmed error at every other temperature is the curvature residual T_hat - T plus the trim ladder's half-LSB quantisation (harness/montecarlo.py temp_trim_terms, TRIM_LSB_FRAC), summed in the worse direction. The systematic/corner share of the row; the [3 sigma] local-mismatch share is sim/temp-accuracy-mc/'s (DR-029). klt does not execute this model.",
+  "method": "sim/temp-accuracy-vt/analyze_derived.py derive_trimmed: at every point of the source envelope's 108-point grid, the signed error V(PTAT, T) / K0 - T of the shipped code-32 metal strap, through the published transfer K0 = 4.308842 mV/K (spec/target-spec.md#temp-vt-transfer). No per-corner gain calibration and no trim-step allowance (DR-037). The systematic/corner share of the row; the [3 sigma] local-mismatch share is sim/temp-accuracy-mc/'s (DR-029). klt does not execute this model.",
   "source": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
   "source_kind": "klt sim envelope klt-sim-3828f9139054",
   "spec_row": "temp-accuracy-trimmed",
@@ -26,669 +26,669 @@
       "spec_row": "temp-accuracy-trimmed",
       "status": "pass",
       "worst_case": {
-        "corner_id": "res_ff_125c_3.63v",
-        "value": 0.8465556023467851,
-        "margin": 0.6534443976532149
+        "corner_id": "ff_25c_2.97v",
+        "value": -0.3347169146605893,
+        "margin": 1.1652830853394107
       },
       "min": {
-        "corner_id": "ff_-40c_3.63v",
-        "value": -0.346391823862754
+        "corner_id": "ff_25c_2.97v",
+        "value": -0.3347169146605893
       },
       "max": {
-        "corner_id": "res_ff_125c_3.63v",
-        "value": 0.8465556023467851
+        "corner_id": "bjt_ss_125c_3.63v",
+        "value": 0.09899590191514562
       }
     }
   ],
-  "corner_count": 81,
+  "corner_count": 108,
   "corners": [
     {
       "corner_id": "bjt_ff_-40c_2.97v",
       "status": "pass",
-      "value": -0.28934029099870295,
-      "curvature_c": -0.006879065998703027,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.304913634076807
+      "value": -0.21943536105524686,
+      "vptat_v": 1.003661
+    },
+    {
+      "corner_id": "bjt_ff_25c_2.97v",
+      "status": "pass",
+      "value": -0.27182298631510093,
+      "vptat_v": 1.28351
     },
     {
       "corner_id": "bjt_ff_27c_2.97v",
       "status": "pass",
-      "value": 0.36576248362285446,
-      "curvature_c": 0.0021307586228545006,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.304913634076807
+      "value": -0.2715175678291075,
+      "vptat_v": 1.292129
     },
     {
       "corner_id": "bjt_ff_125c_2.97v",
       "status": "pass",
-      "value": 0.7584703252212701,
-      "curvature_c": 0.27611160022127024,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.304913634076807
+      "value": -0.08713299304082511,
+      "vptat_v": 1.71519
     },
     {
       "corner_id": "bjt_ff_-40c_3.30v",
       "status": "pass",
-      "value": -0.30497550412617025,
-      "curvature_c": -0.022514279126170322,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.305524065067919
+      "value": -0.20202929232493716,
+      "vptat_v": 1.003736
+    },
+    {
+      "corner_id": "bjt_ff_25c_3.30v",
+      "status": "pass",
+      "value": -0.22958425952958805,
+      "vptat_v": 1.283692
     },
     {
       "corner_id": "bjt_ff_27c_3.30v",
       "status": "pass",
-      "value": 0.36640766346499254,
-      "curvature_c": 0.002775938464992578,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.305524065067919
+      "value": -0.22835051737797585,
+      "vptat_v": 1.292315
     },
     {
       "corner_id": "bjt_ff_125c_3.30v",
       "status": "pass",
-      "value": 0.7793245470195582,
-      "curvature_c": 0.29696582201955835,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.305524065067919
+      "value": -0.00985004787833077,
+      "vptat_v": 1.715523
     },
     {
       "corner_id": "bjt_ff_-40c_3.63v",
       "status": "pass",
-      "value": -0.3125272106998208,
-      "curvature_c": -0.030065985699820885,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.305762200234781
+      "value": -0.1966914312476149,
+      "vptat_v": 1.003759
+    },
+    {
+      "corner_id": "bjt_ff_25c_3.63v",
+      "status": "pass",
+      "value": -0.21310651446492557,
+      "vptat_v": 1.283763
     },
     {
       "corner_id": "bjt_ff_27c_3.63v",
       "status": "pass",
-      "value": 0.36652914453929475,
-      "curvature_c": 0.0028974195392947877,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.305762200234781
+      "value": -0.21164069139689445,
+      "vptat_v": 1.292387
     },
     {
       "corner_id": "bjt_ff_125c_3.63v",
       "status": "pass",
-      "value": 0.7870155814446942,
-      "curvature_c": 0.3046568564446943,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.305762200234781
+      "value": 0.019856309421413698,
+      "vptat_v": 1.715651
     },
     {
       "corner_id": "bjt_ss_-40c_2.97v",
       "status": "pass",
-      "value": 0.29243200169956063,
-      "curvature_c": 0.009970776699560702,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.306245178601375
+      "value": -0.13054837007251763,
+      "vptat_v": 1.004044
+    },
+    {
+      "corner_id": "bjt_ss_25c_2.97v",
+      "status": "pass",
+      "value": -0.17968686250276278,
+      "vptat_v": 1.283907
     },
     {
       "corner_id": "bjt_ss_27c_2.97v",
       "status": "pass",
-      "value": 0.3651433999110575,
-      "curvature_c": 0.0015116749110575256,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.306245178601375
+      "value": -0.17938144401671252,
+      "vptat_v": 1.292526
     },
     {
       "corner_id": "bjt_ss_125c_2.97v",
       "status": "pass",
-      "value": 0.7112082444745222,
-      "curvature_c": 0.22884951947452237,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.306245178601375
+      "value": -0.011242533376730535,
+      "vptat_v": 1.715517
     },
     {
       "corner_id": "bjt_ss_-40c_3.30v",
       "status": "pass",
-      "value": -0.28845665210111215,
-      "curvature_c": -0.005995427101112227,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.306848901559618
+      "value": -0.11383854409140781,
+      "vptat_v": 1.004116
+    },
+    {
+      "corner_id": "bjt_ss_25c_3.30v",
+      "status": "pass",
+      "value": -0.13791229755003087,
+      "vptat_v": 1.284087
     },
     {
       "corner_id": "bjt_ss_27c_3.30v",
       "status": "pass",
-      "value": 0.36579158644240783,
-      "curvature_c": 0.0021598614424078733,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.306848901559618
+      "value": -0.13667855539841867,
+      "vptat_v": 1.29271
     },
     {
       "corner_id": "bjt_ss_125c_3.30v",
       "status": "pass",
-      "value": 0.732451047404896,
-      "curvature_c": 0.2500923224048961,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.306848901559618
+      "value": 0.06580833086940174,
+      "vptat_v": 1.715849
     },
     {
       "corner_id": "bjt_ss_-40c_3.63v",
       "status": "pass",
-      "value": -0.29645033697409795,
-      "curvature_c": -0.013989111974098023,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.307103806808653
+      "value": -0.108036521181333,
+      "vptat_v": 1.004141
+    },
+    {
+      "corner_id": "bjt_ss_25c_3.63v",
+      "status": "pass",
+      "value": -0.12027414790333069,
+      "vptat_v": 1.284163
     },
     {
       "corner_id": "bjt_ss_27c_3.63v",
       "status": "pass",
-      "value": 0.36590526815615,
-      "curvature_c": 0.0022735431561500263,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.307103806808653
+      "value": -0.11880832483529957,
+      "vptat_v": 1.292787
     },
     {
       "corner_id": "bjt_ss_125c_3.63v",
       "status": "pass",
-      "value": 0.7420736910907688,
-      "curvature_c": 0.25971496609076894,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.307103806808653
+      "value": 0.09899590191514562,
+      "vptat_v": 1.715992
     },
     {
       "corner_id": "ff_-40c_2.97v",
       "status": "pass",
-      "value": -0.3260705604394699,
-      "curvature_c": -0.04360933543946999,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.304004695623009
+      "value": -0.30530530012472923,
+      "vptat_v": 1.003291
+    },
+    {
+      "corner_id": "ff_25c_2.97v",
+      "status": "pass",
+      "value": -0.3347169146605893,
+      "vptat_v": 1.283239
     },
     {
       "corner_id": "ff_27c_2.97v",
       "status": "pass",
-      "value": 0.36734701108462764,
-      "curvature_c": 0.003715286084627678,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.304004695623009
+      "value": -0.333251091592615,
+      "vptat_v": 1.291863
     },
     {
       "corner_id": "ff_125c_2.97v",
       "status": "pass",
-      "value": 0.8100838408980902,
-      "curvature_c": 0.3277251158980903,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.304004695623009
+      "value": -0.11962432133736911,
+      "vptat_v": 1.71505
     },
     {
       "corner_id": "ff_-40c_3.30v",
       "status": "pass",
-      "value": -0.3390725566632481,
-      "curvature_c": -0.056611331663248166,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.304527922186819
+      "value": -0.2899879596420476,
+      "vptat_v": 1.003357
+    },
+    {
+      "corner_id": "ff_25c_3.30v",
+      "status": "pass",
+      "value": -0.2985122917015701,
+      "vptat_v": 1.283395
     },
     {
       "corner_id": "ff_27c_3.30v",
       "status": "pass",
-      "value": 0.3675680813049619,
-      "curvature_c": 0.003936356304961919,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.304527922186819
+      "value": -0.29658230680075803,
+      "vptat_v": 1.292021
     },
     {
       "corner_id": "ff_125c_3.30v",
       "status": "pass",
-      "value": 0.824604798889953,
-      "curvature_c": 0.3422460738899531,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.304527922186819
+      "value": -0.05673039299188076,
+      "vptat_v": 1.715321
     },
     {
       "corner_id": "ff_-40c_3.63v",
       "status": "pass",
-      "value": -0.346391823862754,
-      "curvature_c": -0.0639305988627541,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.304766057353682
+      "value": -0.28441801764833485,
+      "vptat_v": 1.003381
+    },
+    {
+      "corner_id": "ff_25c_3.63v",
+      "status": "pass",
+      "value": -0.28203454663690763,
+      "vptat_v": 1.283466
     },
     {
       "corner_id": "ff_27c_3.63v",
       "status": "pass",
-      "value": 0.3679218269583041,
-      "curvature_c": 0.004290101958304149,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.304766057353682
+      "value": -0.27964039990325773,
+      "vptat_v": 1.292094
     },
     {
       "corner_id": "ff_125c_3.63v",
       "status": "pass",
-      "value": 0.8320628075390057,
-      "curvature_c": 0.34970408253900587,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.304766057353682
+      "value": -0.027256116608555203,
+      "vptat_v": 1.715448
     },
     {
       "corner_id": "fs_-40c_2.97v",
       "status": "pass",
-      "value": -0.28253877541946204,
-      "curvature_c": -7.75504194621135e-05,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.305487170887138
+      "value": -0.1816061716813806,
+      "vptat_v": 1.003824
+    },
+    {
+      "corner_id": "fs_25c_2.97v",
+      "status": "pass",
+      "value": -0.23213714961002552,
+      "vptat_v": 1.283681
     },
     {
       "corner_id": "fs_27c_2.97v",
       "status": "pass",
-      "value": 0.36549577845249337,
-      "curvature_c": 0.0018640534524934083,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.305487170887138
+      "value": -0.2318317311240321,
+      "vptat_v": 1.2923
     },
     {
       "corner_id": "fs_125c_2.97v",
       "status": "pass",
-      "value": 0.7086473823844865,
-      "curvature_c": 0.22628865738448667,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.305487170887138
+      "value": -0.08388386021118777,
+      "vptat_v": 1.715204
     },
     {
       "corner_id": "fs_-40c_3.30v",
       "status": "pass",
-      "value": -0.29804192259886386,
-      "curvature_c": -0.015580697598863935,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.30609089384538
+      "value": -0.1644321838674898,
+      "vptat_v": 1.003898
+    },
+    {
+      "corner_id": "fs_25c_3.30v",
+      "status": "pass",
+      "value": -0.19036258465735045,
+      "vptat_v": 1.283861
     },
     {
       "corner_id": "fs_27c_3.30v",
       "status": "pass",
-      "value": 0.3661440296809767,
-      "curvature_c": 0.00251230468097674,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.30609089384538
+      "value": -0.18912884250573825,
+      "vptat_v": 1.292484
     },
     {
       "corner_id": "fs_125c_3.30v",
       "status": "pass",
-      "value": 0.7301265129459178,
-      "curvature_c": 0.24776778794591792,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.30609089384538
+      "value": -0.00660091504863658,
+      "vptat_v": 1.715537
     },
     {
       "corner_id": "fs_-40c_3.63v",
       "status": "pass",
-      "value": -0.3057745910400994,
-      "curvature_c": -0.02331336604009948,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.306332383028677
+      "value": -0.15909432279016755,
+      "vptat_v": 1.003921
+    },
+    {
+      "corner_id": "fs_25c_3.63v",
+      "status": "pass",
+      "value": -0.17365275867621222,
+      "vptat_v": 1.283933
     },
     {
       "corner_id": "fs_27c_3.63v",
       "status": "pass",
-      "value": 0.36626394957869,
-      "curvature_c": 0.0026322245786900567,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.306332383028677
+      "value": -0.17218693560823795,
+      "vptat_v": 1.292557
     },
     {
       "corner_id": "fs_125c_3.63v",
       "status": "pass",
-      "value": 0.7391344679710581,
-      "curvature_c": 0.2567757429710582,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.306332383028677
+      "value": 0.02473000866592656,
+      "vptat_v": 1.715672
     },
     {
       "corner_id": "res_ff_-40c_2.97v",
       "status": "pass",
-      "value": -0.31872239518413303,
-      "curvature_c": -0.03626117018413311,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.304675498909945
+      "value": -0.26167408784075974,
+      "vptat_v": 1.003479
+    },
+    {
+      "corner_id": "res_ff_25c_2.97v",
+      "status": "pass",
+      "value": -0.28830073137982026,
+      "vptat_v": 1.283439
     },
     {
       "corner_id": "res_ff_27c_2.97v",
       "status": "pass",
-      "value": 0.36680246392881577,
-      "curvature_c": 0.0031707389288158083,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.304675498909945
+      "value": -0.2870669892281512,
+      "vptat_v": 1.292062
     },
     {
       "corner_id": "res_ff_125c_2.97v",
       "status": "pass",
-      "value": 0.8285985540842542,
-      "curvature_c": 0.3462398290842543,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.304675498909945
+      "value": -0.03909224334518058,
+      "vptat_v": 1.715397
     },
     {
       "corner_id": "res_ff_-40c_3.30v",
       "status": "pass",
-      "value": -0.3311995652916918,
-      "curvature_c": -0.048738340291691884,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.305171893342278
+      "value": -0.2472850710236969,
+      "vptat_v": 1.003541
+    },
+    {
+      "corner_id": "res_ff_25c_3.30v",
+      "status": "pass",
+      "value": -0.25395275575198184,
+      "vptat_v": 1.283587
     },
     {
       "corner_id": "res_ff_27c_3.30v",
       "status": "pass",
-      "value": 0.36726833085531985,
-      "curvature_c": 0.0036366058553198854,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.305171893342278
+      "value": -0.25202277085116975,
+      "vptat_v": 1.292213
     },
     {
       "corner_id": "res_ff_125c_3.30v",
       "status": "pass",
-      "value": 0.8411854348373307,
-      "curvature_c": 0.3588267098373308,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.305171893342278
+      "value": 0.019392147588632724,
+      "vptat_v": 1.715649
     },
     {
       "corner_id": "res_ff_-40c_3.63v",
       "status": "pass",
-      "value": -0.3378931878684538,
-      "curvature_c": -0.055431962868453866,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.305389904410532
+      "value": -0.24217929086282197,
+      "vptat_v": 1.003563
+    },
+    {
+      "corner_id": "res_ff_25c_3.63v",
+      "status": "pass",
+      "value": -0.23886749618571912,
+      "vptat_v": 1.283652
     },
     {
       "corner_id": "res_ff_27c_3.63v",
       "status": "pass",
-      "value": 0.3673991401561191,
-      "curvature_c": 0.003767415156119114,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.305389904410532
+      "value": -0.23670543036854497,
+      "vptat_v": 1.292279
     },
     {
       "corner_id": "res_ff_125c_3.63v",
       "status": "pass",
-      "value": 0.8465556023467851,
-      "curvature_c": 0.3641968773467852,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.305389904410532
+      "value": 0.04492104839306421,
+      "vptat_v": 1.715759
     },
     {
       "corner_id": "res_ss_-40c_2.97v",
       "status": "pass",
-      "value": 0.30999810938079386,
-      "curvature_c": 0.027536884380793936,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.305916484990776
+      "value": -0.13078045098890811,
+      "vptat_v": 1.004043
+    },
+    {
+      "corner_id": "res_ss_25c_2.97v",
+      "status": "pass",
+      "value": -0.2024307923103379,
+      "vptat_v": 1.283809
     },
     {
       "corner_id": "res_ss_27c_2.97v",
       "status": "pass",
-      "value": 0.36459947020199,
-      "curvature_c": 0.0009677452019900556,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.305916484990776
+      "value": -0.20282161657354436,
+      "vptat_v": 1.292425
     },
     {
       "corner_id": "res_ss_125c_2.97v",
       "status": "pass",
-      "value": 0.6717148130162112,
-      "curvature_c": 0.1893560880162113,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.305916484990776
+      "value": -0.08109888921427455,
+      "vptat_v": 1.715216
     },
     {
       "corner_id": "res_ss_-40c_3.30v",
       "status": "pass",
-      "value": 0.29240591399045834,
-      "curvature_c": 0.009944688990458417,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.306597350327017
+      "value": -0.11151773492736083,
+      "vptat_v": 1.004126
+    },
+    {
+      "corner_id": "res_ss_25c_3.30v",
+      "status": "pass",
+      "value": -0.15531836628031215,
+      "vptat_v": 1.284012
     },
     {
       "corner_id": "res_ss_27c_3.30v",
       "status": "pass",
-      "value": 0.36521192830025007,
-      "curvature_c": 0.0015802033002501048,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.306597350327017
+      "value": -0.15478086687789983,
+      "vptat_v": 1.292632
     },
     {
       "corner_id": "res_ss_125c_3.30v",
       "status": "pass",
-      "value": 0.6981357971768769,
-      "curvature_c": 0.21577707217687703,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.306597350327017
+      "value": 0.008252263601207233,
+      "vptat_v": 1.715601
     },
     {
       "corner_id": "res_ss_-40c_3.63v",
       "status": "pass",
-      "value": 0.2843602006924838,
-      "curvature_c": 0.001898975692483873,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.306848901559618
+      "value": -0.10594779293364809,
+      "vptat_v": 1.00415
+    },
+    {
+      "corner_id": "res_ss_25c_3.63v",
+      "status": "pass",
+      "value": -0.13791229755003087,
+      "vptat_v": 1.284087
     },
     {
       "corner_id": "res_ss_27c_3.63v",
       "status": "pass",
-      "value": 0.3653272098074988,
-      "curvature_c": 0.001695484807498815,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.306848901559618
+      "value": -0.13714271723119964,
+      "vptat_v": 1.292708
     },
     {
       "corner_id": "res_ss_125c_3.63v",
       "status": "pass",
-      "value": 0.7071425208020112,
-      "curvature_c": 0.22478379580201135,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.306848901559618
+      "value": 0.040511510981389165,
+      "vptat_v": 1.71574
     },
     {
       "corner_id": "sf_-40c_2.97v",
       "status": "pass",
-      "value": 0.2848042909209395,
-      "curvature_c": 0.00234306592093958,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.305416736542009
+      "value": -0.18299865717978037,
+      "vptat_v": 1.003818
+    },
+    {
+      "corner_id": "sf_25c_2.97v",
+      "status": "pass",
+      "value": -0.23701084885448154,
+      "vptat_v": 1.28366
     },
     {
       "corner_id": "sf_27c_2.97v",
       "status": "pass",
-      "value": 0.3655285278917356,
-      "curvature_c": 0.0018968028917356605,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.305416736542009
+      "value": -0.23670543036854497,
+      "vptat_v": 1.292279
     },
     {
       "corner_id": "sf_125c_2.97v",
       "status": "pass",
-      "value": 0.7458236611980904,
-      "curvature_c": 0.2634649361980905,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.305416736542009
+      "value": -0.05324917924582451,
+      "vptat_v": 1.715336
     },
     {
       "corner_id": "sf_-40c_3.30v",
       "status": "pass",
-      "value": -0.2962976304850512,
-      "curvature_c": -0.013836405485051273,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.306037229582425
+      "value": -0.1655925884495275,
+      "vptat_v": 1.003893
+    },
+    {
+      "corner_id": "sf_25c_3.30v",
+      "status": "pass",
+      "value": -0.19407587931976877,
+      "vptat_v": 1.283845
     },
     {
       "corner_id": "sf_27c_3.30v",
       "status": "pass",
-      "value": 0.3659367540339483,
-      "curvature_c": 0.002305029033948358,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.306037229582425
+      "value": -0.19307421808457548,
+      "vptat_v": 1.292467
     },
     {
       "corner_id": "sf_125c_3.30v",
       "status": "pass",
-      "value": 0.7683007585009871,
-      "curvature_c": 0.28594203350098724,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.306037229582425
+      "value": 0.026586655997164144,
+      "vptat_v": 1.71568
     },
     {
       "corner_id": "sf_-40c_3.63v",
       "status": "pass",
-      "value": -0.3047061510936627,
-      "curvature_c": -0.022244926093662798,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.306295488847896
+      "value": -0.16002264645581477,
+      "vptat_v": 1.003917
+    },
+    {
+      "corner_id": "sf_25c_3.63v",
+      "status": "pass",
+      "value": -0.17620564875664968,
+      "vptat_v": 1.283922
     },
     {
       "corner_id": "sf_27c_3.63v",
       "status": "pass",
-      "value": 0.36628110712751527,
-      "curvature_c": 0.0026493821275153095,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.306295488847896
+      "value": -0.1747398256886754,
+      "vptat_v": 1.292546
     },
     {
       "corner_id": "sf_125c_3.63v",
       "status": "pass",
-      "value": 0.7783094135932227,
-      "curvature_c": 0.2959506885932228,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.306295488847896
+      "value": 0.060470469792107906,
+      "vptat_v": 1.715826
     },
     {
       "corner_id": "ss_-40c_2.97v",
       "status": "pass",
-      "value": 0.31661724352611864,
-      "curvature_c": 0.034156018526118714,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.306647660573537
+      "value": -0.08459634862450116,
+      "vptat_v": 1.004242
+    },
+    {
+      "corner_id": "ss_25c_2.97v",
+      "status": "pass",
+      "value": -0.1518371525342559,
+      "vptat_v": 1.284027
     },
     {
       "corner_id": "ss_27c_2.97v",
       "status": "pass",
-      "value": 0.36425974917704684,
-      "curvature_c": 0.000628024177046882,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.306647660573537
+      "value": -0.15222797679746236,
+      "vptat_v": 1.292643
     },
     {
       "corner_id": "ss_125c_2.97v",
       "status": "pass",
-      "value": 0.6563302224841034,
-      "curvature_c": 0.17397149748410357,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.306647660573537
+      "value": -0.02888068302343072,
+      "vptat_v": 1.715441
     },
     {
       "corner_id": "ss_-40c_3.30v",
       "status": "pass",
-      "value": 0.29864302152038513,
-      "curvature_c": 0.016181796520385205,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.307318463860473
+      "value": -0.0662619562286011,
+      "vptat_v": 1.004321
+    },
+    {
+      "corner_id": "ss_25c_3.30v",
+      "status": "pass",
+      "value": -0.10542096925343003,
+      "vptat_v": 1.284227
     },
     {
       "corner_id": "ss_27c_3.30v",
       "status": "pass",
-      "value": 0.3648768319787289,
-      "curvature_c": 0.001245106978728927,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.307318463860473
+      "value": -0.10488346985101771,
+      "vptat_v": 1.292847
     },
     {
       "corner_id": "ss_125c_3.30v",
       "status": "pass",
-      "value": 0.6829832251857109,
-      "curvature_c": 0.20062450018571099,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.307318463860473
+      "value": 0.059774227042908024,
+      "vptat_v": 1.715823
     },
     {
       "corner_id": "ss_-40c_3.63v",
       "status": "pass",
-      "value": 0.29096138072686395,
-      "curvature_c": 0.008500155726864023,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.307563307060205
+      "value": -0.06069201423488835,
+      "vptat_v": 1.004345
+    },
+    {
+      "corner_id": "ss_25c_3.63v",
+      "status": "pass",
+      "value": -0.08847906235598657,
+      "vptat_v": 1.2843
     },
     {
       "corner_id": "ss_27c_3.63v",
       "status": "pass",
-      "value": 0.36522738022073986,
-      "curvature_c": 0.0015956552207399,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.307563307060205
+      "value": -0.08747740112079327,
+      "vptat_v": 1.292922
     },
     {
       "corner_id": "ss_125c_3.63v",
       "status": "pass",
-      "value": 0.6926096788269713,
-      "curvature_c": 0.21025095382697145,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.307563307060205
+      "value": 0.09203347442303311,
+      "vptat_v": 1.715962
     },
     {
       "corner_id": "tt_-40c_2.97v",
       "status": "pass",
-      "value": 0.2836847871304625,
-      "curvature_c": 0.0012235621304625965,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.305450276706356
+      "value": -0.18230241443058048,
+      "vptat_v": 1.003821
+    },
+    {
+      "corner_id": "tt_25c_2.97v",
+      "status": "pass",
+      "value": -0.23469003969046298,
+      "vptat_v": 1.28367
     },
     {
       "corner_id": "tt_27c_2.97v",
       "status": "pass",
-      "value": 0.3657451965308335,
-      "curvature_c": 0.0021134715308335217,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.305450276706356
+      "value": -0.2341525402881075,
+      "vptat_v": 1.29229
     },
     {
       "corner_id": "tt_125c_2.97v",
       "status": "pass",
-      "value": 0.7376101525475345,
-      "curvature_c": 0.2552514275475346,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.305450276706356
+      "value": -0.058354959406699436,
+      "vptat_v": 1.715314
     },
     {
       "corner_id": "tt_-40c_3.30v",
       "status": "pass",
-      "value": -0.29710430691285106,
-      "curvature_c": -0.01464308191285113,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.306060707697468
+      "value": -0.16512842661671812,
+      "vptat_v": 1.003895
+    },
+    {
+      "corner_id": "tt_25c_3.30v",
+      "status": "pass",
+      "value": -0.1924513129049501,
+      "vptat_v": 1.283852
     },
     {
       "corner_id": "tt_27c_3.30v",
       "status": "pass",
-      "value": 0.365925836782362,
-      "curvature_c": 0.0022941117823620516,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.306060707697468
+      "value": -0.1914496516697568,
+      "vptat_v": 1.292474
     },
     {
       "corner_id": "tt_125c_3.30v",
       "status": "pass",
-      "value": 0.7584647325460476,
-      "curvature_c": 0.27610600754604775,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.306060707697468
+      "value": 0.018927985755794907,
+      "vptat_v": 1.715647
     },
     {
       "corner_id": "tt_-40c_3.63v",
       "status": "pass",
-      "value": -0.30501865631408387,
-      "curvature_c": -0.022557431314083942,
-      "quant_c": 0.2824612249999999,
-      "k25_mvk": 4.306305550897199
+      "value": -0.15979056553939586,
+      "vptat_v": 1.003918
+    },
+    {
+      "corner_id": "tt_25c_3.63v",
+      "status": "pass",
+      "value": -0.1755094060074498,
+      "vptat_v": 1.283925
     },
     {
       "corner_id": "tt_27c_3.63v",
       "status": "pass",
-      "value": 0.36627642776692915,
-      "curvature_c": 0.0026447027669291856,
-      "quant_c": 0.36363172499999996,
-      "k25_mvk": 4.306305550897199
+      "value": -0.17404358293947553,
+      "vptat_v": 1.292549
     },
     {
       "corner_id": "tt_125c_3.63v",
       "status": "pass",
-      "value": 0.7669286181012633,
-      "curvature_c": 0.28456989310126346,
-      "quant_c": 0.48235872499999993,
-      "k25_mvk": 4.306305550897199
+      "value": 0.05002682855393914,
+      "vptat_v": 1.715781
     }
   ]
 }

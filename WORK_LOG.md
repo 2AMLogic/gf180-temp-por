@@ -9,8 +9,32 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #893**: pex: measure temp_por_top on #864's resistor redraw (sha256:7e5ca12d)
+- **Issue #869** (closed): Obtain the batch PEX measurements for PR #864’s resistor redraw
+- **Issue #416** (closed): POR threshold rows: N=500 cannot demonstrate the 99.73 % [3σ] yield; need a larger campaign
+
+### 2026-12-28
+
+- **PR #907**: signoff: POR threshold rows at N=1400 -- sample size sufficient (#416)
+- **PR #891**: Bump Repo Skills 0.29.29 -> 0.31.2
+- **PR #675**: fix: derive POR batch thresholds from one transient step
+- **PR #903**: Regenerate the dwell sweep against the star extraction; correct the post-layout deglitch manifest and re-mint its record (#324)
+- **PR #905**: Share the Monte Carlo summary calculation with the signoff verifier
+- **PR #902**: Re-run the net-attribution control on the batch fleet against the star model
+- **Issue #324** (closed): Regenerate the deglitch dwell sweep against the star extraction: the post-layout slowest crossing moved from 20.77 to 22.34 µs
+- **Issue #901** (closed): Share the Monte Carlo summary calculation with the signoff verifier
+- **Issue #321** (closed): run_net_attribution.py's 60-deck grid has no off-host execution path, so the post-#314 re-run cannot be taken from a dispatch worker
+
 ### 2026-12-27
 
+- **PR #894**: signoff: sampled negative controls for the Monte Carlo yield campaigns (T1 item 6)
+- **PR #898**: sim harness: read the current klt client's deck-list reports without a pin (#895)
+- **PR #899**: sim: write the ngspice startup file once per local sweep (#896)
+- **Issue #417** (closed): Item 6: sampled negative control for the Monte Carlo yield campaigns
+- **Issue #895** (closed): sim harness: the deck-list batch collector cannot read klt 0.10.14 reports; run_mc.py needs --klt-pin 0.10.0 on the fleet runner's build
+- **Issue #896** (closed): Write the ngspice startup file once per local sweep
 - **Issue #685** (closed): Run the 15-sample POR threshold probe for PR #675 on a batch submit host
 
 ### 2026-12-26
@@ -464,19 +488,4 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 ### 2026-11-01
 
 - **PR #408**: Bump Repo Skills 0.24.7 -> 0.25.1
-
-### 2026-10-29
-
-- **PR #407**: feat(pex): klt pex evidence for the temp_core and por_output_chain cells
-- **PR #406**: docs(por-brownout): root-cause the schematic leg's missing re-assert at 8 corners
-- **PR #404**: feat(pex): klt pex evidence for brownout, ramp-rate and temp-accuracy-vt
-- **Issue #405** (closed): Investigate por-brownout post-layout errors: schematic leg yields no reset re-assert at low-supply dips
-- **Issue #393** (closed): T1 item 7: klt pex coverage for cell-level post-layout benches (temp_core, por_output_chain)
-- **Issue #391** (closed): T1 item 7: extend the klt pex report to the remaining post-layout benches
-
-### 2026-10-28
-
-- **PR #403**: fix(pex): stage three more temp_por_top experiments and harden the PEX driver
-- **PR #402**: fix(signoff): refresh stale item-10 hash, fail on stale citation hashes, correct README verdict
-- **Issue #401** (closed): T1 grading: refresh tier-report.json (item 10 cites a superseded inventory hash) and correct README's 8/11 verdict
 

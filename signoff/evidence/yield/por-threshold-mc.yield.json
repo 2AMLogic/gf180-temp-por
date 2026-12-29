@@ -6,9 +6,9 @@
     "netlist": null,
     "monte_carlo": null,
     "provenance": {
-      "seed": 20260802,
-      "rng": "ngspice `.option seed=<seed_base + binding_index*100000 + sample>` per sample, local mismatch only (sw_stat_mismatch=1, sw_stat_global=0), process held at each binding point's own corner; record 20260802-083749-3b9b414",
-      "draws_per_population": 500,
+      "seed": 42000000,
+      "rng": "ngspice `.option seed=<seed_base + binding_index*100000 + sample>` per sample, local mismatch only (sw_stat_mismatch=1, sw_stat_global=0), process held at each binding point's own corner; record 20261228-190838-71e6e28",
+      "draws_per_population": 1400,
       "common_random_numbers": false,
       "corner_matrix": [
         "vth-rise-max: ss/-40C/3.63V",
@@ -16,21 +16,34 @@
         "vth-fall-min: res_ss/-40C/3.63V",
         "vth-fall-max: bjt_ss/125C/2.97V",
         "hysteresis-min: ff/125C/2.97V"
+      ],
+      "role": "nominal",
+      "record_id": "20261228-190838-71e6e28",
+      "record": "sim/por-threshold-mc/records/20261228-190838-71e6e28.md",
+      "record_sha256": "64fb6383c9a643147dd72b9949ee0405b40363d4b1dad603e8d306280c046e3a",
+      "manifest": "manifests/artifacts/por-threshold-mc-20261228-190838-71e6e28.manifest.json",
+      "manifest_sha256": "6441097dcb5968eb9f5aa2bfe07f05908ddf95c4f3f565004b5fb4d3d6041626",
+      "fleet_jobs": [
+        "klt-sim-d0d83cf88795",
+        "klt-sim-db402af91a75",
+        "klt-sim-e921b347b8fb",
+        "klt-sim-852791827a47",
+        "klt-sim-3034e0cc75d6"
       ]
     },
-    "sample_count": 7500
+    "sample_count": 21000
   },
   "schema_version": 1,
   "confidence": 0.95,
   "target_ci_halfwidth": 0.05,
   "min_samples": 2,
-  "status": "fail",
+  "status": "pass",
   "measurement_count": 15,
   "measurements": [
     {
       "name": "vpor_rise_v@vth-rise-max",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -45,16 +58,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 2.604887163999999,
-        "stddev": 0.013672136026684652,
-        "min": 2.564851,
-        "max": 2.650647,
-        "median": 2.6051215,
-        "skewness": -0.014397896436422117,
-        "excess_kurtosis": 0.009363407212780395,
+        "mean": 2.6058305957142904,
+        "stddev": 0.014147031314231359,
+        "min": 2.557118,
+        "max": 2.647923,
+        "median": 2.606019,
+        "skewness": 0.05028899899932813,
+        "excess_kurtosis": -0.06684896665323725,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.32266238309206086,
+          "statistic": 0.38419868631964627,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -66,10 +79,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -79,36 +92,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 3.169463297377767,
-        "cpk": 3.050311859483438,
+        "cp": 3.063069019274854,
+        "cpk": 2.9256881185336274,
         "cpk_confidence_interval": {
-          "low": 2.858823571187213,
-          "high": 3.2418001477796627
+          "low": 2.815885197950478,
+          "high": 3.035491039116777
         },
-        "sigma_to_spec": 9.150935578450314,
+        "sigma_to_spec": 8.777064355600881,
         "sigma_to_spec_confidence_interval": {
-          "low": 8.57647071356164,
-          "high": 9.725400443338987
+          "low": 8.447655593851433,
+          "high": 9.10647311735033
         },
         "limiting_side": "upper"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -146,17 +159,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'vpor_rise_v@vth-rise-max': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'vpor_rise_v@vth-rise-max': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'vpor_rise_v@vth-rise-max': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-vth-rise"
     },
     {
       "name": "vpor_fall_v@vth-rise-max",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -171,16 +183,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 2.441113767999999,
-        "stddev": 0.012806438196029118,
-        "min": 2.403904,
-        "max": 2.483705,
-        "median": 2.4413210000000003,
-        "skewness": -0.008573042342560764,
-        "excess_kurtosis": -0.008815117143313955,
+        "mean": 2.441992840714287,
+        "stddev": 0.013240246216942505,
+        "min": 2.396909,
+        "max": 2.481487,
+        "median": 2.442099,
+        "skewness": 0.05289280885161839,
+        "excess_kurtosis": -0.06418679480229139,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.3014385776045709,
+          "statistic": 0.3838199730941546,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -192,10 +204,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -205,36 +217,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 5.335857815213706,
-        "cpk": 4.916439400992565,
+        "cp": 5.1610319184164775,
+        "cpk": 4.733224146167686,
         "cpk_confidence_interval": {
-          "low": 4.610019618040045,
-          "high": 5.222859183945085
+          "low": 4.5569765988127555,
+          "high": 4.909471693522616
         },
-        "sigma_to_spec": 14.749318202977694,
+        "sigma_to_spec": 14.199672438503057,
         "sigma_to_spec_confidence_interval": {
-          "low": 13.830058854120136,
-          "high": 15.668577551835254
+          "low": 13.670929796438266,
+          "high": 14.72841508056785
         },
         "limiting_side": "upper"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -272,17 +284,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'vpor_fall_v@vth-rise-max': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'vpor_fall_v@vth-rise-max': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'vpor_fall_v@vth-rise-max': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-vth-fall"
     },
     {
       "name": "v_hys_mv@vth-rise-max",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -297,16 +308,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 163.77339600000005,
-        "stddev": 0.9104181751763216,
-        "min": 160.947,
-        "max": 166.942,
-        "median": 163.757,
-        "skewness": -0.06347772964074869,
-        "excess_kurtosis": 0.18072758024803282,
+        "mean": 163.8377549999999,
+        "stddev": 0.9528448533131438,
+        "min": 160.209,
+        "max": 166.735,
+        "median": 163.83550000000002,
+        "skewness": 0.043208355073027886,
+        "excess_kurtosis": -0.057482127031663666,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.288764952958877,
+          "statistic": 0.2836771285653249,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -318,10 +329,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -331,36 +342,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 27.459908733871906,
-        "cpk": 23.34948845078764,
+        "cp": 26.237219955664678,
+        "cpk": 22.33233625881107,
         "cpk_confidence_interval": {
-          "low": 21.900554780571586,
-          "high": 24.798422121003693
+          "low": 21.504670366061642,
+          "high": 23.160002151560494
         },
-        "sigma_to_spec": 70.04846535236291,
+        "sigma_to_spec": 66.9970087764332,
         "sigma_to_spec_confidence_interval": {
-          "low": 65.70166434171476,
-          "high": 74.39526636301107
+          "low": 64.51401109818492,
+          "high": 69.48000645468149
         },
         "limiting_side": "lower"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -398,17 +409,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'v_hys_mv@vth-rise-max': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'v_hys_mv@vth-rise-max': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'v_hys_mv@vth-rise-max': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-hysteresis"
     },
     {
       "name": "vpor_rise_v@vth-rise-min",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -423,16 +433,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 2.598729788,
-        "stddev": 0.013467513961368497,
-        "min": 2.544093,
-        "max": 2.633612,
-        "median": 2.599165,
-        "skewness": -0.24104748495904002,
-        "excess_kurtosis": 0.2692113651399599,
+        "mean": 2.598054321428569,
+        "stddev": 0.013504292937038486,
+        "min": 2.557964,
+        "max": 2.640776,
+        "median": 2.5977685,
+        "skewness": 0.11907553024909791,
+        "excess_kurtosis": -0.042316531793430645,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.35945545406997714,
+          "statistic": 0.5586023621684448,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -444,10 +454,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -457,36 +467,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 3.217619336251276,
-        "cpk": 3.186180423233286,
+        "cp": 3.208856141922257,
+        "cpk": 3.1608299678134624,
         "cpk_confidence_interval": {
-          "low": 2.9863571966844553,
-          "high": 3.3860036497821167
+          "low": 3.0424170781822677,
+          "high": 3.279242857444657
         },
-        "sigma_to_spec": 9.558541269699859,
+        "sigma_to_spec": 9.482489903440387,
         "sigma_to_spec_confidence_interval": {
-          "low": 8.959071590053366,
-          "high": 10.15801094934635
+          "low": 9.127251234546803,
+          "high": 9.83772857233397
         },
         "limiting_side": "lower"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -524,17 +534,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'vpor_rise_v@vth-rise-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'vpor_rise_v@vth-rise-min': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'vpor_rise_v@vth-rise-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-vth-rise"
     },
     {
       "name": "vpor_fall_v@vth-rise-min",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -549,16 +558,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 2.442082868000001,
-        "stddev": 0.012645927523611745,
-        "min": 2.390768,
-        "max": 2.474885,
-        "median": 2.442567,
-        "skewness": -0.24551746265246485,
-        "excess_kurtosis": 0.2773205815810278,
+        "mean": 2.441439456428571,
+        "stddev": 0.012680260980242065,
+        "min": 2.403354,
+        "max": 2.481665,
+        "median": 2.4411519999999998,
+        "skewness": 0.11904594191079335,
+        "excess_kurtosis": -0.03668479557956994,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.3562661501710294,
+          "statistic": 0.564455384441319,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -570,10 +579,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -583,36 +592,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 5.4035841345559845,
-        "cpk": 4.953297722372968,
+        "cp": 5.388953227367155,
+        "cpk": 4.956799755284675,
         "cpk_confidence_interval": {
-          "low": 4.644601533142365,
-          "high": 5.261993911603571
+          "low": 4.772306972803487,
+          "high": 5.141292537765863
         },
-        "sigma_to_spec": 14.859893167118903,
+        "sigma_to_spec": 14.870399265854026,
         "sigma_to_spec_confidence_interval": {
-          "low": 13.933804599427095,
-          "high": 15.785981734810711
+          "low": 14.31692091841046,
+          "high": 15.423877613297588
         },
         "limiting_side": "upper"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -650,17 +659,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'vpor_fall_v@vth-rise-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'vpor_fall_v@vth-rise-min': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'vpor_fall_v@vth-rise-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-vth-fall"
     },
     {
       "name": "v_hys_mv@vth-rise-min",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -675,16 +683,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 156.64692000000005,
-        "stddev": 0.8546909891732499,
-        "min": 153.325,
-        "max": 159.036,
-        "median": 156.626,
-        "skewness": -0.133728788593345,
-        "excess_kurtosis": 0.07828443552122222,
+        "mean": 156.61486499999995,
+        "stddev": 0.856068231719194,
+        "min": 154.266,
+        "max": 159.247,
+        "median": 156.61,
+        "skewness": 0.12657374389442044,
+        "excess_kurtosis": -0.07775659117594902,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.3198944891102046,
+          "statistic": 0.4858186666159319,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -696,10 +704,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -709,36 +717,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 29.250337626915567,
-        "cpk": 22.092553806998367,
+        "cp": 29.20327968460399,
+        "cpk": 22.04452982534795,
         "cpk_confidence_interval": {
-          "low": 20.721585584914,
-          "high": 23.463522029082736
+          "low": 21.227525641175333,
+          "high": 22.861534009520568
         },
-        "sigma_to_spec": 66.2776614209951,
+        "sigma_to_spec": 66.13358947604385,
         "sigma_to_spec_confidence_interval": {
-          "low": 62.164756754742,
-          "high": 70.3905660872482
+          "low": 63.682576923526,
+          "high": 68.5846020285617
         },
         "limiting_side": "lower"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -776,17 +784,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'v_hys_mv@vth-rise-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'v_hys_mv@vth-rise-min': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'v_hys_mv@vth-rise-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-hysteresis"
     },
     {
       "name": "vpor_rise_v@vth-fall-min",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -801,16 +808,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 2.603957553999997,
-        "stddev": 0.014349640209963281,
-        "min": 2.555901,
-        "max": 2.649306,
-        "median": 2.6041410000000003,
-        "skewness": -0.041450544215104274,
-        "excess_kurtosis": -0.11489698711312668,
+        "mean": 2.604147206428576,
+        "stddev": 0.013836235177378742,
+        "min": 2.549246,
+        "max": 2.648144,
+        "median": 2.6042300000000003,
+        "skewness": 0.020858390378395333,
+        "excess_kurtosis": 0.09492775118434738,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.19236145393083298,
+          "statistic": 0.5006179009528274,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -822,10 +829,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -835,36 +842,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 3.019820197529829,
-        "cpk": 2.9278886475144046,
+        "cp": 3.131873141631779,
+        "cpk": 3.0319614152744028,
         "cpk_confidence_interval": {
-          "low": 2.7439031046926576,
-          "high": 3.1118741903361515
+          "low": 2.918269123856519,
+          "high": 3.1456537066922867
         },
-        "sigma_to_spec": 8.783665942543214,
+        "sigma_to_spec": 9.095884245823209,
         "sigma_to_spec_confidence_interval": {
-          "low": 8.231709314077973,
-          "high": 9.335622571008454
+          "low": 8.754807371569557,
+          "high": 9.43696112007686
         },
         "limiting_side": "upper"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -902,17 +909,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'vpor_rise_v@vth-fall-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'vpor_rise_v@vth-fall-min': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'vpor_rise_v@vth-fall-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-vth-rise"
     },
     {
       "name": "vpor_fall_v@vth-fall-min",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -927,16 +933,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 2.4404388000000017,
-        "stddev": 0.013425944392319351,
-        "min": 2.395228,
-        "max": 2.482573,
-        "median": 2.440658,
-        "skewness": -0.04567814671584879,
-        "excess_kurtosis": -0.11013867389462106,
+        "mean": 2.4406220278571484,
+        "stddev": 0.012957819572034911,
+        "min": 2.38975,
+        "max": 2.482048,
+        "median": 2.440727,
+        "skewness": 0.021007012545357157,
+        "excess_kurtosis": 0.08451796312148119,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.20366450034052677,
+          "statistic": 0.5222421176129366,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -948,10 +954,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -961,36 +967,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 5.0896481719695705,
-        "cpk": 4.706340561250486,
+        "cp": 5.273520977310702,
+        "cpk": 4.871652237736047,
         "cpk_confidence_interval": {
-          "low": 4.412893618772865,
-          "high": 4.999787503728107
+          "low": 4.690300025164329,
+          "high": 5.053004450307765
         },
-        "sigma_to_spec": 14.119021683751459,
+        "sigma_to_spec": 14.61495671320814,
         "sigma_to_spec_confidence_interval": {
-          "low": 13.238680856318595,
-          "high": 14.99936251118432
+          "low": 14.070900075492986,
+          "high": 15.159013350923296
         },
         "limiting_side": "upper"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1028,17 +1034,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'vpor_fall_v@vth-fall-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'vpor_fall_v@vth-fall-min': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'vpor_fall_v@vth-fall-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-vth-fall"
     },
     {
       "name": "v_hys_mv@vth-fall-min",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -1053,16 +1058,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 163.5187540000001,
-        "stddev": 0.9700718655505198,
-        "min": 160.673,
-        "max": 166.733,
-        "median": 163.54399999999998,
-        "skewness": 0.031241689298989118,
-        "excess_kurtosis": -0.19015551186882185,
+        "mean": 163.52517857142863,
+        "stddev": 0.9236247251183756,
+        "min": 159.496,
+        "max": 166.504,
+        "median": 163.51749999999998,
+        "skewness": 0.0383151265086731,
+        "excess_kurtosis": 0.25757690584775483,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.28926719655441074,
+          "statistic": 0.5541065455424277,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -1074,10 +1079,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -1087,36 +1092,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 25.77128652815057,
-        "cpk": 21.826133456601497,
+        "cp": 27.067270201970715,
+        "cpk": 22.92604230695065,
         "cpk_confidence_interval": {
-          "low": 20.471690573052726,
-          "high": 23.180576340150267
+          "low": 22.076382549583528,
+          "high": 23.77570206431777
         },
-        "sigma_to_spec": 65.47840036980449,
+        "sigma_to_spec": 68.77812692085195,
         "sigma_to_spec_confidence_interval": {
-          "low": 61.41507171915818,
-          "high": 69.5417290204508
+          "low": 66.22914764875058,
+          "high": 71.32710619295331
         },
         "limiting_side": "lower"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1154,17 +1159,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'v_hys_mv@vth-fall-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'v_hys_mv@vth-fall-min': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'v_hys_mv@vth-fall-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-hysteresis"
     },
     {
       "name": "vpor_rise_v@vth-fall-max",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -1179,16 +1183,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 2.598155804,
-        "stddev": 0.012817780403585216,
-        "min": 2.553632,
-        "max": 2.638409,
-        "median": 2.5983485,
-        "skewness": -0.17969299721344736,
-        "excess_kurtosis": 0.06459429323843224,
+        "mean": 2.5975903085714296,
+        "stddev": 0.01382116978243501,
+        "min": 2.555064,
+        "max": 2.643318,
+        "median": 2.5974955,
+        "skewness": 0.03191318272610651,
+        "excess_kurtosis": -0.10753890857031045,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.548364341405914,
+          "statistic": 0.25543353157811194,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -1200,10 +1204,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -1213,36 +1217,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 3.3807205279638493,
-        "cpk": 3.332761210465475,
+        "cp": 3.135286955841074,
+        "cpk": 3.0771710011980034,
         "cpk_confidence_interval": {
-          "low": 3.1239373849229395,
-          "high": 3.5415850360080103
+          "low": 2.9618231421760797,
+          "high": 3.192518860219927
         },
-        "sigma_to_spec": 9.998283631396426,
+        "sigma_to_spec": 9.23151300359401,
         "sigma_to_spec_confidence_interval": {
-          "low": 9.371812154768818,
-          "high": 10.624755108024031
+          "low": 8.885469426528239,
+          "high": 9.577556580659781
         },
         "limiting_side": "lower"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1280,17 +1284,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'vpor_rise_v@vth-fall-max': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'vpor_rise_v@vth-fall-max': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'vpor_rise_v@vth-fall-max': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-vth-rise"
     },
     {
       "name": "vpor_fall_v@vth-fall-max",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -1305,16 +1308,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 2.4415408220000008,
-        "stddev": 0.012011202472191201,
-        "min": 2.399783,
-        "max": 2.479056,
-        "median": 2.4417415,
-        "skewness": -0.1818053840907601,
-        "excess_kurtosis": 0.05241435962218244,
+        "mean": 2.441014869999997,
+        "stddev": 0.012975920154220517,
+        "min": 2.401392,
+        "max": 2.483745,
+        "median": 2.4409255,
+        "skewness": 0.03370331311138999,
+        "excess_kurtosis": -0.11143958075123228,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.5511490173369744,
+          "statistic": 0.258070305156379,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -1326,10 +1329,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -1339,36 +1342,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 5.68913341453874,
-        "cpk": 5.2300946674941455,
+        "cp": 5.266164751415131,
+        "cpk": 4.854765025110353,
         "cpk_confidence_interval": {
-          "low": 4.9042985974331375,
-          "high": 5.555890737555154
+          "low": 4.674035618644662,
+          "high": 5.035494431576045
         },
-        "sigma_to_spec": 15.690284002482436,
+        "sigma_to_spec": 14.56429507533106,
         "sigma_to_spec_confidence_interval": {
-          "low": 14.712895792299413,
-          "high": 16.66767221266546
+          "low": 14.022106855933984,
+          "high": 15.106483294728136
         },
         "limiting_side": "upper"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1406,17 +1409,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'vpor_fall_v@vth-fall-max': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'vpor_fall_v@vth-fall-max': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'vpor_fall_v@vth-fall-max': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-vth-fall"
     },
     {
       "name": "v_hys_mv@vth-fall-max",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -1431,16 +1433,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 156.6149820000001,
-        "stddev": 0.8375390312898064,
-        "min": 153.849,
-        "max": 159.353,
-        "median": 156.63400000000001,
-        "skewness": -0.09845993468875254,
-        "excess_kurtosis": 0.19788612871037214,
+        "mean": 156.57543857142872,
+        "stddev": 0.8748719521204025,
+        "min": 153.672,
+        "max": 159.573,
+        "median": 156.5985,
+        "skewness": 0.01918863165661472,
+        "excess_kurtosis": -0.030885164249265795,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.29520576979395186,
+          "statistic": 0.28192216705641215,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -1452,10 +1454,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -1465,36 +1467,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 29.849355153633983,
-        "cpk": 22.53227606312798,
+        "cp": 28.575610338642367,
+        "cpk": 21.55570249806593,
         "cpk_confidence_interval": {
-          "low": 21.13403285443034,
-          "high": 23.93051927182562
+          "low": 20.75680663800297,
+          "high": 22.35459835812889
         },
-        "sigma_to_spec": 67.59682818938394,
+        "sigma_to_spec": 64.6671074941978,
         "sigma_to_spec_confidence_interval": {
-          "low": 63.40209856329102,
-          "high": 71.79155781547686
+          "low": 62.27041991400891,
+          "high": 67.06379507438666
         },
         "limiting_side": "lower"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1532,17 +1534,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'v_hys_mv@vth-fall-max': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'v_hys_mv@vth-fall-max': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'v_hys_mv@vth-fall-max': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-hysteresis"
     },
     {
       "name": "vpor_rise_v@hysteresis-min",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -1557,16 +1558,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 2.5949476220000003,
-        "stddev": 0.01217808345481263,
-        "min": 2.563835,
-        "max": 2.627464,
-        "median": 2.5949904999999998,
-        "skewness": -0.11586377167549586,
-        "excess_kurtosis": -0.3413090541765369,
+        "mean": 2.5959562771428546,
+        "stddev": 0.013290324154291317,
+        "min": 2.552886,
+        "max": 2.634732,
+        "median": 2.5963315,
+        "skewness": -0.10708353435505844,
+        "excess_kurtosis": -0.04591595992413389,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.6680160400820215,
+          "statistic": 0.3834263959355721,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -1578,10 +1579,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -1591,36 +1592,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 3.558304842804185,
-        "cpk": 3.420013295842057,
+        "cp": 3.260517413289832,
+        "cpk": 3.1590971918264397,
         "cpk_confidence_interval": {
-          "low": 3.2058281210847097,
-          "high": 3.6341984705994044
+          "low": 3.040747804641831,
+          "high": 3.2774465790110483
         },
-        "sigma_to_spec": 10.26003988752617,
+        "sigma_to_spec": 9.477291575479319,
         "sigma_to_spec_confidence_interval": {
-          "low": 9.617484363254128,
-          "high": 10.902595411798213
+          "low": 9.122243413925492,
+          "high": 9.832339737033145
         },
         "limiting_side": "lower"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1658,17 +1659,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'vpor_rise_v@hysteresis-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'vpor_rise_v@hysteresis-min': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'vpor_rise_v@hysteresis-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-vth-rise"
     },
     {
       "name": "vpor_fall_v@hysteresis-min",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -1683,16 +1683,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 2.442148024,
-        "stddev": 0.011443634116617588,
-        "min": 2.412749,
-        "max": 2.472498,
-        "median": 2.442177,
-        "skewness": -0.1153347708797139,
-        "excess_kurtosis": -0.3372545910963489,
+        "mean": 2.443101252857145,
+        "stddev": 0.012494494041429383,
+        "min": 2.402696,
+        "max": 2.479295,
+        "median": 2.4434445,
+        "skewness": -0.10541887136604242,
+        "excess_kurtosis": -0.04453281902377704,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.6533258691418453,
+          "statistic": 0.3698370774612363,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -1704,10 +1704,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -1717,36 +1717,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 5.971296586117231,
-        "cpk": 5.471804209678902,
+        "cp": 5.469075666990024,
+        "cpk": 4.98616287897517,
         "cpk_confidence_interval": {
-          "low": 5.131069869413826,
-          "high": 5.812538549943978
+          "low": 4.800586957540968,
+          "high": 5.171738800409372
         },
-        "sigma_to_spec": 16.41541262903671,
+        "sigma_to_spec": 14.95848863692551,
         "sigma_to_spec_confidence_interval": {
-          "low": 15.393209608241479,
-          "high": 17.437615649831933
+          "low": 14.401760872622905,
+          "high": 15.515216401228116
         },
         "limiting_side": "upper"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1784,17 +1784,16 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'vpor_fall_v@hysteresis-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'vpor_fall_v@hysteresis-min': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'vpor_fall_v@hysteresis-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-vth-fall"
     },
     {
       "name": "v_hys_mv@hysteresis-min",
       "unit": null,
-      "n": 500,
+      "n": 1400,
       "errored": 0,
       "failed_unmeasurable": 0,
       "censored": 0,
@@ -1809,16 +1808,16 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 152.7995979999999,
-        "stddev": 0.7735338063038946,
-        "min": 150.628,
-        "max": 155.18,
-        "median": 152.8145,
-        "skewness": -0.08286185826394037,
-        "excess_kurtosis": -0.2462289627098997,
+        "mean": 152.85502428571436,
+        "stddev": 0.8323643817627989,
+        "min": 150.19,
+        "max": 155.437,
+        "median": 152.87650000000002,
+        "skewness": -0.09305787947056454,
+        "excess_kurtosis": -0.05332028903265673,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 0.5305352949608251,
+          "statistic": 0.3246936611459529,
           "critical_value": 0.787,
           "significance": 0.05,
           "verdict": "consistent"
@@ -1830,10 +1829,10 @@
           "estimate": 1.0,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.9926493899480915,
+            "low": 0.9973685544428947,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "normal": {
           "method": "normal-delta",
@@ -1843,36 +1842,36 @@
             "low": 1.0,
             "high": 1.0
           },
-          "n": 500
+          "n": 1400
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 32.3192080246049,
-        "cpk": 22.752549218366788,
+        "cp": 30.034922862814565,
+        "cpk": 21.16662103111495,
         "cpk_confidence_interval": {
-          "low": 21.340642870991612,
-          "high": 24.164455565741964
+          "low": 20.382138328146734,
+          "high": 21.951103734083166
         },
-        "sigma_to_spec": 68.25764765510036,
+        "sigma_to_spec": 63.49986309334485,
         "sigma_to_spec_confidence_interval": {
-          "low": 64.02192861297483,
-          "high": 72.4933666972259
+          "low": 61.1464149844402,
+          "high": 65.8533112022495
         },
         "limiting_side": "lower"
       },
       "sample_size": {
-        "n": 500,
-        "observed_ci_halfwidth": 0.0036753050259542563,
+        "n": 1400,
+        "observed_ci_halfwidth": 0.0013157227785526304,
         "target_ci_halfwidth": 0.05,
         "required_n": 36,
         "required_n_for_target": 1365,
-        "verdict": "insufficient",
+        "verdict": "sufficient",
         "method": "clopper-pearson-zero-failures",
         "variance_reduced": null
       },
       "negative_control": {
-        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal record used open_pdks c6d73a35. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable.",
+        "description": "Known-bad variant of por-threshold-mc (sim/por-threshold-mc-defect/, record 20261227-201827-19f87ee, seed_base 30261106). SNS leak and hysteresis shunt to VSS (Rdef xdut.sns 0 56Meg, Rhysdef xdut.snsb 0 560k). The nominal submitting host reported open_pdks f6eeac7d. The control submitting host reported open_pdks f6eeac7d. The fleet runner's model-library hash was unavailable for the nominal or control runs.",
         "n": 500,
         "errored": 0,
         "failed_unmeasurable": 0,
@@ -1910,10 +1909,9 @@
         "replicates": null,
         "effective_sample_size": null
       },
-      "status": "fail",
+      "status": "pass",
       "warnings": [
-        "measurement 'v_hys_mv@hysteresis-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.2649% at 95% confidence, N = 500\" is the honest statement, not \"100% yield\"",
-        "measurement 'v_hys_mv@hysteresis-min': the observed pass rate clears the 0.9973 target, but N = 500 is too small to *claim* it at 95% confidence (the lower bound is 0.992649); 1365 samples at this rate would support the claim"
+        "measurement 'v_hys_mv@hysteresis-min': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.7369% at 95% confidence, N = 1400\" is the honest statement, not \"100% yield\""
       ],
       "spec_row": "por-hysteresis"
     }

@@ -543,6 +543,11 @@ These are the *published* numbers `spec/target-spec.md` cites; the two-cell
 idealised-source figures above remain useful as the designer-level sanity
 check that motivated this cell's sizing.
 
+The trimmed figure just quoted divides out each group's own 25 °C gain, which
+the code-32 metal strap cannot do. It is a design estimate only; the spec row
+is now graded on the strap itself
+([DR-037](../spec/decision-records/DR-037-temp-trim-row-graded-on-shipped-strap.md)).
+
 **The honest reading**: the systematic budget is comfortable at both targets
 — DR-005's worry that curvature alone might eat the ±1.5 °C stretch does not
 materialise, at 0.26 °C. But both targets now reduce to the *same* question,
@@ -929,7 +934,7 @@ below the 3–5 µs sensor start and six below the 1–17 ms reset release.
 | --- | --- | --- | --- |
 | Systematic untrimmed error (cell) | −0.230 … +0.422 °C | −0.065 … +0.554 °C | **+0.19 °C**; 14 % → 18 % of ±3 °C |
 | Systematic untrimmed error (assembly, #13's published row) | −0.335 … +0.099 °C | −0.156 … +0.248 °C | **+0.19 °C**; 11 % → 8 % of ±3 °C |
-| After the 25 °C gain trim (derived) | −0.346 … +0.847 °C | −0.325 … +0.798 °C | −0.05 °C; 56 % → **53 %** of ±1.5 °C |
+| Ideal per-group 25 °C trim (estimate; not the row's figure, DR-037) | −0.346 … +0.847 °C | −0.325 … +0.798 °C | −0.05 °C; 56 % → **53 %** of ±1.5 °C |
 | Amplifier systematic offset `V(NA)−V(NB)` | −5.06 … +4.26 µV | −5.80 … +4.67 µV | +0.74 µV; still ~17× inside the ±100 µV check |
 | Supply sensitivity, per point | −0.089 … +0.034 °C | −0.093 … +0.037 °C | +4.5 %; 28 % of the ±0.33 °C bound |
 | Worst output headroom margin | +260.507 mV | +260.422 mV | −0.085 mV |
@@ -944,12 +949,15 @@ Two rows are worth reading twice:
   benign, consequence of the drawn resistors.** It is a *gain* shift —
   `K(25 °C)` moves by +0.07 % — and it appears identically on the cell and on
   the assembly, which is what an `R2/R1` ratio effect should do. It is
-  therefore in the class the ratified one-point 25 °C trim removes, which is
-  why the *trimmed* row moves the other way (56 % → 53 % of budget) even as
-  the untrimmed one grows. It is nowhere near binding either way: the mismatch
-  share DR-029 records dominates the untrimmed row by ~35× (±20 °C at 3σ
-  against 0.55 °C systematic) and the trimmed row by ~9× (±7.4 °C against
-  0.80 °C).
+  therefore in the class an ideal per-die one-point 25 °C trim would remove,
+  which is why the *ideal-trim estimate* moves the other way (56 % → 53 % of
+  budget) even as the untrimmed one grows. The wave-1 code-32 strap is fixed
+  and removes none of it: on the shipped part the shift appears in the trimmed
+  row too, whose error is the same strap error as the untrimmed row's
+  ([DR-037](../spec/decision-records/DR-037-temp-trim-row-graded-on-shipped-strap.md)).
+  It is nowhere near binding either way: the mismatch share DR-029 records
+  dominates the untrimmed row by ~35× (±20 °C at 3σ against 0.55 °C
+  systematic) and the ideal-trim case by ~9× (±7.4 °C against 0.80 °C).
 - **The +1.99 % reset release time is the one place the drawn interconnect
   genuinely bites.** It is the same +2.0 % the first one-point nominal
   run measured on this assembly (`tt_27c_3.30v`: 10.068 ms → 10.2704 ms, +2.01 %,
