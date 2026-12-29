@@ -95,10 +95,7 @@ ROW_BASIS: dict[str, dict] = {
         "experiments": ["temp-accuracy-vt", "temp-accuracy-mc"],
         "derivation": "sim/temp-accuracy-vt/analyze_derived.py",
     },
-    "temp-trim-strategy": {
-        "kind": MEASURED,
-        "experiments": ["temp-core-designer-check"],
-    },
+    "temp-trim-strategy": {"kind": "decision", "basis": "DR-005"},
     "temp-vt-transfer": {
         "kind": MEASURED,
         "experiments": ["temp-accuracy-vt", "temp-core-designer-check"],

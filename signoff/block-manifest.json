@@ -18,7 +18,7 @@
     ],
     "8": {
       "file": "signoff/evidence/characterization-report.json",
-      "content_hash": "sha256:14a33fbb7f01ba9a433441ca9baec16bcc3ddf8789fda5a1ba92d82593009e6f"
+      "content_hash": "sha256:7f6aa8fe1709311846502a42858d090901af6449df17347383f2b46fb3751773"
     },
     "1": {
       "file": "signoff/evidence/t1-item-1-design-sources.json",
@@ -30,11 +30,11 @@
     },
     "9": {
       "file": "signoff/evidence/t1-item-9-testbenches.json",
-      "content_hash": "sha256:9edf86eded6170eb1a0f55d14fd4f946fb39503d83e377fcd8f3f1d42154f1e1"
+      "content_hash": "sha256:f252faec165454a71610ab7a14eea6b9c8dbaaf5557c3c28bf548c8b8abe04bf"
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",
-      "content_hash": "sha256:dac3ff3b6d3b3b4490b9b0f735337a174e23ec8f44ba0f2b9021a8e72ba87843"
+      "content_hash": "sha256:2eae614ca127620077db014dc9466eae502d0e4aff1be14e00b081c657a3cf3a"
     },
     "7": {
       "file": "layout/reports/temp_por_top/pex.json",
@@ -168,10 +168,6 @@
       },
       {
         "id": "temp-supply-sensitivity"
-      },
-      {
-        "id": "temp-trim-strategy",
-        "gap": "no klt sim envelope: the row states a trim mechanism and its measured LSB and range but no pass/fail limit, and sim/temp-core-designer-check/'s rtrim_lsb_pct / rtrim_range_pct bounds are design-intent windows rather than a ratified target, so there is no limit for an envelope to grade -- tracked in #879"
       },
       {
         "id": "temp-vt-transfer"

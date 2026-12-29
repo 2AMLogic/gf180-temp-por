@@ -1525,14 +1525,15 @@ class GraderSelectionTest(unittest.TestCase):
         grader.assert_not_called()
         report.write_text.assert_not_called()
 
-    def test_main_refuses_missing_item5_gap_rows_before_grading_or_writing(self):
+    def test_main_refuses_missing_item5_rows_before_grading_or_writing(self):
         pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
         stub = self.stub(pinned)
         manifest = json.loads(check.MANIFEST.read_bytes())
         rows = manifest["spec_rows"]["5"]
-        gaps = sorted(row["id"] for row in rows if "gap" in row)
-        self.assertTrue(gaps)
-        manifest["spec_rows"]["5"] = [row for row in rows if "gap" not in row]
+        # A declared gap, dropped: the live manifest need not carry one.
+        rows[-1]["gap"] = "unmeasured"
+        missing = rows[-1]["id"]
+        manifest["spec_rows"]["5"] = rows[:-1]
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "block-manifest.json"
             path.write_text(json.dumps(manifest))
@@ -1546,7 +1547,7 @@ class GraderSelectionTest(unittest.TestCase):
                         regen_anchored_evidence=regen, run_grader=grader,
                     )
                     self.assertEqual(ret, 1)
-                    self.assertIn(f"missing row IDs: {', '.join(gaps)}", err)
+                    self.assertIn(f"missing row IDs: {missing}", err)
                     regen.assert_not_called()
                     grader.assert_not_called()
                     report.write_text.assert_not_called()
