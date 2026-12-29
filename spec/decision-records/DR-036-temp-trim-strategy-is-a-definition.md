@@ -51,5 +51,11 @@ changes, and the design-intent windows in `tb.json` are unchanged.
   establish for the shipped code-32 strap
   ([#910](https://github.com/2AMLogic/gf180-temp-por/issues/910)). Item 5
   therefore stays `unmet`.
+- Item 6 uses the recorded code-32 PTAT error with the published transfer
+  for both temperature windows. At the ±1.5 °C stretch, 81–94 of 500 draws
+  pass per binding point. The historical per-die calibration result remains
+  a model of a different trim operation. [Yield report](../../signoff/evidence/yield/temp-accuracy-mc.yield.json)
+- The cell-level post-layout bench drives separate schematic ladder replicas
+  in both legs. The extracted ladder's step and span remain unmeasured.
 - A later wave that wants the trim step or range guaranteed must ratify a
   limit in a new record.

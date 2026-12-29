@@ -537,7 +537,8 @@ def derive_temp_trim(measurements: dict[str, float]) -> dict[str, float]:
     each die's *own* 25 C reading stands in for the one-point calibration a
     real 25 C production trim would perform on that same die, so
     ``k25`` is per-sample, not the shared nominal constant
-    ``terr_untrim_c`` uses.
+    ``terr_untrim_c`` uses. This models selectable per-die trim. Wave-1
+    item 6 uses the logged fixed-gain PTAT error at mask code 32.
 
     Requires ``vptat25_v``, ``vptattgt_v`` and ``vtktgt_k`` in ``measurements``
     (the pre-trim 25 C reading, the binding-temperature reading, and the

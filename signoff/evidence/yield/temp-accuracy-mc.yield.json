@@ -152,7 +152,7 @@
       "spec_row": "temp-accuracy-untrimmed"
     },
     {
-      "name": "terr_trim_c@temp_lo_vdd_lo",
+      "name": "terr_code32_c@temp_lo_vdd_lo",
       "unit": null,
       "n": 500,
       "errored": 0,
@@ -169,63 +169,63 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": -0.0319761495286287,
-        "stddev": 1.5280442672863526,
-        "min": -4.870788146218566,
-        "max": 4.117436890030526,
-        "median": 0.2968640481467956,
-        "skewness": -0.079868900381743,
-        "excess_kurtosis": -0.4806270110934503,
+        "mean": 0.32467449146151456,
+        "stddev": 6.1893088153974425,
+        "min": -19.83244997,
+        "max": 18.502495324,
+        "median": 0.54191268008,
+        "skewness": -0.001097300254779412,
+        "excess_kurtosis": 0.014115954544508202,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 4.6167643878749205,
+          "statistic": 0.4566254568692231,
           "critical_value": 0.787,
           "significance": 0.05,
-          "verdict": "rejected"
+          "verdict": "consistent"
         }
       },
       "yield": {
         "empirical": {
           "method": "clopper-pearson",
-          "estimate": 0.642,
+          "estimate": 0.162,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.5982358844094091,
-            "high": 0.6840738479280815
+            "low": 0.13078274531378392,
+            "high": 0.19727633608572243
           },
           "n": 500
         },
         "normal": {
           "method": "normal-delta",
-          "estimate": 0.6736202762860832,
+          "estimate": 0.19123547515248285,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.6436362279765603,
-            "high": 0.7036043245956062
+            "low": 0.17961236868882272,
+            "high": 0.20285858161614298
           },
           "n": 500
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 0.3272156512114324,
-        "cpk": 0.3202402534839362,
+        "cp": 0.08078446477838137,
+        "cpk": 0.06329869476510697,
         "cpk_confidence_interval": {
-          "low": 0.284907502621687,
-          "high": 0.3555730043461854
+          "low": 0.03381853145308277,
+          "high": 0.09277885807713115
         },
-        "sigma_to_spec": 0.9607207604518087,
+        "sigma_to_spec": 0.1898960842953209,
         "sigma_to_spec_confidence_interval": {
-          "low": 0.8547225078650611,
-          "high": 1.0667190130385562
+          "low": 0.10145559435924831,
+          "high": 0.27833657423139346
         },
-        "limiting_side": "lower"
+        "limiting_side": "upper"
       },
       "sample_size": {
         "n": 500,
-        "observed_ci_halfwidth": 0.04291898175933617,
+        "observed_ci_halfwidth": 0.03324679538596925,
         "target_ci_halfwidth": 0.05,
-        "required_n": 354,
+        "required_n": 209,
         "required_n_for_target": null,
         "verdict": "sufficient",
         "method": "normal-approximation",
@@ -250,17 +250,17 @@
           },
           "normal": {
             "method": "normal-delta",
-            "estimate": 1.5570194525690934e-07,
+            "estimate": 0.000607111305696926,
             "confidence": 0.95,
             "confidence_interval": {
-              "low": 0.0,
-              "high": 4.271603919072524e-07
+              "low": 0.00017620911305550504,
+              "high": 0.001038013498338347
             },
             "n": 500
           },
           "variance_reduced": null
         },
-        "nominal_empirical_estimate": 0.642,
+        "nominal_empirical_estimate": 0.162,
         "degradation_detected": true,
         "verdict": "detected"
       },
@@ -272,8 +272,7 @@
       },
       "status": "fail",
       "warnings": [
-        "measurement 'terr_trim_c@temp_lo_vdd_lo': the sample set is not consistent with a normal distribution (Anderson-Darling A2* = 4.6168 > 0.787); treat the parametric yield estimate and Cpk as indicative only and prefer the empirical estimate",
-        "measurement 'terr_trim_c@temp_lo_vdd_lo': the observed pass rate (0.642000) is at or below the 0.9973 target, so no sample count can support the claim -- this is the design falling short, not the campaign"
+        "measurement 'terr_code32_c@temp_lo_vdd_lo': the observed pass rate (0.162000) is at or below the 0.9973 target, so no sample count can support the claim -- this is the design falling short, not the campaign"
       ],
       "spec_row": "temp-accuracy-trimmed"
     },
@@ -403,7 +402,7 @@
       "spec_row": "temp-accuracy-untrimmed"
     },
     {
-      "name": "terr_trim_c@temp_lo_vdd_hi",
+      "name": "terr_code32_c@temp_lo_vdd_hi",
       "unit": null,
       "n": 500,
       "errored": 0,
@@ -420,63 +419,63 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": -0.13180903501988817,
-        "stddev": 1.4912551129117693,
-        "min": -4.061827375125326,
-        "max": 4.302225349199923,
-        "median": -0.3345196269536443,
-        "skewness": 0.022150709174397248,
-        "excess_kurtosis": -0.6269650337635073,
+        "mean": -0.15019893873954027,
+        "stddev": 6.078893829330131,
+        "min": -17.03968064,
+        "max": 20.749394805,
+        "median": -0.0046819809165,
+        "skewness": 0.11745089859597894,
+        "excess_kurtosis": -0.046743769444475,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 3.6969739009575586,
+          "statistic": 0.2662730417575429,
           "critical_value": 0.787,
           "significance": 0.05,
-          "verdict": "rejected"
+          "verdict": "consistent"
         }
       },
       "yield": {
         "empirical": {
           "method": "clopper-pearson",
-          "estimate": 0.658,
+          "estimate": 0.186,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.6145792138319854,
-            "high": 0.6995394737059466
+            "low": 0.15283509175767734,
+            "high": 0.22292818241098272
           },
           "n": 500
         },
         "normal": {
           "method": "normal-delta",
-          "estimate": 0.6836311872804903,
+          "estimate": 0.19484419917117235,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.6536362470887169,
-            "high": 0.7136261274722637
+            "low": 0.1830108216003553,
+            "high": 0.2066775767419894
           },
           "n": 500
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 0.3352880373524545,
-        "cpk": 0.30582537558102835,
+        "cp": 0.08225180666711825,
+        "cpk": 0.07401571728657758,
         "cpk_confidence_interval": {
-          "low": 0.27098766683611486,
-          "high": 0.34066308432594183
+          "low": 0.04443963818739689,
+          "high": 0.10359179638575826
         },
-        "sigma_to_spec": 0.9174761267430851,
+        "sigma_to_spec": 0.22204715185973273,
         "sigma_to_spec_confidence_interval": {
-          "low": 0.8129630005083446,
-          "high": 1.0219892529778254
+          "low": 0.1333189145621907,
+          "high": 0.31077538915727476
         },
         "limiting_side": "lower"
       },
       "sample_size": {
         "n": 500,
-        "observed_ci_halfwidth": 0.04248012993698058,
+        "observed_ci_halfwidth": 0.03504654532665269,
         "target_ci_halfwidth": 0.05,
-        "required_n": 346,
+        "required_n": 233,
         "required_n_for_target": null,
         "verdict": "sufficient",
         "method": "normal-approximation",
@@ -501,17 +500,17 @@
           },
           "normal": {
             "method": "normal-delta",
-            "estimate": 3.420237763186835e-07,
+            "estimate": 0.00077195745215954,
             "confidence": 0.95,
             "confidence_interval": {
-              "low": 0.0,
-              "high": 9.060902067490636e-07
+              "low": 0.0002488847306814291,
+              "high": 0.001295030173637651
             },
             "n": 500
           },
           "variance_reduced": null
         },
-        "nominal_empirical_estimate": 0.658,
+        "nominal_empirical_estimate": 0.186,
         "degradation_detected": true,
         "verdict": "detected"
       },
@@ -523,8 +522,7 @@
       },
       "status": "fail",
       "warnings": [
-        "measurement 'terr_trim_c@temp_lo_vdd_hi': the sample set is not consistent with a normal distribution (Anderson-Darling A2* = 3.6970 > 0.787); treat the parametric yield estimate and Cpk as indicative only and prefer the empirical estimate",
-        "measurement 'terr_trim_c@temp_lo_vdd_hi': the observed pass rate (0.658000) is at or below the 0.9973 target, so no sample count can support the claim -- this is the design falling short, not the campaign"
+        "measurement 'terr_code32_c@temp_lo_vdd_hi': the observed pass rate (0.186000) is at or below the 0.9973 target, so no sample count can support the claim -- this is the design falling short, not the campaign"
       ],
       "spec_row": "temp-accuracy-trimmed"
     },
@@ -654,7 +652,7 @@
       "spec_row": "temp-accuracy-untrimmed"
     },
     {
-      "name": "terr_trim_c@temp_hi_vdd_lo",
+      "name": "terr_code32_c@temp_hi_vdd_lo",
       "unit": null,
       "n": 500,
       "errored": 0,
@@ -671,63 +669,63 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 0.30868247024520656,
-        "stddev": 2.4626580809589473,
-        "min": -6.4114494915983355,
-        "max": 7.56552578759825,
-        "median": 0.6792690113305351,
-        "skewness": 0.005962418598350968,
-        "excess_kurtosis": -0.6166322484451823,
+        "mean": 0.20088309738701327,
+        "stddev": 6.477708182976859,
+        "min": -20.40926447,
+        "max": 20.824481354,
+        "median": 0.205486133865,
+        "skewness": 0.04798980281897779,
+        "excess_kurtosis": 0.05750496416642514,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 3.9011231341198314,
+          "statistic": 0.16028802250593194,
           "critical_value": 0.787,
           "significance": 0.05,
-          "verdict": "rejected"
+          "verdict": "consistent"
         }
       },
       "yield": {
         "empirical": {
           "method": "clopper-pearson",
-          "estimate": 0.372,
+          "estimate": 0.184,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.3295002563949765,
-            "high": 0.4160229977417732
+            "low": 0.15098874458072742,
+            "high": 0.22079907056466103
           },
           "n": 500
         },
         "normal": {
           "method": "normal-delta",
-          "estimate": 0.45437997687058607,
+          "estimate": 0.18303637443337306,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.429479560670003,
-            "high": 0.47928039307116915
+            "low": 0.17189299781638806,
+            "high": 0.19417975105035806
           },
           "n": 500
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 0.20303265153451688,
-        "cpk": 0.16125090459044428,
+        "cp": 0.07718779325595103,
+        "cpk": 0.06685064459613511,
         "cpk_confidence_interval": {
-          "low": 0.13036817902345027,
-          "high": 0.19213363015743828
+          "low": 0.037340317041736834,
+          "high": 0.0963609721505334
         },
-        "sigma_to_spec": 0.48375271377133283,
+        "sigma_to_spec": 0.20055193378840536,
         "sigma_to_spec_confidence_interval": {
-          "low": 0.3911045370703508,
-          "high": 0.5764008904723148
+          "low": 0.1120209511252105,
+          "high": 0.28908291645160017
         },
         "limiting_side": "upper"
       },
       "sample_size": {
         "n": 500,
-        "observed_ci_halfwidth": 0.04326137067339836,
+        "observed_ci_halfwidth": 0.034905162991966804,
         "target_ci_halfwidth": 0.05,
-        "required_n": 359,
+        "required_n": 231,
         "required_n_for_target": null,
         "verdict": "sufficient",
         "method": "normal-approximation",
@@ -742,27 +740,27 @@
         "yield": {
           "empirical": {
             "method": "clopper-pearson",
-            "estimate": 0.0,
+            "estimate": 0.024,
             "confidence": 0.95,
             "confidence_interval": {
-              "low": 0.0,
-              "high": 0.007350610051908457
+              "low": 0.012461239059556404,
+              "high": 0.041547618799684216
             },
             "n": 500
           },
           "normal": {
             "method": "normal-delta",
-            "estimate": 4.354045879395585e-08,
+            "estimate": 0.024600318136265988,
             "confidence": 0.95,
             "confidence_interval": {
-              "low": 0.0,
-              "high": 1.2610997200328473e-07
+              "low": 0.01825193294773735,
+              "high": 0.030948703324794626
             },
             "n": 500
           },
           "variance_reduced": null
         },
-        "nominal_empirical_estimate": 0.372,
+        "nominal_empirical_estimate": 0.184,
         "degradation_detected": true,
         "verdict": "detected"
       },
@@ -774,8 +772,7 @@
       },
       "status": "fail",
       "warnings": [
-        "measurement 'terr_trim_c@temp_hi_vdd_lo': the sample set is not consistent with a normal distribution (Anderson-Darling A2* = 3.9011 > 0.787); treat the parametric yield estimate and Cpk as indicative only and prefer the empirical estimate",
-        "measurement 'terr_trim_c@temp_hi_vdd_lo': the observed pass rate (0.372000) is at or below the 0.9973 target, so no sample count can support the claim -- this is the design falling short, not the campaign"
+        "measurement 'terr_code32_c@temp_hi_vdd_lo': the observed pass rate (0.184000) is at or below the 0.9973 target, so no sample count can support the claim -- this is the design falling short, not the campaign"
       ],
       "spec_row": "temp-accuracy-trimmed"
     },
@@ -905,7 +902,7 @@
       "spec_row": "temp-accuracy-untrimmed"
     },
     {
-      "name": "terr_trim_c@temp_hi_vdd_hi",
+      "name": "terr_code32_c@temp_hi_vdd_hi",
       "unit": null,
       "n": 500,
       "errored": 0,
@@ -922,63 +919,63 @@
       ],
       "distribution": {
         "model": "normal",
-        "mean": 0.2950982292786905,
-        "stddev": 2.347698717426917,
-        "min": -6.4440936423088315,
-        "max": 6.184597962655988,
-        "median": 0.5752312402017477,
-        "skewness": 0.08780576555921693,
-        "excess_kurtosis": -0.6704991357995547,
+        "mean": 0.19195186328310004,
+        "stddev": 6.171764523199661,
+        "min": -15.95197537,
+        "max": 19.650767552,
+        "median": 0.578388390035,
+        "skewness": -0.0711788174197512,
+        "excess_kurtosis": -0.15892500899807604,
         "normality": {
           "test": "anderson-darling",
-          "statistic": 3.3550221778193468,
+          "statistic": 0.7235512366682396,
           "critical_value": 0.787,
           "significance": 0.05,
-          "verdict": "rejected"
+          "verdict": "consistent"
         }
       },
       "yield": {
         "empirical": {
           "method": "clopper-pearson",
-          "estimate": 0.44,
+          "estimate": 0.188,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.395957411203802,
-            "high": 0.48475606103093327
+            "low": 0.15468292446563425,
+            "high": 0.22505582635762406
           },
           "n": 500
         },
         "normal": {
           "method": "normal-delta",
-          "estimate": 0.47385481809036467,
+          "estimate": 0.1919363513286082,
           "confidence": 0.95,
           "confidence_interval": {
-            "low": 0.44820997962683573,
-            "high": 0.4994996565538936
+            "low": 0.18027239666185185,
+            "high": 0.20360030599536455
           },
           "n": 500
         },
         "variance_reduced": null
       },
       "capability": {
-        "cp": 0.2129745168272704,
-        "cpk": 0.17107558162912895,
+        "cp": 0.08101410838351013,
+        "cpk": 0.07064690234588761,
         "cpk_confidence_interval": {
-          "low": 0.1399900506215067,
-          "high": 0.20216111263675118
+          "low": 0.04110255262371856,
+          "high": 0.10019125206805665
         },
-        "sigma_to_spec": 0.5132267448873868,
+        "sigma_to_spec": 0.21194070703766282,
         "sigma_to_spec_confidence_interval": {
-          "low": 0.41997015186452014,
-          "high": 0.6064833379102536
+          "low": 0.12330765787115569,
+          "high": 0.30057375620416993
         },
         "limiting_side": "upper"
       },
       "sample_size": {
         "n": 500,
-        "observed_ci_halfwidth": 0.04439932491356563,
+        "observed_ci_halfwidth": 0.0351864509459949,
         "target_ci_halfwidth": 0.05,
-        "required_n": 379,
+        "required_n": 235,
         "required_n_for_target": null,
         "verdict": "sufficient",
         "method": "normal-approximation",
@@ -993,27 +990,27 @@
         "yield": {
           "empirical": {
             "method": "clopper-pearson",
-            "estimate": 0.0,
+            "estimate": 0.022,
             "confidence": 0.95,
             "confidence_interval": {
-              "low": 0.0,
-              "high": 0.007350610051908457
+              "low": 0.011032276361257996,
+              "high": 0.03902255084480727
             },
             "n": 500
           },
           "normal": {
             "method": "normal-delta",
-            "estimate": 3.076076215968726e-08,
+            "estimate": 0.02278193992344265,
             "confidence": 0.95,
             "confidence_interval": {
-              "low": 0.0,
-              "high": 9.038000173672494e-08
+              "low": 0.016681609131521766,
+              "high": 0.028882270715363534
             },
             "n": 500
           },
           "variance_reduced": null
         },
-        "nominal_empirical_estimate": 0.44,
+        "nominal_empirical_estimate": 0.188,
         "degradation_detected": true,
         "verdict": "detected"
       },
@@ -1025,8 +1022,7 @@
       },
       "status": "fail",
       "warnings": [
-        "measurement 'terr_trim_c@temp_hi_vdd_hi': the sample set is not consistent with a normal distribution (Anderson-Darling A2* = 3.3550 > 0.787); treat the parametric yield estimate and Cpk as indicative only and prefer the empirical estimate",
-        "measurement 'terr_trim_c@temp_hi_vdd_hi': the observed pass rate (0.440000) is at or below the 0.9973 target, so no sample count can support the claim -- this is the design falling short, not the campaign"
+        "measurement 'terr_code32_c@temp_hi_vdd_hi': the observed pass rate (0.188000) is at or below the 0.9973 target, so no sample count can support the claim -- this is the design falling short, not the campaign"
       ],
       "spec_row": "temp-accuracy-trimmed"
     }

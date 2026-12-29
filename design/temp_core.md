@@ -511,10 +511,10 @@ fit into, rather than an unknown one.
 Measured at the four binding points these rows name, N = 500 local-mismatch
 samples each (`sim/temp-accuracy-mc/`, record `20260802-082345-989ce7a`):
 
-| Spec row | Target | Budget left for mismatch | Mismatch **measured** | Verdict |
+| Spec row | Target | Budget left for mismatch | Monte Carlo result | Verdict (limiting endpoint / limit) |
 | --- | --- | --- | --- | --- |
-| [`temp-accuracy-untrimmed`](../spec/target-spec.md#temp-accuracy-untrimmed) | ±3 °C **[3σ]** | ±2.58 °C, i.e. `Vos(3σ) < 0.46 mV` | σ = 6.08–6.48 °C ⇒ **−19.23…+19.63 °C at 3σ**; `Vos(3σ)` = **3.07 mV** | **not met, 6.5×** |
-| [`temp-accuracy-trimmed`](../spec/target-spec.md#temp-accuracy-trimmed) | ±1.5 °C **[3σ]** | ±0.89 °C, i.e. `Vos(3σ) < 0.48 mV` | σ = 1.49–2.46 °C ⇒ **−7.08…+7.70 °C at 3σ** | **not met, 4.9×** |
+| [`temp-accuracy-untrimmed`](../spec/target-spec.md#temp-accuracy-untrimmed) | ±3 °C **[3σ]** | ±2.58 °C, i.e. `Vos(3σ) < 0.46 mV` | σ = 6.08–6.48 °C ⇒ **−19.23…+19.63 °C at 3σ**; `Vos(3σ)` = **3.07 mV** | **not met, 6.54×** |
+| [`temp-accuracy-trimmed`](../spec/target-spec.md#temp-accuracy-trimmed) | ±1.5 °C **[3σ]** | ±0.89 °C, i.e. `Vos(3σ) < 0.48 mV` | Per-die trim model: σ = 1.49–2.46 °C ⇒ **−7.08…+7.70 °C at 3σ**. Wave-1 code 32: **−19.23…+19.63 °C** | **not met, 5.13× modeled and 13.09× at code 32** |
 
 Per-device attribution of the untrimmed σ
 ([`…-breakdown.md`](../sim/temp-accuracy-mc/records/20260802-082345-989ce7a-breakdown.md);
@@ -538,7 +538,7 @@ records both rows as measured misses with their targets intact, under
 
 **#13's assembled-path numbers (`sim/temp-accuracy-vt/`, `bias_core`-driven
 `IBIAS`) land in the same neighbourhood**: untrimmed **−0.335…+0.099 °C**
-(11 % of budget), trimmed curvature+quantisation **−0.346…+0.847 °C** (56 %).
+(11 % of budget), per-group trim model including quantisation **−0.346…+0.847 °C** (56 %).
 These are the *published* numbers `spec/target-spec.md` cites; the two-cell
 idealised-source figures above remain useful as the designer-level sanity
 check that motivated this cell's sizing.
@@ -572,10 +572,12 @@ This cell is deliberately built so that (b) is a resistor-length change and
   quantisation term is nowhere near the binding one, so it is a refinement,
   not a fix.
 - **(c) chop or auto-zero.** DR-005's "revisit if exactly this evidence
-  appears" condition is met. It removes the dominant untrimmed term. It does
-  **not** on its own close either row: the gain term survives it (216–244 %
-  of the untrimmed window), and on the trimmed row the ½-LSB quantisation plus
-  0.68–1.11 °C of unexplained curvature still leave ≈3.6 °C at 3σ.
+  appears" condition is met. Removing the dominant untrimmed term still
+  leaves the gain term (216–244 % of the untrimmed window). In the per-die
+  trim model, the ≈3.6 °C zero-offset estimate assumes the fitted residual
+  persists and has zero covariance with the signed half-step. Their separate
+  standard deviations leave the actual zero-offset spread undetermined.
+  [DR-029, finding 3](../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md#context)
 - **(d) new, and not on the original list: fix the gain term.** The
   `XMP1`/`XMP2`/`XMP3` mirror's V_th mismatch — not the `R2/R1` ratio, whose
   same-flavour poly matches far better than 1 % at these areas — is the likely

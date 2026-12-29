@@ -30,10 +30,16 @@ points those rows name (−40 °C and +125 °C at 2.97 V and 3.63 V), N = 500
 local-mismatch samples each, process held at the row's own deterministic
 corner — `sim/temp-accuracy-mc/records/20260802-082345-989ce7a.md`:
 
-| Row | Ratified | Measured mean ± 3σ | Empirical yield | Over budget by |
+| Row | Ratified | Mean ± 3σ | Empirical yield | 3σ half-width / limit |
 |---|---|---|---|---|
 | [`temp-accuracy-untrimmed`](../target-spec.md#temp-accuracy-untrimmed) | ±3 °C **[3σ]** | −19.23 … +19.63 °C (worst point, `tt`/125 °C/2.97 V) | 33.4–40.4 % | **6.5×** |
-| [`temp-accuracy-trimmed`](../target-spec.md#temp-accuracy-trimmed) | ±1.5 °C **[3σ]** (stretch) | −7.08 … +7.70 °C (same point) | 37.2–65.8 % | **4.9×** |
+| [`temp-accuracy-trimmed`](../target-spec.md#temp-accuracy-trimmed) | ±1.5 °C **[3σ]** (stretch) | −7.08 … +7.70 °C (per-die gain model, same point) | 37.2–65.8 % | **4.9×** |
+
+The original ratios above use the half-width alone. Including the mean, the
+limiting endpoints are 19.634/3 = 6.54× and 7.69666/1.5 = 5.13×. The second
+row assumes a separate 25 °C gain for every die. At the wave-1 code-32
+strap, the same PTAT readings yield 16.2–18.8 % inside ±1.5 °C and a
+limiting endpoint of +19.63 °C (13.09×). [Item 6 yield report](../../signoff/evidence/yield/temp-accuracy-mc.yield.json)
 
 This is not a surprise so much as a confirmation. `design/temp_core.md`'s own
 error budget already reduced both rows to a single question — "both targets
@@ -64,12 +70,13 @@ Three consequences of that table matter for the decision:
    measures at **−1.32/−1.34 °C/mV cold** and **+1.94/+2.02 °C/mV hot** —
    confirming `design/temp_core.md`'s published +1.21 / ±1.87 °C/mV on 500
    dice per point.
-3. **A perfect amplifier would still not close the trimmed stretch.** With the
-   `V_os` share removed, the ½-LSB trim quantisation (±0.48 °C at 125 °C) and
-   a further 0.68–1.11 °C of curvature the linear attribution does not explain
-   (most plausibly the `XMP1`/`XMP2`/`XMP3` mirror's own temperature-dependent
-   V_th mismatch, which does not cancel across a 25 °C-referenced trim) leave
-   ≈1.2 °C of σ, i.e. ≈3.6 °C at 3σ against a ±1.5 °C target.
+3. **Zero-offset spread is an estimate.** At +125 °C/3.63 V the
+   regression leaves a residual σ of 1.1121 °C and the signed half-step
+   has σ = 0.4824 °C. Their root-sum-square gives ≈1.21 °C (≈3.6 °C at
+   3σ) if removing offset and drift preserves the residual and the two
+   terms have zero covariance. The model chooses the step sign from the
+   curvature. Establishing the actual zero-offset spread needs a paired
+   calculation or a new measurement.
 
 ## Decision
 
@@ -108,7 +115,7 @@ sensitivities attached.
   ±7.7 °C trimmed).** Rejected outright. CLAUDE.md forbids relaxing a
   ratified spec to make results pass, and a ±19 °C temperature sensor is not
   the product this block exists to be — §2's whole purpose was to stop the
-  ±3 °C figure quietly changing meaning by 2×; changing it by 6.5× instead is
+  ±3 °C figure quietly changing meaning by 2×; widening it to the observed +19.63 °C endpoint is
   the same failure with a bigger number.
 - **Re-define [3σ] to exclude local mismatch.** Rejected for the same reason,
   more directly: amendment A5 exists precisely to prevent this reading, and
@@ -130,9 +137,8 @@ sensitivities attached.
     [`area`](../target-spec.md#area) on its own.
   - **Chop or auto-zero the amplifier.** DR-005 rejected chopping for wave 1
     on Iq and complexity grounds and said explicitly to revisit it "if exactly
-    this evidence appears". It has. Note finding (3) above: this closes the
-    untrimmed row's dominant term but does **not** by itself close the
-    trimmed stretch.
+    this evidence appears". It has. It addresses the dominant untrimmed
+    term. Finding (3) leaves the resulting trimmed spread to verify.
   - **Fix the gain term regardless.** At 216–244 % of the untrimmed budget the
     `XMP1`/`XMP2`/`XMP3` mirror + `XR1`/`XR2*` ratio needs its own attention
     (longer mirror devices and/or degeneration; common-centroid resistor

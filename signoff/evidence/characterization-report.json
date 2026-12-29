@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "generic",
   "status": "pass",
-  "summary": "The pinned spec/target-spec.md aggregates characterization across 29 anchored rows for gf180-temp-por. The 14 measured or derived rows report schematic simulation or analysis results with their supporting records and conditions. The other rows document operating conditions, design decisions, the pinout check, analytical bounds, layout area, and the minimum downstream digital supply voltage, which is still TBD. The temp-trim-strategy decision cites the schematic ladder sweep for its observed 32 to 33 step and end-to-end span. Item 5 grades neither quantity. The temp-accuracy-trimmed corner result is a model result with an open item 5 gap (#910). DR-029 records both temperature accuracy misses. Monte Carlo mean +/- 3 sigma spans -19.23..+19.63 C against the +/-3 C untrimmed target and -7.08..+7.70 C against the +/-1.5 C trimmed target. Both targets stand. Measured layout area exceeds the planning bound. Rows tagged 'pending #1' await operator disposition. Item 8 attests to the presence and currency of this characterization record.",
+  "summary": "The pinned spec/target-spec.md aggregates characterization across 29 anchored rows for gf180-temp-por. The 14 measured or derived rows report schematic simulation or analysis results with their supporting records and conditions. The other rows document operating conditions, design decisions, the pinout check, analytical bounds, layout area, and the minimum downstream digital supply voltage, which is still TBD. The temp-trim-strategy decision cites the schematic ladder sweep for its observed 32 to 33 step and end-to-end span. Item 5 grades neither quantity. The temp-accuracy-trimmed corner result is a model result with an open item 5 gap (#910). DR-029 records both temperature accuracy misses. At the code-32 strap, the worst schematic Monte Carlo mean +/- 3 sigma interval is -19.23..+19.63 C. Item 6 grades these PTAT errors against both temperature windows. Empirical yield is 33.4-40.4% within +/-3 C and 16.2-18.8% within +/-1.5 C. The -7.08..+7.70 C interval in DR-029 is a per-die trim model. Measured layout area exceeds the planning bound. Rows tagged 'pending #1' await operator disposition. Item 8 attests to the presence and currency of this characterization record.",
   "source": "spec/target-spec.md",
   "provenance": {
     "klt_version": null,
@@ -10,7 +10,7 @@
     "pdk": null,
     "deck": null,
     "input": {
-      "content_hash": "sha256:c14872ee90a645fdb114fbd291f2e92e82df4c7d4ddd6d0c27ff67361af0c9a5"
+      "content_hash": "sha256:ad0fd7365896fa1e2f6b6729c1fc32401a6d28c85b8c994c4e2570b9b0a275da"
     }
   }
 }

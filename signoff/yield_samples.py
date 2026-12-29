@@ -11,7 +11,7 @@ T1 item 6 asks for a `klt yield` report per statistical row. Each campaign
 exists as an append-only record (``sim/<experiment>/records/<record-id>.md``)
 with raw ngspice logs, one per binding point x sample, so nothing is
 re-simulated here: this reads those logs through the harness's own parser,
-re-applies the harness's own derive hook for the trimmed temperature error,
+uses the recorded fixed-code PTAT error for both temperature limits,
 and writes one sample-set document per campaign in the shape `klt yield`
 consumes (`{"measurements": [{"name", samples, limits}]}`).
 
@@ -22,10 +22,11 @@ for byte. A record minted under DR-030 keeps them in the artifact store and
 cites a manifest (``manifests/artifacts/<experiment>-<record-id>.manifest.json``):
 the document is built from manifest-verified bytes on a fleet worker (a run's
 own staging tree serves, so the producing host fetches nothing), and `--check`
-verifies the committed document against the record instead -- every
-measurement's n, mean, sigma, three-sigma bounds and empirical yield at the
-record's printed precision, its draw counts against the manifest's log list,
-and the provenance against the record -- so CI needs no broker. The document
+verifies the source measurements against the record -- n, mean, sigma,
+three-sigma bounds and empirical yield at the original limits and printed
+precision, draw counts against the manifest's log list, and provenance
+against the record. The additional code-32 row reuses those verified draws
+with the stretch limits. CI needs no broker. The document
 must also be, byte for byte, what the builder writes for those samples. Each POR draw
 must also satisfy hysteresis = rise - fall, which ties its three samples to one
 index. The seed and
@@ -84,10 +85,9 @@ TARGET_YIELD = 0.9973
 CAMPAIGNS = {
     "temp-accuracy-mc": {
         "record_id": "20260802-082345-989ce7a",
-        # measurement in the logs / derived by the harness -> spec row id
+        # Direct measurements. The wave-1 strap also faces the tighter trim limit.
         "rows": {
             "terr_untrim_c": "temp-accuracy-untrimmed",
-            "terr_trim_c": "temp-accuracy-trimmed",
         },
     },
     "por-threshold-mc": {
@@ -389,7 +389,10 @@ def _read_control_run(experiment: str, repo_root: Path) -> CampaignRun:
     points = run.tb.mc["binding_points"]
     if points != nominal.mc["binding_points"]:
         raise ValueError(f"{slug}: binding points differ from {experiment}")
-    if any(run.tb.checks[name] != nominal.checks[name] for name in campaign["rows"]):
+    limit_checks = set(campaign["rows"])
+    if experiment == "temp-accuracy-mc":
+        limit_checks.add("terr_trim_c")
+    if any(run.tb.checks[name] != nominal.checks[name] for name in limit_checks):
         raise ValueError(f"{slug}: row limits differ from {experiment}")
     _, _, nominal_grid = _record_grid(nominal, nominal_record)
     if {p.seed for p in nominal_grid}.intersection(p.seed for p in _record_grid(run.tb, record)[2]):
@@ -425,24 +428,31 @@ def _read_control_run(experiment: str, repo_root: Path) -> CampaignRun:
     return run
 
 
-def _control_measurements(run: CampaignRun, values: dict[str, list[float]]) -> list[dict]:
-    rows = CAMPAIGNS[run.provenance["for"]]["rows"]
+def _campaign_measurements(run: CampaignRun, values: dict[str, list[float]], experiment: str) -> list[dict]:
+    """Use the same recorded measurements and spec limits for both campaigns."""
     measurements = []
     for bp in run.tb.mc["binding_points"]:
         label = bp["label"]
-        for name, row in rows.items():
+        for name, row in CAMPAIGNS[experiment]["rows"].items():
             key = f"{name}@{label}"
             if key not in values or key not in run.result_rows:
-                raise ValueError(f"{key}: missing measurement in control samples or record")
+                raise ValueError(f"{key}: missing measurement in samples or record")
             limits = _limits(run.tb.checks[name])
-            measurements.append({
-                "name": key,
-                "spec_row": row,
-                "samples": values[key],
-                **_draw_counts(run, key, label, values[key], limits),
-                "limits": limits,
-                "source_corners": [_corner(bp)],
-            })
+            measurement = {"name": key, "spec_row": row, "samples": values[key]}
+            if run.stored:
+                measurement.update(_draw_counts(run, key, label, values[key], limits))
+            measurement.update(limits=limits, source_corners=[_corner(bp)])
+            measurements.append(measurement)
+            if name == "terr_untrim_c":
+                # The archived DUT straps code 32. Its PTAT / K0 - T reading
+                # serves both limits. terr_trim_c supplies only the stretch
+                # limits: its per-die gain and signed half-step are model terms.
+                measurements.append({
+                    **measurement,
+                    "name": f"terr_code32_c@{label}",
+                    "spec_row": "temp-accuracy-trimmed",
+                    "limits": _limits(run.tb.checks["terr_trim_c"]),
+                })
     return measurements
 
 
@@ -452,7 +462,7 @@ def build_control_set(experiment: str, *, corners_dir: Path | None = None,
     run = _read_control_run(experiment, repo_root)
     loaded = _verified_samples(run, repo_root, corners_dir=corners_dir)
     values = by_measurement(loaded, CAMPAIGNS[experiment]["rows"])
-    return {"provenance": run.provenance, "measurements": _control_measurements(run, values)}
+    return {"provenance": run.provenance, "measurements": _campaign_measurements(run, values, experiment)}
 
 
 def load_control_set(experiment: str, *, repo_root: Path = REPO_ROOT) -> dict:
@@ -463,7 +473,7 @@ def load_control_set(experiment: str, *, repo_root: Path = REPO_ROOT) -> dict:
     run = _read_control_run(experiment, repo_root)
     _check_provenance(doc["provenance"], run.provenance, path.name)
     values = {m["name"]: m["samples"] for m in doc["measurements"]}
-    measurements = _control_measurements(run, values)
+    measurements = _campaign_measurements(run, values, experiment)
     if doc["measurements"] != measurements:
         raise ValueError(f"{path.name}: measurement rows or draw counts differ from the recorded campaign")
     _check_pairing(run, experiment, values)
@@ -490,20 +500,9 @@ def _negative_control(control: dict, measurement: dict, experiment: str) -> dict
 
 def _nominal_measurements(run: CampaignRun, values: dict[str, list[float]], control_set: dict, experiment: str) -> list[dict]:
     control = {m["name"]: m for m in control_set["measurements"]}
-    measurements = []
-    for bp in run.tb.mc["binding_points"]:
-        for name, row in CAMPAIGNS[experiment]["rows"].items():
-            key = f"{name}@{bp['label']}"
-            limits = _limits(run.tb.checks[name])
-            measurement = {"name": key, "spec_row": row, "samples": values[key]}
-            if run.stored:
-                measurement.update(_draw_counts(run, key, bp["label"], values[key], limits))
-            measurement.update(
-                limits=limits,
-                source_corners=[_corner(bp)],
-                negative_control=_negative_control(control_set, control[key], experiment),
-            )
-            measurements.append(measurement)
+    measurements = _campaign_measurements(run, values, experiment)
+    for measurement in measurements:
+        measurement["negative_control"] = _negative_control(control_set, control[measurement["name"]], experiment)
     return measurements
 
 

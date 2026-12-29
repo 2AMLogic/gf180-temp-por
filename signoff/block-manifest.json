@@ -18,7 +18,7 @@
     ],
     "8": {
       "file": "signoff/evidence/characterization-report.json",
-      "content_hash": "sha256:c14872ee90a645fdb114fbd291f2e92e82df4c7d4ddd6d0c27ff67361af0c9a5"
+      "content_hash": "sha256:ad0fd7365896fa1e2f6b6729c1fc32401a6d28c85b8c994c4e2570b9b0a275da"
     },
     "1": {
       "file": "signoff/evidence/t1-item-1-design-sources.json",
@@ -34,7 +34,7 @@
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",
-      "content_hash": "sha256:fa3bf58625d488d2bcf2114a0b7dee157fb94631db60844aa9ffb66c0b20d361"
+      "content_hash": "sha256:f357957b88285ab035294883d3447623fe26c66bec8057b1e469ac699e7c19ee"
     },
     "7": {
       "file": "layout/reports/temp_por_top/pex.json",
@@ -187,7 +187,7 @@
     "7": [
       {
         "id": "temp-accuracy-trimmed",
-        "gap": "derived row: sim/temp-accuracy-vt/analyze_derived.py computes it from the raw V(T) readings, and sim/pex/build_requests.py does not re-express it as a .meas, so the klt pex report carries no delta row for it -- tracked in #391"
+        "gap": "the top-level PEX report has no separate result for the +/-1.5 C stretch on the fixed code-32 strap (see #391)"
       }
     ]
   }
