@@ -10,7 +10,7 @@
 - Harness version: `0.1.0`
 - Solver options (from the saved decks): `reltol=1e-4`, `abstol=1e-13`, `vntol=1e-8`, `method=gear`
 - Anchor netlists: `sch` = `design/netlist/temp_por_top.spice` (sha256 `ae7021b9e44f…`); `ext` = `layout/postlayout/temp_por_top.spice` (sha256 `289152546834…`), which carries `layout/postlayout/AUDIT.md`'s `temp_por_top` caveats — 239 drawn devices, 0 ideal (every golden device is drawn), 136 nets carrying parasitics.
-- **The anchors are the pre-DR-031 files**, archived under `layout/netlist/pre-dr031/`. The paths above are where they sat when the decks ran. These rows do not characterize the current schematic.
+- The anchor paths and digests identify the netlists used by these decks. Replay retrieves superseded anchors from Git and verifies them against the retained execution evidence.
 - `PASS`/`FAIL` is `resetn_ratio_min_in_dip ≤ 0.1`, the grid's own checked discriminator, recomputed from this control's own trace over the same window `../testbench/tb.json` uses.
 
 ## 1 — what each arm made ideal
@@ -202,7 +202,7 @@ The rows above replace this control's previous run, which measured a different `
 
 | | previous run | this run |
 |---|---|---|
-| `sch` netlist | `ae7021b9e44f…`, the same file as this grid's | `ae7021b9e44f…` |
+| `sch` netlist | `ae7021b9e44f…`, the same file in both runs | `ae7021b9e44f…` |
 | `ext` netlist | `b04ec65d9bdc…` -- GDS `cfa19694b87948b2…`, extracted by klt 0.2.0, interconnect on 136/159 nets; one dangling R-C leg per net (136 `R<net> <net> <net>__par` legs), every device terminal on the net itself | `289152546834…` -- GDS `fec5706fc156dca7…`, extracted by klt 0.8.0, interconnect on 136/136 nets; one star per net (844 `R<net>_t<k>` arms), each device terminal on its own arm |
 | PDK build | `c6d73a35f524070e85faff4a6a9eef49553ebc2b`, as that run's results file records | see section 8 |
 | where the decks ran | no fleet reports retained | see section 8 |

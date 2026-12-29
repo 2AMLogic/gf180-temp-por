@@ -33,7 +33,7 @@ of this file (2026-11-16).
 | 4 | LVS clean | met | `layout/reports/temp_por_top/lvs.json`, `status: match`; three `device.geometry_not_compared` warnings disclosed in `signoff/README.md` |
 | 5 | Corner verification | unmet, `partial_coverage` | 81-point records exist as Markdown only; 15 rows are declared gaps with no `klt sim` envelope (#383, #388, #389) |
 | 6 | Monte Carlo | unmet, `check_failed` | both `klt yield` reports fail: temperature rows miss yield (#415), POR rows under-sampled at N=500 (#416); no negative control (#417) |
-| 7 | Post-layout | unmet, `check_failed` | `klt pex` report has 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
+| 7 | Post-layout | unmet, `check_failed` | The PEX run on this branch's GDS (`7e5ca12d…`, #869) has the same 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
 | 8 | Characterization report | met | `spec/target-spec.md`, 29 rows; two temperature rows recorded not met (DR-029) |
 | 9 | Testbenches shipped | met | 24 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
@@ -66,12 +66,11 @@ of this file (2026-11-16).
 
 In progress today. Each is held on a named run or receipt, not on design work.
 
-1. **#551, re-run the `temp_por_top` PEX grid on the committed GDS.** PR #807
-   carries the regenerated report and an input-freshness guard for item 7;
-   item 7 stays unmet under it, with the same eight `por-brownout` corners
-   errored. The batch receipts were recovered from the job store
-   ([receipt](../layout/reports/temp_por_top/pex-receipts.md), #808); the PR
-   awaits review.
+1. **Re-run the `temp_por_top` PEX grid when the layout redraws are combined.**
+   PR #893 records the fleet measurements of the #864 resistor redraw
+   (`7e5ca12d…`) for #869.
+   #861 tracks the separate #862 redraw. Whichever lands second needs a
+   measurement of the combined GDS. [Fleet receipts](../layout/reports/temp_por_top/pex-receipts.md)
 2. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
    full-grid PVT records for the revised (two-pole filter) schematic:
    designer check, startup, loop stability and top-level reset release.
@@ -143,9 +142,10 @@ Direction, each with the question to answer first.
   question can be put?
 - **DRC coverage.** The curated deck skips 32 rules and does not model 97
   upstream rule ids (`signoff/README.md`, item 3). The PDK's own deck was run
-  for #845 and **does not pass the block**: 13 rules show real defects
-  (#849-#856, the high-sheet resistors first), 8 are die-level density and 2
-  are deck artifacts. Of the 97 and 32, only `MSLOT.6` is checked by neither
+  for #845 and **does not pass the block**: 9 rules show real defects (13 did
+  until #851 cleared the four `PRES` rules; #849-#856 cover the rest, the
+  high-sheet resistors first), 8 are die-level density and 2 are deck
+  artifacts. Of the 97 and 32, only `MSLOT.6` is checked by neither
   deck ([triage](../layout/native-drc-triage.md)). Open: should item 3 cite
   the native report once those are fixed?
 - **5.0 V rail.** `docs/chipalooza/challenge-3-proposal.md` marks its rows
@@ -155,8 +155,6 @@ Direction, each with the question to answer first.
 
 ## Blocked and waiting
 
-- **PR #807** (#551): awaiting review with the recovered batch receipts
-  (#808).
 - **PR #675** (#416): needs the probe in #685 run on a host that can submit
   to the batch backend, or a ruling that it may proceed without; it also
   conflicts with `main`.
@@ -178,7 +176,7 @@ proceed on its host; the #321 refresh ran on the fleet.
 
 ## Open direction questions
 
-1. Item 7's errored rows have no open issue: the `por-brownout` schematic leg never re-asserts at eight corners, and PR #807 reproduces it on the committed GDS. Should those measurements stay in the cited `klt pex` report (item 7 then stays unmet), or does a decision record remove or re-scope them?
+1. The `por-brownout` schematic leg never re-asserts at eight corners. PR #807 recorded those errors on the previous GDS, and the #869 run in PR #893 reproduced them on the resistor redraw. Should those measurements stay in the cited `klt pex` report (keeping item 7 unmet), or does a decision record change their scope?
 2. What phase and gain margin must `temp_core` hold? #459 cannot set a failing limit until a decision record states one.
 3. After DR-033, is the 0.05 mm² planning bound still a target to work toward (cell-level density, device sizing), or is "recorded not met" the wave-1 disposition and area work stops here?
 4. Is 5.0 V operation required of this block, given DR-001 fixes the 3.3 V flavor and the Chipalooza proposal leaves its 5.0 V column uncharacterized?

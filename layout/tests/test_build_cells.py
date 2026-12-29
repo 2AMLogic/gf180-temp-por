@@ -50,17 +50,19 @@ class TempCoreResistorBankTest(unittest.TestCase):
         # No deck rule bounds this from below: poly left uncovered by SAB is
         # silicided, so an inset (or a coincident, o = 0) SAB would shunt the
         # ~350 ohm/sq body with two low-sheet strips neither DRC nor the
-        # extractor can see.
+        # extractor can see. The ladder draws its own overlap since #851
+        # (PRES.6's floor, layout/tests/test_pres.py), not this constant.
         self.assertGreater(bc.SAB_OVERHANG_UM, 0.0)
+        self.assertGreater(bc._R_SAB_OVERLAP_UM, 0.0)
 
     def test_neighbouring_sab_markers_keep_sab_space_1(self):
         # sab.space.1 (SB.2): segments sit _R_PITCH apart and each overhangs
-        # SAB_OVERHANG_UM toward its neighbour, so the SAB-to-SAB gap is
-        # _R_PITCH - width - 2*SAB_OVERHANG_UM. 49 adjacent pairs fired on
+        # _R_SAB_OVERLAP_UM toward its neighbour, so the SAB-to-SAB gap is
+        # _R_PITCH - width - 2*_R_SAB_OVERLAP_UM. 49 adjacent pairs fired on
         # temp_core before #518 (0.200 um against 0.420). The budget itself
         # is read through bc.SAB_SPACE_MIN_UM (#607) -- the same constant the
         # generator asserts against -- rather than retyped here.
-        gap = bc._R_PITCH - self.width - 2.0 * bc.SAB_OVERHANG_UM
+        gap = bc._R_PITCH - self.width - 2.0 * bc._R_SAB_OVERLAP_UM
         self.assertGreaterEqual(gap, bc.SAB_SPACE_MIN_UM)
 
     def test_poly_gap_keeps_poly2_space_1(self):
