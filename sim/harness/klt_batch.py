@@ -2415,7 +2415,7 @@ def _member_report(entry: dict, outdir: Path) -> Path | None:
             path = Path(value)
             if key == "dir":
                 path = path / "report.json"
-            if path.is_file() and path.resolve().is_relative_to(outdir):
+            if path.is_file() and path.resolve().is_relative_to(outdir.resolve()):
                 return path
     return None
 
