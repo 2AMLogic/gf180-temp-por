@@ -484,7 +484,7 @@ absolute temperature. These two points share the same 25 °C reference.
 | `bjt_ff_125c_3.30v` | +0.256 | 0.482 | +0.738 |
 
 Wave 1 has one mask-selected gain and performs no per-die rounding.
-Its fixed-strap corner coverage remains open. [#910](https://github.com/2AMLogic/gf180-temp-por/issues/910)
+Item 5 grades the assembled path at the shipped setting using the published transfer. [DR-037](../spec/decision-records/DR-037-temp-trim-row-graded-on-shipped-strap.md)
 
 ### Against the targets
 
@@ -527,12 +527,11 @@ Allocating all remaining headroom to offset alone gives
 at 3σ. The gain term alone consumes 216–244 % of
 the untrimmed window. [DR-029](../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md)
 
-**#13's assembled-path numbers (`sim/temp-accuracy-vt/`, `bias_core`-driven
-`IBIAS`) land in the same neighbourhood**: untrimmed **−0.335…+0.099 °C**
-(11 % of budget), per-group trim model including quantisation **−0.346…+0.847 °C** (56 %).
-These are the *published* numbers `spec/target-spec.md` cites; the two-cell
-idealised-source figures above remain useful as the designer-level sanity
-check that motivated this cell's sizing.
+On the assembled path with `bias_core` driving `IBIAS`, the code-32 error
+ranges from **−0.335 to +0.099 °C** over all 108 schematic corners. The
+worst corner consumes 11 % of the ±3 °C target and 22 % of the ±1.5 °C
+stretch. The historical per-group trim estimate was −0.346…+0.847 °C.
+[Fixed-strap corner evidence](../signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json)
 
 DR-029 considers four changes in light of the mismatch measurements.
 
@@ -660,8 +659,8 @@ hand-inlined copy that has since drifted.
 - **Mismatch / Monte Carlo** — issue #15 owns the schematic mismatch
   measurements summarised in [Against the targets](#against-the-targets).
 - **Assembled-path corner coverage** — issue #13 measured the assembled
-  path in `sim/temp-accuracy-vt/`. The fixed-strap accuracy check for the
-  ±1.5 °C stretch remains open in #910.
+  path in `sim/temp-accuracy-vt/`. DR-037 uses its 108 fixed-strap PTAT
+  readings for the systematic share of the ±1.5 °C stretch.
 - **Chopping** — DR-005 rejected it for wave 1 (Iq, clock, ripple). Not an
   oversight; see the error budget for the specific evidence that would
   reopen it.
@@ -831,7 +830,8 @@ Two rows are worth reading twice:
   the assembly, which is what an `R2/R1` ratio effect should do. It is
   therefore in the class a per-group gain adjustment can remove, which
   explains the smaller hot endpoint in the model. The wave-1 mask retains
-  the same gain code across dice.
+  the same gain code across dice, so both wave-1 accuracy rows carry the
+  assembly's fixed-strap shift (DR-037).
 - **The +1.99 % reset release time is the one place the drawn interconnect
   genuinely bites.** It is the same +2.0 % the first one-point nominal
   run measured on this assembly (`tt_27c_3.30v`: 10.068 ms → 10.2704 ms, +2.01 %,

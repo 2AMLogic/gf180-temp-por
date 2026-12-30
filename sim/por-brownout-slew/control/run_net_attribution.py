@@ -592,13 +592,21 @@ def main(argv: list[str] | None = None) -> int:
         "plain --report-only reuses the revision in the existing comparison")
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args(argv)
-    report_only = args.report_only
+    if not args.report_only:
+        return run_campaign(args, {})
+    if not any(log_dir().glob("na-*.log")):
+        print("no na-* logs to report from -- run without --report-only first", file=sys.stderr)
+        return 1
+    with tempfile.TemporaryDirectory() as tmp:
+        return run_campaign(args, replay_anchors(Path(tmp)))
 
+
+def run_campaign(args, anchors: dict[Path, Path]) -> int:
     manifest = cliutil.load_manifest(band.MANIFEST)
     rst_bound = band.bound_for(manifest, band.RESETN_RATIO_KEY)
     previous = previous_facts = None
-    revision = args.previous or (comparison_revision() if report_only else None)
-    parasitics = parasitics_by_net(EXTRACTED)
+    revision = args.previous or (comparison_revision() if args.report_only else None)
+    parasitics = parasitics_by_net(anchors.get(EXTRACTED, EXTRACTED))
     variants = build_variants(parasitics)
     points = deck_points(variants)
     if revision:
@@ -608,12 +616,7 @@ def main(argv: list[str] | None = None) -> int:
         previous = Rows(earlier, rst_bound)
 
     local_inputs = None
-    if report_only:
-        if not any(log_dir().glob("na-*.log")):
-            print("no na-* logs to report from -- run without --report-only first",
-                  file=sys.stderr)
-            return 1
-    else:
+    if not args.report_only:
         toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, need_ngspice=False)
         if toolchain is None:
             return cliutil.EXIT_ENVIRONMENT
@@ -644,16 +647,16 @@ def main(argv: list[str] | None = None) -> int:
         )
         runner.run_decks(jobs, CONTROL_DIR, 8, backend=backend, batch=batch)
 
-    results, evidence = read_run(points, local_inputs=local_inputs)
+    results, evidence = read_run(points, local_inputs=local_inputs, anchors=anchors)
     missing = probe_gaps(variants, results)
     if missing:
         print(f"  WARNING: {len(missing)} deck(s) lost an internal probe: "
               f"{', '.join(missing[:5])}")
 
     if revision:
-        previous_facts = previous_run_facts(previous_ref, previous_reports)
+        previous_facts = previous_run_facts(previous_ref, previous_reports, anchors=anchors)
     write_results(evidence, manifest, variants, parasitics, results,
-                  previous=previous, previous_facts=previous_facts)
+                  previous=previous, previous_facts=previous_facts, anchors=anchors)
     print(f"wrote {results_md()}")
     return 0
 
@@ -1188,7 +1191,55 @@ _EXT_SHA_RE = re.compile(r"`ext` = `layout/postlayout/temp_por_top.spice` \(sha2
 _PDK_RE = re.compile(r"^- PDK: `[^`]+` @ `([^`]+)`", re.MULTILINE)
 
 
-def previous_run_facts(commit: str, reports: int) -> dict:
+def client_netlist_hashes(report: dict) -> dict[str, str]:
+    return {item["path"]: item["sha256"] for item in report["environment"]["netlist_closure"]}
+
+
+def replay_anchor_digest(key: str, path: Path, pattern: re.Pattern, saved: str) -> str | None:
+    """Prefer the full hash from a retained fleet report over the printed prefix."""
+    rel = path.relative_to(REPO_ROOT).as_posix()
+    for name in deck_points([Variant(key, path)]):
+        _, report, _, binding = runner._deck_evidence_paths(log_dir(), name)
+        if not (report.is_file() and binding.is_file()):
+            continue
+        try:
+            digest = client_netlist_hashes(json.loads(report.read_bytes()))[rel]
+            if not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise ValueError("invalid input digest")
+        except (KeyError, TypeError, ValueError) as exc:
+            raise SystemExit(f"{report.name}: invalid retained fleet closure for {rel}") from exc
+        return digest
+    match = pattern.search(saved)
+    return match.group(1) if match else None
+
+
+def replay_anchors(scratch: Path) -> dict[Path, Path]:
+    """Find the netlist bytes used by the saved decks under their original paths.
+
+    A committed redraw can supersede either anchor. Use its measured version
+    for the inventory, closure checks and comparisons. A printed prefix only
+    locates a candidate. read_run validates the full fleet or replay hashes.
+    """
+    saved = results_md().read_text() if results_md().is_file() else ""
+    anchors = {}
+    for key, path, pattern in (("ext", EXTRACTED, _EXT_SHA_RE), ("sch", SCHEMATIC, _SCH_SHA_RE)):
+        digest = replay_anchor_digest(key, path, pattern, saved)
+        live = path.read_bytes()
+        if not digest or hashlib.sha256(live).hexdigest().startswith(digest):
+            continue
+        # Keep checking local edits against the original closures and receipt.
+        if _blob_at("HEAD", path) != live:
+            continue
+        recorded = _in_history(path, digest)
+        if recorded is None:
+            raise SystemExit(f"{path}: measured netlist {digest} is missing from Git history")
+        source = scratch / f"{key}.spice"
+        source.write_bytes(recorded)
+        anchors[path] = source
+    return anchors
+
+
+def previous_run_facts(commit: str, reports: int, *, anchors=None) -> dict:
     """What the run at git ``commit`` measured and where, read from what it
     left there.
 
@@ -1206,7 +1257,10 @@ def previous_run_facts(commit: str, reports: int) -> dict:
     pdk = _PDK_RE.search(text)
     sch_sha = sch.group(1) if sch else None
     ext_sha = ext.group(1) if ext else None
-    sch_now, ext_now = runner.sha256_file(SCHEMATIC), runner.sha256_file(EXTRACTED)
+    anchors = anchors or {}
+    extracted = anchors.get(EXTRACTED, EXTRACTED)
+    sch_now = runner.sha256_file(anchors.get(SCHEMATIC, SCHEMATIC))
+    ext_now = runner.sha256_file(extracted)
     sch_same = bool(sch_sha) and sch_now.startswith(sch_sha)
     ext_same = bool(ext_sha) and ext_now.startswith(ext_sha)
 
@@ -1220,7 +1274,7 @@ def previous_run_facts(commit: str, reports: int) -> dict:
             "not found in history by that hash"
             if ext_sha else "not named by that run's results file"
         )
-    now = netlist_facts(EXTRACTED.read_text())
+    now = netlist_facts(extracted.read_text())
     where = (
         "no fleet reports retained"
         if reports == 0
@@ -1323,7 +1377,7 @@ def deck_settings(text: str, name: str, variant: Variant, vdd: float, slew: floa
 
 def check_fleet_inputs(name, report, settings, inputs):
     env = report["environment"]
-    client = {item["path"]: item["sha256"] for item in env["netlist_closure"]}
+    client = client_netlist_hashes(report)
     worker = {item["sha256"] for item in env["remote"]["runner_netlist_closure"]}
     for path, digest in inputs.items():
         if client.get(path.relative_to(REPO_ROOT).as_posix()) != digest or digest not in worker:
@@ -1335,7 +1389,7 @@ def check_fleet_inputs(name, report, settings, inputs):
         raise SystemExit(f"{name}: saved deck and reported PDK differ")
 
 
-def read_run(points, *, local_inputs=None):
+def read_run(points, *, local_inputs=None, anchors=None):
     """Bind the inventory and saved deck settings to this grid's logs.
 
     A digest in a completed report also permits replay of local runs, and
@@ -1352,7 +1406,10 @@ def read_run(points, *, local_inputs=None):
         "runtime_s": [], "submitted": [], "terminal": [],
     }
     variants = list(dict.fromkeys(v for v, _, _ in points.values()))
-    input_hashes = {v.netlist: runner.sha256_file(v.netlist) for v in variants}
+    anchors = anchors or {}
+    input_hashes = {
+        v.netlist: runner.sha256_file(anchors.get(v.netlist, v.netlist)) for v in variants
+    }
     input_hashes[band.FRAGMENT] = runner.sha256_file(band.FRAGMENT)
     files = {}
     results = {}
@@ -1558,6 +1615,7 @@ def write_results(
     *,
     previous: "Rows | None" = None,
     previous_facts: dict | None = None,
+    anchors: dict[Path, Path] | None = None,
 ) -> None:
     """Write ``net_attribution_results.md`` from this run's ``res``.
 
@@ -1605,6 +1663,9 @@ def write_results(
         "transition edge is the rung records under `../records/`)"
     )
     lines.append("- Rungs: " + ", ".join(f"{s:g} mV/µs" for s in SLEWS_MVUS))
+    anchors = anchors or {}
+    schematic = anchors.get(SCHEMATIC, SCHEMATIC)
+    extracted = anchors.get(EXTRACTED, EXTRACTED)
     settings = evidence["deck_settings"]
     lines.append(f"- PDK: `{settings.pdk}` @ `{settings.version}`")
     lines.append(f"- Harness version: `{settings.harness}`")
@@ -1614,11 +1675,11 @@ def write_results(
     )
     lines.append(
         "- Anchor netlists: `sch` = `design/netlist/temp_por_top.spice` "
-        f"(sha256 `{runner.sha256_file(SCHEMATIC)[:12]}…`); `ext` = "
+        f"(sha256 `{runner.sha256_file(schematic)[:12]}…`); `ext` = "
         "`layout/postlayout/temp_por_top.spice` "
-        f"(sha256 `{runner.sha256_file(EXTRACTED)[:12]}…`), which carries "
+        f"(sha256 `{runner.sha256_file(extracted)[:12]}…`), which carries "
         "`layout/postlayout/AUDIT.md`'s `temp_por_top` caveats — "
-        + netlist_inventory_note(EXTRACTED.read_text())
+        + netlist_inventory_note(extracted.read_text())
         + f", {len(parasitics)} nets carrying parasitics."
     )
     lines.append(

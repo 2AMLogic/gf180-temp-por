@@ -6,26 +6,16 @@ summary) from a `temp-accuracy-vt` record's own raw per-point logs.
 
 WHY THIS EXISTS (read before touching the numbers)
 
-Issue #13 used the recorded grid to model a selectable 25 C gain.
-Two features of the experiment determine how to interpret that model.
-
-1. **`.temp` is a single global value per ngspice run.** "Error after a
-   one-point 25 C gain trim" is by definition a statement relating a point's
-   own reading to that same corner's reading at 25 C. No single point of the
-   PVT grid can see both, so the quantity only exists across two points of
-   the same record.
-2. **The wave-1 trim is not a runtime knob.** `design/temp_core.md`
-   ("Trim: single 25 C gain trim") specifies a 6-bit binary-weighted
-   short-out ladder on `R2` whose switch gates are **strapped by metal-1
-   mask option**, code `100000b` — already baked into
-   `design/netlist/temp_core.spice` (XSW5's gate to VDD, XSW4..XSW0's to
-   VSS). There is no second, "trimmed", netlist state to re-simulate: the
-   committed netlist already *is* the wave-1-trimmed circuit, and issue #13
-   is measurement-only (no schematic edits).
-
-The historical corner model gives each (process corner, supply) group a
-separate gain based on that group's 25 C reading. Wave 1 fixes code 32
-across dice. Its item 5 corner coverage is tracked separately in #910.
+The wave-1 trim is not a runtime knob. `design/temp_core.md` ("Trim: single
+25 C gain trim") specifies a 6-bit binary-weighted short-out ladder on `R2`
+whose switch gates are **strapped by metal-1 mask option**, code `100000b`,
+already baked into `design/netlist/temp_core.spice` (XSW5's gate to VDD,
+XSW4..XSW0's to VSS). No 25 C calibration can select another setting, so
+`temp-accuracy-trimmed` is graded on the shipped strap: the measured PTAT
+reading converted through the one published transfer `V(PTAT) = K0 * T`
+(DR-037). Nothing is renormalised per corner and no trim-step allowance is
+added. A selectable-code model would first have to show how the circuit
+realises the selected code.
 
 This is a DERIVATION FROM RECORDED EVIDENCE, not a substitute for it. The
 source record keeps its own checks and its own PASS/FAIL and remains the
@@ -37,15 +27,9 @@ superseding record-id re-derives it from fresh data.
 
 WHAT IT COMPUTES
 
-1. **`#temp-accuracy-trimmed`** (the reason this script exists). For each
-   (process corner, supply) group, let `V25` be that group's 25 C PTAT
-   reading. The trim-referenced gain is `K25 = V25 / 298.15 K`. A perfectly
-   executed 25 C gain trim on that corner reports `T_hat(T) =
-   V(PTAT,T) / K25`, so the residual curvature is `T_hat(T) - T`, evaluated
-   at every other temperature of the group. The model assumes a gain step
-   of 0.2423 %, the largest observed 32-to-33 step. It adds half that
-   fraction times the reading's absolute temperature, with the sign of
-   the curvature. This allowance is 0.361 C at 25 C and 0.482 C at 125 C.
+1. **`#temp-accuracy-trimmed`**. At every point of the grid, 25 C included,
+   the signed error of the code-32 strap is `V(PTAT,T) / K0 - T`. A common
+   gain error therefore appears in the result instead of being divided out.
 
 2. **`#temp-vt-transfer` published summary.** The per-point `ptat_k_mvk` and
    `vptat_v`/`vctat_v` columns are already in the source record; what a
@@ -65,13 +49,14 @@ WHAT IT COMPUTES
    neither is quietly the convenient one.
 
 None of the three needs a fresh circuit simulation; all three are reductions
-of data the source record already collected. That is why the grid carries
-25 C on top of the three ratified temperature anchors.
+of data the source record already collected. The grid carries 25 C on top of
+the three ratified temperature anchors for the K25 summary in item 2.
 """
 
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from pathlib import Path
 
@@ -83,22 +68,31 @@ sys.path.insert(0, str(EXPERIMENT_DIR.parent))
 
 from harness import evidence_store  # noqa: E402
 from harness.cliutil import add_author_arg, now_iso, write_derived_record  # noqa: E402
-from harness.corners import parse_corner_id  # noqa: E402
-from harness.montecarlo import (  # noqa: E402
-    TRIM_LSB_FRAC,
-    TRIM_REFERENCE_K,
-    temp_trim_terms,
+from harness.corners import (  # noqa: E402
+    DEFAULT_TEMPERATURES_C,
+    build_grid,
+    parse_corner_id,
+    resolve_corners,
+    supply_points,
 )
+from harness.montecarlo import TRIM_REFERENCE_K  # noqa: E402
 from harness.report import RecordExists, source_provenance  # noqa: E402
 from harness.runner import load_points, raw_logs_for  # noqa: E402
 
 # design/temp_core.md "V(T) transfer and output range": the declared nominal
-# transfer constant, K0 = 4.308842 mV/K (tt, 25 C). Used for the supply
-# cross-check; the trim derivation deliberately uses each corner's OWN K25.
+# transfer constant, K0 = 4.308842 mV/K (tt, 25 C), published as
+# spec/target-spec.md#temp-vt-transfer. Used for the fixed-strap error and the
+# supply cross-check.
 K0 = 4.308842e-3
 
 TARGET_TRIMMED_C = 1.5  # spec/target-spec.md#temp-accuracy-trimmed (stretch)
 TARGET_SUPPLY_C = 0.33  # spec/target-spec.md#temp-supply-sensitivity
+
+# The grid every derivation needs: all process corners and supplies at the
+# ratified temperatures plus the 25 C plane.
+GRID = build_grid(
+    resolve_corners(["full"]), (*DEFAULT_TEMPERATURES_C, 25), supply_points()
+)
 
 def parse_corner_ids(points: dict[str, dict[str, float]]) -> dict[str, tuple[str, float, str]]:
     """Map each parseable corner id to its ``(process, temp_c, supply)``.
@@ -114,77 +108,48 @@ def parse_corner_ids(points: dict[str, dict[str, float]]) -> dict[str, tuple[str
     return parsed
 
 
+def grid_problems(points: dict[str, dict[str, float]]) -> list[str]:
+    """Why ``points`` is not the whole grid with both pad readings, if it is not.
+
+    The derivations only visit the points they are given, so without this an
+    absent corner or reading would shrink the tally and still read as PASS.
+    """
+    expected = {p.corner_id for p in GRID}
+    problems = [f"{cid}: missing corner" for cid in sorted(expected - points.keys())]
+    problems += [f"{cid}: unexpected corner" for cid in sorted(points.keys() - expected)]
+    for cid in sorted(expected & points.keys()):
+        for name in ("vptat_v", "vctat_v"):
+            if not math.isfinite(points[cid].get(name, math.nan)):
+                problems.append(f"{cid}: no finite {name} measurement")
+    return problems
+
+
 # --------------------------------------------------------------------------
 # 1. temp-accuracy-trimmed
 # --------------------------------------------------------------------------
 
 
 def derive_trimmed(points, parsed) -> list[dict]:
-    """One row per non-25 C point: the residual a perfect 25 C gain trim leaves."""
-    groups: dict[tuple[str, str], list[str]] = {}
-    for corner_id, (process, _temp_c, supply) in parsed.items():
-        groups.setdefault((process, supply), []).append(corner_id)
-
+    """One row per point: the signed error of the shipped code-32 strap."""
     rows: list[dict] = []
-    for (process, supply), corner_ids in sorted(groups.items()):
-        anchor = next(
-            (cid for cid in corner_ids if abs(parsed[cid][1] - 25.0) < 1e-6), None
-        )
-        if anchor is None or "vptat_v" not in points[anchor]:
-            rows.append(
-                {
-                    "process": process,
-                    "supply": supply,
-                    "status": "no 25 C anchor in this record -- cannot derive",
-                }
+    for corner_id, (process, temp_c, supply) in sorted(
+        parsed.items(), key=lambda item: (item[1][0], item[1][2], item[1][1])
+    ):
+        row = {"process": process, "supply": supply, "temp_c": temp_c}
+        if "vptat_v" not in points[corner_id]:
+            row["status"] = f"{corner_id}: no vptat_v measurement"
+        else:
+            vptat_v = points[corner_id]["vptat_v"]
+            error = vptat_v / K0 - (temp_c + 273.15)
+            row.update(
+                corner_id=corner_id,
+                vptat_v=vptat_v,
+                trimmed_error_c=error,
+                status="PASS"
+                if abs(error) <= TARGET_TRIMMED_C
+                else f"FAIL (|{error:.4f}| > {TARGET_TRIMMED_C})",
             )
-            continue
-        vptat25_v = points[anchor]["vptat_v"]
-
-        for corner_id in sorted(corner_ids, key=lambda cid: parsed[cid][1]):
-            temp_c = parsed[corner_id][1]
-            if abs(temp_c - 25.0) < 1e-6:
-                continue  # the calibration point itself: residual is 0 by construction
-            if "vptat_v" not in points[corner_id]:
-                rows.append(
-                    {
-                        "process": process,
-                        "supply": supply,
-                        "temp_c": temp_c,
-                        "status": f"{corner_id}: no vptat_v measurement",
-                    }
-                )
-                continue
-            t_k = temp_c + 273.15
-            terms = temp_trim_terms(vptat25_v, points[corner_id]["vptat_v"], t_k)
-            if terms is None:
-                rows.append(
-                    {
-                        "process": process,
-                        "supply": supply,
-                        "temp_c": temp_c,
-                        "status": f"{corner_id}: 25 C anchor reads 0 V -- cannot derive",
-                    }
-                )
-                continue
-            rows.append(
-                {
-                    "process": process,
-                    "supply": supply,
-                    "temp_c": temp_c,
-                    "corner_id": corner_id,
-                    "k25_mvk": terms.k25 * 1e3,
-                    "curvature_c": terms.curvature_c,
-                    "quant_c": terms.quant_c,
-                    # Summed in the worse direction by temp_trim_terms: the two
-                    # terms are independent, and design/temp_core.md's budget
-                    # adds their magnitudes.
-                    "trimmed_error_c": terms.total_c,
-                    "status": "PASS"
-                    if abs(terms.total_c) <= TARGET_TRIMMED_C
-                    else f"FAIL (|{terms.total_c:.4f}| > {TARGET_TRIMMED_C})",
-                }
-            )
+        rows.append(row)
     return rows
 
 
@@ -312,11 +277,11 @@ def render(record_id: str, trimmed, vt, supply, when: str, author: str) -> str:
         f"# Record {record_id}-derived",
         "",
         f"- **Record ID**: `{record_id}-derived`",
-        "- **Claim**: Modeled PTAT temperature error with a separate 25 °C gain "
-        "for each process/supply group, compared with the ±1.5 °C stretch. "
-        "Wave 1 fixes [the ladder](../../../spec/target-spec.md#temp-trim-strategy) "
-        "at code 32. "
-        "The report also gives the cross-point reductions of "
+        "- **Claim**: `spec/target-spec.md#temp-accuracy-trimmed` — temperature "
+        "error with the wave-1 trim setting "
+        "([`temp-trim-strategy`](../../../spec/target-spec.md#temp-trim-strategy), "
+        "metal-strapped code `100000b`, DR-037), ±1.5 °C stretch, `[3σ]`. "
+        "Also carries the published cross-point reductions of "
         "`spec/target-spec.md#temp-vt-transfer` (K₀ at the 25 °C reference, "
         "CTAT slope, output range) and a stricter full-window reading of "
         "`spec/target-spec.md#temp-supply-sensitivity` than the per-point "
@@ -331,42 +296,41 @@ def render(record_id: str, trimmed, vt, supply, when: str, author: str) -> str:
         "- **Corner matrix run**: inherited verbatim from the source record — "
         "9 process corners × 4 temperatures (−40, **25**, 27, 125 °C) × 3 "
         "supplies (2.97/3.30/3.63 V) = 108 points, i.e. the full 81-point "
-        "mandated grid plus the 25 °C trim-reference plane this derivation "
-        "renormalises against.",
+        "mandated grid plus the 25 °C plane.",
         "- **Statistical convention**: N/A — deterministic corners only "
-        "(`sw_stat_mismatch=0`). The per-group gain is a model assumption. "
-        "Item 5 tracks the fixed-strap corner check in #910.",
+        "(`sw_stat_mismatch=0`). `temp-accuracy-trimmed` is a `[3σ]` row, so "
+        "this bounds its **systematic/corner share only**. The separate "
+        "code-32 Monte Carlo evidence exceeds the ±1.5 °C stretch (DR-029).",
         "- **Result**:",
         "",
         "### `spec/target-spec.md#temp-accuracy-trimmed` — ±1.5 °C (stretch)",
         "",
-        "Residual left by a *perfect* one-point 25 °C gain trim on each "
-        "(corner, supply) group's own data — `T̂(T) = V(PTAT,T) / K₂₅` with "
-        "`K₂₅ = V(PTAT,25 °C)/298.15 K` — plus a modeled half-step "
-        f"of `½ × {TRIM_LSB_FRAC * 100:.4g} % × T` at the point's temperature in kelvin. "
-        "The half-step takes the sign of the curvature. The table omits the "
-        "25 °C reference points, where the curvature term is zero by construction.",
+        "Signed error of the shipped code-32 strap through the published "
+        f"transfer, `V(PTAT,T) / K₀ − T` with `K₀ = {K0 * 1e3:.6f} mV/K`. No "
+        "per-corner calibration and no trim-step allowance is applied.",
         "",
-        "| process | supply (V) | T (°C) | K₂₅ (mV/K) | curvature (°C) | ½-LSB quant (°C) | trimmed error (°C) | status |",
-        "|---|---|---|---|---|---|---|---|",
+        "| process | supply (V) | T (°C) | V(PTAT) (V) | error (°C) | status |",
+        "|---|---|---|---|---|---|",
     ]
     for row in trimmed:
         if "corner_id" not in row:
             out.append(
-                f"| `{row['process']}` | {row.get('supply', '—')} | — | — | — | — | — | {row['status']} |"
+                f"| `{row['process']}` | {row['supply']} | {row['temp_c']:g} | — | — | {row['status']} |"
             )
             continue
         out.append(
             f"| `{row['process']}` | {row['supply']} | {row['temp_c']:g} | "
-            f"{row['k25_mvk']:.6f} | {row['curvature_c']:+.4f} | "
-            f"{row['quant_c']:.4f} | {row['trimmed_error_c']:+.4f} | {row['status']} |"
+            f"{row['vptat_v']:.6f} | {row['trimmed_error_c']:+.4f} | {row['status']} |"
         )
     out.append("")
     if lo and hi:
         out.append(
             f"**Worst case: {lo['trimmed_error_c']:+.4f} °C (`{lo['corner_id']}`) … "
             f"{hi['trimmed_error_c']:+.4f} °C (`{hi['corner_id']}`)** against the "
-            f"±{TARGET_TRIMMED_C} °C stretch under the per-group gain model."
+            f"±{TARGET_TRIMMED_C} °C stretch — "
+            f"{max(abs(lo['trimmed_error_c']), abs(hi['trimmed_error_c'])) / TARGET_TRIMMED_C * 100:.0f} % "
+            f"of the budget consumed by the systematic/corner share. The local "
+            f"mismatch share is not included (DR-029)."
         )
         out.append("")
     out.append(f"**{n_trim - n_trim_fail}/{n_trim} points within ±{TARGET_TRIMMED_C} °C.**")
@@ -457,10 +421,15 @@ def main(argv: list[str] | None = None) -> int:
     except evidence_store.EvidenceStoreError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    parsed = parse_corner_ids(points)
-    if not parsed:
-        print("no parseable corner-ids in that record", file=sys.stderr)
+    problems = grid_problems(points)
+    if problems:
+        print(
+            f"error: record {args.record_id} is incomplete evidence "
+            f"({len(problems)} problems): " + "; ".join(problems[:5]),
+            file=sys.stderr,
+        )
         return 2
+    parsed = parse_corner_ids(points)
 
     trimmed = derive_trimmed(points, parsed)
     vt = derive_vt(points, parsed)

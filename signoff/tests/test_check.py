@@ -615,6 +615,17 @@ class RegenTest(unittest.TestCase):
         self.assertIn("audit failed", err.getvalue())
 
 
+class CharacterizationFreshnessTest(unittest.TestCase):
+    def test_committed_item_8_pins_match_the_target_spec(self):
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        evidence = manifest["evidence"]["8"]
+        envelope = json.loads((REPO_ROOT / evidence["file"]).read_bytes())
+        self.assertEqual(envelope["source"], "spec/target-spec.md")
+        digest = check.sha256_file(REPO_ROOT / envelope["source"])
+        self.assertEqual(envelope["provenance"]["input"]["content_hash"], digest)
+        self.assertEqual(evidence["content_hash"], digest)
+
+
 class CitationHashDriftTest(unittest.TestCase):
     """Same verdicts, stale cited hash: check_drift must still fail."""
 
@@ -679,6 +690,20 @@ class CitationHashDriftTest(unittest.TestCase):
 
 
 class Item5CoverageTest(unittest.TestCase):
+    def test_trim_definition_and_strap_accuracy_have_distinct_evidence(self):
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        rows = {row["id"]: row for row in manifest["spec_rows"]["5"]}
+        self.assertEqual(check.inventories.ROW_BASIS["temp-trim-strategy"]["kind"], "decision")
+        self.assertNotIn("temp-trim-strategy", rows)
+        self.assertNotIn("gap", rows["temp-accuracy-trimmed"])
+        strap_citations = [
+            entry["file"] for entry in manifest["evidence"]["5"]
+            if "temp-accuracy-trimmed" in entry["rows"]
+        ]
+        self.assertEqual(strap_citations, [
+            "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
+        ])
+
     def test_missing_declarations_cannot_be_replaced_by_duplicates_or_other_rows(self):
         manifest = json.loads(check.MANIFEST.read_bytes())
         rows = manifest["spec_rows"]["5"]
@@ -695,7 +720,7 @@ class Item5CoverageTest(unittest.TestCase):
         self.assertIn(f"duplicate row IDs: {duplicate}", err.getvalue())
         self.assertIn("unexpected row IDs: corner-grid", err.getvalue())
 
-    def test_row_drift_fails_with_the_same_partial_verdict(self):
+    def test_row_drift_fails_with_the_same_verdict(self):
         committed = json.loads(check.REPORT.read_bytes())
         for field, value in (
             ("uncovered_rows", ["test-row"]),
@@ -715,7 +740,7 @@ class Item5CoverageTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("klt"), "requires the signoff grader")
     def test_removing_a_sole_citation_fails_drift(self):
-        for row in ("por-ramp-rate", "temp-supply-sensitivity"):
+        for row in ("por-ramp-rate", "temp-supply-sensitivity", "temp-accuracy-trimmed"):
             with self.subTest(row=row):
                 manifest = json.loads(check.MANIFEST.read_bytes())
                 entries = manifest["evidence"]["5"]
@@ -1192,7 +1217,10 @@ class SimInputFreshnessTest(unittest.TestCase):
         manifest = json.loads(check.MANIFEST.read_bytes())
         entries = [entry for entry in manifest["evidence"]["5"]
                    if entry["file"].startswith("signoff/evidence/model-run/")]
-        self.assertEqual([entry["rows"] for entry in entries], [["temp-supply-sensitivity"]])
+        self.assertCountEqual(
+            [entry["rows"] for entry in entries],
+            [["temp-accuracy-trimmed"], ["temp-supply-sensitivity"]],
+        )
         for entry in entries:
             path = self.root / entry["file"]
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -1633,7 +1661,7 @@ class GraderSelectionTest(unittest.TestCase):
 
 
 class CharacterizationProsePinTest(unittest.TestCase):
-    def test_item8_quotes_the_current_spec_digest(self):
+    def test_item8_links_to_the_envelope_or_quotes_the_current_spec_digest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             spec = root / "spec/target-spec.md"
@@ -1646,7 +1674,11 @@ class CharacterizationProsePinTest(unittest.TestCase):
             current = check.sha256_file(spec)
             prefix_length = len("sha256:") + 8
 
+            envelope_link = "[envelope](evidence/characterization-report.json)"
             for quote, expected in (
+                (envelope_link, True),
+                ("[envelope](evidence/other.json)", False),
+                (f"{envelope_link} `{previous}`", False),
                 (current, True),
                 (current[:prefix_length] + "…", True),
                 (previous[:prefix_length] + "…", False),
@@ -1656,7 +1688,7 @@ class CharacterizationProsePinTest(unittest.TestCase):
                 with self.subTest(quote=quote):
                     # A correct digest elsewhere cannot satisfy the item 8 row.
                     readme.write_text(
-                        f"| 8 | Characterization report | `{quote}` |\n\n"
+                        f"| 8 | Characterization report | {quote} |\n\n"
                         f"| 8 | Other table | `{current}` |\n"
                     )
                     with contextlib.redirect_stderr(io.StringIO()) as err:

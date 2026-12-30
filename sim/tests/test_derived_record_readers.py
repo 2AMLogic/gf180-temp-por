@@ -32,6 +32,8 @@ sys.path.insert(0, str(SIM_DIR))
 
 from harness import evidence_store  # noqa: E402
 import postlayout_delta as pld  # noqa: E402
+sys.path.insert(0, str(SIM_DIR / "temp-accuracy-vt"))
+import analyze_derived  # noqa: E402
 from testutil import fake_klt_get, fetch_logs_through, stored_manifest  # noqa: E402
 
 RECORD_ID = "20261205-100529-2de05f7"
@@ -50,6 +52,14 @@ def _mc_sample(aoffs_uv: float, terr_c: float) -> str:
     )
 
 
+# analyze_derived refuses anything short of its whole grid.
+_VT_LOGS = {
+    f"{p.corner_id}.log": "m_vptat_v = 1.3\nm_vctat_v = 0.6\n"
+    for p in analyze_derived.GRID
+}
+_VT_LOGS["tt_27c_3.30v.log"] = "m_vptat_v = 1.2\nm_vctat_v = 0.6\n"
+
+
 class Tool(NamedTuple):
     script: str
     corners_attr: str
@@ -64,8 +74,8 @@ TOOLS = {
         script="temp-accuracy-vt/analyze_derived.py",
         corners_attr="CORNERS_DIR",
         experiment="temp-accuracy-vt",
-        logs={"tt_27c_3.30v.log": "m_vptat_v = 1.2\nm_vctat_v = 0.6\n"},
-        rendered="| PTAT output range over the grid (V) | 1.2 (`tt_27c_3.30v`) | 1.2 (`tt_27c_3.30v`) |",
+        logs=_VT_LOGS,
+        rendered="| PTAT output range over the grid (V) | 1.2 (`tt_27c_3.30v`) |",
         citations=2,
     ),
     "analyze_por_iq": Tool(

@@ -45,12 +45,10 @@ changes, and the design-intent windows in `tb.json` are unchanged.
   would not fail item 5.
 - `temp-core-designer-check` still measures both and still backs
   `temp-vt-transfer`.
-- The `temp-accuracy-trimmed` target is unchanged, but its item 5 coverage is
-  withdrawn and declared as a gap. Review found that its corner model assumes a
-  per-group trim gain and a half-step bound that the ladder sweep does not
-  establish for the shipped code-32 strap
-  ([#910](https://github.com/2AMLogic/gf180-temp-por/issues/910)). Item 5
-  therefore stays `unmet`.
+- Item 5 retains the separate `temp-accuracy-trimmed` check from
+  [DR-037](DR-037-temp-trim-row-graded-on-shipped-strap.md). All 108
+  assembled-path schematic readings at the shipped code are within ±1.5 °C.
+  Together the cited envelopes cover all 14 measured or derived rows.
 - Item 6 uses the recorded code-32 PTAT error with the published transfer
   for both temperature windows. At the ±1.5 °C stretch, 81–94 of 500 draws
   pass per binding point. The historical per-die calibration result remains

@@ -21,7 +21,7 @@ committed evidence and verdict against the current tree (see signoff/README.md, 
    envelope's own recorded hash* -- it never opens the underlying artifact,
    so two hand-written hashes agreeing with each other proves nothing. This
    re-hashes the file the envelope's `source` names and requires it to match.
-   The item 8 disclosure in signoff/README.md must also quote the spec's hash.
+   Item 8 in signoff/README.md links to this pin or quotes the spec digest.
 2. **Committed DRC/LVS reports still describe the committed GDS.** Delegated
    to `layout/lvs_reference.py --check-gds-hash`, which already does exactly
    this. `klt signoff` verifies the GDS hash only for the reports the
@@ -249,7 +249,7 @@ def check_generic_envelopes() -> bool:
 
 
 def check_characterization_prose_pin(root: Path = REPO_ROOT) -> bool:
-    """Check the spec digest quoted in the signoff table's item 8 row."""
+    """Item 8 must refer to the pinned envelope or quote a current digest."""
     try:
         actual = sha256_file(root / "spec/target-spec.md")
         readme = (root / "signoff/README.md").read_text()
@@ -265,6 +265,8 @@ def check_characterization_prose_pin(root: Path = REPO_ROOT) -> bool:
         fail(f"signoff/README.md: expected one item 8 row, found {len(rows)}")
         return False
     pins = re.findall(r"sha256:[^\s`|]*", rows[0])
+    if not pins and "](evidence/characterization-report.json)" in rows[0]:
+        return True
     if len(pins) == 1:
         pin = pins[0]
         if pin == actual or (
@@ -272,7 +274,8 @@ def check_characterization_prose_pin(root: Path = REPO_ROOT) -> bool:
             and actual.startswith(pin.rstrip(".…"))
         ):
             return True
-    fail(f"signoff/README.md: item 8 quotes {pins}, but spec/target-spec.md hashes to {actual}")
+    fail(f"signoff/README.md: item 8 must link to the characterization envelope "
+         f"or quote the current spec digest {actual}. Found {pins}.")
     return False
 
 
