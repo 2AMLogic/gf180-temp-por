@@ -71,9 +71,9 @@ ITEM_TITLES = {
 }
 
 # Every spec row (an `<a id=...>` anchor in spec/target-spec.md) must be
-# classified here. `measured`/`derived` rows claim a number that a testbench
-# produced, so each must name experiments that ship a committed testbench;
-# every other kind claims no simulated number and says what it rests on.
+# classified here. Each `measured`/`derived` row names the experiments that
+# supply its graded measurements. Other kinds record their own basis, even
+# when a design decision quotes a simulation result for context.
 # A row added to the spec without an entry here fails the audit.
 MEASURED, DERIVED = "measured", "derived"
 ROW_BASIS: dict[str, dict] = {
@@ -95,10 +95,7 @@ ROW_BASIS: dict[str, dict] = {
         "experiments": ["temp-accuracy-vt", "temp-accuracy-mc"],
         "derivation": "sim/temp-accuracy-vt/analyze_derived.py",
     },
-    "temp-trim-strategy": {
-        "kind": MEASURED,
-        "experiments": ["temp-core-designer-check"],
-    },
+    "temp-trim-strategy": {"kind": "decision", "basis": "DR-005"},
     "temp-vt-transfer": {
         "kind": MEASURED,
         "experiments": ["temp-accuracy-vt", "temp-core-designer-check"],

@@ -21,6 +21,7 @@ committed evidence and verdict against the current tree (see signoff/README.md, 
    envelope's own recorded hash* -- it never opens the underlying artifact,
    so two hand-written hashes agreeing with each other proves nothing. This
    re-hashes the file the envelope's `source` names and requires it to match.
+   Item 8 in signoff/README.md links to this pin or quotes the spec digest.
 2. **Committed DRC/LVS reports still describe the committed GDS.** Delegated
    to `layout/lvs_reference.py --check-gds-hash`, which already does exactly
    this. `klt signoff` verifies the GDS hash only for the reports the
@@ -245,6 +246,37 @@ def check_generic_envelopes() -> bool:
             continue
         print(f"ok   {rel}: pinned hash matches {source}")
     return ok
+
+
+def check_characterization_prose_pin(root: Path = REPO_ROOT) -> bool:
+    """Item 8 must refer to the pinned envelope or quote a current digest."""
+    try:
+        actual = sha256_file(root / "spec/target-spec.md")
+        readme = (root / "signoff/README.md").read_text()
+    except OSError as exc:
+        fail(f"cannot verify the item 8 characterization pin: {exc}")
+        return False
+
+    rows = re.findall(
+        r"^[ \t]*\|[ \t]*8[ \t]*\|[ \t]*Characterization report[ \t]*\|.*",
+        readme, re.MULTILINE,
+    )
+    if len(rows) != 1:
+        fail(f"signoff/README.md: expected one item 8 row, found {len(rows)}")
+        return False
+    pins = re.findall(r"sha256:[^\s`|]*", rows[0])
+    if not pins and "](evidence/characterization-report.json)" in rows[0]:
+        return True
+    if len(pins) == 1:
+        pin = pins[0]
+        if pin == actual or (
+            re.fullmatch(r"sha256:[0-9a-f]{8,63}(?:…|\.\.\.)", pin)
+            and actual.startswith(pin.rstrip(".…"))
+        ):
+            return True
+    fail(f"signoff/README.md: item 8 must link to the characterization envelope "
+         f"or quote the current spec digest {actual}. Found {pins}.")
+    return False
 
 
 def check_committed_report_hashes() -> bool:
@@ -1614,7 +1646,7 @@ def projection(report: dict) -> dict:
 
 
 def citation_hashes(report: dict) -> dict:
-    """Every content hash a report cites, keyed by item and field.
+    """The report's evidence pins, keyed by item and citation field.
 
     Kept apart from `projection()` on purpose: new citation *fields* are not
     rot, but a hash the report cites that no longer matches the freshly
@@ -1633,6 +1665,12 @@ def citation_hashes(report: dict) -> dict:
         ):
             if value is not None:
                 out[(*key, field)] = value
+        # The singular citation repeats only the first entry of a list.
+        # Include the length so a missing entry also changes a shared key.
+        citations = item.get("citations") or []
+        out[(*key, "citations.length")] = len(citations)
+        for index, entry in enumerate(citations):
+            out[(*key, f"citations[{index}]")] = (entry.get("file"), entry.get("content_hash"))
     return out
 
 
@@ -1672,7 +1710,7 @@ def check_drift(report: dict) -> bool:
     }
     if want == got and stale:
         fail(
-            f"{REPORT.relative_to(REPO_ROOT)} cites content hashes that differ "
+            f"{REPORT.relative_to(REPO_ROOT)} cites evidence pins that differ "
             "from what the current tree grades to (verdicts unchanged):"
         )
         for key in sorted(stale, key=str):
@@ -1787,6 +1825,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     ok = check_generic_envelopes()
+    ok = check_characterization_prose_pin() and ok
     ok = check_anchored_evidence() and ok
     ok = check_committed_report_hashes() and ok
     ok = check_erc_supply_freshness() and ok

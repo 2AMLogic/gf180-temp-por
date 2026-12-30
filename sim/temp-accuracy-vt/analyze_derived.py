@@ -299,9 +299,8 @@ def render(record_id: str, trimmed, vt, supply, when: str, author: str) -> str:
         "mandated grid plus the 25 °C plane.",
         "- **Statistical convention**: N/A — deterministic corners only "
         "(`sw_stat_mismatch=0`). `temp-accuracy-trimmed` is a `[3σ]` row, so "
-        "this bounds its **systematic/corner share only**; the mismatch share "
-        "is #15's Monte Carlo job and target-spec.md marks the row "
-        "`conditional #15` for that reason.",
+        "this bounds its **systematic/corner share only**. The separate "
+        "code-32 Monte Carlo evidence exceeds the ±1.5 °C stretch (DR-029).",
         "- **Result**:",
         "",
         "### `spec/target-spec.md#temp-accuracy-trimmed` — ±1.5 °C (stretch)",

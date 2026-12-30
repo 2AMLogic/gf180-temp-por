@@ -30,18 +30,21 @@ points those rows name (−40 °C and +125 °C at 2.97 V and 3.63 V), N = 500
 local-mismatch samples each, process held at the row's own deterministic
 corner — `sim/temp-accuracy-mc/records/20260802-082345-989ce7a.md`:
 
-| Row | Ratified | Measured mean ± 3σ | Empirical yield | Over budget by |
+| Row | Ratified | Mean ± 3σ | Empirical yield | 3σ half-width / limit |
 |---|---|---|---|---|
 | [`temp-accuracy-untrimmed`](../target-spec.md#temp-accuracy-untrimmed) | ±3 °C **[3σ]** | −19.23 … +19.63 °C (worst point, `tt`/125 °C/2.97 V) | 33.4–40.4 % | **6.5×** |
-| [`temp-accuracy-trimmed`](../target-spec.md#temp-accuracy-trimmed) | ±1.5 °C **[3σ]** (stretch) | −7.08 … +7.70 °C (same point) | 37.2–65.8 % | **4.9×** |
+| [`temp-accuracy-trimmed`](../target-spec.md#temp-accuracy-trimmed) | ±1.5 °C **[3σ]** (stretch) | −7.08 … +7.70 °C (per-die gain model, same point) | 37.2–65.8 % | **4.9×** |
 
-This is not a surprise so much as a confirmation. `design/temp_core.md`'s own
-error budget already reduced both rows to a single question — "both targets
-now reduce to the *same* question, random input-referred offset, and both
-want it under about 0.5 mV at 3σ. That is not obviously achievable for a
-plain (unchopped) pair, and it is precisely the number issue #15 has to
-produce." The number is **3.07 mV at 3σ**, 6.7× the ≈0.46 mV the budget left
-for it.
+The original ratios above use the half-width alone. Including the mean, the
+limiting endpoints are 19.634/3 = 6.54× and 7.69666/1.5 = 5.13×. The second
+row assumes a separate 25 °C gain for every die. At the wave-1 code-32
+strap, the same PTAT readings yield 16.2–18.8 % inside ±1.5 °C and a
+limiting endpoint of +19.63 °C (13.09×). [Item 6 yield report](../../signoff/evidence/yield/temp-accuracy-mc.yield.json)
+
+The measured amplifier offset reaches **3.07 mV at 3σ**. For the ±3 °C
+untrimmed target this is 6.7× the ≈0.46 mV available if offset alone used
+all the headroom after systematic error. The ±1.5 °C stretch is evaluated
+from the code-32 PTAT errors above. [Design comparison](../../design/temp_core.md#against-the-targets)
 
 The attribution record
 `sim/temp-accuracy-mc/records/20260802-082345-989ce7a-breakdown.md` splits the
@@ -59,17 +62,23 @@ Three consequences of that table matter for the decision:
 
 1. **Every one of the three terms busts ±3 °C on its own** at its worst
    binding point. Fixing the amplifier alone does not close the untrimmed row.
-2. The one-point 25 °C **gain** trim removes the gain and Δ`V_BE` terms
-   (both are gain errors) but not `V_os`, whose surviving lever the record
-   measures at **−1.32/−1.34 °C/mV cold** and **+1.94/+2.02 °C/mV hot** —
-   confirming `design/temp_core.md`'s published +1.21 / ±1.87 °C/mV on 500
-   dice per point.
-3. **A perfect amplifier would still not close the trimmed stretch.** With the
-   `V_os` share removed, the ½-LSB trim quantisation (±0.48 °C at 125 °C) and
-   a further 0.68–1.11 °C of curvature the linear attribution does not explain
-   (most plausibly the `XMP1`/`XMP2`/`XMP3` mirror's own temperature-dependent
-   V_th mismatch, which does not cancel across a 25 °C-referenced trim) leave
-   ≈1.2 °C of σ, i.e. ≈3.6 °C at 3σ against a ±1.5 °C target.
+2. In the per-die gain model, the breakdown fits `terr_trim_c` (curvature
+   plus the signed half-step) against `V_os = V(NA) − V(NB)` at each
+   binding point, using 500 draws. At 2.97 V and 3.63 V respectively, the
+   slopes are **−1.32 and −1.34 °C/mV at −40 °C**, and **+2.02 and
+   +1.94 °C/mV at +125 °C**. The earlier +1.21 °C/mV cold estimate used
+   an offset added to Δ`V_BE`. Its magnitude is close to the cold fits,
+   but its sign is opposite. In the bench polarity the voltage across
+   `R1` is `ΔV_BE − V_os`, giving first-order slopes of −1.21 °C/mV
+   cold and +1.87 °C/mV hot for a constant offset after ideal 25 °C
+   calibration. [MC breakdown](../../sim/temp-accuracy-mc/records/20260802-082345-989ce7a-breakdown.md)
+3. **Zero-offset spread is an estimate.** At +125 °C/3.63 V the
+   regression leaves a residual σ of 1.1121 °C and the signed half-step
+   has σ = 0.4824 °C. Their root-sum-square gives ≈1.21 °C (≈3.6 °C at
+   3σ) if removing offset and drift preserves the residual and the two
+   terms have zero covariance. The model chooses the step sign from the
+   curvature. Establishing the actual zero-offset spread needs a paired
+   calculation or a new measurement.
 
 ## Decision
 
@@ -104,11 +113,12 @@ sensitivities attached.
 
 ## Alternatives considered
 
-- **Relax the rows to what the current sizing achieves (±19 °C untrimmed,
-  ±7.7 °C trimmed).** Rejected outright. CLAUDE.md forbids relaxing a
+- **Widen the limits to the observed errors.** Rejected. The code-32
+  endpoint reaches +19.63 °C for both windows. The +7.70 °C endpoint
+  assumes selectable per-die gain. CLAUDE.md forbids relaxing a
   ratified spec to make results pass, and a ±19 °C temperature sensor is not
   the product this block exists to be — §2's whole purpose was to stop the
-  ±3 °C figure quietly changing meaning by 2×; changing it by 6.5× instead is
+  ±3 °C figure quietly changing meaning by 2×; widening it to the observed +19.63 °C endpoint is
   the same failure with a bigger number.
 - **Re-define [3σ] to exclude local mismatch.** Rejected for the same reason,
   more directly: amendment A5 exists precisely to prevent this reading, and
@@ -130,16 +140,15 @@ sensitivities attached.
     [`area`](../target-spec.md#area) on its own.
   - **Chop or auto-zero the amplifier.** DR-005 rejected chopping for wave 1
     on Iq and complexity grounds and said explicitly to revisit it "if exactly
-    this evidence appears". It has. Note finding (3) above: this closes the
-    untrimmed row's dominant term but does **not** by itself close the
-    trimmed stretch.
+    this evidence appears". It has. It addresses the dominant untrimmed
+    term. Finding (3) leaves the resulting trimmed spread to verify.
   - **Fix the gain term regardless.** At 216–244 % of the untrimmed budget the
     `XMP1`/`XMP2`/`XMP3` mirror + `XR1`/`XR2*` ratio needs its own attention
     (longer mirror devices and/or degeneration; common-centroid resistor
     layout is #17's job) whichever amplifier remedy is chosen.
-  - **Re-balance the trim ladder.** `design/temp_core.md` already observes the
-    ±23 °C trim range is far wider than needed; trading range for LSB shrinks
-    the ±0.28/±0.48 °C quantisation term at no extra bits.
+  - **Re-balance the trim ladder.** The ladder spans about 47 °C at 25 °C.
+    Trading range for a finer step would reduce the cold and hot
+    half-step allowances in a selectable-trim model.
 
 ## Consequences
 
@@ -159,9 +168,9 @@ sensitivities attached.
 - **The measurement infrastructure is reusable.** `sim/run_mc.py` +
   `sim/temp-accuracy-mc/` re-run against a revised netlist unchanged, and
   `analyze_breakdown.py` re-derives the same attribution, so the next
-  iteration is a re-run rather than a re-build. The `V_os`-versus-area and
-  `V_os`-versus-lever numbers above are the acceptance criteria a revision can
-  be checked against before it is laid out.
+  iteration is a re-run rather than a re-build. The offset sensitivities
+  guide sizing. The acceptance criteria are the two temperature-error
+  windows at the binding points with the revision's actual trim setting.
 - **Bad consequence, stated plainly**: this record leaves the block's headline
   specification unmet at the end of an issue whose charter was to measure it.
   It buys nothing except an honest number and the sensitivities to fix it, and
