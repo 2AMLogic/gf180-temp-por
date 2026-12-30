@@ -100,7 +100,7 @@ class Body:
         self.contacts = list(b.contacts)
 
 
-def bias_core_bodies(*, hres: bool = True) -> dict[str, Body]:
+def bias_core_bodies() -> dict[str, Body]:
     """The four ``bias_core`` strings, each drawn as the cell draws it."""
     cards = bc._golden_resistors("bias_core.spice", "bias_core")
     names = sorted(set(bc.BIAS_CORE_RESISTOR_ORDER) | {bc.BIAS_CORE_RELOCATED_RESISTOR})
@@ -110,12 +110,12 @@ def bias_core_bodies(*, hres: bool = True) -> dict[str, Body]:
         width = bc.lvsref.to_um(card["params"]["r_width"])
         _w, _h, segments = bc._resistor_bank_extent(card)
         b = RecordingBuilder()
-        bc._poly_resistor(b, 87.78, 68.3, width, segments[0], len(segments), hres=hres)
+        bc._poly_resistor(b, 87.78, 68.3, width, segments[0], len(segments))
         out[f"bias_core.{name}"] = Body(b)
     return out
 
 
-def divider_bodies(*, hres: bool = True) -> dict[str, Body]:
+def divider_bodies() -> dict[str, Body]:
     """The three sense-divider strings, each drawn as the cell draws it."""
     leg_w, lengths = bc._divider_resistor_lengths()
     out = {}
@@ -124,7 +124,7 @@ def divider_bodies(*, hres: bool = True) -> dict[str, Body]:
         b = RecordingBuilder()
         bc._resistor_string(
             b, 7.213, bc.DIVIDER_BASE_Y_UM,
-            leg_w=leg_w, legs=legs, leg_len=leg_len, tail_extra=tail_extra, hres=hres,
+            leg_w=leg_w, legs=legs, leg_len=leg_len, tail_extra=tail_extra,
         )
         out[f"por_comparator.{name}"] = Body(b)
     return out
@@ -138,16 +138,6 @@ class HresTest(unittest.TestCase):
 
     def bodies(self):
         return ALL_BODIES.items()
-
-    def test_redraw_preserves_the_pex_assembly_resistor_bodies(self):
-        # Compare every segment and turn, including the relocated bias tap
-        # and the divider's longer last leg. The parasitics can still change.
-        assembly = {**bias_core_bodies(hres=False), **divider_bodies(hres=False)}
-        for name, standalone in self.bodies():
-            with self.subTest(name=name):
-                self.assertEqual(standalone.resmk, assembly[name].resmk)
-                self.assertEqual(assembly[name].res, assembly[name].resmk)
-                self.assertEqual(len(standalone.res), 1)
 
     def test_seven_bodies_fourteen_contacts(self):
         self.assertEqual(sorted(ALL_BODIES), [

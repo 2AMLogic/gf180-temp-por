@@ -9,7 +9,8 @@
 #
 # For a local run with ngspice, set PEX_BACKEND=local and optionally
 # PEX_LOCAL_WORKERS to the number of independent requests to run at once.
-# The default is one request at a time, including all batch runs.
+# The default is one request at a time. On the fleet, PEX_BATCH_WORKERS sets
+# how many requests are in flight at once.
 #
 # Needs: $PDK_ROOT/$PDK (source <(python3 sim/run_corners.py --print-env)),
 # `uvx`, and the batch fleet by default. The grid goes out through `klt sim --backend
@@ -24,9 +25,10 @@ if [ "${1:-}" = "--cell" ]; then CELL="${2:?--cell needs a cell name}"; shift 2;
 # klt pex / klt lvs run at KLT_VERSION; the legs' `klt sim` runs at SIM_KLT_VERSION,
 # which must equal the batch fleet runner's build (a different client is refused
 # with batch_runner_version_mismatch). The runner was re-baked at 0.10.0
-# (2026-12-15); re-probe with one request before moving either pin.
+# (2026-12-15), then at 0.10.9 (seen 2026-12-30); re-probe with one request before
+# moving either pin.
 KLT_VERSION="${KLT_VERSION:-0.8.0}"
-SIM_KLT_VERSION="${SIM_KLT_VERSION:-0.10.0}"
+SIM_KLT_VERSION="${SIM_KLT_VERSION:-0.10.9}"
 BACKEND="${PEX_BACKEND:-batch}"
 SLUGS=("$@")
 case "$CELL" in

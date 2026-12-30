@@ -1412,12 +1412,12 @@ golden netlist has.
 
 All four sub-circuits instanced into one cell, with the two guard rings, the
 `VDD`/`VSS` rails and the ratified 5-pad pinout (`VDD`, `VSS`, `PTAT`, `CTAT`,
-`RESETn`). The assembly retains the resistor masks measured by the
-[committed PEX grid](reports/temp_por_top/pex-receipts.md) on GDS `7e5ca12d…`.
-The standalone `bias_core` and `por_comparator` layouts include the #849 HRES
-redraw. Their extracted device values match the assembly revisions, but their
-parasitics differ. Use the assembly's own reports for block-level results.
-The [integration step](../docs/ROADMAP.md#now) requires a new PEX grid.
+`RESETn`). It instances `bias_core` and `por_comparator` as their standalone
+cells draw them, with the DRM's high-sheet resistor geometry (#849):
+`tests/test_hres_assembly.py` checks the 14 head contacts and seven bodies on
+the committed GDS. The
+[committed PEX grid](reports/temp_por_top/pex-receipts.md) predates this
+geometry (GDS `7e5ca12d…`); a new grid and net attribution are still owed.
 
 **Routing.** This is the first cell in the repo to route above Metal1, and it
 is why the "single metal level" limit below now reads differently: the
@@ -1583,8 +1583,8 @@ recorded at `layout/reports/temp_por_top/stats.json`):
 ```
 top_cell: temp_por_top
 bbox_um: (-44.25, -394.25) - (910.25, 208.25)  954.5 x 602.5
-area_um2: 403027.6947
-density: 0.7008126080218402
+area_um2: 414899.1853
+density: 0.7214555821844114
 ```
 
 These three measures of block area exclude pads. The target-spec row uses
@@ -1594,7 +1594,7 @@ the top cell's bounding box.
 | --- | ---: | --- |
 | **This cell's bounding-box footprint (the row's measurement convention)** | **954.5 × 602.5 µm = 575 086.25 µm² (0.57508625 mm²)** — 1334.5 × 794.5 µm = 1.060 mm² before the #755 compaction | `stats.json`'s `bbox_um` |
 | Sum of the four sub-cells' own bounding boxes (`bias_core` 437.1 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.105 µm) | 344 253 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward and 0.1 µm when #851 drew its resistor marks to the `PRES` rules (the Pplus past the top of the tallest body is the cell's top edge), and `bias_core`'s 1.7 µm when #733 opened room for the `XMPIB` tie post |
-| Drawn-polygon area summed across layers | 403 027.7 µm² ≈ 0.403028 mm² | `stats.json`'s `total.area_um2` |
+| Drawn-polygon area summed across layers | 414 899.2 µm² ≈ 0.414899 mm² | `stats.json`'s `total.area_um2` |
 | Per-contributor split of the footprint | sub-cells 344 253 µm² (59.9 %), guard ring + seam moat 15 347 µm² (2.7 %), rails 6 594 µm² (1.1 %), top-level routing 3 257 µm² (0.6 %), whitespace 205 636 µm² (35.8 %) | `layout/reports/area-breakdown.md` |
 
 The footprint is 1.67× the sum of the sub-cells' own boxes; the gap is
@@ -2205,7 +2205,7 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a`,
+  sha256:36477f74e52d1e6c6d50cf421ea1ba248cad3a24f205abf08391a5f6a59aec9a`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
   sha256:7d95fad80fa55ffb6c8902fe6b719b8ba163baeaca9ca3e12229a1d21eb7123c`,

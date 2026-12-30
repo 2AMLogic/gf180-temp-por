@@ -59,7 +59,6 @@ import math
 import sys
 import tempfile
 from collections.abc import Callable
-from functools import partial
 from pathlib import Path
 
 LAYOUT_DIR = Path(__file__).resolve().parent
@@ -740,14 +739,14 @@ def _resistor_bank_extent(card: dict) -> tuple[float, float, list[float]]:
 
 
 def _draw_resistor_bank(
-    b: CellBuilder, x0: float, y0: float, card: dict, *, hres: bool
+    b: CellBuilder, x0: float, y0: float, card: dict
 ) -> tuple[float, float]:
     """One folded poly resistor from ``card``, its lower-left leg corner at
     ``x0, y0``: the body and its two head pads. Returns the heads' centre x in
     the golden card's own ``(a, b)`` node order."""
     _w, _h, segments = _resistor_bank_extent(card)
     width = lvsref.to_um(card["params"]["r_width"])
-    heads = _poly_resistor(b, x0, y0, width, segments[0], len(segments), hres=hres)
+    heads = _poly_resistor(b, x0, y0, width, segments[0], len(segments))
     for x in heads:
         b.box(
             METAL1,
@@ -1193,8 +1192,6 @@ RES_HEAD_UM = 4.0
 #: meets that rule and leaves 0.44 um of SAB spacing across each 1.0 um gap.
 #: The plain resistor bank uses :data:`_R_SAB_OVERLAP_UM` for PRES.6.
 SAB_OVERHANG_UM = 0.28
-# #851 assembly cited by the top-level PEX report.
-_PEX_SAB_OVERHANG_UM = 0.25
 #: How far Pplus runs into the SAB at a high-sheet resistor's head, in um:
 #: gf180mcu DRM ``HRES.10`` fixes the Pplus overlap of SAB at exactly 0.1
 #: um -- minimum *and* maximum. A ``ppolyf_u_3k`` body is the Poly2 between
@@ -1218,8 +1215,6 @@ SAB_SPACE_MIN_UM = 0.42
 
 def _poly_resistor(
     b: CellBuilder, x0: float, y0: float, width: float, leg: float, legs: int,
-    *,
-    hres: bool = True,
 ) -> tuple[float, float]:
     """One folded poly resistor, its lower-left marked-body corner at ``x0, y0``.
 
@@ -1265,27 +1260,24 @@ def _poly_resistor(
     ``lvs_reference.resistor_segments`` for the current netlist), so the
     snapped origin is what puts every drawn vertex on-grid.
     """
-    overhang = SAB_OVERHANG_UM if hres else _PEX_SAB_OVERHANG_UM
+    overhang = SAB_OVERHANG_UM
     # SB.2 budget (#517): neighbouring legs' SABs face each other across
     # RES_SPACE_UM, each overhanging toward the other. Keep the deck's
     # sab.space.1 minimum between them -- fail here, at generator time,
     # rather than as a DRC violation three constants from now.
     assert RES_SPACE_UM - 2 * overhang >= SAB_SPACE_MIN_UM
     # HRES.9 asks for at least 0.28 um of SAB beyond the Poly2 in width.
-    assert not hres or overhang >= 0.28
+    assert overhang >= 0.28
     x0 = _snap(x0)
     y0 = _snap(y0)
     pitch = width + RES_SPACE_UM
     leg_x = [x0 + index * pitch for index in range(legs)]
-    ov = HRES_PPLUS_SAB_OVERLAP_UM if hres else 0.0
+    ov = HRES_PPLUS_SAB_OVERLAP_UM
 
     for x in leg_x:
         # The body (RES_MK) is the leg rectangle y0 .. y0 + leg; the Poly2
         # and SAB run ov past it at both ends, into the strap or head there.
         b.box(POLY2, x, y0 - ov, x + width, y0 + leg + ov)
-        if not hres:
-            b.box(PPLUS, x, y0, x + width, y0 + leg)
-            b.box(RESISTOR_ID, x, y0, x + width, y0 + leg)
         b.box(RES_MK, x, y0, x + width, y0 + leg)
         # SAB extends past the Poly2 and RES_MK in x, so each leg
         # side presents SB.10 with SAB as the wider layer instead of a
@@ -1310,8 +1302,7 @@ def _poly_resistor(
         # 0.1 um off the line the two bodies end on. A Pplus edge *on* that
         # line ends at the neighbouring body's SAB corner, which the deck's
         # PP.7 and SB.15b (Pplus to unsalicided Poly2) read as zero space.
-        if hres:
-            b.box(PPLUS, x, pplus_y0, x + pitch + width, pplus_y1)
+        b.box(PPLUS, x, pplus_y0, x + pitch + width, pplus_y1)
 
     heads = (leg_x[0], leg_x[-1])
     for x in heads:
@@ -1319,17 +1310,15 @@ def _poly_resistor(
         # The head is the other p+ region: Pplus from the head's end to the
         # body's end, so it encloses the contact (HRES.7, 0.2 um) and
         # overlaps SAB by exactly the HRES.10 0.1 um.
-        if hres:
-            b.box(PPLUS, x, y0 - RES_HEAD_UM, x + width, y0)
+        b.box(PPLUS, x, y0 - RES_HEAD_UM, x + width, y0)
         b.contact(x + width / 2.0, y0 - RES_HEAD_UM / 2.0)
-    if hres:
-        b.box(
-            RESISTOR_ID,
-            leg_x[0] - HRES_RESISTOR_OVERLAP_UM,
-            y0 - RES_HEAD_UM - HRES_RESISTOR_OVERLAP_UM,
-            leg_x[-1] + width + HRES_RESISTOR_OVERLAP_UM,
-            y0 + leg + width + HRES_RESISTOR_OVERLAP_UM,
-        )
+    b.box(
+        RESISTOR_ID,
+        leg_x[0] - HRES_RESISTOR_OVERLAP_UM,
+        y0 - RES_HEAD_UM - HRES_RESISTOR_OVERLAP_UM,
+        leg_x[-1] + width + HRES_RESISTOR_OVERLAP_UM,
+        y0 + leg + width + HRES_RESISTOR_OVERLAP_UM,
+    )
     return (heads[0] + width / 2.0, heads[1] + width / 2.0)
 
 
@@ -1962,8 +1951,6 @@ def _pnp_tap_stripe(b: CellBuilder, x0: float, y0: float, y_strap: float) -> Non
 
 def _bias_core_passives(
     b: CellBuilder, px0: float, track_y: dict[str, float], vss_y1: float,
-    *,
-    hres: bool,
 ) -> tuple[list[tuple[str, float, float, float, float]], float, float]:
     """Draw ``bias_core``'s 15 non-MOS devices that live in the passive block;
     return the drawn MiM plates and the block's ``(x1, y1)``.
@@ -2112,7 +2099,7 @@ def _bias_core_passives(
     block_y1 = max(nwell_y1, mim_y1)
     for name in BIAS_CORE_RESISTOR_ORDER:
         card = resistors[name]
-        heads = _draw_resistor_bank(b, bank_x, PASSIVE_BASE_Y_UM, card, hres=hres)
+        heads = _draw_resistor_bank(b, bank_x, PASSIVE_BASE_Y_UM, card)
         for x, net in zip(heads, card["nodes"][:2]):
             b.box(
                 METAL1,
@@ -2136,7 +2123,7 @@ def _bias_core_passives(
     return mim_plates, block_x1, block_y1
 
 
-def bias_core(b: CellBuilder, *, hres: bool = True) -> None:
+def bias_core(b: CellBuilder) -> None:
     """``bias_core`` (``design/bias_core.sch``), drawn -- all 50 devices.
 
     **What is drawn.** 34 MOS in the device row, and -- as of #90 -- the 16
@@ -2301,7 +2288,7 @@ def bias_core(b: CellBuilder, *, hres: bool = True) -> None:
         - tap_body_w / 2.0
     )
     tap_y0 = vdd_y1 + SETTLE_TAP_RAIL_CLEAR_UM + RES_HEAD_UM
-    tap_heads = _draw_resistor_bank(b, tap_x0, tap_y0, tap, hres=hres)
+    tap_heads = _draw_resistor_bank(b, tap_x0, tap_y0, tap)
     if tap["nodes"][0] != BIAS_CORE_SETTLE_TAP_NET:
         raise ValueError(
             f"{BIAS_CORE_RELOCATED_RESISTOR}'s first terminal is {tap['nodes'][0]}, "
@@ -2329,7 +2316,7 @@ def bias_core(b: CellBuilder, *, hres: bool = True) -> None:
 
     # --- the passive/bipolar block, and its own track band ------------------
     mim_plates, block_x1, block_y1 = _bias_core_passives(
-        b, passive_x0, passive_track_y, vss_y1, hres=hres
+        b, passive_x0, passive_track_y, vss_y1
     )
     for net, y in passive_track_y.items():
         half_w = TRACK_W_UM / 2.0
@@ -3015,7 +3002,6 @@ def _resistor_string(
     legs: int,
     leg_len: float,
     tail_extra: float,
-    hres: bool = True,
 ) -> dict[str, tuple[float, float] | float]:
     """Draw one folded, RES_MK/SAB/Resistor(62,0)-marked poly resistor:
     ``legs`` parallel Poly2 legs of width ``leg_w`` at
@@ -3050,7 +3036,7 @@ def _resistor_string(
     :func:`_resistor_leg_plan` are grid multiples, so a snapped origin puts
     every drawn vertex on-grid.
     """
-    overhang = SAB_OVERHANG_UM if hres else _PEX_SAB_OVERHANG_UM
+    overhang = SAB_OVERHANG_UM
     # SB.2 budget (#517): neighbouring legs' SABs face each other across
     # DIVIDER_LEG_SPACE_UM, each overhanging toward the other -- the same
     # budget _poly_resistor asserts against RES_SPACE_UM. Fail here, at
@@ -3058,12 +3044,12 @@ def _resistor_string(
     # now.
     assert DIVIDER_LEG_SPACE_UM - 2 * overhang >= SAB_SPACE_MIN_UM
     # HRES.9 asks for at least 0.28 um of SAB beyond the Poly2 in width.
-    assert not hres or overhang >= 0.28
+    assert overhang >= 0.28
     # HRES.7/HRES.8 at each head: the contact sits at the centre of the head,
     # which runs ov past the cap. Pplus (the whole head) encloses it by
     # (CAP + ov) / 2 on the Poly2-end side, and it keeps
     # CAP - (CAP + ov) / 2 from the SAB, where the head runs into the body.
-    ov = HRES_PPLUS_SAB_OVERLAP_UM if hres else 0.0
+    ov = HRES_PPLUS_SAB_OVERLAP_UM
     assert (DIVIDER_CAP_UM + ov) / 2.0 - CONTACT_SIDE_UM / 2.0 >= 0.2
     assert (
         DIVIDER_CAP_UM - (DIVIDER_CAP_UM + ov) / 2.0 - CONTACT_SIDE_UM / 2.0
@@ -3119,8 +3105,6 @@ def _resistor_string(
         # The marked body: where the recognised resistor is, so where the
         # extracted L/W/R come from. RES_MK ends on the Pplus edge.
         b.box(RES_MK, lx0, mark_y0, lx1, mark_y1)
-        if not hres:
-            b.box(DIVIDER_RESISTOR_MK, lx0, mark_y0, lx1, mark_y1)
         # SAB strictly wider than the other marker layers in x (#517), and
         # beyond both row lines it touches (see the row block above) -- but
         # never over a cap, except for the HRES.10 0.1 um the p+ head runs
@@ -3135,9 +3119,9 @@ def _resistor_string(
         # body's end, so it covers the full leg width there (the body's end
         # is then one straight edge for HRES.12a) and overlaps the SAB by
         # exactly ov.
-        if hres and first:
+        if first:
             b.box(PPLUS, lx0, leg_bottom, lx1, mark_y0)
-        if hres and last:
+        if last:
             b.box(PPLUS, lx0, mark_y1, lx1, leg_top)
 
     for i in range(legs - 1):
@@ -3146,8 +3130,6 @@ def _resistor_string(
         gy0, gy1 = (y1 - leg_w, y1) if i % 2 == 0 else (y0, y0 + leg_w)
         b.box(POLY2, gx0, gy0, gx1, gy1)
         b.box(RES_MK, gx0, gy0, gx1, gy1)
-        if not hres:
-            b.box(DIVIDER_RESISTOR_MK, gx0, gy0, gx1, gy1)
         # Same x-overhang as the legs, and out past BOTH of the turn's own
         # row lines: a turn's top and bottom Poly2 edges are exposed
         # field-facing boundary, and a SAB edge sitting on either line
@@ -3188,19 +3170,18 @@ def _resistor_string(
     # HRES.4: the high-rho implant covers the whole Poly2 island by
     # HRES_RESISTOR_OVERLAP_UM. One rectangle: no notch narrow enough for
     # HRES.1's 0.4 um RESISTOR-to-RESISTOR space can form between the legs.
-    if hres:
-        b.box(
-            DIVIDER_RESISTOR_MK,
-            x0 - HRES_RESISTOR_OVERLAP_UM,
-            bottom - HRES_RESISTOR_OVERLAP_UM,
-            x1 + HRES_RESISTOR_OVERLAP_UM,
-            last_top + HRES_RESISTOR_OVERLAP_UM,
-        )
+    b.box(
+        DIVIDER_RESISTOR_MK,
+        x0 - HRES_RESISTOR_OVERLAP_UM,
+        bottom - HRES_RESISTOR_OVERLAP_UM,
+        x1 + HRES_RESISTOR_OVERLAP_UM,
+        last_top + HRES_RESISTOR_OVERLAP_UM,
+    )
 
     return {"a": a_point, "b": b_point, "x0": x0, "y0": bottom, "x1": x1, "y1": last_top}
 
 
-def por_comparator(b: CellBuilder, *, hres: bool = True) -> None:
+def por_comparator(b: CellBuilder) -> None:
     """``por_comparator`` (``design/por_comparator.sch``): 18 MOS devices plus
     the 3-segment sense divider, all drawn and all in the compare (#91).
 
@@ -3330,7 +3311,6 @@ def por_comparator(b: CellBuilder, *, hres: bool = True) -> None:
             legs=legs,
             leg_len=leg_len,
             tail_extra=tail_extra,
-            hres=hres,
         )
         cursor_x = div_terms[name]["x1"] + DIVIDER_STRING_GAP_UM
     div_x1 = max(term["x1"] for term in div_terms.values())
@@ -5139,8 +5119,7 @@ def temp_por_top(
 
     Instances ``bias_core`` (#68), ``por_comparator`` (#69),
     ``por_output_chain`` (#70) and ``temp_core``'s MOS network (#71)
-    with the resistor masks used by the committed PEX grid. The standalone
-    bias and comparator cells use the #849 masks. The assembly adds:
+    each as its standalone cell draws it. The assembly adds:
 
     1. the two guard rings (domain-seam moat + outer perimeter),
     2. the ``VDD``/``VSS`` rails,
@@ -5226,11 +5205,10 @@ def temp_por_top(
     routes = _TopRoutes(b)
 
     # --- the four sub-circuits, placed --------------------------------------
-    # Remove both overrides together when measuring the #849 assembly.
     bodies = {
         "temp_core": _temp_core_body,
-        "bias_core": partial(bias_core, hres=False),
-        "por_comparator": partial(por_comparator, hres=False),
+        "bias_core": bias_core,
+        "por_comparator": por_comparator,
         "por_output_chain": por_output_chain,
     }
     anchors: dict[str, dict[str, tuple[float, float]]] = {}

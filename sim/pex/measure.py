@@ -565,16 +565,19 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
                 save_report(cache_path, doc)
         return rows
 
-    # Only an explicit local backend may run requests concurrently. Each has
-    # its own work directory, and map preserves the staged order of the rows.
+    # Concurrency is opt-in, per backend: PEX_LOCAL_WORKERS for local ngspice,
+    # PEX_BATCH_WORKERS for requests in flight on the fleet (each mostly waits
+    # for capacity). Each request has its own work directory, and map preserves
+    # the staged order of the rows.
     workers = 1
-    if backend == "local":
+    knob = {"local": "PEX_LOCAL_WORKERS", "batch": "PEX_BATCH_WORKERS"}.get(backend)
+    if knob:
         try:
-            workers = int(os.environ.get("PEX_LOCAL_WORKERS", "1"))
+            workers = int(os.environ.get(knob, "1"))
         except ValueError:
-            die("PEX_LOCAL_WORKERS must be a positive integer")
+            die(f"{knob} must be a positive integer")
         if workers < 1:
-            die("PEX_LOCAL_WORKERS must be a positive integer")
+            die(f"{knob} must be a positive integer")
     if workers == 1:
         return [row for req in requests for row in measure_request(req)]
     with ThreadPoolExecutor(max_workers=workers) as pool:

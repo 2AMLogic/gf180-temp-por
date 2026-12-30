@@ -745,6 +745,15 @@ class RunLegDiagnostics(unittest.TestCase):
                          ["slug/V2.97/tt/novdd/27C", "slug/V3.30/tt/novdd/27C"])
         self.assertEqual([r["measurements"][0]["value"] for r in rows], [2.97, 3.30])
 
+    def test_an_invalid_batch_worker_count_stops_before_submission(self):
+        with mock.patch.dict(os.environ, {"PEX_BATCH_WORKERS": "0", "PEX_REPORT_CACHE": ""}), \
+                mock.patch.object(measure, "submit") as submit:
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit):
+                measure.run_leg(self.tmp / "slug", self.tmp / "work", "dut", "batch", "klt")
+            self.assertIn("PEX_BATCH_WORKERS", stderr.getvalue())
+            submit.assert_not_called()
+
     def test_invalid_local_worker_count_stops_before_submission(self):
         for count in ["0", "bad"]:
             with self.subTest(count=count), mock.patch.dict(os.environ, {
