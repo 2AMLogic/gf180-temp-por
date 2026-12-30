@@ -1412,9 +1412,12 @@ golden netlist has.
 
 All four sub-circuits instanced into one cell, with the two guard rings, the
 `VDD`/`VSS` rails and the ratified 5-pad pinout (`VDD`, `VSS`, `PTAT`, `CTAT`,
-`RESETn`). **No sub-circuit is modified to fit**: each of the four functions
-this cell calls still produces its own committed GDS byte-for-byte, so
-`temp_por_top` inherits their recorded results rather than re-opening them.
+`RESETn`). The assembly retains the resistor masks measured by the
+[committed PEX grid](reports/temp_por_top/pex-receipts.md) on GDS `7e5ca12d…`.
+The standalone `bias_core` and `por_comparator` layouts include the #849 HRES
+redraw. Their extracted device values match the assembly revisions, but their
+parasitics differ. Use the assembly's own reports for block-level results.
+The [integration step](../docs/ROADMAP.md#now) requires a new PEX grid.
 
 **Routing.** This is the first cell in the repo to route above Metal1, and it
 is why the "single metal level" limit below now reads differently: the
@@ -2202,7 +2205,7 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:36477f74e52d1e6c6d50cf421ea1ba248cad3a24f205abf08391a5f6a59aec9a`,
+  sha256:7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
   sha256:7d95fad80fa55ffb6c8902fe6b719b8ba163baeaca9ca3e12229a1d21eb7123c`,

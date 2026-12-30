@@ -29,7 +29,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import unittest
 from collections import Counter
@@ -564,47 +563,25 @@ class NetlistFactsTests(unittest.TestCase):
 class ReportReplayTests(unittest.TestCase):
     """Exercise the publication path against isolated copies of actual fleet artifacts."""
 
-    FLEET_REVISION = "e0e6d6324feec891d22235b18db46c30fe511e9d"
-
-    @classmethod
-    def setUpClass(cls):
-        # Keep a batch fixture even when the current campaign runs locally.
-        control = rna.CONTROL_DIR
-        paths = [rna.SCHEMATIC, rna.EXTRACTED, rna.band.FRAGMENT, rna.results_md(),
-                 rna.NETLIST_DIR, control / "decks", rna.log_dir()]
-        archive = subprocess.check_output(
-            ["git", "archive", cls.FLEET_REVISION, "--",
-             *(str(path.relative_to(REPO_ROOT)) for path in paths)],
-            cwd=REPO_ROOT,
-        )
-        fixture = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(fixture.cleanup)
-        cls.fixture = Path(fixture.name)
-        single_files = {path.relative_to(REPO_ROOT).as_posix() for path in paths[:4]}
-        with tarfile.open(fileobj=io.BytesIO(archive)) as bundle:
-            for member in bundle:
-                if not member.isfile() or (
-                    member.name not in single_files
-                    and not Path(member.name).name.startswith(("na-", "klt-na-"))
-                ):
-                    continue
-                target = cls.fixture / member.name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                with bundle.extractfile(member) as source:
-                    target.write_bytes(source.read())
-
     def setUp(self):
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        shutil.copytree(self.fixture, root, dirs_exist_ok=True)
+        # Keep the repository-relative include paths from the saved decks.
         self.control = root / rna.CONTROL_DIR.relative_to(REPO_ROOT)
         self.logs = self.control / "logs"
         self.report = self.control / rna.results_md().name
+        paths = [rna.SCHEMATIC, rna.EXTRACTED, rna.band.FRAGMENT, rna.results_md(),
+                 *rna.NETLIST_DIR.glob("na-*.spice"),
+                 *(rna.CONTROL_DIR / "decks").glob("na-*.spice"),
+                 *rna.log_dir().glob("na-*.log"), *rna.log_dir().glob("klt-na-*")]
+        for src in paths:
+            dst = root / src.relative_to(REPO_ROOT)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
 
+        # Git history is immutable input. Only working files need copies.
         def git(*args):
-            if args[0] == "show" and args[1].startswith("HEAD:"):
-                args = ("show", self.FLEET_REVISION + args[1][4:])
             return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True)
         stack.enter_context(mock.patch.object(rna, "_git", git))
         for key in ("CONTROL_DIR", "SCHEMATIC", "EXTRACTED", "NETLIST_DIR"):

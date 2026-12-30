@@ -288,8 +288,8 @@
         "nets_total": 136,
         "nets_with_parasitics": 136,
         "fraction": 1.0,
-        "total_resistance_ohm": 273295.9799,
-        "total_capacitance_ff": 6717.793734,
+        "total_resistance_ohm": 273290.355,
+        "total_capacitance_ff": 6717.548039,
         "coupling_capacitance_ff": 12.332034,
         "distributed_rc": false,
         "critical_nets": []
@@ -349,7 +349,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "36477f74e52d1e6c6d50cf421ea1ba248cad3a24f205abf08391a5f6a59aec9a"
+        "gds_sha256": "7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a"
       },
       "lvs_status": "match"
     }

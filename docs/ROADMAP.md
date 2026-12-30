@@ -12,7 +12,7 @@ ladder, eleven of eleven checklist items `met` in
 [`spec/target-spec.md`](../spec/target-spec.md), with no ratified row relaxed
 to get there (#386).
 
-Status as of 2026-12-30, with #908 and the #849 resistor redraw. The verdict of record is
+Status as of 2026-12-30, with #908 and the standalone #849 resistor redraw. The verdict of record is
 [`signoff/tier-report.json`](../signoff/tier-report.json), the claim is
 [`signoff/block-manifest.json`](../signoff/block-manifest.json), and the
 generated queue snapshot is [`WORK_PLAN.md`](../WORK_PLAN.md).
@@ -31,7 +31,7 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 | 4 | LVS clean | met | `layout/reports/temp_por_top/lvs.json`, `status: match`; three `device.geometry_not_compared` warnings disclosed in `signoff/README.md` |
 | 5 | Corner verification | met | Six `klt sim` and two `model-run` envelopes cover all 14 measured or derived rows, including the 108-corner fixed-strap check (DR-037) |
 | 6 | Monte Carlo | unmet, `check_failed` | Temperature rows miss yield (#415). The N=1400 POR campaign meets the sample requirement (#416). |
-| 7 | Post-layout | unmet, `check_failed` | The previous PEX run (`7e5ca12d…`, #869) has the same 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
+| 7 | Post-layout | unmet, `check_failed` | The committed top-level PEX run (`7e5ca12d…`, #869) has the same 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
 | 8 | Characterization report | met | `spec/target-spec.md`, 29 rows; two temperature rows recorded not met (DR-029) |
 | 9 | Testbenches shipped | met | 24 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
@@ -62,10 +62,13 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 
 ## Now
 
-1. **Complete the `temp_por_top` PEX grid on the combined #849 and #851 geometry.**
-   The local run on `36477f74…` has 23 of 78 requests available to resume
-   on another worker. The cited signoff grid still covers #864 (`7e5ca12d…`).
-   #861 tracks the separate #862 redraw. [Coverage and resume command](../layout/reports/temp_por_top/pex-receipts.md)
+1. **Integrate the #849 resistor geometry into `temp_por_top` with a full PEX grid.**
+   The standalone `bias_core` and `por_comparator` cells carry the redraw.
+   The assembly uses the #851 geometry measured in [PR #893](../layout/reports/temp_por_top/pex-receipts.md)
+   for #869 (`7e5ca12d…`). Remove both `hres=False` overrides in
+   `layout/build_cells.py` when staging the combined layout. Include #862
+   if it lands first (#861). Regenerate the assembly evidence, net attribution
+   and all 78 PEX requests together before updating the signoff pins.
 2. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
    full-grid PVT records for the revised (two-pole filter) schematic:
    designer check, startup, loop stability and top-level reset release.
@@ -85,13 +88,13 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
   campaign still runs N=500 and belongs to item 7.
 - **Negative control (#417).** Done when sampled known-bad variants make
   `klt yield` report `detected`.
-- **Net attribution (#321).** The [60-deck control](../sim/por-brownout-slew/control/net_attribution_results.md)
-  ran on local ngspice against the combined #849 and #851 extraction and
-  replays from its saved inputs and logs. The per-net ranking matches the
-  previous batch run, with `pg` still the best single net. At `ss`/−40 °C,
-  the extracted anchor passes all three supplies at 2.5 mV/µs, while the
-  `all` arm passes zero at 3.4 mV/µs (one in the previous run).
-  #324 no longer waits on this. Still stale:
+- **Net attribution (#321).** Done: the 60-deck control ran on the batch
+  fleet from a dispatch worker through #331's path, and
+  `net_attribution_results.md` carries the star-model rows, a generated
+  comparison with the dangling-leg rows they replace, and the execution
+  record. The per-net ranking did not move (`all` still gives back 1/3 at
+  3.4 mV/µs); the 2.5 mV/µs rung is no longer a failure point of the
+  extraction at `ss`/−40 °C. #324 no longer waits on this. Still stale:
   `run_por_edge_check.py` (#232) carries 2026-08-11 rows and baselines from
   the dangling-leg rows and has no batch path.
   [Decision on #321](https://github.com/2AMLogic/gf180-temp-por/issues/321#issuecomment-6054107056)
@@ -134,9 +137,10 @@ Direction, each with the question to answer first.
   question can be put?
 - **DRC coverage.** The curated deck skips 32 rules and does not model 97
   upstream rule ids (`signoff/README.md`, item 3). The PDK's own deck was run
-  for #845 and **does not pass the block**: 6 rules show real defects
-  after #849 cleared three `HRES` rules and #851 cleared four `PRES`
-  rules. Eight die-level density rules and two deck artifacts also fire. Of the 97 and 32, only `MSLOT.6` is checked by neither
+  for #845 and **does not pass the block**: 9 rules show real defects (13 did
+  until #851 cleared the four `PRES` rules; #849-#856 cover the rest, the
+  high-sheet resistors first), 8 are die-level density and 2 are deck
+  artifacts. Of the 97 and 32, only `MSLOT.6` is checked by neither
   deck ([triage](../layout/native-drc-triage.md)). Open: should item 3 cite
   the native report once those are fixed?
 - **5.0 V rail.** `docs/chipalooza/challenge-3-proposal.md` marks its rows
