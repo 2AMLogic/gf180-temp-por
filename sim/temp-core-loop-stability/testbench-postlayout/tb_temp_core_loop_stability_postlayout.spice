@@ -17,7 +17,7 @@
 * ---- Forked from ------------------------------------------------------
 *
 * Forked from layout/postlayout/temp_core.spice (sha256
-* 66db0d9251e80a4d40cae079235e9e0dd517d3d6641b6740d66e88f53b923ab6)
+* dc32036080620b54f81f27accfb45f6af32e80b71adc9dcb1e791ca439a327ec)
 *
 * That digest is checked on every CI run by sim/tests/test_postlayout_forks.py:
 * if layout/postlayout/temp_core.spice is regenerated (new layout, new klt)
@@ -89,8 +89,9 @@
 * again to #400's regeneration on klt 0.8.0's extraction (same device cards
 * and terminal order, so no arm was re-indexed; every PG arm is 3.95 %
 * lower and CPG moved by 0.035 %), and again to #856's regeneration (one
-PDK cell per PNP; same device cards and terminal order, so no arm was
-re-indexed and the four gate arms above are unchanged to the ohm).
+* PDK cell per PNP; same device cards and terminal order, so no arm was
+* re-indexed), and again to the combined resistor and PNP redraw (the four
+* gate arms above are unchanged to the ohm).
 *
 * Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
 * harness owns those (sim/harness/README.md). Parameters it supplies:
@@ -124,7 +125,7 @@ vac   pg_fb xdut.pg dc 0 ac 1
 *   One star per net: <net> is the hub, <net>__t<k> each device
 *   terminal on it, R<net>_t<k> the arm between them.
 *   klt 0.8.0, deck gf180mcu,
-*   GDS sha256 f02eeeddc654627e...
+*   GDS sha256 8422d01c6909f650...
 * Net names are the schematic's, restored through klt lvs's own net
 *   correspondence -- match, 69/69 nets, every one paired.
 *

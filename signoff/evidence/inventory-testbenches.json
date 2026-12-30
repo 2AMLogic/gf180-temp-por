@@ -181,10 +181,8 @@
       ]
     },
     "temp-trim-strategy": {
-      "kind": "measured",
-      "experiments": [
-        "temp-core-designer-check"
-      ]
+      "kind": "decision",
+      "basis": "DR-005"
     },
     "temp-vt-transfer": {
       "kind": "measured",
@@ -1041,7 +1039,7 @@
         },
         {
           "path": "sim/temp-core-loop-stability/testbench-postlayout/tb_temp_core_loop_stability_postlayout.spice",
-          "sha256": "sha256:1acbb29233162a752fefc4d6955ebcfb14fc9fc79738cfa3608b184f1f25131f"
+          "sha256": "sha256:bfedfb51a5a747f00d2bb26d289f92fc46832c539772151789ae20920b0a54a0"
         },
         {
           "path": "sim/temp-core-loop-stability/testbench/tb.json",
