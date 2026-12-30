@@ -21,6 +21,7 @@ import json
 import os
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -215,6 +216,15 @@ class McDeckGroupingTests(McBatchFixture):
         self.assertEqual(self.calls(), [])
         self.assertFalse((self.root / "stage").exists())
         self.assertNoLocalNgspice()
+
+    def test_repeated_model_section_refuses_the_grid_before_submission(self):
+        last = self.points[-1]
+        corner = replace(last.corner, sections=last.corner.sections + (last.corner.sections[0],))
+        self.points[-1] = replace(last, corner=corner)
+        with self.assertRaisesRegex(klt_batch.BatchIncompatible, "duplicate model section"):
+            self.grid()
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.root / "stage").exists())
 
 
 class McDeckResultTests(McBatchFixture):
