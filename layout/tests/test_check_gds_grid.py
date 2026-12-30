@@ -5,12 +5,11 @@
 
 These exercise the sweep on synthetic in-memory geometry (one deliberately
 off-grid box, polygon hole, path point, text anchor and instance origin),
-so ``make test`` stays meaningful for developers. They are NOT the CI
-guarantee: the ``layout/tests`` CI step runs on both matrix entries before
-``klayout`` is installed, so these tests skip without it -- the end-to-end
-guard is the dedicated ``layout/check_gds_grid.py`` CI step on the 3.11
-entry (issue #553), which runs after the grader install that provides the
-``klayout`` module.
+so ``make test`` stays meaningful for developers. They need ``klayout``: the
+``layout/tests`` CI step runs once per matrix entry, after the 3.11-only
+grader install that provides the module, so they execute on 3.11 and skip on
+3.9. They are NOT the end-to-end guarantee on the committed GDS -- that is the
+dedicated ``layout/check_gds_grid.py`` CI step on the 3.11 entry (issue #553).
 """
 
 from __future__ import annotations
