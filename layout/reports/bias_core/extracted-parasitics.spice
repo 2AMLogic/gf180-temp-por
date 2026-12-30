@@ -346,29 +346,29 @@ R_25_t1 \$25__t1 \$25 1471.21745
 * device instance _25 r0 *1 0,0 
 C_25 \$25 vsubs 3.1218603e-14
 * device instance _26_t0 r0 *1 0,0 
-R_26_t0 \$26__t0 \$26 9.125
+R_26_t0 \$26__t0 \$26 9.21715
 * device instance _26_t1 r0 *1 0,0 
-R_26_t1 \$26__t1 \$26 9.125
+R_26_t1 \$26__t1 \$26 9.21715
 * device instance _26 r0 *1 0,0 
-C_26 \$26 vsubs 1.8067e-15
+C_26 \$26 vsubs 1.805633e-15
 * device instance _27_t0 r0 *1 0,0 
-R_27_t0 \$27__t0 \$27 9.125
+R_27_t0 \$27__t0 \$27 9.21715
 * device instance _27_t1 r0 *1 0,0 
-R_27_t1 \$27__t1 \$27 9.125
+R_27_t1 \$27__t1 \$27 9.21715
 * device instance _27 r0 *1 0,0 
-C_27 \$27 vsubs 1.8067e-15
+C_27 \$27 vsubs 1.805633e-15
 * device instance _28_t0 r0 *1 0,0 
-R_28_t0 \$28__t0 \$28 9.125
+R_28_t0 \$28__t0 \$28 9.21715
 * device instance _28_t1 r0 *1 0,0 
-R_28_t1 \$28__t1 \$28 9.125
+R_28_t1 \$28__t1 \$28 9.21715
 * device instance _28 r0 *1 0,0 
-C_28 \$28 vsubs 1.8067e-15
+C_28 \$28 vsubs 1.805633e-15
 * device instance _29_t0 r0 *1 0,0 
-R_29_t0 \$29__t0 \$29 9.125
+R_29_t0 \$29__t0 \$29 9.21715
 * device instance _29_t1 r0 *1 0,0 
-R_29_t1 \$29__t1 \$29 9.125
+R_29_t1 \$29__t1 \$29 9.21715
 * device instance _29 r0 *1 0,0 
-C_29 \$29 vsubs 1.8067e-15
+C_29 \$29 vsubs 1.805633e-15
 * device instance _3_t0 r0 *1 0,0 
 R_3_t0 \$3__t0 \$3 645.117533674
 * device instance _3_t1 r0 *1 0,0 
@@ -388,29 +388,29 @@ R_3_t7 \$3__t7 \$3 599.830005447
 * device instance _3 r0 *1 0,0 
 C_3 \$3 vsubs 7.8407869e-14
 * device instance _30_t0 r0 *1 0,0 
-R_30_t0 \$30__t0 \$30 9.125
+R_30_t0 \$30__t0 \$30 9.21715
 * device instance _30_t1 r0 *1 0,0 
-R_30_t1 \$30__t1 \$30 9.125
+R_30_t1 \$30__t1 \$30 9.21715
 * device instance _30 r0 *1 0,0 
-C_30 \$30 vsubs 1.8067e-15
+C_30 \$30 vsubs 1.805633e-15
 * device instance _31_t0 r0 *1 0,0 
-R_31_t0 \$31__t0 \$31 9.125
+R_31_t0 \$31__t0 \$31 9.21715
 * device instance _31_t1 r0 *1 0,0 
-R_31_t1 \$31__t1 \$31 9.125
+R_31_t1 \$31__t1 \$31 9.21715
 * device instance _31 r0 *1 0,0 
-C_31 \$31 vsubs 1.8067e-15
+C_31 \$31 vsubs 1.805633e-15
 * device instance _32_t0 r0 *1 0,0 
-R_32_t0 \$32__t0 \$32 9.125
+R_32_t0 \$32__t0 \$32 9.21715
 * device instance _32_t1 r0 *1 0,0 
-R_32_t1 \$32__t1 \$32 9.125
+R_32_t1 \$32__t1 \$32 9.21715
 * device instance _32 r0 *1 0,0 
-C_32 \$32 vsubs 1.8067e-15
+C_32 \$32 vsubs 1.805633e-15
 * device instance _33_t0 r0 *1 0,0 
-R_33_t0 \$33__t0 \$33 9.125
+R_33_t0 \$33__t0 \$33 9.21715
 * device instance _33_t1 r0 *1 0,0 
-R_33_t1 \$33__t1 \$33 9.125
+R_33_t1 \$33__t1 \$33 9.21715
 * device instance _33 r0 *1 0,0 
-C_33 \$33 vsubs 1.8067e-15
+C_33 \$33 vsubs 1.805633e-15
 * device instance _34_t0 r0 *1 0,0 
 R_34_t0 \$34__t0 \$34 2256.24947522
 * device instance _34_t1 r0 *1 0,0 
@@ -428,29 +428,29 @@ R_35_t1 \$35__t1 \$35 1465.48325
 * device instance _35 r0 *1 0,0 
 C_35 \$35 vsubs 3.3315456e-14
 * device instance _36_t0 r0 *1 0,0 
-R_36_t0 \$36__t0 \$36 9.125
+R_36_t0 \$36__t0 \$36 9.21715
 * device instance _36_t1 r0 *1 0,0 
-R_36_t1 \$36__t1 \$36 9.125
+R_36_t1 \$36__t1 \$36 9.21715
 * device instance _36 r0 *1 0,0 
-C_36 \$36 vsubs 1.8067e-15
+C_36 \$36 vsubs 1.805633e-15
 * device instance _37_t0 r0 *1 0,0 
-R_37_t0 \$37__t0 \$37 9.125
+R_37_t0 \$37__t0 \$37 9.21715
 * device instance _37_t1 r0 *1 0,0 
-R_37_t1 \$37__t1 \$37 9.125
+R_37_t1 \$37__t1 \$37 9.21715
 * device instance _37 r0 *1 0,0 
-C_37 \$37 vsubs 1.8067e-15
+C_37 \$37 vsubs 1.805633e-15
 * device instance _38_t0 r0 *1 0,0 
-R_38_t0 \$38__t0 \$38 9.125
+R_38_t0 \$38__t0 \$38 9.21715
 * device instance _38_t1 r0 *1 0,0 
-R_38_t1 \$38__t1 \$38 9.125
+R_38_t1 \$38__t1 \$38 9.21715
 * device instance _38 r0 *1 0,0 
-C_38 \$38 vsubs 1.8067e-15
+C_38 \$38 vsubs 1.805633e-15
 * device instance _39_t0 r0 *1 0,0 
-R_39_t0 \$39__t0 \$39 9.125
+R_39_t0 \$39__t0 \$39 9.21715
 * device instance _39_t1 r0 *1 0,0 
-R_39_t1 \$39__t1 \$39 9.125
+R_39_t1 \$39__t1 \$39 9.21715
 * device instance _39 r0 *1 0,0 
-C_39 \$39 vsubs 1.8067e-15
+C_39 \$39 vsubs 1.805633e-15
 * device instance _4_t0 r0 *1 0,0 
 R_4_t0 \$4__t0 \$4 576.573052874
 * device instance _4_t1 r0 *1 0,0 
@@ -460,53 +460,53 @@ R_4_t2 \$4__t2 \$4 391.779994453
 * device instance _4 r0 *1 0,0 
 C_4 \$4 vsubs 2.4330603e-14
 * device instance _40_t0 r0 *1 0,0 
-R_40_t0 \$40__t0 \$40 9.125
+R_40_t0 \$40__t0 \$40 9.21715
 * device instance _40_t1 r0 *1 0,0 
-R_40_t1 \$40__t1 \$40 9.125
+R_40_t1 \$40__t1 \$40 9.21715
 * device instance _40 r0 *1 0,0 
-C_40 \$40 vsubs 1.8067e-15
+C_40 \$40 vsubs 1.805633e-15
 * device instance _41_t0 r0 *1 0,0 
-R_41_t0 \$41__t0 \$41 9.125
+R_41_t0 \$41__t0 \$41 9.21715
 * device instance _41_t1 r0 *1 0,0 
-R_41_t1 \$41__t1 \$41 9.125
+R_41_t1 \$41__t1 \$41 9.21715
 * device instance _41 r0 *1 0,0 
-C_41 \$41 vsubs 1.8067e-15
+C_41 \$41 vsubs 1.805633e-15
 * device instance _42_t0 r0 *1 0,0 
-R_42_t0 \$42__t0 \$42 9.125
+R_42_t0 \$42__t0 \$42 9.21715
 * device instance _42_t1 r0 *1 0,0 
-R_42_t1 \$42__t1 \$42 9.125
+R_42_t1 \$42__t1 \$42 9.21715
 * device instance _42 r0 *1 0,0 
-C_42 \$42 vsubs 1.8067e-15
+C_42 \$42 vsubs 1.805633e-15
 * device instance _43_t0 r0 *1 0,0 
-R_43_t0 \$43__t0 \$43 9.125
+R_43_t0 \$43__t0 \$43 9.21715
 * device instance _43_t1 r0 *1 0,0 
-R_43_t1 \$43__t1 \$43 9.125
+R_43_t1 \$43__t1 \$43 9.21715
 * device instance _43 r0 *1 0,0 
-C_43 \$43 vsubs 1.8067e-15
+C_43 \$43 vsubs 1.805633e-15
 * device instance _44_t0 r0 *1 0,0 
-R_44_t0 \$44__t0 \$44 9.125
+R_44_t0 \$44__t0 \$44 9.21715
 * device instance _44_t1 r0 *1 0,0 
-R_44_t1 \$44__t1 \$44 9.125
+R_44_t1 \$44__t1 \$44 9.21715
 * device instance _44 r0 *1 0,0 
-C_44 \$44 vsubs 1.8067e-15
+C_44 \$44 vsubs 1.805633e-15
 * device instance _45_t0 r0 *1 0,0 
-R_45_t0 \$45__t0 \$45 9.125
+R_45_t0 \$45__t0 \$45 9.21715
 * device instance _45_t1 r0 *1 0,0 
-R_45_t1 \$45__t1 \$45 9.125
+R_45_t1 \$45__t1 \$45 9.21715
 * device instance _45 r0 *1 0,0 
-C_45 \$45 vsubs 1.8067e-15
+C_45 \$45 vsubs 1.805633e-15
 * device instance _46_t0 r0 *1 0,0 
-R_46_t0 \$46__t0 \$46 9.125
+R_46_t0 \$46__t0 \$46 9.21715
 * device instance _46_t1 r0 *1 0,0 
-R_46_t1 \$46__t1 \$46 9.125
+R_46_t1 \$46__t1 \$46 9.21715
 * device instance _46 r0 *1 0,0 
-C_46 \$46 vsubs 1.8067e-15
+C_46 \$46 vsubs 1.805633e-15
 * device instance _47_t0 r0 *1 0,0 
-R_47_t0 \$47__t0 \$47 9.125
+R_47_t0 \$47__t0 \$47 9.21715
 * device instance _47_t1 r0 *1 0,0 
-R_47_t1 \$47__t1 \$47 9.125
+R_47_t1 \$47__t1 \$47 9.21715
 * device instance _47 r0 *1 0,0 
-C_47 \$47 vsubs 1.8067e-15
+C_47 \$47 vsubs 1.805633e-15
 * device instance _6_t0 r0 *1 0,0 
 R_6_t0 \$6__t0 \$6 2460.36835
 * device instance _6_t1 r0 *1 0,0 
