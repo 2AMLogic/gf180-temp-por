@@ -855,9 +855,11 @@ class ReportCache(unittest.TestCase):
                 "backend": {"resolved": "local"}, "engine": "ngspice",
                 "engine_build": {"binary_sha256": engine},
                 "models_lib_sha256": digest(self.model.read_bytes()),
+                # klt 0.10.0's shape for inputs staged outside the checkout
                 "netlist_closure": [
-                    {"path": "body.spice", "sha256": digest(self.request.with_name("body.spice").read_bytes())},
-                    {"path": "dut.spice", "sha256": digest(dut.encode())},
+                    {"path": None, "scope": "external",
+                     "sha256": digest(self.request.with_name("body.spice").read_bytes())},
+                    {"path": None, "scope": "external", "sha256": digest(dut.encode())},
                 ],
             }
             return doc
@@ -885,6 +887,24 @@ class ReportCache(unittest.TestCase):
         klt = self.klt(local_doc("one", "dut"))
         leg(klt)
         self.assertEqual(self.submits(klt), 1)
+
+        # An unverifiable closure keeps the fresh rows and caches nothing.
+        good = local_doc("one", "dut")["environment"]["netlist_closure"]
+        for label, closure in (
+            ("reordered", good[::-1]),
+            ("missing include", good[:1]),
+            ("extra file", good + good[1:]),
+            ("unhashed", [good[0], {"target": "$X", "sha256": None}]),
+            ("not a list of entries", ["body.spice", "dut.spice"]),
+            ("absent", None),
+        ):
+            with self.subTest(label=label):
+                for entry in self.cache.glob("*.json"):
+                    entry.unlink()
+                bad = local_doc("one", "dut")
+                bad["environment"]["netlist_closure"] = closure
+                self.assertEqual(leg(self.klt(bad)), original)
+                self.assertEqual(list(self.cache.glob("*.json")), [])
 
     def split_report(self) -> dict:
         """The klt 0.10.0 sharded shape after finalize_batch_remote.

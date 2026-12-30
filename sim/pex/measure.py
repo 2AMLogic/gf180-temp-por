@@ -342,17 +342,26 @@ def local_engine_digest() -> str | None:
 
 def local_report_matches(doc: dict, work: Path, version: str, engine_digest: str,
                          model_lib: Path) -> bool:
-    """Require the named engine, model and both staged SPICE inputs."""
-    env = doc.get("environment") or {}
-    closure = {Path(item["path"]).name: item["sha256"] for item in env.get("netlist_closure", [])}
-    expected = {name: hashlib.sha256((work / name).read_bytes()).hexdigest()
-                for name in ("body.spice", "dut.spice")}
-    return (doc.get("provenance", {}).get("klt_version") == version
-            and env.get("backend", {}).get("resolved") == "local" and not env.get("remote")
-            and env.get("engine") == "ngspice"
-            and env.get("engine_build", {}).get("binary_sha256") == engine_digest
-            and env.get("models_lib_sha256") == hashlib.sha256(model_lib.read_bytes()).hexdigest()
-            and closure == expected)
+    """Require the named engine, model and both staged SPICE inputs.
+
+    A netlist outside the checkout (the default scratch) is recorded as
+    ``{"path": null, "scope": "external"}``, so the closure is compared by
+    digest alone: the body then its one include, the DUT, in `klt sim`'s
+    resolution order. A report this cannot verify is not a match.
+    """
+    try:
+        env = doc.get("environment") or {}
+        closure = [item["sha256"] for item in env["netlist_closure"]]
+        expected = [hashlib.sha256((work / name).read_bytes()).hexdigest()
+                    for name in ("body.spice", "dut.spice")]
+        return (doc.get("provenance", {}).get("klt_version") == version
+                and env.get("backend", {}).get("resolved") == "local" and not env.get("remote")
+                and env.get("engine") == "ngspice"
+                and env.get("engine_build", {}).get("binary_sha256") == engine_digest
+                and env.get("models_lib_sha256") == hashlib.sha256(model_lib.read_bytes()).hexdigest()
+                and closure == expected)
+    except (OSError, AttributeError, KeyError, TypeError):
+        return False
 
 
 def version_matches(doc: dict, version: str) -> bool:
