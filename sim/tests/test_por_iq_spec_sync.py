@@ -173,6 +173,8 @@ class PorIqSpecSyncTests(unittest.TestCase):
         for experiment, measurement, row_id in (
             ("temp-core-designer-check", "iq_ua", "temp-iq"),
             ("temp-por-top-release", "iq_por_ua", "por-iq"),
+            ("temp-por-top-release", "temp_iq_ua", "temp-iq"),
+            ("temp-por-top-release", "iq_total_ua", "iq-total"),
         ):
             with self.subTest(experiment=experiment):
                 manifest = SIM_DIR / experiment / "testbench" / "tb.json"

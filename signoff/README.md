@@ -41,9 +41,9 @@ artifact, and there is no partition boundary to declare.
 | # | Item | Verdict | What actually backs it |
 |---|---|---|---|
 | 1 | Design sources | **`met`** | `evidence/t1-item-1-design-sources.json`, a generic envelope bound (`artifact_binding.input_verified: true`) to `evidence/inventory-design-sources.json`: the 5 xschem schematics under `design/` and the 5 derived `design/netlist/*.spice`, each with its sha256, plus the regeneration gate `design/netlist.py --check`. **Binding limits below.** |
-| 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:7e5ca12d…`, the hash items 3, 4, 7 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
+| 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:7e5ca12d…`, the hash items 3, 7 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
 | 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:7e5ca12d…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below, together with the Nwell tap distance (`DF.13_LV`) measured in the same GDS — passing since [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733).** |
-| 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.12, 136/136 nets, 239/239 devices, 5/5 pins, no mismatch in any category (`mismatch_count: 3` counts three `device.geometry_not_compared` warnings, disclosed below), `body_verification.status: verified`. **A freshness caveat is disclosed below.** |
+| 4 | LVS clean | **`unmet` / `no_evidence`** | The committed GDS matches the pre-DR-031 reference in `layout/reports/temp_por_top/lvs.json`. The item 1 schematic includes the chopper and its pad filters. A comparison to that schematic requires the [#458 redraw](https://github.com/2AMLogic/gf180-temp-por/issues/458). |
 | 5 | Full corner verification vs a ratified spec | `unmet` / `partial_coverage` | The two unaffected POR output-chain envelopes cover `por-reset-pulse` and `por-reset-valid-floor`. The pre-DR-031 assembly envelopes and their derived models are retained as historical evidence. Their twelve rows require current evidence, as declared in `spec_rows."5"`. See the Item 5 section below. |
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `partial_coverage`** | The N=1400 POR campaign covers three statistical rows and meets the sample-size and yield requirements ([#416](https://github.com/2AMLogic/gf180-temp-por/issues/416)). The historical temperature campaign and its control measured the pre-DR-031 schematic. The two temperature rows remain declared gaps pending #453. See the Item 6 section below. |
 | 7 | Post-layout verification | **`unmet` / `check_failed`** | `layout/reports/temp_por_top/pex.json` compares the #864 resistor redraw (`sha256:7e5ca12d…`) with the pre-DR-031 schematic. It covers 11 spec rows across 351 corner decks and reports 72 errors from the schematic `por-brownout` leg at eight corners. Its substrate and well ties give `body_bias.status: biased`. The chopped schematic needs post-layout verification after the #458 redraw. See the Item 7 section below. |
@@ -143,7 +143,7 @@ The committed report is
 `signoff/evidence/tap-distance/temp_por_top.tap-distance.json`, run with the
 pinned grader (`uvx --from "klayout-tools[yield]==0.9.1" klt tap-distance …`;
 the output is byte-reproducible). Its `input_hash` is the sha256 of the
-committed `layout/cells/temp_por_top.gds` — the hash items 3, 4, 7 and 11 pin —
+committed `layout/cells/temp_por_top.gds` — the hash items 3, 7 and 11 pin —
 and `check.py`'s `check_tap_distance_disclosure` keeps it that way. It fails
 if the report stops describing the committed GDS, if a distance, a status, a
 violation count or the invocation in this section drifts from the report, or
@@ -162,7 +162,17 @@ committed GDS, and by the build-time gate `_assert_tap_coverage` in
 cell included, at the same 20 µm limit and, since #733, with no recorded
 ceiling for any of them.
 
-### Item 4 — body connectivity now verified, and a freshness gap the grader closes for one report only
+### Item 4 — schematic revision and historical LVS match
+
+The existing top-level LVS report pins the GDS and the reference derived
+from the pre-DR-031 `temp_core` export. It remains the connectivity
+audit for that layout, including its use by item 11. The block manifest
+omits item 4 until the redraw matches the live design. When item 4 has a
+citation, `check.py` compares the top and leaf source bytes used by the
+reference generator with the item 1 exports, regenerates the top reference,
+and checks its SHA-256 against the reference recorded by LVS.
+
+The historical comparison has the following coverage.
 
 - `mismatch_count: 3`, every entry a `device.geometry_not_compared` warning
   (`category_counts: {"device.geometry_not_compared": 3}`) and none a
@@ -183,23 +193,10 @@ ceiling for any of them.
   drawn `L`/`W`.
 - Single engine only. No second independent engine's concurring verdict
   (which the checklist marks as strengthening, not required).
-- **The citation now carries a `content_hash` pin.** Through `klt 0.5.0`,
-  `klt lvs` populated no `provenance.input` block, so item 4 could not be
-  pinned and the layout hash lived only in `environment.layout_sha256`, which
-  the grader's staleness gate does not read
-  ([klayout-tools#1969](https://github.com/2AMLogic/klayout-tools/issues/1969)).
-  The committed `lvs.json` was produced by `klt 0.8.0`, whose
-  `provenance.input.content_hash` is `7e5ca12d…` — byte-identical to the
-  committed `layout/cells/temp_por_top.gds` — and the grader now
-  quotes it in item 4's citation. Against this `klt 0.8.0` report the grader
-  also reports `input_verified: true`, so it re-hashes the GDS itself (it
-  reported `null` against the 0.6.0 report #400 replaced). `check.py` keeps
-  the repo-side gate (`layout/lvs_reference.py --check-gds-hash`) that
-  re-hashes the committed GDS against every committed report on every CI
-  run — the grader reads only the reports the manifest cites
-  (`temp_por_top`'s `drc.json`, `lvs.json` and `erc_supply.json`), not the
-  other cells' reports nor `extract.json`, `stats.json` or
-  `extracted-parasitics.json`.
+- The report's `provenance.input.content_hash` binds the committed GDS
+  (`7e5ca12d…`). Its `environment.reference_sha256` binds the compared
+  reference (`2d9d8990…`). The repo also checks GDS freshness for every
+  committed layout report with `layout/lvs_reference.py --check-gds-hash`.
 
 ### Item 8 — what the generic envelope does and does not assert
 

@@ -1,7 +1,7 @@
 {
   "name": "temp-por-top-release",
   "description": "Full four-cell assembly liveness check on design/netlist/temp_por_top.spice: cold start from 0 V with bias_core, temp_core, por_comparator and por_output_chain in the real top-level wiring, asking whether the shared IBIAS node survives the reset-asserted state and whether RESETn therefore releases and enables the sensor. This is the witness that the bias-vs-POR lockup DR-010 fixed is absent from the assembled block, not just from the two-cell integration testbench that found it.",
-  "claim": "spec/decision-records/DR-010-shared-ibias-disabled-consumer-contract.md -- the disabled-consumer high-impedance contract on the shared IBIAS net, measured on the full assembly. Also substantiates DR-005 startup ordering steps 4-6 end to end (bias core up, POR decides, sensor enabled only afterwards) and records the assembled block against spec/target-spec.md#por-iq in the state that row is defined in. Liveness and ordering only: the threshold itself is sim/por-comparator-designer-check/'s, the >=1 ms pulse width is sim/por-output-chain-pulse/'s, and the ramp-rate / brownout envelope is #14's. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0), so it makes no distribution claim -- mismatch is #15's Monte Carlo job.",
+  "claim": "spec/decision-records/DR-010-shared-ibias-disabled-consumer-contract.md -- the disabled-consumer high-impedance contract on the shared IBIAS net, measured on the full assembly. Also substantiates DR-005 startup ordering steps 4-6 end to end (bias core up, POR decides, sensor enabled only afterwards) and records the assembled block against spec/target-spec.md#por-iq in the state that row is defined in. The released 28-30 ms supply current also grades #iq-total and its same-run increase over the asserted window grades #temp-iq. The threshold itself is sim/por-comparator-designer-check/'s, the >=1 ms pulse width is sim/por-output-chain-pulse/'s, and the ramp-rate / brownout envelope is #14's. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0), so it makes no distribution claim -- mismatch is #15's Monte Carlo job.",
   "netlist": "tb_temp_por_top.spice",
   "nominal_supply_v": 3.3,
   "supply_tolerance": 0.1,
@@ -21,6 +21,7 @@
   "analyses": [
     "tran 1u 30m",
     "meas tran iq_pre avg i(vsup) from=1.5m to=1.9m",
+    "meas tran iq_post avg i(vsup) from=28m to=30m",
     "meas tran vrst_pre find v(resetn) at=1.9m",
     "meas tran vib_pre find v(xdut.ibias) at=1.9m",
     "meas tran vref_pre find v(xdut.vref) at=1.9m",
@@ -50,6 +51,8 @@
     "ctat_error_min_c": "300.15 + (0.6533-vctat_post_max)/1.86e-3 - tk_post",
     "ctat_error_max_c": "300.15 + (0.6533-vctat_post_min)/1.86e-3 - tk_post",
     "iq_por_ua": "-iq_pre*1e6",
+    "temp_iq_ua": "(iq_pre-iq_post)*1e6",
+    "iq_total_ua": "-iq_post*1e6",
     "vptat_ripple_mv": "(vptat_post_max-vptat_post_min)*1e3"
   },
   "checks": {
@@ -98,6 +101,16 @@
       "min": 1.14,
       "max": 1.26,
       "description": "bias_core's reference in the reset-asserted state. It was never the thing at fault -- the reference loop is self-biased and does not depend on the IBIAS leg's compliance -- and carrying it here keeps that separation visible on the assembled block too."
+    },
+    "temp_iq_ua": {
+      "max": 20.0,
+      "exclusive_max": true,
+      "description": "spec/target-spec.md#temp-iq. Incremental sensor current with shared bias: released supply draw at 28-30 ms minus the same assembly's reset-asserted draw at 1.5-1.9 ms."
+    },
+    "iq_total_ua": {
+      "max": 21.0,
+      "exclusive_max": true,
+      "description": "spec/target-spec.md#iq-total. Total released supply draw at 28-30 ms."
     },
     "iq_por_ua": {
       "max": 3.0,

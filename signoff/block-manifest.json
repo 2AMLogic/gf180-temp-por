@@ -6,9 +6,6 @@
       "file": "layout/reports/temp_por_top/drc.json",
       "content_hash": "sha256:7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a"
     },
-    "4": {
-      "file": "layout/reports/temp_por_top/lvs.json"
-    },
     "11": [
       {
         "file": "layout/reports/temp_por_top/erc_supply.json",
@@ -22,7 +19,7 @@
     },
     "1": {
       "file": "signoff/evidence/t1-item-1-design-sources.json",
-      "content_hash": "sha256:e625c499f7ba37c2fb9b3574ce975dcf6abcce6ff727d66ff6fd6d46d4c8222b"
+      "content_hash": "sha256:68c771e519525ed698fd550376933cf73a3d1a1cd38b83465412d216856d4e6b"
     },
     "2": {
       "file": "signoff/evidence/t1-item-2-layout.json",
@@ -30,7 +27,7 @@
     },
     "9": {
       "file": "signoff/evidence/t1-item-9-testbenches.json",
-      "content_hash": "sha256:9ca7959578fc20e2e5339aa894f9706e1c6b696a6fae888120e76db866321356"
+      "content_hash": "sha256:7252125b846989f3d01580c0bc67f8cbdd573ba372e3811fe34dfa346eb61d48"
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",

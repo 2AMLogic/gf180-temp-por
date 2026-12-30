@@ -35,6 +35,43 @@ REPORT = "layout/reports/temp_por_top/erc_supply.json"
 MANIFEST = "signoff/block-manifest.json"
 
 
+class LvsSchematicFreshnessTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.manifest = self.root / "block-manifest.json"
+        self.report = self.root / "lvs.json"
+        self.manifest.write_text(json.dumps({"evidence": {"4": {"file": "lvs.json"}}}))
+        shutil.copyfile(REPO_ROOT / "layout/reports/temp_por_top/lvs.json", self.report)
+        # Model an item 1 inventory from the very same design that LVS
+        # compared. Only the leaf changes in the negative control.
+        self.netlists = self.root / "design/netlist"
+        self.netlists.mkdir(parents=True)
+        for name in check.lvs_reference.reference_sources("temp_por_top"):
+            shutil.copyfile(check.lvs_reference.golden_path(name), self.netlists / name)
+
+    def test_matching_reference_and_sources(self):
+        self.assertTrue(check.check_item4_evidence(self.manifest, self.root))
+
+    def test_historical_leaf_disqualifies_current_citation(self):
+        with (self.netlists / "temp_core.spice").open("a") as leaf:
+            leaf.write("* changed schematic export\n")
+        for key in ("4", "4.analog"):
+            with self.subTest(key=key), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.manifest.write_text(json.dumps({"evidence": {key: "lvs.json"}}))
+                self.assertFalse(check.check_item4_evidence(self.manifest, self.root))
+                self.assertIn("temp_core.spice", err.getvalue())
+
+    def test_old_report_disqualified_after_reference_changes(self):
+        report = json.loads(self.report.read_text())
+        report["environment"]["reference_sha256"] = "0" * 64
+        self.report.write_text(json.dumps(report))
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertFalse(check.check_item4_evidence(self.manifest, self.root))
+        self.assertIn("current temp_por_top LVS reference", err.getvalue())
+
+
 class ErcFreshnessTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())

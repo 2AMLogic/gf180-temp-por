@@ -82,8 +82,18 @@ class LoadedStartupTest(unittest.TestCase):
         filtered_ctat = self.probe_with_one_pad_loaded(wide, "Rlpl")
         self.assertLess(filtered_ctat["nd_peak"], nd_limit)
 
-        # Restore the original CTAT path to reproduce the load-induced cycle.
-        unfiltered, count = re.subn(r"^XCCF .*\n", "", wide, flags=re.MULTILINE)
+        # The original limit cycle also used a 20 kOhm isolation resistor
+        # and the 12 um Miller plate. Reproduce that loop in the control.
+        original_loop, count = re.subn(
+            r"^(XRISO .*? r_length=)\S+", r"\g<1>111.05u", wide, flags=re.MULTILINE,
+        )
+        self.assertEqual(count, 1)
+        original_loop, count = re.subn(
+            r"^(XCC .*? c_width=)\S+ c_length=\S+", r"\g<1>12u c_length=12u",
+            original_loop, flags=re.MULTILINE,
+        )
+        self.assertEqual(count, 1)
+        unfiltered, count = re.subn(r"^XCCF .*\n", "", original_loop, flags=re.MULTILINE)
         self.assertEqual(count, 1)
         ctat = self.probe_with_one_pad_loaded(unfiltered, "Rlpl")
         ptat = self.probe_with_one_pad_loaded(unfiltered, "Rlcl")

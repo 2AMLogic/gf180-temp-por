@@ -172,15 +172,15 @@ ratio. Same flavour on both sides of the ratio is what makes the TC cancel.
 | `XR1` | 2 µm × 119.47 µm | 21.6 kΩ | ΔVBE → branch current: 53.88 mV / 21.6 kΩ = 2.5 µA |
 | `XR2F` | 2 µm × 2652.60 µm | 479 kΩ | fixed part of the gain resistor |
 | `XR2T5..XR2T0` | 2 µm × 229.71 … 6.85 µm | 41.5 … 1.24 kΩ | binary trim ladder (see below) |
-| `XRISO` | 2 µm × 111.05 µm | 20 kΩ | isolates the CTAT pad from the loop node `NA` |
+| `XRISO` | 2 µm × 333.15 µm | ≈60 kΩ | isolates the CTAT pad from the loop node `NA` |
 
 `R2/R1 = 24` at the nominal trim code, giving
 `V(PTAT) = 24 × 53.88 mV = 1.293 V` at 27 °C — measured 1.29334 V.
 
 `XRISO` exists so that pad capacitance and any probe leakage land on a
-20 kΩ series resistance instead of directly on `NA`, which is inside the
-amplifier's feedback loop. It costs nothing in accuracy: `CTAT` is measured
-with a high-impedance load, so no current flows through it.
+60 kΩ series resistance instead of directly on `NA`, which is inside the
+amplifier's feedback loop. The DC drop is proportional to pad load current.
+The readout check below includes the specified minimum 1 GΩ load.
 
 ### Error amplifier
 
@@ -194,7 +194,7 @@ stage, Miller-compensated with a nulling resistor.
 | `XML1`, `XML2` | nfet 8 µm/8 µm | mirror load |
 | `XMS2N` | nfet 8 µm/8 µm | second stage |
 | `XMS2P` | pfet 10 µm/4 µm | second-stage load, 0.5 µA |
-| `XCC` + `XRZ` | 12 µm × 12 µm MIM + 175 kΩ `ppolyf_u` | Miller compensation, nulling zero |
+| `XCC` + `XRZ` | 14 µm × 14 µm MIM + 175 kΩ `ppolyf_u` | Miller compensation, nulling zero |
 
 A PMOS input pair is required, not preferred: the inputs sit at a VBE, which
 falls to **0.46 V at 125 °C** (measured), far below an NMOS pair's usable
@@ -425,7 +425,7 @@ marks the row load-bearing.
 | Characteristic | `V = K₀·T`, **K₀ = 4.308842 mV/K** (absolute temperature, line through the origin — *not* an offset-and-slope fit) | `V = VEB(Q1)`, **−1.86 mV/°C**, 0.6533 V at 27 °C |
 | Value at −40 / 27 / 125 °C (tt, 3.3 V) | 1.0043 / 1.2933 / 1.7166 V | 0.7758 / 0.6533 / 0.4691 V |
 | Range over the full 216-point grid | **1.0036 – 1.7174 V** | **0.4605 – 0.7823 V** |
-| Source impedance | `R2` ≈ 516 kΩ | `XRISO` ≈ 20 kΩ |
+| Source impedance | `R2` ≈ 516 kΩ | `XRISO` ≈ 60 kΩ |
 
 `PTAT` passing through the origin is a property of the topology, not a fit:
 `V(PTAT) = (R2/R1)·(k/q)·ln(8)·T` has no additive term. It is what makes the
@@ -560,7 +560,7 @@ DR-029 considers four changes in light of the mismatch measurements.
 This cell has **no output buffer**. DR-005 puts the buffer in a separate
 `temp_buffer` cell, and it is not in the ratified `temp_por_top` hierarchy
 (`design/README.md`) for wave 1. `PTAT`'s source impedance is `R2` ≈ 516 kΩ
-and `CTAT`'s is `XRISO` ≈ 20 kΩ.
+and `CTAT`'s includes `XRISO` ≈ 60 kΩ.
 
 Measured cost of that: a **10 MΩ** pad load pulls `PTAT` down by
 **4.48–8.18 %**, i.e. by up to **19 °C**. So the pad specification is
@@ -780,7 +780,7 @@ The nominal increase exceeds the +0.4–0.6 µA estimate. The hot FF increase me
 ### CTAT commutation filter and asynchronous readout
 
 The input switches inject charge into `NA`, the single-PNP emitter node
-that drives `CTAT`. The 50 × 50 µm MiM capacitor `XCCF` adds about 5 pF
+that drives `CTAT`. On revision `140e601b`, the 50 × 50 µm MiM capacitor `XCCF` adds about 5 pF
 from the pad to `VSS`. Together with the 20 kΩ isolation resistor
 `XRISO` it forms a roughly 0.1 µs low-pass filter. The resistor isolates
 the feedback node from the capacitor and `XMENCT` still discharges the
@@ -821,6 +821,62 @@ IBIAS. The reset-asserted current uses the assembly rail ramp over
 | Enabled cell | 11.0044 → 11.6828 µA (+0.6784 µA) | 16.2662 → 17.2063 µA (+0.9401 µA) |
 | Disabled IBIAS | 0.001425 → 0.001425 nA | 0.152164 → 0.152164 nA |
 | Reset-asserted assembly | 1.181581 → 1.181639 µA (+0.058 nA) | 2.384693 → 2.384845 µA (+0.152 nA) |
+
+### CTAT filter at the slow-resistor corner
+
+At RES_SS/60 °C/3.63 V, the unchopped export (`356a2e7c`) reads
+62.82 °C with the designer bench's 500 nA bias. With the 5 pF filter
+(`140e601b`), the mean remains inside the ±3 °C limit, but a 5 ns
+maximum-step transient reaches 63.51 °C during the 500–600 µs readout.
+
+The current schematic uses a 100 × 100 µm MiM pad capacitor (about
+20 pF) and a 2 × 333.15 µm poly isolation resistor (about 60 kΩ).
+The nominal isolation RC time constant is 1.2 µs. The added resistance
+limits the capacitor's load on the feedback node. The Miller capacitor
+is 14 × 14 µm to compensate the loop with this load. Relative to the
+5 pF revision the two MiM plates add 7,552 µm² of nominal plate area.
+The drawn footprint awaits #458.
+
+At the same coordinate, load and 5 ns maximum step, the revised pad
+reads 62.80–62.94 °C. With both pad loads set to the specified 1 GΩ
+minimum, the range is 62.83–62.97 °C. These single-cell diagnostics
+use ngspice 47 and gf180mcuD open_pdks `f6eeac7d`.
+
+The phase-1 local sweep measured all 81 points with 32.90–46.88° phase
+margin and 5.49–8.30 dB gain margin. At matched coordinates the change
+from the August 19 unchopped record is −1.70 to +1.29° and +0.48 to
++2.27 dB. Relative to the 80 measured points in the December 30 record,
+the improvements are 11.35–17.30° and 2.02–3.33 dB. The previously
+missing FS/27 °C/3.30 V point measured 1.29332 V PTAT, 41.67° phase
+margin and 7.43 dB gain margin.
+
+In the full designer deck at RES_SS/60 °C/3.63 V the settled CTAT mean
+was 62.84 °C and the endpoints were 62.78 and 62.94 °C. At
+SS/−40 °C/2.97 V the designer's 10 MΩ PTAT load error was −9.83%
+(floor −12%). At this cold corner the startup bench crossed 0.5 V
+after 66.143 µs versus 4.658 µs in the [unchopped startup record](../sim/temp-core-startup/records/20260819-170120-47d2f2a.md).
+The settled PTAT ripple was 0.045 mV. The PTAT restart error was 0 ppm
+and the CTAT restart error was −0.128 ppm (limits ±100 ppm).
+
+The paired current diagnostics below use the same bias, load, rail ramp,
+and measurement windows on both exports. The cell measurements use the
+designer bench at 500–600 µs. The assembly uses the real shared bias and
+the top-release ramp. Reset-asserted current is averaged at 1.5–1.9 ms.
+For these shortened runs the released windows are 12.0–12.2 ms at TT
+and 8.0–8.2 ms at FF. The committed top-release bench uses 28–30 ms
+for released current and subtracts its own asserted current for `temp-iq`.
+
+| Quantity | TT/27 °C/3.30 V, unchopped → revised | FF/125 °C/3.63 V, unchopped → revised |
+|---|---:|---:|
+| Standalone enabled cell | 11.00440 → 11.69565 µA (+0.69125 µA) | 16.26617 → 17.21415 µA (+0.94798 µA) |
+| Disabled IBIAS draw | 0.0014246 → 0.0014250 nA | 0.1521644 → 0.1521644 nA |
+| Reset-asserted assembly | 1.181581 → 1.181639 µA (+0.058 nA) | 2.384693 → 2.384845 µA (+0.152 nA) |
+| Released assembly | 10.41959 → 10.79395 µA (+0.37436 µA) | 18.28786 → 19.27813 µA (+0.99027 µA) |
+| Assembled `temp-iq` | 9.23801 → 9.61231 µA (+0.37430 µA) | 15.90317 → 16.89329 µA (+0.99012 µA) |
+
+Both exports released reset at 10.068 ms at TT and 6.384 ms at FF.
+The FF incremental increase fits the DR-031 guard band of 1.2 µA.
+The nominal assembled increase is below the estimated 0.4–0.6 µA.
 
 The corrected phase-1 bench still needs an 81-point fleet record
 superseding `20261230-193416-0655c9b`. Full-grid designer (216 points),

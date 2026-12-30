@@ -5,7 +5,7 @@ V {}
 S {}
 E {}
 T {temp_core -- PTAT / CTAT temperature-sensing core (issue #9; DR-031 chopper, 16/8 gain mirror, 4 um trim ladder)} -900 -1500 0 0 0.6 0.6 {}
-T {Topology per DR-005: DVBE/VBE bandgap-style core, deliberately left\nuncompensated -- the PTAT term is published raw. 8:1 emitter-area PNP\npair (XQ1 : XQ8A..XQ8H) sets DVBE = (kT/q)*ln(8); the error amplifier\nforces V(NA) = V(NB) so the branch current is I = DVBE/R1 (PTAT), and\nthe matched mirror leg XMP3/XMPC3 drops that same current on R2 =\nR2FIX + trim ladder, giving V(PTAT) = (R2/R1)*(kT/q)*ln(8) -- PTAT by\nconstruction and free of R's absolute value and tempco, which cancel in\nthe same-flavour ppolyf_u ratio.\n\nSizing and the full error budget: design/temp_core.md.\nEvidence: sim/temp-core-designer-check/records/.\n\nInterface contract (unchanged from the #8 stub):\n  VDD/VSS  3.3 V core-flavour supply pair (DR-001)\n  IBIAS    shared bias-mirror node from bias_core (DR-005). Convention:\n           bias_core SOURCES 0.5 uA into this pin; XMBD is the local\n           mirror diode. Nothing here depends on its absolute accuracy --\n           it sets only amplifier tail / cascode bias, never the PTAT\n           current, which is DVBE/R1. DR-010: this pin is HIGH-Z when the\n           cell is disabled and NEVER clamped -- the net is shared with\n           por_comparator and por_output_chain, which need it in exactly\n           the state EN is low.\n  EN       enable, active high. Driven from RESETn at the top level, so\n           the sensor is enabled only after POR releases (DR-005 startup\n           ordering step 6). EN low: mirror gate PG pulled to VDD, local\n           bias node NBG pulled to VSS, PTAT and CTAT pulled to VSS, and\n           the IBIAS pin left high-Z (DR-010).\n  PTAT     analog PTAT output (DR-002). Rout = R2 ~ 516 kohm: this cell\n           has NO output buffer (DR-005 puts that in a separate\n           temp_buffer cell). Specify Rload >= 1 Gohm.\n  CTAT     analog CTAT output (DR-002) = VEB of XQ1, the same single\n           diode-connected vertical PNP that forms the 1x leg of the\n           ratio pair, tapped through XRISO so pad capacitance never\n           sees the loop node. Rout ~ 30 kohm.} -900 -1440 0 0 0.3 0.3 {}
+T {Topology per DR-005: DVBE/VBE bandgap-style core, deliberately left\nuncompensated -- the PTAT term is published raw. 8:1 emitter-area PNP\npair (XQ1 : XQ8A..XQ8H) sets DVBE = (kT/q)*ln(8); the error amplifier\nforces V(NA) = V(NB) so the branch current is I = DVBE/R1 (PTAT), and\nthe matched mirror leg XMP3/XMPC3 drops that same current on R2 =\nR2FIX + trim ladder, giving V(PTAT) = (R2/R1)*(kT/q)*ln(8) -- PTAT by\nconstruction and free of R's absolute value and tempco, which cancel in\nthe same-flavour ppolyf_u ratio.\n\nSizing and the full error budget: design/temp_core.md.\nEvidence: sim/temp-core-designer-check/records/.\n\nInterface contract (unchanged from the #8 stub):\n  VDD/VSS  3.3 V core-flavour supply pair (DR-001)\n  IBIAS    shared bias-mirror node from bias_core (DR-005). Convention:\n           bias_core SOURCES 0.5 uA into this pin; XMBD is the local\n           mirror diode. Nothing here depends on its absolute accuracy --\n           it sets only amplifier tail / cascode bias, never the PTAT\n           current, which is DVBE/R1. DR-010: this pin is HIGH-Z when the\n           cell is disabled and NEVER clamped -- the net is shared with\n           por_comparator and por_output_chain, which need it in exactly\n           the state EN is low.\n  EN       enable, active high. Driven from RESETn at the top level, so\n           the sensor is enabled only after POR releases (DR-005 startup\n           ordering step 6). EN low: mirror gate PG pulled to VDD, local\n           bias node NBG pulled to VSS, PTAT and CTAT pulled to VSS, and\n           the IBIAS pin left high-Z (DR-010).\n  PTAT     analog PTAT output (DR-002). Rout = R2 ~ 516 kohm: this cell\n           has NO output buffer (DR-005 puts that in a separate\n           temp_buffer cell). Specify Rload >= 1 Gohm.\n  CTAT     analog CTAT output (DR-002) = VEB of XQ1, the same single\n           diode-connected vertical PNP that forms the 1x leg of the\n           ratio pair, tapped through XRISO so pad capacitance never\n           sees the loop node. Rout ~ 70 kohm.} -900 -1440 0 0 0.3 0.3 {}
 N -1100 -1000 -1040 -1000 {}
 C {devices/iopin.sym} -1100 -1000 0 0 {name=p_vdd lab=VDD}
 N -1100 -940 -1040 -940 {}
@@ -266,8 +266,8 @@ C {devices/lab_pin.sym} 680 190 0 0 {name=l69 lab=PG}
 N 680 290 680 330 {}
 C {devices/lab_pin.sym} 680 330 0 0 {name=l70 lab=NZ}
 C {symbols/cap_mim_analog.sym} 680 260 0 0 {name=CC
-W=12u
-L=12u
+W=14u
+L=14u
 model=cap_mim_2f0_m3m4_noshield
 spiceprefix=X
 m=1}
@@ -737,7 +737,7 @@ N 900 1300 840 1300 {}
 C {devices/lab_pin.sym} 840 1300 0 0 {name=l179 lab=VSS}
 C {symbols/ppolyf_u.sym} 920 1300 0 0 {name=RISO
 W=2u
-L=111.05u
+L=333.15u
 model=ppolyf_u
 spiceprefix=X
 m=1}
@@ -746,8 +746,8 @@ C {devices/lab_pin.sym} 1160 1230 0 0 {name=l_ctat_filter lab=CTAT}
 N 1160 1330 1160 1370 {}
 C {devices/lab_pin.sym} 1160 1370 0 0 {name=l_ctat_filter_vss lab=VSS}
 C {symbols/cap_mim_analog.sym} 1160 1300 0 0 {name=CCF
-W=50u
-L=50u
+W=100u
+L=100u
 model=cap_mim_2f0_m3m4_noshield
 spiceprefix=X
 m=1}

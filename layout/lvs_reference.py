@@ -138,15 +138,20 @@ def golden_text(source: str) -> str:
     return path.read_text()
 
 
-def layout_source_revisions(cell: str) -> list[dict]:
-    """Pinned schematic exports used by the cell, including assembly leaves."""
+def reference_sources(cell: str) -> list[str]:
+    """Schematic exports read when building this cell's LVS reference."""
     spec = CELLS[cell]
     sources = [spec["source"]] + [
         CELLS[sub]["source"] for _inst, sub in spec.get("assembly", [])
     ]
+    return list(dict.fromkeys(sources))
+
+
+def layout_source_revisions(cell: str) -> list[dict]:
+    """Pinned schematic exports used by the cell, including assembly leaves."""
     return [
         LAYOUT_SOURCE_REVISIONS[source]
-        for source in dict.fromkeys(sources)
+        for source in reference_sources(cell)
         if source in LAYOUT_SOURCE_REVISIONS
     ]
 
