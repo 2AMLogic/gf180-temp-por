@@ -232,7 +232,7 @@ class McDeckGroupingTests(McBatchFixture):
         symlink = manifest_path.with_name("symlink.spice")
         hardlink = manifest_path.with_name("hardlink.spice")
         symlink.symlink_to(self.pdk.design_include)
-        hardlink.hardlink_to(self.pdk.design_include)
+        os.link(self.pdk.design_include, hardlink)
         for alias in (symlink, hardlink):
             with self.subTest(alias=alias.name):
                 manifest["netlist"] = alias.name
