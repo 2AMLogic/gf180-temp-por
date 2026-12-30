@@ -181,10 +181,8 @@
       ]
     },
     "temp-trim-strategy": {
-      "kind": "measured",
-      "experiments": [
-        "temp-core-designer-check"
-      ]
+      "kind": "decision",
+      "basis": "DR-005"
     },
     "temp-vt-transfer": {
       "kind": "measured",
