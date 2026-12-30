@@ -31,11 +31,25 @@
     "meas tran vrun1_max max v(ptat) from=2.3m to=2.45m",
     "meas tran vrun1_min min v(ptat) from=2.3m to=2.45m",
     "meas tran vrun2 avg v(ptat) from=4.8m to=4.95m",
+    "meas tran vdd_run1 avg v(vdd) from=2.3m to=2.45m",
+    "meas tran p1_run1_max max v(xdut.p1) from=2.3m to=2.45m",
+    "meas tran p1_run1_min min v(xdut.p1) from=2.3m to=2.45m",
+    "meas tran p2_run1_max max v(xdut.p2) from=2.3m to=2.45m",
+    "meas tran p2_run1_min min v(xdut.p2) from=2.3m to=2.45m",
+    "meas tran vdd_run2 avg v(vdd) from=4.8m to=4.95m",
+    "meas tran p1_run2_max max v(xdut.p1) from=4.8m to=4.95m",
+    "meas tran p1_run2_min min v(xdut.p1) from=4.8m to=4.95m",
+    "meas tran p2_run2_max max v(xdut.p2) from=4.8m to=4.95m",
+    "meas tran p2_run2_min min v(xdut.p2) from=4.8m to=4.95m",
     "meas tran vcrun2 avg v(ctat) from=4.8m to=4.95m",
     "meas tran tcross when v(ptat)=0.5 rise=1 td=1.5m"
   ],
   "measure": {
     "vptat_run1": "vrun1",
+    "p1_swing_run1_pct": "(p1_run1_max-p1_run1_min)/vdd_run1*100",
+    "p2_swing_run1_pct": "(p2_run1_max-p2_run1_min)/vdd_run1*100",
+    "p1_swing_run2_pct": "(p1_run2_max-p1_run2_min)/vdd_run2*100",
+    "p2_swing_run2_pct": "(p2_run2_max-p2_run2_min)/vdd_run2*100",
     "vctat_run1": "vcrun1",
     "vptat_pre_mv": "vpre*1e3",
     "iq_pre_own_ua": "(-ipre-ibpre)*1e6",
@@ -49,6 +63,10 @@
     "vptat_ripple_mv": "(vrun1_max-vrun1_min)*1e3"
   },
   "checks": {
+    "p1_swing_run1_pct": {"min": 90.0},
+    "p2_swing_run1_pct": {"min": 90.0},
+    "p1_swing_run2_pct": {"min": 90.0},
+    "p2_swing_run2_pct": {"min": 90.0},
     "vptat_run1": {
       "min": 0.9,
       "max": 2.1,

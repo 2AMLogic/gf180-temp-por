@@ -83,5 +83,39 @@ class ChopSensitivityTest(unittest.TestCase):
             )
 
 
+class StartupStoppedRingTest(unittest.TestCase):
+    def test_stopped_ring_fails_the_startup_bench(self):
+        try:
+            models = pdk.find_pdk()
+            runner.ngspice_version()
+        except (pdk.PdkNotFound, runner.NgspiceMissing) as exc:
+            raise unittest.SkipTest(str(exc)) from exc
+        bench = testbench.load(SIM_DIR / "temp-core-startup")
+        point = corners.PvtPoint(corners.CORNERS["tt"], 27, 3.3)
+        # Hold the ring stopped through the cold start and the restart.
+        stopped, count = re.subn(
+            r"^(xdut .* temp_core)$",
+            r"\1\nRstop xdut.r0 0 1",
+            bench.netlist.read_text(),
+            flags=re.MULTILINE,
+        )
+        self.assertEqual(count, 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            live = runner.run_point(bench, models, point, Path(tmp) / "live")
+            variant = Path(tmp) / "stopped.spice"
+            variant.write_text(stopped)
+            dead = runner.run_point(
+                replace(bench, netlist=variant), models, point, Path(tmp) / "dead"
+            )
+        self.assertEqual(live.status, "ok", live.message)
+        self.assertEqual(dead.status, "ok", dead.message)
+        for run in ("run1", "run2"):
+            for phase in ("p1", "p2"):
+                name = f"{phase}_swing_{run}_pct"
+                floor = bench.checks[name]["min"]
+                self.assertGreaterEqual(live.measurements[name], floor)
+                self.assertLess(dead.measurements[name], floor)
+
+
 if __name__ == "__main__":
     unittest.main()
