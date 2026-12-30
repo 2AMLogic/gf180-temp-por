@@ -5,7 +5,7 @@
   "tier": null,
   "t1_item_count": 11,
   "build_t1_item_count": 11,
-  "t1_met_count": 8,
+  "t1_met_count": 9,
   "source_doc": "docs/design-evidence-tiers.md",
   "source_doc_content_hash": "sha256:08dcbfd2c3f2df152868d86c0ad2aa6a43d393b1d266f0b1e914cd8f0a329c58",
   "build": {
@@ -187,10 +187,18 @@
       "notes": [
         "Both require the spec table itself to be ratified \u2014 verdicts against a draft spec are provisional by construction."
       ],
-      "status": "unmet",
-      "reason": "partial_coverage",
+      "status": "met",
+      "reason": null,
       "graded_by_build": true,
-      "citation": null,
+      "citation": {
+        "file": "sim/por-vth/records/20261225-132634-9a4235b-envelope/report.json",
+        "command": null,
+        "kind": "sim",
+        "check_status": "pass",
+        "content_hash": "sha256:5be46944dcf00951766a5554a3cf475ea207d344596bda21e67be99c9439966e",
+        "input_verified": true,
+        "exit_status": 0
+      },
       "citations_graded": [
         {
           "citation": "sim/por-vth/records/20261225-132634-9a4235b-envelope/report.json",
@@ -263,15 +271,10 @@
           "reason": null
         }
       ],
-      "detail": {
+      "row_coverage": {
         "failed_rows": [],
         "uncovered_rows": [],
-        "declared_gaps": [
-          {
-            "id": "temp-trim-strategy",
-            "gap": "no klt sim envelope: the row states a trim mechanism and its measured LSB and range but no pass/fail limit, and sim/temp-core-designer-check/'s rtrim_lsb_pct / rtrim_range_pct bounds are design-intent windows rather than a ratified target, so there is no limit for an envelope to grade -- tracked in #879"
-          }
-        ],
+        "declared_gaps": [],
         "unratified_rows": [],
         "row_sources": {
           "iq-total": "derived",
@@ -289,7 +292,85 @@
           "temp-supply-sensitivity": "derived",
           "temp-vt-transfer": "derived"
         }
-      }
+      },
+      "citations": [
+        {
+          "file": "sim/por-vth/records/20261225-132634-9a4235b-envelope/report.json",
+          "command": null,
+          "kind": "sim",
+          "check_status": "pass",
+          "content_hash": "sha256:5be46944dcf00951766a5554a3cf475ea207d344596bda21e67be99c9439966e",
+          "input_verified": true,
+          "exit_status": 0
+        },
+        {
+          "file": "sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/report.json",
+          "command": null,
+          "kind": "sim",
+          "check_status": "pass",
+          "content_hash": "sha256:bdeb98b40daa2d58404123f3db36b25e70c882bc55927edb0223ce44b1b7d22c",
+          "input_verified": true,
+          "exit_status": 0
+        },
+        {
+          "file": "sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/report.json",
+          "command": null,
+          "kind": "sim",
+          "check_status": "pass",
+          "content_hash": "sha256:8e77d5723c963332cb51336cd159c6151203a881a9896705bdcf0872489f8dce",
+          "input_verified": true,
+          "exit_status": 0
+        },
+        {
+          "file": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
+          "command": null,
+          "kind": "sim",
+          "check_status": "pass",
+          "content_hash": "sha256:aadcc69857396c3e82bf6833e1b5a9daaaee41c253057ba58c68aff54b858e91",
+          "input_verified": true,
+          "exit_status": 0
+        },
+        {
+          "file": "sim/por-brownout-slew/records/20261226-202544-db74b2c-envelope/report.json",
+          "command": null,
+          "kind": "sim",
+          "check_status": "pass",
+          "content_hash": "sha256:605073218ae288e01e21804a2c109015241700b01375e5ff40cf8c800b9d0d73",
+          "input_verified": true,
+          "exit_status": 0
+        },
+        {
+          "file": "sim/por-output-chain-floor/records/20261226-214406-af01374-envelope/report.json",
+          "command": null,
+          "kind": "sim",
+          "check_status": "pass",
+          "content_hash": "sha256:18a4bebb022f443f1a5185984a26b476da1cee3b377d4bc6acb66bf63b28d521",
+          "input_verified": true,
+          "exit_status": 0
+        },
+        {
+          "file": "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
+          "command": null,
+          "kind": "model-run",
+          "check_status": "pass",
+          "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
+          "input_verified": true,
+          "exit_status": 0,
+          "method": "sim/temp-accuracy-vt/analyze_derived.py derive_trimmed: at every point of the source envelope's 108-point grid, the signed error V(PTAT, T) / K0 - T of the shipped code-32 metal strap, through the published transfer K0 = 4.308842 mV/K (spec/target-spec.md#temp-vt-transfer). No per-corner gain calibration and no trim-step allowance (DR-037). The systematic/corner share of the row; the [3 sigma] local-mismatch share is sim/temp-accuracy-mc/'s (DR-029). klt does not execute this model.",
+          "executed_by_klt": false
+        },
+        {
+          "file": "signoff/evidence/model-run/temp-supply-sensitivity.model-run.json",
+          "command": null,
+          "kind": "model-run",
+          "check_status": "pass",
+          "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
+          "input_verified": true,
+          "exit_status": 0,
+          "method": "sim/temp-accuracy-vt/analyze_derived.py derive_supply_window: for each (process, temperature), divide the span of the three recorded PTAT voltages at 2.97, 3.30 and 3.63 V by the nominal PTAT slope K0.",
+          "executed_by_klt": false
+        }
+      ]
     },
     {
       "tier": "T1",
@@ -373,7 +454,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:efc2413c5551cbbb6db342ed216503b2779798fda832d5e830fd4e8f1e3b043d",
+        "content_hash": "sha256:5b584ed9f7445f74c15629fe7a1d6de9b197cc1ccd17042841a4b6b567b26082",
         "input_verified": null,
         "exit_status": 0,
         "attestation": {
@@ -396,7 +477,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:23dae6de4b03c25adca032f769b8aff6e7c09057eca18448ec482eb24eb77539",
+        "content_hash": "sha256:30bb2b213c4247f985cf7ca771505b5cb710121e0ef3dacd5361528a3bf38e4e",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -405,7 +486,7 @@
             "path": "signoff/evidence/inventory-testbenches.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:23dae6de4b03c25adca032f769b8aff6e7c09057eca18448ec482eb24eb77539",
+          "content_hash": "sha256:30bb2b213c4247f985cf7ca771505b5cb710121e0ef3dacd5361528a3bf38e4e",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 9 (Testbenches shipped): the committed testbench files of 24 sim/ experiments mapped to all 29 spec rows, the cold-start invocation and the pinned PDK revision. Every member file is listed, each with its sha256 except these documentation members, listed by path only: sim/harness/README.md, sim/por-brownout-slew/testbench/README.md. Those are checked for presence and for the text the inventory quotes from them, not byte for byte, so a wording edit leaves the inventory unchanged. signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the hashed files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-testbenches.json"
@@ -427,7 +508,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:007227fb0a6766f028c7f76aa523c5b7731a14cdcbb96761a2716c5e1a0f1be9",
+        "content_hash": "sha256:4ff1dd00e2f6df27f71a8a1490666aef904315599d341a808ab153f1f0da57ea",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -436,7 +517,7 @@
             "path": "signoff/evidence/inventory-repo-hygiene.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:007227fb0a6766f028c7f76aa523c5b7731a14cdcbb96761a2716c5e1a0f1be9",
+          "content_hash": "sha256:4ff1dd00e2f6df27f71a8a1490666aef904315599d341a808ab153f1f0da57ea",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 10 (Repo hygiene): .github/workflows/ci.yml, LICENSE, README.md, spec/target-spec.md with the stated assertions. Every member file is listed, each with its sha256 except these documentation members, listed by path only: .github/workflows/ci.yml, README.md. Those are checked for presence and for the text the inventory quotes from them, not byte for byte, so a wording edit leaves the inventory unchanged. signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the hashed files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-repo-hygiene.json"

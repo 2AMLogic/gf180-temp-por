@@ -47,11 +47,11 @@ which fails.
   curvature-plus-quantisation budget remains a design estimate.
 - A later wave with a selectable code (fuse/OTP or mask option per lot) needs
   its own decision record and the evidence listed above.
-- **Item 6 is not regraded here.** The `temp_trim` derive hook
-  (`sim/harness/montecarlo.py`) still gives each die an ideal continuous 25 °C
-  trim plus the same half-step allowance, so its recorded
-  −7.08 … +7.70 °C (mean ± 3σ) describes a part that wave 1 is not. Under the
-  fixed strap a die keeps its own gain error, as in the untrimmed
-  distribution (−19.23 … +19.63 °C,
-  [DR-029](DR-029-temp-accuracy-mismatch-not-met.md)). The row is not met
-  under either reading. Any Monte Carlo regrade belongs with #453.
+- This decision covers deterministic corners. The separate item 6
+  [yield report](../../signoff/evidence/yield/temp-accuracy-mc.yield.json)
+  grades both windows on the recorded code-32 draws. Its worst mean ± 3σ
+  interval is −19.23 … +19.63 °C. The `temp_trim` derive hook models a
+  selectable per-die gain and gives −7.08 … +7.70 °C at that point.
+  Both accuracy rows remain unmet. [DR-029](DR-029-temp-accuracy-mismatch-not-met.md)
+  [#453](https://github.com/2AMLogic/gf180-temp-por/issues/453) tracks the
+  Monte Carlo rerun on the revised temperature core.

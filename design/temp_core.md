@@ -48,26 +48,20 @@ still on disk and still describe the netlist they were run against). Every
 enabled-state number below is unchanged; what moved is confined to the
 disabled branch and to startup timing, and is called out where it appears.
 
-Both are **deterministic corner** records: `design.ngspice` sets
-`sw_stat_mismatch=0`, so everything below bounds the **systematic** error
-only. The random/mismatch share was issue #15's Monte Carlo job, and the
-budget below is written so #15 knew exactly how much room it had left.
+Both are **deterministic corner** records with `sw_stat_mismatch=0`.
+Issue #15 measured local mismatch separately.
 
 > **#15 has now run it, and the budget does not close.**
 > [`sim/temp-accuracy-mc/`](../sim/temp-accuracy-mc/) — record
 > `20260802-082345-989ce7a`, N = 500 local-mismatch samples at each of the
 > four binding points, `sw_stat_mismatch=1` — measures
-> **σ(`V_os`) = 0.93–1.02 mV**, i.e. **3.07 mV at 3σ against the ≈0.46 mV**
-> this document's budget left for it (**6.7×**). Both accuracy rows miss:
-> untrimmed **−19.23…+19.63 °C** against ±3 °C, trimmed **−7.08…+7.70 °C**
-> against ±1.5 °C. The per-device attribution is
+> **σ(`V_os`) = 0.93–1.02 mV**. At the wave-1 code-32 strap, the worst
+> mean ± 3σ interval is **−19.23…+19.63 °C**. It exceeds both the
+> ±3 °C target and the ±1.5 °C stretch. The per-device attribution is
 > [`…-breakdown.md`](../sim/temp-accuracy-mc/records/20260802-082345-989ce7a-breakdown.md);
 > the spec consequence — targets kept, rows recorded as measured misses, fix
 > routed to a design revision — is
 > [DR-029](../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md).
-> **Everything below is still correct as a systematic bound; it is simply no
-> longer the whole story.** The "Against the targets" section carries the
-> mismatch-inclusive numbers.
 
 ## Topology
 
@@ -253,20 +247,21 @@ Measured, across the full 216-point grid:
 | Property | Design intent | Measured |
 | --- | --- | --- |
 | Nominal `R2` (code `100000b`) | 24 × `R1` | 412–625 kΩ over corners, 516 kΩ typ |
-| 1 LSB | 0.25 % of `R2` | 0.2287–0.2423 % |
+| Code 32→33 step | 0.25 % of `R2` | 0.2287–0.2423 % |
 | Full range | ±7.9 % about the nominal code | 15.608–15.695 % total (±7.80 … ±7.85 %) |
 
-In temperature terms at the 25 °C trim point: **1 LSB = 0.71 °C**, so trim
-quantisation contributes **±0.35 °C**, and the **full range corrects ±23 °C**
-of gain error — equivalently an amplifier input offset of **±4.2 mV**.
+At 25 °C the 32→33 step corresponds to about **0.71 °C** and the
+code 0→63 span to about **47 °C** of indicated temperature. The sweep
+characterises these transitions. The selectable-trim model below assumes
+a step size for the rest of the ladder.
 
 The switches are sized 32 µm/0.5 µm so that their `Ron` is small against the
 smallest segment they short (1.24 kΩ); the measured LSB coming in at 0.229 %
 rather than the drawn 0.25 % is exactly that `Ron` in series, and it is a
 *measured* property of the ladder rather than an unmodelled one.
 
-**Wave-1 code is `100000b`** — mid-scale, so the trim can move the gain in
-either direction. `XSW5`'s gate straps to `VDD`, `XSW4..XSW0`'s to `VSS`.
+**Wave 1 fixes code 32 (`100000b`) on every die.** `XSW5`'s gate straps
+to `VDD`, `XSW4..XSW0`'s to `VSS`.
 
 **klayout-tools friction check**: DR-005 flagged trim-cell layout support as
 a possible friction-protocol item. This mechanism does not need any special
@@ -452,69 +447,67 @@ hold to within measurement precision.
 
 ## Error budget
 
-The sensitivity that governs everything below: with
-`ΔVBE = c·T`, `c = 53.879 mV / 300.15 K = 179.5 µV/K`, the PTAT transfer
-constant is `K0 = 4.308842 mV/K` (tt, 25 °C), so
+The published transfer is `K₀ = 4.308842 mV/K`, so 1 mV at the PTAT pad
+corresponds to 0.232 °C. The bench defines amplifier offset as
+`V_os = V(NA) − V(NB)`. The voltage across `R1` is `ΔVBE − V_os`,
+with `ΔVBE ≈ c·T` and `c ≈ 179.5 µV/K`. At fixed gain, a +1 mV input
+offset therefore produces about −5.57 °C of indicated error.
 
-```
-1 mV at the PTAT pad          = 0.232 C
-1 mV of amplifier input offset = 5.57 C untrimmed  (a pure gain error)
-1 mV of amplifier input offset = 1.87 C at 125 C after a 25 C gain trim
-```
+If the gain could be set for each die to null the error at 25 °C, a
+temperature-independent offset would leave a first-order residual of
+`(V_os/c)·(T − T25)/T25`, where `T25 = 298.15 K`. In the bench polarity,
+the sensitivity would be −1.21 °C/mV at −40 °C and +1.87 °C/mV at +125 °C.
+The earlier +1.21 °C/mV cold estimate used an offset added to ΔVBE.
 
-That last line is the single most important number in this document, and it
-is worth being blunt about: **a one-point gain trim does not remove input
-offset, it only shortens its lever arm — by a factor of about 3.** Trimming
-gain at 25 °C makes the output right at 25 °C; the residual error at another
-temperature is `(Vos/c)·(T25−T)/T25`, which is ±1.87 °C/mV at 125 °C and
-+1.21 °C/mV at −40 °C. Anything that claims a one-point trim "removes offset"
-is wrong about this circuit.
+### Terms affecting the gain or the indicated temperature at 25 °C
 
-### Correctable by the single 25 °C gain trim (gain/offset class)
-
-Everything that scales `R2/R1` or adds a constant to `ΔVBE`.
-
-| Term | Systematic, measured | Notes |
+| Term | Schematic result | Notes |
 | --- | --- | --- |
 | Resistor-ratio tolerance | `K(25 °C)` spans 4.30624–4.31086 mV/K across all 9 process corners × 3 supplies = **0.107 %** → **±0.16 °C** | same-flavour ratio; `res_ff`/`res_ss` move `R2` by ±21 % and move `K` by 0.03 % |
 | Amplifier systematic offset | \|V(NA) − V(NB)\| ≤ **5.1 µV** → **±0.03 °C** | `XMS2N` as a current-density copy of `XML1` |
 | Mirror-ratio error | inside the above | `XMP1`/`XMP2` see equal VGS *and* equal VDS |
 | Supply sensitivity | **−0.054 … +0.014 °C** over the whole ±10 % window, worst point of the grid, against the ≤0.33 °C bound of [`temp-supply-sensitivity`](../spec/target-spec.md#temp-supply-sensitivity) → **16 % of that budget** | cascoded mirror; measured per-point against an identical DUT held at `vdd_nom`, not inferred across points |
-| **Random mismatch** | **not visible here** — **measured by #15**: σ(`V_os`) 0.93–1.02 mV, σ(gain `R2/R1`×mirror) 0.54–1.05 %, σ(Δ`V_BE`) 0.18–0.20 mV | PNP `Is` mismatch, input-pair and mirror Vt mismatch. **Issue #15**, `sim/temp-accuracy-mc/` record `20260802-082345-989ce7a-breakdown`. This is what the trim actually exists for — and, per that record, the trim removes the gain and Δ`V_BE` terms but not `V_os`. |
+| **Random mismatch** | **Measured by #15**. σ(`V_os`) 0.93–1.02 mV, σ(gain `R2/R1`×mirror) 0.54–1.05 %, σ(Δ`V_BE`) 0.18–0.20 mV | PNP `Is` mismatch, input-pair and mirror Vt mismatch. A selectable per-die gain can cancel the temperature-independent gain error, including the PTAT-proportional Δ`V_BE` mismatch. [MC breakdown](../sim/temp-accuracy-mc/records/20260802-082345-989ce7a-breakdown.md) |
 
-### *Not* correctable by a single-point trim
+### Selectable-trim corner model
 
-| Term | Measured | Notes |
-| --- | --- | --- |
-| Curvature / nonlinearity | **−0.094 … +0.256 °C** worst case over all 27 (corner, supply) combinations | residual after normalising each corner's own `K` at 25 °C; dominated by the +125 °C end |
-| Trim quantisation | **±0.35 °C** (½ LSB, LSB = 0.71 °C) | a residual of the trim mechanism itself |
-| Random offset residual after trim | **not visible here** — **measured by #15**: σ = 1.05–1.75 °C from `V_os` alone, plus 0.68–1.11 °C of curvature the linear attribution does not explain | ±1.87 °C per mV of `Vos` at 125 °C — **confirmed on 500 dice per point**, empirical lever +1.94/+2.02 °C/mV hot, −1.32/−1.34 °C/mV cold. **Issue #15**, record `20260802-082345-989ce7a-breakdown`. |
+Giving each (process corner, supply) group its own 25 °C gain leaves a
+curvature error of `(K(T)/K(25 °C) − 1)·T`, ranging from −0.094 to +0.256 °C
+in the schematic designer check. The model assumes a 0.2423 % step and
+adds `0.002423·T/2` with the sign of the curvature, using the reading's
+absolute temperature. These two points share the same 25 °C reference.
+[Schematic sweep](../sim/temp-core-designer-check/records/20260731-230435-80f0981.md)
 
-The curvature number is derived from the record's own per-corner table:
-for each (corner, supply), `resid(T) = (K(T)/K(25 °C) − 1)·T`, which is
-exactly the error a perfect 25 °C gain trim leaves behind. The 25 °C point is
-in the temperature list for this purpose.
+| Schematic corner | Curvature (°C) | Half-step magnitude (°C) | Modeled error (°C) |
+| --- | ---: | ---: | ---: |
+| `bjt_ff_-40c_3.30v` | -0.094 | 0.282 | -0.376 |
+| `bjt_ff_125c_3.30v` | +0.256 | 0.482 | +0.738 |
+
+Wave 1 has one mask-selected gain and performs no per-die rounding.
+Item 5 grades the assembled path at the shipped setting using the published transfer. [DR-037](../spec/decision-records/DR-037-temp-trim-row-graded-on-shipped-strap.md)
 
 ### Against the targets
 
-| Spec row | Target | Systematic budget consumed | Left for mismatch (#15) |
-| --- | --- | --- | --- |
-| [`temp-accuracy-untrimmed`](../spec/target-spec.md#temp-accuracy-untrimmed) | ±3 °C **[3σ]** | **−0.230 … +0.422 °C** (`ff_-40c_2.97v` / `ss_125c_3.30v`), i.e. **14 %** | ±2.58 °C, i.e. `Vos(3σ) < 0.46 mV` |
-| [`temp-accuracy-trimmed`](../spec/target-spec.md#temp-accuracy-trimmed) | ±1.5 °C **[3σ]** (stretch) | curvature ±0.256 °C + quantisation ±0.35 °C = **±0.61 °C**, i.e. **41 %** | ±0.89 °C, i.e. `Vos(3σ) < 0.48 mV` |
+Both wave-1 accuracy rows use the same code-32 PTAT reading,
+`V(PTAT)/K₀ − T`. The schematic Monte Carlo used 500 nA ideal bias and
+500 local-mismatch draws at each combination of −40/+125 °C and 2.97/3.63 V
+at `tt`. The worst mean ± 3σ interval occurs at +125 °C and 2.97 V.
+[Monte Carlo record](../sim/temp-accuracy-mc/records/20260802-082345-989ce7a.md) · [Yield report](../signoff/evidence/yield/temp-accuracy-mc.yield.json)
 
-Both rows are `[3σ]` in `spec/target-spec.md` — they are mismatch-inclusive by
-definition, and nothing in the two columns above is. What this record does is
-fix the systematic term so #15's Monte Carlo had a known amount of budget to
-fit into, rather than an unknown one.
-
-**#15's Monte Carlo has now filled the fourth column, and it overflows.**
-Measured at the four binding points these rows name, N = 500 local-mismatch
-samples each (`sim/temp-accuracy-mc/`, record `20260802-082345-989ce7a`):
-
-| Spec row | Target | Budget left for mismatch | Mismatch **measured** | Verdict |
+| Spec row | Target | Wave-1 mean ± 3σ at worst point | Empirical yield across binding points | Limiting endpoint / limit |
 | --- | --- | --- | --- | --- |
-| [`temp-accuracy-untrimmed`](../spec/target-spec.md#temp-accuracy-untrimmed) | ±3 °C **[3σ]** | ±2.58 °C, i.e. `Vos(3σ) < 0.46 mV` | σ = 6.08–6.48 °C ⇒ **−19.23…+19.63 °C at 3σ**; `Vos(3σ)` = **3.07 mV** | **not met, 6.5×** |
-| [`temp-accuracy-trimmed`](../spec/target-spec.md#temp-accuracy-trimmed) | ±1.5 °C **[3σ]** | ±0.89 °C, i.e. `Vos(3σ) < 0.48 mV` | σ = 1.49–2.46 °C ⇒ **−7.08…+7.70 °C at 3σ** | **not met, 4.9×** |
+| [`temp-accuracy-untrimmed`](../spec/target-spec.md#temp-accuracy-untrimmed) | ±3 °C **[3σ]** | −19.23…+19.63 °C | 33.4–40.4 % | **6.54×, unmet** |
+| [`temp-accuracy-trimmed`](../spec/target-spec.md#temp-accuracy-trimmed) | ±1.5 °C **[3σ]** (stretch) | −19.23…+19.63 °C | 16.2–18.8 % | **13.09×, unmet** |
+
+With a separate 25 °C gain for each draw and a signed half-step, the
+per-die calibration model gives −7.08…+7.70 °C at the same point.
+Its curvature fit attributes 1.05–1.75 °C of σ to offset at the binding
+temperature and leaves a residual σ of 0.68–1.11 °C after accounting for
+offset drift. [MC breakdown](../sim/temp-accuracy-mc/records/20260802-082345-989ce7a-breakdown.md)
+
+For the shipped strap, offset, resistor and mirror gain, and PNP mismatch
+all contribute to the measured error. The stretch has no separate
+amplifier-offset allocation.
 
 Per-device attribution of the untrimmed σ
 ([`…-breakdown.md`](../sim/temp-accuracy-mc/records/20260802-082345-989ce7a-breakdown.md);
@@ -527,60 +520,33 @@ root-sum-square lands within 2.1–5.0 % of the directly-measured σ):
 | Gain `A = R2/R1` × mirror | `XR1`/`XR2*`, `XMP1`/`XMP2`/`XMP3` | 0.54–1.05 % | 2.16–2.44 °C | **216–244 %** |
 | PNP pair Δ`V_BE` | `XQ1` vs `XQ8A..H` | 0.18–0.20 mV | 1.00–1.11 °C | **100–111 %** |
 
-**Two things in that table were not in this document's prediction.** First,
-`V_os` is 6.7× over its budget rather than marginally over — the paragraph
-below called that outcome "not obviously achievable", and it is not achieved.
-Second, and more consequentially, **`V_os` is not the only term over budget**:
-the gain term alone is 216–244 % of the untrimmed window, so remedy (a)/(c)
-below closes the dominant term without closing the row. `spec/target-spec.md`
-records both rows as measured misses with their targets intact, under
-[DR-029](../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md).
+For the **±3 °C untrimmed target**, the designer-check systematic error
+ranges from −0.230 °C at `ff_-40c_2.97v` to +0.422 °C at `ss_125c_3.30v`.
+Allocating all remaining headroom to offset alone gives
+`(3 − 0.422) / 5.57 ≈ 0.46 mV` at 3σ. The measured offset reaches 3.07 mV
+at 3σ. The gain term alone consumes 216–244 % of
+the untrimmed window. [DR-029](../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md)
 
-**#13's assembled-path numbers (`sim/temp-accuracy-vt/`, `bias_core`-driven
-`IBIAS`) land in the same neighbourhood**: untrimmed **−0.335…+0.099 °C**
-(11 % of budget), trimmed curvature+quantisation **−0.346…+0.847 °C** (56 %).
-These are the *published* numbers `spec/target-spec.md` cites; the two-cell
-idealised-source figures above remain useful as the designer-level sanity
-check that motivated this cell's sizing.
+On the assembled path with `bias_core` driving `IBIAS`, the code-32 error
+ranges from **−0.335 to +0.099 °C** over all 108 schematic corners. The
+worst corner consumes 11 % of the ±3 °C target and 22 % of the ±1.5 °C
+stretch. The historical per-group trim estimate was −0.346…+0.847 °C.
+[Fixed-strap corner evidence](../signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json)
 
-The trimmed figure just quoted divides out each group's own 25 °C gain, which
-the code-32 metal strap cannot do. It is a design estimate only; the spec row
-is now graded on the strap itself
-([DR-037](../spec/decision-records/DR-037-temp-trim-row-graded-on-shipped-strap.md)).
-
-**The honest reading**: the systematic budget is comfortable at both targets
-— DR-005's worry that curvature alone might eat the ±1.5 °C stretch does not
-materialise, at 0.26 °C. But both targets now reduce to the *same* question,
-random input-referred offset, and both want it under about 0.5 mV at 3σ.
-That is not obviously achievable for a plain (unchopped) pair, and it is
-precisely the number issue #15 has to produce.
-
-If #15 shows `Vos(3σ)` above ~0.5 mV, the remedies in order of cost are:
-(a) grow the input pair and the mirror devices — cheap in Iq, expensive in
-area, and only √-effective; (b) trim finer (the ±23 °C range is far wider
-than needed for a ±4 mV offset once mismatch is actually known, so
-re-balancing range against LSB buys a smaller quantisation term without more
-bits); (c) chopping, which DR-005 rejected for wave 1 on Iq and complexity
-grounds and explicitly said to revisit if exactly this evidence appears.
-This cell is deliberately built so that (b) is a resistor-length change and
-(c) is a change at the amplifier's inputs, not a re-topology.
-
-**It did, so here is what those remedies now cost against measured numbers**
-(the full argument, and the reasons none of them is *chosen* here, are in
-[DR-029](../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md)):
+DR-029 considers four changes in light of the mismatch measurements.
 
 - **(a) grow the pair/mirror.** σ(`V_os`) falls as 1/√(WL); 3.07 mV → 0.46 mV
   is a 6.7× σ reduction, i.e. **≈45× the area** of `XMI1`/`XMI2`/`XML1`/`XML2`.
   Not viable against [`area`](../spec/target-spec.md#area) alone.
-- **(b) re-balance the trim ladder.** Still worth doing — it shrinks the
-  ±0.28/±0.48 °C quantisation term measured above at no extra bits — but the
-  quantisation term is nowhere near the binding one, so it is a refinement,
-  not a fix.
+- **(b) re-balance the trim ladder.** Finer steps would reduce the
+  modeled rounding error if the gain were selectable on each die.
 - **(c) chop or auto-zero.** DR-005's "revisit if exactly this evidence
-  appears" condition is met. It removes the dominant untrimmed term. It does
-  **not** on its own close either row: the gain term survives it (216–244 %
-  of the untrimmed window), and on the trimmed row the ½-LSB quantisation plus
-  0.68–1.11 °C of unexplained curvature still leave ≈3.6 °C at 3σ.
+  appears" condition is met. Removing the dominant untrimmed term still
+  leaves the gain term (216–244 % of the untrimmed window). In the per-die
+  trim model, the ≈3.6 °C zero-offset estimate assumes the fitted residual
+  persists and has zero covariance with the signed half-step. Their separate
+  standard deviations leave the actual zero-offset spread undetermined.
+  [DR-029, finding 3](../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md#context)
 - **(d) new, and not on the original list: fix the gain term.** The
   `XMP1`/`XMP2`/`XMP3` mirror's V_th mismatch — not the `R2/R1` ratio, whose
   same-flavour poly matches far better than 1 % at these areas — is the likely
@@ -660,10 +626,9 @@ Where it goes at tt/27 °C/3.3 V:
   named** rather than leaving it open-ended.
 
   Note the interaction with the error budget: cutting the branch current 3×
-  raises `R1`/`R2` 3×, which raises resistor thermal noise and mismatch
-  sensitivity at exactly the moment the offset budget above is already the
-  binding constraint. The stretch should not be attempted before #15
-  quantifies mismatch.
+  raises both `R1` and `R2` 3×. A lower-current design would need a new
+  noise and mismatch analysis against the accuracy targets. The measured
+  offset and gain contributions already exceed the untrimmed window.
 
 ## Reproducing the evidence
 
@@ -691,13 +656,11 @@ hand-inlined copy that has since drifted.
 
 ## Out of scope here, on purpose
 
-- **Mismatch / Monte Carlo** — issue #15. Everything above is deterministic
-  corners; the budget is written to hand #15 a specific target
-  (`Vos(3σ) < ~0.5 mV`).
-- **Full spec-row coverage** — issue #13, **delivered**
-  (`sim/temp-accuracy-vt/`). The two experiments above remain the
-  designer-level, idealised-source check that the sizing closes; they are not
-  the ratified-spec testbench suite, which runs on the real assembled path.
+- **Mismatch / Monte Carlo** — issue #15 owns the schematic mismatch
+  measurements summarised in [Against the targets](#against-the-targets).
+- **Assembled-path corner coverage** — issue #13 measured the assembled
+  path in `sim/temp-accuracy-vt/`. DR-037 uses its 108 fixed-strap PTAT
+  readings for the systematic share of the ±1.5 °C stretch.
 - **Chopping** — DR-005 rejected it for wave 1 (Iq, clock, ripple). Not an
   oversight; see the error budget for the specific evidence that would
   reopen it.
@@ -850,7 +813,7 @@ below the 3–5 µs sensor start and six below the 1–17 ms reset release.
 | --- | --- | --- | --- |
 | Systematic untrimmed error (cell) | −0.230 … +0.422 °C | −0.065 … +0.554 °C | **+0.19 °C**; 14 % → 18 % of ±3 °C |
 | Systematic untrimmed error (assembly, #13's published row) | −0.335 … +0.099 °C | −0.156 … +0.248 °C | **+0.19 °C**; 11 % → 8 % of ±3 °C |
-| Ideal per-group 25 °C trim (estimate; not the row's figure, DR-037) | −0.346 … +0.847 °C | −0.325 … +0.798 °C | −0.05 °C; 56 % → **53 %** of ±1.5 °C |
+| Per-group 25 °C gain model with signed half-step | −0.346 … +0.847 °C | −0.325 … +0.798 °C | −0.05 °C at the hot endpoint |
 | Amplifier systematic offset `V(NA)−V(NB)` | −5.06 … +4.26 µV | −5.80 … +4.67 µV | +0.74 µV; still ~17× inside the ±100 µV check |
 | Supply sensitivity, per point | −0.089 … +0.034 °C | −0.093 … +0.037 °C | +4.5 %; 28 % of the ±0.33 °C bound |
 | Worst output headroom margin | +260.507 mV | +260.422 mV | −0.085 mV |
@@ -865,15 +828,10 @@ Two rows are worth reading twice:
   benign, consequence of the drawn resistors.** It is a *gain* shift —
   `K(25 °C)` moves by +0.07 % — and it appears identically on the cell and on
   the assembly, which is what an `R2/R1` ratio effect should do. It is
-  therefore in the class an ideal per-die one-point 25 °C trim would remove,
-  which is why the *ideal-trim estimate* moves the other way (56 % → 53 % of
-  budget) even as the untrimmed one grows. The wave-1 code-32 strap is fixed
-  and removes none of it: on the shipped part the shift appears in the trimmed
-  row too, whose error is the same strap error as the untrimmed row's
-  ([DR-037](../spec/decision-records/DR-037-temp-trim-row-graded-on-shipped-strap.md)).
-  It is nowhere near binding either way: the mismatch share DR-029 records
-  dominates the untrimmed row by ~35× (±20 °C at 3σ against 0.55 °C
-  systematic) and the ideal-trim case by ~9× (±7.4 °C against 0.80 °C).
+  therefore in the class a per-group gain adjustment can remove, which
+  explains the smaller hot endpoint in the model. The wave-1 mask retains
+  the same gain code across dice, so both wave-1 accuracy rows carry the
+  assembly's fixed-strap shift (DR-037).
 - **The +1.99 % reset release time is the one place the drawn interconnect
   genuinely bites.** It is the same +2.0 % the first one-point nominal
   run measured on this assembly (`tt_27c_3.30v`: 10.068 ms → 10.2704 ms, +2.01 %,
