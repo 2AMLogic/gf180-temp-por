@@ -102,8 +102,9 @@ In progress today. Each is held on a named run or receipt, not on design work.
   extraction at `ss`/−40 °C. #324 no longer waits on this. Still stale:
   `run_por_edge_check.py` (#232) carries 2026-08-11 rows and baselines from
   the dangling-leg rows and has no batch path.
-  Those net-attribution rows describe the extraction before the CO.6a
-  change. #913 tracks a rerun on the updated netlist.
+  `run_net_attribution.py --report-only` reads the extraction digest from the
+  fleet receipts and recovers that netlist from Git history to reproduce the rows.
+  #913 tracks fresh measurements on the combined resistor and CO.6a layout.
   [Decision on #321](https://github.com/2AMLogic/gf180-temp-por/issues/321#issuecomment-6054107056)
 - **Dwell sweep (#324).** Done: the shipped 372-deck sweep ran on the batch
   fleet against the current extraction and `dwell_results.md` is regenerated

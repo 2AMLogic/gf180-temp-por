@@ -83,8 +83,6 @@ SIM_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = SIM_DIR.parent
 sys.path.insert(0, str(SIM_DIR))
 
-import net_attribution_inputs  # noqa: E402
-
 #: (experiment directory, helper name, the module that must be its one home).
 #: The directory is the whole experiment, not just its ``control/``: a helper
 #: is shared by every script in the experiment that reports the quantity, and
@@ -932,7 +930,6 @@ class ReportRegenerationTests(unittest.TestCase):
 
     def test_net_attribution_report_tables_reproduce_from_the_logs(self):
         rna = _load(self.CONTROL / "run_net_attribution.py", "run_net_attribution")
-        net_attribution_inputs.isolate(self, rna)
         committed = rna.results_md().read_text()
         with unittest.mock.patch.object(rna, "results_md",
                                         return_value=self.out / "net_attribution_results.md"):

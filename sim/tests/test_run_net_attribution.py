@@ -26,6 +26,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -59,7 +60,6 @@ rna = _load_control()
 
 from harness import cliutil, klt_batch, runner  # noqa: E402
 from harness.pdk import PdkNotFound  # noqa: E402
-import net_attribution_inputs  # noqa: E402
 
 
 # --------------------------------------------------------------------------
@@ -564,12 +564,30 @@ class ReportReplayTests(unittest.TestCase):
     """Exercise the publication path against isolated copies of actual fleet artifacts."""
 
     def setUp(self):
-        net_attribution_inputs.isolate(self, rna)
-        self.control = rna.CONTROL_DIR
-        self.logs = self.control / "logs"
-        self.report = rna.results_md()
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        # Keep the repository-relative include paths from the saved decks.
+        self.control = root / rna.CONTROL_DIR.relative_to(REPO_ROOT)
+        self.logs = self.control / "logs"
+        self.report = self.control / rna.results_md().name
+        paths = [rna.SCHEMATIC, rna.EXTRACTED, rna.band.FRAGMENT, rna.results_md(),
+                 *rna.NETLIST_DIR.glob("na-*.spice"),
+                 *(rna.CONTROL_DIR / "decks").glob("na-*.spice"),
+                 *rna.log_dir().glob("na-*.log"), *rna.log_dir().glob("klt-na-*")]
+        for src in paths:
+            dst = root / src.relative_to(REPO_ROOT)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+
+        # Git history is immutable input. Only working files need copies.
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True)
+        stack.enter_context(mock.patch.object(rna, "_git", git))
+        for key in ("CONTROL_DIR", "SCHEMATIC", "EXTRACTED", "NETLIST_DIR"):
+            stack.enter_context(mock.patch.object(rna, key, root / getattr(rna, key).relative_to(REPO_ROOT)))
+        stack.enter_context(mock.patch.object(rna.band, "FRAGMENT", self.control / "slew_dip.spice"))
+        stack.enter_context(mock.patch.object(rna, "REPO_ROOT", root))
         stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
 
     def assert_refused(self, message):
@@ -593,6 +611,17 @@ class ReportReplayTests(unittest.TestCase):
         self.assertIn("`t_pgdg` on 24", text)
         self.assertIn("after window close: `na-pg-3.4mvus-3.63v`, "
                       "`na-loop-3.4mvus-3.63v`, `na-bias-3.4mvus-3.63v`", text)
+
+    def test_replay_uses_fleet_receipts_when_the_summary_names_an_old_extraction(self):
+        expected = self.report.read_text()
+        # A new measurement can arrive before its Markdown summary is regenerated.
+        stale, count = re.subn(r"(`ext` = `layout/postlayout/temp_por_top\.spice` \(sha256 `)[0-9a-f]+",
+                               r"\g<1>000000000000", expected)
+        self.assertEqual(count, 1)
+        self.assertNotEqual(stale, expected)
+        self.report.write_text(stale)
+        self.assertEqual(rna.main(["--report-only"]), 0)
+        self.assertEqual(self.report.read_text(), expected)
 
     def test_replay_after_a_committed_redraw_uses_the_measured_anchor(self):
         before = self.report.read_bytes()
