@@ -60,7 +60,6 @@ rna = _load_control()
 
 from harness import cliutil, klt_batch, runner  # noqa: E402
 from harness.pdk import PdkNotFound  # noqa: E402
-import net_attribution_inputs  # noqa: E402
 
 
 # --------------------------------------------------------------------------
@@ -565,12 +564,30 @@ class ReportReplayTests(unittest.TestCase):
     """Exercise the publication path against isolated copies of actual fleet artifacts."""
 
     def setUp(self):
-        net_attribution_inputs.isolate(self, rna)
-        self.control = rna.CONTROL_DIR
-        self.logs = self.control / "logs"
-        self.report = rna.results_md()
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        # Keep the repository-relative include paths from the saved decks.
+        self.control = root / rna.CONTROL_DIR.relative_to(REPO_ROOT)
+        self.logs = self.control / "logs"
+        self.report = self.control / rna.results_md().name
+        paths = [rna.SCHEMATIC, rna.EXTRACTED, rna.band.FRAGMENT, rna.results_md(),
+                 *rna.NETLIST_DIR.glob("na-*.spice"),
+                 *(rna.CONTROL_DIR / "decks").glob("na-*.spice"),
+                 *rna.log_dir().glob("na-*.log"), *rna.log_dir().glob("klt-na-*")]
+        for src in paths:
+            dst = root / src.relative_to(REPO_ROOT)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+
+        # Git history is immutable input. Only working files need copies.
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True)
+        stack.enter_context(mock.patch.object(rna, "_git", git))
+        for key in ("CONTROL_DIR", "SCHEMATIC", "EXTRACTED", "NETLIST_DIR"):
+            stack.enter_context(mock.patch.object(rna, key, root / getattr(rna, key).relative_to(REPO_ROOT)))
+        stack.enter_context(mock.patch.object(rna.band, "FRAGMENT", self.control / "slew_dip.spice"))
+        stack.enter_context(mock.patch.object(rna, "REPO_ROOT", root))
         stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
 
     def assert_refused(self, message):
@@ -595,6 +612,26 @@ class ReportReplayTests(unittest.TestCase):
         self.assertIn("after window close: `na-pg-3.4mvus-3.63v`, "
                       "`na-loop-3.4mvus-3.63v`, `na-bias-3.4mvus-3.63v`", text)
 
+    def test_replay_after_a_committed_redraw_uses_the_measured_anchor(self):
+        before = self.report.read_bytes()
+        # A later revision can even remove all parasitics. Neither the inventory
+        # nor the comparison may use its cards to describe the archived run.
+        successor = b"* later extraction\n.end\n"
+        rna.EXTRACTED.write_bytes(successor)
+        blob_at = rna._blob_at
+
+        def committed_blob(commit, path):
+            if (commit, path) == ("HEAD", rna.EXTRACTED):
+                return successor
+            return blob_at(commit, path)
+
+        with mock.patch.object(rna, "_blob_at", side_effect=committed_blob):
+            self.assertEqual(rna.main(["--report-only"]), 0)
+            with mock.patch.object(rna, "_in_history", return_value=None):
+                self.assert_refused("missing from Git history")
+        self.assertEqual(self.report.read_bytes(), before)
+        self.assertEqual(rna.EXTRACTED.read_bytes(), successor)
+
     def test_changed_dut_or_stimulus_preserves_report(self):
         for path in (rna.EXTRACTED, rna.SCHEMATIC, rna.NETLIST_DIR / "na-pg.spice",
                      rna.band.FRAGMENT):
@@ -613,7 +650,9 @@ class ReportReplayTests(unittest.TestCase):
     def test_runner_closure_is_required_even_when_client_hashes_match(self):
         report = self.logs / "klt-na-ext-3.4mvus-3.63v.report.json"
         data = json.loads(report.read_bytes())
-        dut_hash = runner.sha256_file(rna.EXTRACTED)
+        dut_path = rna.EXTRACTED.relative_to(rna.REPO_ROOT).as_posix()
+        dut_hash = next(entry["sha256"] for entry in data["environment"]["netlist_closure"]
+                        if entry["path"] == dut_path)
         for entry in data["environment"]["remote"]["runner_netlist_closure"]:
             if entry["sha256"] == dut_hash:
                 entry["sha256"] = "0" * 64
@@ -623,7 +662,10 @@ class ReportReplayTests(unittest.TestCase):
     def test_internally_consistent_variant_from_another_extraction_is_refused(self):
         dut = rna.NETLIST_DIR / "na-pg.spice"
         old = runner.sha256_file(dut)
-        dut.write_text(dut.read_text().replace(runner.sha256_file(rna.EXTRACTED)[:16], "b" * 16))
+        changed, count = re.subn(r"(?m)^\* source sha256 [0-9a-f]{16}\.\.\.$",
+                                 "* source sha256 " + "b" * 16 + "...", dut.read_text())
+        self.assertEqual(count, 1)
+        dut.write_text(changed)
         new = runner.sha256_file(dut)
         for report in self.logs.glob("klt-na-pg-*.report.json"):
             data = json.loads(report.read_text().replace(old, new))

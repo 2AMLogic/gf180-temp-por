@@ -1384,19 +1384,9 @@ class TempCoreTest(
         self.assertEqual(sum(1 for card in cards if card[3] == "NC"), 8)
 
     def test_every_pnp_emitter_is_within_the_drms_tap_distance(self):
-        # DRM DF.13_LV -- klt 0.8.0+'s comp.tap_distance.nwell.lv.1 -- caps
-        # the distance of an Nwell tap from PCOMP inside the same well at
-        # 20 um. The 0.6.0 deck this repo pinned until #400 could not see
-        # the rule (layout/drc-newer-klt-triage.md #2), and the 0.8.0 deck's
-        # own comp.tap_distance.* is a per-polygon transcription
-        # (signoff/README.md, item 3), so this recomputes the
-        # worst-case emitter-to-tap distance from the array's own constants.
-        # Since #856 every unit has its own well and its
-        # own n+ base ring (#519's interior stripes are gone), so the tap
-        # material is each unit's ring, in that unit's well: recompute it
-        # per unit and the worst emitter is still a fraction of a micron
-        # from a tap of its own well. A future change that moved the ring
-        # out of the unit, or two units into one well, fails here first.
+        # DF.13_LV limits the distance from *every point* of PCOMP to a
+        # tap in the same well. For a square emitter inside a concentric
+        # square base ring the farthest point is the emitter centre.
         emitter = bc._Q_EMITTER
         half = emitter / 2.0 + lr.BIPOLAR_BASE_MARGIN_UM
         self.assertEqual(half, bc.PNP_COLLECTOR_OUTER_UM)
@@ -1410,27 +1400,21 @@ class TempCoreTest(
             inner + width + bc.PNP_IMPLANT_EXTENSION_UM, bc.PNP_WELL_HALF_UM
         )  # the ring, implant included, inside its own well
 
-        def rect_gap(a, b):
-            dx = max(b[0] - a[2], a[0] - b[2], 0.0)
-            dy = max(b[1] - a[3], a[1] - b[3], 0.0)
-            return (dx * dx + dy * dy) ** 0.5
+        self.assertAlmostEqual(inner, emitter / 2.0 + 0.32)
+        self.assertLessEqual(inner, 20.0)
 
-        worst = 0.0
-        for row in range(bc._Q_GRID):
-            for col in range(bc._Q_GRID):
-                cx = col * bc._Q_PITCH + emitter / 2.0
-                cy = row * bc._Q_PITCH + emitter / 2.0
-                win = (cx - emitter / 2.0, cy - emitter / 2.0,
-                       cx + emitter / 2.0, cy + emitter / 2.0)
-                taps = [
-                    (cx - inner - width, cy - inner - width, cx + inner + width, cy - inner),
-                    (cx - inner - width, cy + inner, cx + inner + width, cy + inner + width),
-                    (cx - inner - width, cy - inner, cx - inner, cy + inner),
-                    (cx + inner, cy - inner, cx + inner + width, cy + inner),
-                ]
-                worst = max(worst, min(rect_gap(win, tap) for tap in taps))
-        self.assertLessEqual(worst, 20.0)
-        self.assertAlmostEqual(worst, bc.PNP_BASE_RING_INNER_UM - emitter / 2.0)
+        # Check that the per-point measurement on the assembled GDS finds
+        # that centre distance on the 10 x 10 um emitters, including dummies.
+        report = json.loads((REPO_ROOT / "signoff/evidence/tap-distance"
+                             / "temp_por_top.tap-distance.json").read_bytes())
+        units = [i for i in report["islands"] if i["bbox"]["width"] == emitter
+                 and i["bbox"]["height"] == emitter and i["subject_area_um2"] == emitter ** 2]
+        self.assertEqual(len(units), 35)
+        for unit in units:
+            with self.subTest(island=unit["index"]):
+                self.assertLessEqual(unit["lower_bound_um"], inner)
+                self.assertAlmostEqual(unit["measured_max_distance_um"], inner,
+                                       delta=report["measurement"]["resolution_um"])
         # The array's common tie reaches every unit: a strap between each
         # neighbouring pair spans the whole gap between their base rings,
         # and the stub off the bottom row runs from below the collector ring

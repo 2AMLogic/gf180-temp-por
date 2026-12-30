@@ -1317,6 +1317,27 @@ marker over the shared n+ base ring would extract a 26th device the golden
 netlist never asked for, and marking the sixteen dummies would add sixteen
 more.
 
+**Each segment's marks are drawn to the DRM's p+ poly-resistor rules, as of
+[#851](https://github.com/2AMLogic/gf180-temp-por/issues/851).** The curated
+deck does not run the `PRES.*` family; the PDK's own deck does
+([`native-drc-triage.md`](native-drc-triage.md)), and it reported four of them
+on every one of the 50 bodies as they were drawn before: Pplus 0.2 µm past the
+Poly2 where `PRES.5` asks 0.3, SAB 0.25 µm past it in width where `PRES.6`
+asks 0.28, SAB 0.19 µm from the head contact where `PRES.7` asks 0.22, and
+SAB running 0.2 µm past `RES_MK` at each end where `PRES.9a` wants the two to
+coincide — so the salicide-blocked poly was 0.4 µm longer than the body the
+extractor measured. `_r_segment` now draws Pplus 0.3 µm beyond the Poly2 on
+every side, SAB 0.28 µm beyond it in width, and SAB and `RES_MK` ending
+together at the body's own ends, which leaves 0.39 µm to a head contact.
+At the 3 µm pitch, neighbouring implants sit exactly at the `PP.2` minimum
+of 0.4 µm. Neighbouring SABs sit 0.44 µm apart, leaving 0.02 µm above the
+`SB.2` minimum. The generator checks both gaps before drawing the leg. The
+recognised body (`Poly2 & RES_MK & Pplus & SAB`) is still the leg rectangle,
+so the extracted netlist did not change by a byte; what moved is the cell's
+top edge, 0.1 µm higher with the Pplus past the tallest body, and the drawn
+area. `layout/tests/test_pres.py` measures the four rules on the generator's
+own output, per body.
+
 **The MiM cap `XCC` is drawn too, as of #259 — this cell now draws every
 golden device it has.** It was the last one out anywhere in the block, and the
 last thing any post-layout netlist here spliced in **ideal**; both
@@ -1553,7 +1574,7 @@ Recorded result (`layout/reports/temp_por_top/`):
 | ----- | ------ |
 | `klt drc --deck gf180mcu` | **clean** — 0 violations (was 92 before the floorplan re-derivation, then 2 inherited from #102/#103 until #105 fixed `por_comparator` at the source) |
 | `klt extract --deck gf180mcu --top-cell-pins` | 239 devices (71 nfet, 64 pfet, 50 `ppolyf_u`, 27 `ppolyf_u_1k`, 19 `bjt`, 8 `cap_mim_2f0_m4m5_noshield`), 136 nets, 5 pins |
-| `klt lvs` | **match** — 239/239 devices, 136/136 nets, 5/5 pins, 0 errors, **0 warnings**. Net count dropped from 159 to 145 when #264 routed the 7 already-drawn MiM caps' 14 plates onto their schematic nets instead of 14 synthesized isolated ones; #259's 8th cap (`temp_core`'s `XCC`) added a device but no net, landing on `PG`/`NZ`, which the compare already had; #516 dissolved four more — the tied sub-cells' well nets and `bias_core`'s `NWQ` base net — onto their real `VDD`/`VSS`; #532 dissolved the last three (`xtemp.NW1`, `xtemp.NW2`, `xcmp.NW2`) onto `VDD`, `xtemp.NT` and `VDD` respectively, taking the count to 136 and the last `device.body_unverified` warning with it — no anonymous well is left anywhere in the assembly. |
+| `klt lvs` | **match** — 239/239 devices, 136/136 nets, 5/5 pins, 0 errors and three `device.geometry_not_compared` warnings. Net count dropped from 159 to 145 when #264 routed the 7 already-drawn MiM caps' 14 plates onto their schematic nets instead of 14 synthesized isolated ones; #259's 8th cap (`temp_core`'s `XCC`) added a device but no net, landing on `PG`/`NZ`, which the compare already had; #516 dissolved four more — the tied sub-cells' well nets and `bias_core`'s `NWQ` base net — onto their real `VDD`/`VSS`; #532 dissolved the last three (`xtemp.NW1`, `xtemp.NW2`, `xcmp.NW2`) onto `VDD`, `xtemp.NT` and `VDD` respectively, taking the count to 136 and the last `device.body_unverified` warning with it — no anonymous well is left anywhere in the assembly. |
 | negative control `topology` | detected (exit 3; `device.unmatched` 1, `topology` 1) |
 | negative control `device-param` | detected (exit 3; `device.property` 5, `topology` 1) |
 | negative control `passive-param` | detected (exit 3; `device.property` 11, `topology` 3) |
@@ -1581,8 +1602,8 @@ recorded at `layout/reports/temp_por_top/stats.json`):
 ```
 top_cell: temp_por_top
 bbox_um: (-44.25, -394.25) - (910.25, 208.25)  954.5 x 602.5
-area_um2: 397192.0895
-density: 0.6906652515166203
+area_um2: 398414.8135
+density: 0.6927914091147197
 ```
 
 These three measures of block area exclude pads. The target-spec row uses
@@ -1591,9 +1612,9 @@ the top cell's bounding box.
 | Measure | Value | Source |
 | --- | ---: | --- |
 | **This cell's bounding-box footprint (the row's measurement convention)** | **954.5 × 602.5 µm = 575 086.25 µm² (0.57508625 mm²)** — 1334.5 × 794.5 µm = 1.060 mm² before the #755 compaction | `stats.json`'s `bbox_um` |
-| Sum of the four sub-cells' own bounding boxes (`bias_core` 437.1 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.005 µm) | 344 196 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward, and `bias_core`'s 1.7 µm when #733 opened room for the `XMPIB` tie post |
-| Drawn-polygon area summed across layers | 397 192.1 µm² ≈ 0.397192 mm² | `stats.json`'s `total.area_um2` |
-| Per-contributor split of the footprint | sub-cells 344 196 µm² (59.9 %), guard ring + seam moat 15 347 µm² (2.7 %), rails 6 594 µm² (1.1 %), top-level routing 3 257 µm² (0.6 %), whitespace 205 693 µm² (35.8 %) | `layout/reports/area-breakdown.md` |
+| Sum of the four sub-cells' own bounding boxes (`bias_core` 437.1 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.105 µm) | 344 253 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward and 0.1 µm when #851 drew its resistor marks to the `PRES` rules (the Pplus past the top of the tallest body is the cell's top edge), and `bias_core`'s 1.7 µm when #733 opened room for the `XMPIB` tie post |
+| Drawn-polygon area summed across layers | 398 414.8 µm² ≈ 0.398415 mm² | `stats.json`'s `total.area_um2` |
+| Per-contributor split of the footprint | sub-cells 344 253 µm² (59.9 %), guard ring + seam moat 15 347 µm² (2.7 %), rails 6 594 µm² (1.1 %), top-level routing 3 257 µm² (0.6 %), whitespace 205 636 µm² (35.8 %) | `layout/reports/area-breakdown.md` |
 
 The footprint is 1.67× the sum of the sub-cells' own boxes; the gap is
 floorplan spacing — the leased clearances between instances, the rails, the
@@ -1602,7 +1623,7 @@ temp-sensor domain right of `temp_core` that the wider POR domain forces (see
 "The compaction (#755)" above) — not a stray shape inflating the box. The
 third row is not coverage: it adds every drawn layer's own area, so stacked
 layers are counted once each, and the union of every drawn layer is
-139 965 µm² (24.3 % of the footprint). Both the footprint and the sub-cell sum
+140 004 µm² (24.3 % of the footprint). Both the footprint and the sub-cell sum
 are over the `≤0.05 mm²` wave-1 planning budget
 `spec/target-spec.md#area` carried before this measurement (11.5× and 6.9×
 respectively) — see DR-022 for the convention and the ratified disposition, and
@@ -2204,10 +2225,10 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9`,
+  sha256:029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
-  sha256:7d95fad80fa55ffb6c8902fe6b719b8ba163baeaca9ca3e12229a1d21eb7123c`,
+  sha256:ad967752c9fa993ce03e9025030c1dcf20b660b2eb8593ec0873929a6b39d043`,
   matching the committed spec (first recorded for #300, moved by #310's
   `ties[]` additions, by the `_comment` removal, by #532 and by #733 — see
   "`erc.missing_tie`: now computed" below for what #310 changed and why the
@@ -2215,7 +2236,7 @@ This repo had neither the spec nor the report until #300; both now exist —
   and declaring the real tie straps #532 drew where the spec had named
   device-comp workarounds; #733 moved it by following `bias_core`'s 1.7 µm
   wider frame and declaring the `XMPIB` tie post and both interior stripes
-  in the PNP array).
+  in the PNP array. #856 replaced the shared PNP ties with per-unit rings).
 
 **The run is clean: `erc_finding_count: 0`.** Both declared supplies —
 `VDD` and `VSS`, each `"kind": "supply"` — resolve to exactly one
@@ -2253,7 +2274,7 @@ same GDS pin. The regeneration did move the spec's content hash once more:
 and the spec schema has no comment convention, so the inline `_comment`
 justification block moved verbatim to the sidecar
 [`temp_por_top.erc-supply-spec-NOTES.md`](cells/temp_por_top.erc-supply-spec-NOTES.md)
-(`provenance.spec.content_hash` is now `sha256:7d95fad8…`; it was `sha256:fbbcb281…` before #755 moved the spec's absolute boxes with the floorplan, `sha256:efb62a55…` before #733 re-stamped it, and `sha256:773047b1…` before #532 did). `signoff/README.md`'s
+(`provenance.spec.content_hash` is now `sha256:ad967752…`; it was `sha256:7d95fad8…` before #856 changed the PNP ties, `sha256:fbbcb281…` before #755 moved the spec's absolute boxes with the floorplan, `sha256:efb62a55…` before #733 re-stamped it, and `sha256:773047b1…` before #532 did). `signoff/README.md`'s
 item 11 section carries the claim-side half of this account, including the
 spec-declaration coverage disclosure (`layers_in_stream_without_declaration`)
 that the `klt 0.7.0` tiers doc asks a `met` claim to quote.
@@ -2497,7 +2518,7 @@ build this repo can reach, including the released `v0.6.0`; the *different*
 gap that tag had — no `well_requires`/`well_excludes` selectors for
 `ties[]` — is why the report first answered to `klt 0.7.0`, see "Update (PR
 #351)" above, before #400 regenerated it on the pinned `klt 0.8.0`), so the
-spec now declares four `ties[]` entries and `erc.missing_tie`
+spec now declares six `ties[]` entries and `erc.missing_tie`
 is **computed**: zero findings, every tie graded `checked` (none in
 `erc_coverage.skipped`), confirmed in the committed report.
 

@@ -41,9 +41,10 @@ respectively. The reference cell puts the inner edge of the base-ring
 COMP 0.32 µm from the emitter COMP edge and puts a collector ring under
 each mark. This ring geometry addresses the 19 measured `BJT.2` violations.
 
-The `pnp_10p00x10p00` Gummel–Poon card (`rb=27.88`, `rc=10`,
-`cjc=4.69e-14`) shares the reference cell's name. The card specifies no
-layout, and these distances alone do not establish either resistance.
+The pinned `sm141064.ngspice` model for `pnp_10p00x10p00` uses nominal
+coefficients of 27.88 Ω for `rb`, 10 Ω for `rc`, and 4.69e-14 F for `cjc`.
+Each expression multiplies its coefficient by a scale factor and a statistical
+term. The resistance of the redrawn device has not been measured.
 
 ## Decision
 
@@ -82,9 +83,11 @@ pinned PDK is installed.
    differently (`_pnp_lattice`). `temp_core` straps every neighbouring pair
    of units, along both axes. `bias_core` straps only vertical neighbours,
    within a column, and a common Metal1 bar above the array joins the
-   columns. Each array has one tie to its `VSS` rail or track. The base tie
-   LVS already resolved (`BJT_WELL_RESOLVED_CELLS`) now resolves through the
-   device's own ring.
+   columns. Each array has one tie to its `VSS` rail or track. The reference generator
+   `layout/lvs_reference.py:build_passive_cards` preserves the schematic
+   collector and base as distinct terminals. All 19 `Q` cards in
+   [the extracted netlist](../../layout/reports/temp_por_top/extracted.spice)
+   have `VSS` in both positions.
 5. **Nothing else moves.** The arrays keep their pitch, slots and emitter
    positions, and the empty frame the shared wells occupied stays as the
    envelope the MiM caps and resistor banks are placed from
@@ -139,8 +142,8 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
 ## Consequences
 
 - `make native-drc` reports no `BJT.2` marker (19 → 0), no new `BJT.*` or
-  `LVS_BJT.*` marker, and no other rule count changed: 2548 markers in 23
-  rules before, 2529 in 22 after
+  `LVS_BJT.*` marker, and no other rule count changed: 2248 markers in 19
+  rules on the #851 resistor redraw, 2229 in 18 after adding the PNP redraw
   ([`layout/native-drc-triage.md`](../../layout/native-drc-triage.md)).
 - The extracted base is the device's own well: `AB=139.24P PB=47.2U`
   (an 11.8 µm square). The old emitter-only marks gave `AB=144P PB=48U`
@@ -150,7 +153,7 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
   unit at 5.321 µm (an emitter's centre to its own ring) where the two
   shared wells measured 14.001 µm and 12.001 µm. The per-point build gate
   (`_assert_tap_coverage`) and the DRM's rule now agree on every well.
-- Drawn area falls: `klt stats` sums 397 192.1 µm² of polygons across
+- Drawn area falls: `klt stats` sums 398 414.8 µm² of polygons across
   layers, 4 612.9 µm² less, inside the same footprint. The `area` row's
   evidence is re-stamped; its value and budget are not touched.
 - The substrate between units is real substrate again: 35 small Nwell
@@ -160,21 +163,16 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
   n+ ring) instead of nine hand-kept boxes. `pnp_collector_rings` declares
   140 boxes in top-cell coordinates, four bands per collector ring. The
   boxes must be updated if the arrays move or the ring dimensions change.
-- **The post-layout PEX grid is not re-run by this change.** Sixteen of the
-  `sim/*/testbench-postlayout/` fragments are rebuilt from the new
-  extraction, along with the post-layout netlists.
-  `layout/reports/temp_por_top/pex.json` is left as it was, as #518 and
-  DR-033 left it, so `signoff/check.py`'s item-7 freshness gate fails until
-  the grid is re-run on the batch fleet (#861, which stays open for it).
-- **The net-attribution control is not re-run by this change.** Its results
-  in `sim/por-brownout-slew/control/` describe the previous extraction
-  (`layout/postlayout/temp_por_top.spice` sha256 `289152546834…`), not this
-  one (`22f658c298a2…`). The re-run is owed under #913, so
-  `run_net_attribution.py --report-only` refuses on the live tree until then.
-  The script's closure check is unchanged: the unit tests replay the evidence
-  against a saved copy of the measured netlist (`sim/tests/fixtures/`), and
-  `sim/tests/test_net_attribution_freshness.py` declares the staleness by
-  digest.
+- Sixteen post-layout testbench fragments are rebuilt from the new
+  extraction. The retained top-level `pex.json` measured the #851
+  resistor layout (`7e5ca12d…`). Item 7's freshness gate therefore
+  fails on the combined GDS (`029d3c25…`). [#861](https://github.com/2AMLogic/gf180-temp-por/issues/861)
+  tracks completion of the four-bench PEX grid on this revision.
+- The 60 retained net-attribution runs in `sim/por-brownout-slew/control/`
+  measured extraction `289152546834…`. Plain `--report-only` recovers the
+  measured netlist from Git history and verifies each retained closure.
+  The merged extraction is `13a7639d4f04…`. The freshness test binds this
+  pair of digests to the pending fleet rerun under #913.
 - Post-layout records that depend on a changed extraction or fragment
   describe the previous extraction. They stay valid for the netlists they
   were run on, per `sim/`'s append-only rule, but the netlist is no longer at

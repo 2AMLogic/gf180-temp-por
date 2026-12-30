@@ -615,6 +615,17 @@ class RegenTest(unittest.TestCase):
         self.assertIn("audit failed", err.getvalue())
 
 
+class CharacterizationFreshnessTest(unittest.TestCase):
+    def test_committed_item_8_pins_match_the_target_spec(self):
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        evidence = manifest["evidence"]["8"]
+        envelope = json.loads((REPO_ROOT / evidence["file"]).read_bytes())
+        self.assertEqual(envelope["source"], "spec/target-spec.md")
+        digest = check.sha256_file(REPO_ROOT / envelope["source"])
+        self.assertEqual(envelope["provenance"]["input"]["content_hash"], digest)
+        self.assertEqual(evidence["content_hash"], digest)
+
+
 class CitationHashDriftTest(unittest.TestCase):
     """Same verdicts, stale cited hash: check_drift must still fail."""
 
