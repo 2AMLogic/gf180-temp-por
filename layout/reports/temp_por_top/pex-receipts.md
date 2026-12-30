@@ -70,6 +70,19 @@ export SPICE_LIB_DIR=/opt/eda/ngspice-47/ngspice/share/ngspice
 PEX_BACKEND=local PEX_LOCAL_WORKERS=4 bash sim/pex/run_pex.sh
 ```
 
+### Unfinished ramp-rate requests
+
+The [native klt checkpoints](pex-ramp-checkpoints.tar.gz) retain additional
+ramp-rate corners. The extracted requests at 125 °C / 3.63 V and 27 °C /
+3.30 V each reached 8 of 9. The schematic request at −40 °C / 2.97 V
+reached 7 of 9. These partial requests are outside the table above.
+
+To finish one, stage its original local request, body and corresponding DUT
+with the tool and model builds above. Copy the matching `checkpoint.json`
+into its klt output directory and run `klt sim request.json --backend local
+--hosts 9 --resume -o klt --format json` from the request directory.
+klt checks the request fingerprint before reusing completed corners.
+
 ## Fleet run on the earlier #864 layout
 
 Receipts for the 78 `klt sim` requests (39 per leg) behind [`pex.json`](pex.json),
