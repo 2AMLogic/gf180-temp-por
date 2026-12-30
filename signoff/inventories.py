@@ -44,6 +44,8 @@ import json
 import re
 from pathlib import Path
 
+from harness import klt_batch
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 SPEC = "spec/target-spec.md"
@@ -245,7 +247,7 @@ def _read(root: Path, rel: str) -> str:
 
 
 def spec_row_ids(root: Path = REPO_ROOT) -> list[str]:
-    return sorted(set(re.findall(r'<a id="([a-z0-9-]+)"></a>`', _read(root, SPEC))))
+    return sorted(klt_batch.spec_row_ids(_read(root, SPEC)))
 
 
 def _ci_commands(root: Path) -> list[str]:
