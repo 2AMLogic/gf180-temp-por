@@ -157,6 +157,62 @@ class PexInputFreshnessTest(unittest.TestCase):
     def test_committed_tree_passes(self):
         self.assertTrue(check.check_pex_input_freshness())
 
+    def declare_owed(self, status="unmet", **override):
+        """Move the GDS past the report, then declare the re-run as owed."""
+        with (self.tmp / GDS).open("ab") as f:
+            f.write(b"\0")
+        report = json.loads((self.tmp / PEX_REPORT).read_text())
+        owed = {
+            "report": PEX_REPORT,
+            "report_input_hash": report["provenance"]["input"]["content_hash"],
+            "gds": GDS,
+            "gds_hash": check.sha256_file(self.tmp / GDS),
+            "issue": "https://github.com/2AMLogic/gf180-temp-por/issues/861",
+        }
+        owed.update(override)
+        (self.tmp / check.PEX_OWED).write_text(json.dumps(owed))
+        (self.tmp / "signoff" / "tier-report.json").write_text(
+            json.dumps({"items": [{"id": 7, "status": status}]})
+        )
+
+    def test_exact_owed_declaration_passes(self):
+        self.declare_owed()
+        self.assertTrue(self.run_check()[0])
+
+    def test_owed_declaration_voided_by_further_gds_change(self):
+        self.declare_owed()
+        with (self.tmp / GDS).open("ab") as f:
+            f.write(b"\0")
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("gds_hash", err)
+
+    def test_owed_declaration_wrong_report_hash_fails(self):
+        self.declare_owed(report_input_hash="sha256:" + "0" * 64)
+        self.assertFalse(self.run_check()[0])
+
+    def test_owed_declaration_without_issue_fails(self):
+        self.declare_owed(issue="later")
+        self.assertFalse(self.run_check()[0])
+
+    def test_owed_declaration_cannot_carry_a_met_item(self):
+        self.declare_owed(status="met")
+        self.assertFalse(self.run_check()[0])
+
+    def test_owed_declaration_left_on_a_fresh_report_fails(self):
+        self.declare_owed()
+        digest = check.sha256_file(self.tmp / GDS)
+        self.edit_json(
+            PEX_REPORT,
+            lambda d: d["provenance"]["input"].update(content_hash=digest),
+        )
+        self.edit_json(
+            MANIFEST, lambda d: d["evidence"]["7"].update(content_hash=digest)
+        )
+        ok, err = self.run_check()
+        self.assertFalse(ok)
+        self.assertIn("Delete the declaration", err)
+
     def test_gds_change_fails(self):
         with (self.tmp / GDS).open("ab") as f:
             f.write(b"\0")

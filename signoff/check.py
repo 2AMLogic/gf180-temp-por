@@ -81,7 +81,9 @@ committed evidence and verdict against the current tree (see signoff/README.md, 
    silently left the committed PEX evidence describing a layout revision that
    was no longer in the tree. `check_pex_input_freshness` re-hashes the GDS
    the report names and requires the manifest's `evidence["7"]` pin to agree
-   with the report's own recorded hash.
+   with the report's own recorded hash. A re-run that has not landed can
+   be declared in `signoff/owed-pex-rerun.json`, pinned to both digests and
+   the owning issue, while item 7 is not graded `met`.
 
 11. **Item 5 declares every measured and derived testbench row.** Validate those
    declarations against the inventory's classification before grading. Bind the
@@ -1014,6 +1016,45 @@ def check_sim_input_freshness(root: Path, entries: list | str | dict) -> bool:
     return ok
 
 
+PEX_OWED = "signoff/owed-pex-rerun.json"
+
+
+def _pex_rerun_owed(root: Path, owed_path: Path, expected: dict) -> bool:
+    """A stale item 7 report is tolerated only as exactly declared."""
+    try:
+        owed = json.loads(owed_path.read_text())
+        items = json.loads((root / "signoff" / "tier-report.json").read_text())
+        status = next(i["status"] for i in items["items"] if i.get("id") == 7)
+    except (OSError, ValueError, KeyError, TypeError, StopIteration) as exc:
+        fail(f"{PEX_OWED}: cannot verify the declaration ({exc!r})")
+        return False
+    if not isinstance(owed, dict):
+        fail(f"{PEX_OWED}: not a JSON object")
+        return False
+    wrong = [k for k, v in expected.items() if owed.get(k) != v]
+    if wrong:
+        fail(
+            f"{PEX_OWED}: does not describe the current tree (mismatched: "
+            f"{', '.join(wrong)}). {expected['gds']} or the PEX report changed "
+            "since the re-run was declared owed."
+        )
+        return False
+    issue = owed.get("issue")
+    if not isinstance(issue, str) or not re.fullmatch(
+        r"https://github\.com/[\w.-]+/[\w.-]+/issues/\d+", issue
+    ):
+        fail(f"{PEX_OWED}: `issue` must be the URL of the issue owning the re-run")
+        return False
+    if status == "met":
+        fail(f"{PEX_OWED}: item 7 is graded met on a PEX report declared stale")
+        return False
+    print(
+        f"warn {expected['report']}: STALE, re-run owed ({issue}). It does not "
+        f"describe the committed {expected['gds']}."
+    )
+    return True
+
+
 def check_pex_input_freshness(
     root: Path = REPO_ROOT, manifest_path: Path | None = None
 ) -> bool:
@@ -1029,6 +1070,12 @@ def check_pex_input_freshness(
     the manifest's `evidence["7"].content_hash` pin (the GDS revision the run
     was taken against) to equal that same recorded hash. Missing/unreadable
     report, input or recorded hash is a failure, never a silent skip.
+
+    The one exception is a re-run declared as owed (`PEX_OWED`): a GDS that
+    moved past the report passes only while that file names the report, both
+    digests and the owning issue exactly, and `tier-report.json` does not
+    grade item 7 `met`. A further GDS or report change voids it, and a
+    declaration left behind once the report is fresh fails.
     Pure stdlib.
     """
     manifest_path = manifest_path or root / "signoff" / "block-manifest.json"
@@ -1074,13 +1121,28 @@ def check_pex_input_freshness(
             fail(f"{rel}: GDS {name!r} is missing or unreadable ({exc})")
             ok = False
         else:
-            if actual != recorded:
+            owed_path = root / PEX_OWED
+            if actual != recorded and owed_path.is_file():
+                expected = {
+                    "report": rel,
+                    "report_input_hash": recorded,
+                    "gds": name,
+                    "gds_hash": actual,
+                }
+                ok = _pex_rerun_owed(root, owed_path, expected)
+            elif actual != recorded:
                 fail(
                     f"{rel}: provenance.input.content_hash is {recorded} but "
                     f"{name} now hashes to {actual}.\n     The GDS changed "
                     "since the PEX extraction ran (or the report was edited). "
                     "Re-run the PEX grid against the current cell and commit "
                     "the regenerated report; do not hand-edit the hash."
+                )
+                ok = False
+            elif owed_path.is_file():
+                fail(
+                    f"{PEX_OWED}: declares a PEX re-run as owed, but {rel} "
+                    f"already matches {name}. Delete the declaration."
                 )
                 ok = False
             else:
