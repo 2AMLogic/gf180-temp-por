@@ -7,7 +7,7 @@
 *   One star per net: <net> is the hub, <net>__t<k> each device
 *   terminal on it, R<net>_t<k> the arm between them.
 *   klt 0.8.0, deck gf180mcu,
-*   GDS sha256 e6e5601250e6c78e...
+*   GDS sha256 04263633184a39d1...
 * Net names are the schematic's, restored through klt lvs's own net
 *   correspondence -- match, 15/15 nets, every one paired.
 *

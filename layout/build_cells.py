@@ -263,6 +263,15 @@ def _via_square(cx: float, cy: float) -> tuple[float, float, float, float]:
 #: edge of the contact, so the shortest Poly2 stub that can host a contact
 #: centred at ``x`` reaches ``x + CONTACT_SIDE_UM / 2 + POLY2_CONT_ENC_UM``.
 POLY2_CONT_ENC_UM = 0.07
+#: gf180mcu DRM "CO.4": minimum COMP overlap of a contact, all round -- the
+#: diffusion-side twin of :data:`POLY2_CONT_ENC_UM`, same number.
+COMP_CONT_ENC_UM = 0.07
+#: gf180mcu DRM "CO.7": minimum space from a contact on COMP to the gate
+#: Poly2 crossing that COMP. The curated ``gf180mcu`` deck neither runs nor
+#: lists this rule, so no ``klt drc`` report can show a miss; the PDK's own
+#: deck does (``make native-drc``, ``layout/native-drc-triage.md``), and
+#: ``layout/tests/test_contact_gate_space.py`` replays it headless.
+CONTACT_GATE_SPACE_UM = 0.15
 #: gf180mcu DRM "CO.6": minimum Metal1 overlap of a contact, all round --
 #: 0.005 um, which is what ``klt``'s ``metal1.enclosing.contact.1`` checks.
 #: Drawn at 0.04 um here (8x the rule) for the same reason
@@ -472,11 +481,19 @@ def por_comparator_bias_okb_inv(b: CellBuilder) -> None:
     b.blanket(PPLUS, [(0.0, 3.0, 1.8, 5.0)], IMPLANT_OVERHANG_UM)
 
     # One shared gate strip through both channels: L = 0.5 um.
-    b.box(POLY2, 0.5, -0.3, 1.0, 5.3)
+    gate_x0 = 0.5
+    b.box(POLY2, gate_x0, -0.3, 1.0, 5.3)
 
-    b.contact(0.25, 0.5)  # NMOS source
+    # The source column is 0.5 um wide, COMP edge to gate edge, and a contact
+    # centred in it is 0.14 um from the gate -- under CO.7's 0.15 um, which
+    # the PDK's native deck reported on both of these (#853). Offset toward
+    # the COMP edge, to the middle of the span left once CO.4's COMP overlap
+    # and CO.7 are both kept: 0.10 um of COMP, 0.18 um to the gate. The
+    # 0.8 um drain column keeps its contact 0.29 um from either edge.
+    src_cx = (COMP_CONT_ENC_UM + gate_x0 - CONTACT_GATE_SPACE_UM) / 2.0
+    b.contact(src_cx, 0.5)  # NMOS source
     b.contact(1.40, 0.5)  # NMOS drain
-    b.contact(0.25, 4.0)  # PMOS source
+    b.contact(src_cx, 4.0)  # PMOS source
     b.contact(1.40, 4.0)  # PMOS drain
     b.contact(0.75, 2.0)  # shared gate
 

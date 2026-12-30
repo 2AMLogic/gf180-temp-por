@@ -137,7 +137,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "e6e5601250e6c78e25511fe5eb3c669dcd3c5fbe08f577766490571e142533e3"
+        "gds_sha256": "04263633184a39d1c13980f7ea93b835e918b504f58100a73d0d13357cf68e39"
       },
       "lvs_status": "match"
     },
@@ -332,7 +332,7 @@
       ],
       "provenance": {
         "klt_version": "0.8.0",
-        "klayout_version": "0.30.14",
+        "klayout_version": "0.30.12",
         "deck": {
           "name": "gf180mcu",
           "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
@@ -349,7 +349,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a"
+        "gds_sha256": "720d580078bc13f14637776bfe10d8d49e1745a58459b44476c2c0d488d933ae"
       },
       "lvs_status": "match"
     }
