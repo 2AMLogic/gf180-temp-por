@@ -72,15 +72,21 @@ class LoadedStartupTest(unittest.TestCase):
         nd_limit = self.bench.checks["vnd_mv"]["max"] / 1000
         self.assertLess(live["nd_peak"], nd_limit)
 
-        # Restore only the old detector width. Keep the two-pole filter
-        # fixed, then isolate each pad load on that same circuit.
+        # Widen the detector while keeping the PTAT filter in both controls.
+        # The CTAT capacitor suppresses repeated kicks even with this detector.
         wide, count = re.subn(
             r"^(XMSU2 .*? W=)\S+", r"\g<1>2u", self.bench.netlist.read_text(),
             flags=re.MULTILINE,
         )
         self.assertEqual(count, 1)
-        ctat = self.probe_with_one_pad_loaded(wide, "Rlpl")
-        ptat = self.probe_with_one_pad_loaded(wide, "Rlcl")
+        filtered_ctat = self.probe_with_one_pad_loaded(wide, "Rlpl")
+        self.assertLess(filtered_ctat["nd_peak"], nd_limit)
+
+        # Restore the original CTAT path to reproduce the load-induced cycle.
+        unfiltered, count = re.subn(r"^XCCF .*\n", "", wide, flags=re.MULTILINE)
+        self.assertEqual(count, 1)
+        ctat = self.probe_with_one_pad_loaded(unfiltered, "Rlpl")
+        ptat = self.probe_with_one_pad_loaded(unfiltered, "Rlcl")
         self.assertGreater(ctat["nd_peak"], nd_limit)
         self.assertLess(ctat["n2_peak"], live["n2_low"])
         self.assertLess(ctat["pg_low"], live["pg_low"])
