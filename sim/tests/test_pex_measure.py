@@ -41,6 +41,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Barrier
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
@@ -718,6 +719,43 @@ class RunLegDiagnostics(unittest.TestCase):
         self.assertEqual(len(corners), 1)
         self.assertEqual(corners[0]["measurements"][1], {"name": "t_reassert_us", "value": None,
                                                           "status": "error"})
+
+    def test_parallel_local_requests_keep_their_own_inputs_and_staged_order(self):
+        self.req["measurements"] = [{"name": "v"}]
+        self.request.write_text(json.dumps(self.req))
+        other = self.request.parent.parent / "T27C_V3.30"
+        shutil.copytree(self.request.parent, other)
+        ready = Barrier(2, timeout=5)
+
+        def submit(cmd, backend, name):
+            self.assertEqual(backend, "local")
+            work = Path(cmd[2]).parent
+            self.assertEqual(work.name, name)
+            self.assertEqual((work / "dut.spice").read_text(), "dut")
+            ready.wait()
+            return {"corner_count": 1, "corners": [{
+                "corner_id": "tt/novdd/27C",
+                "measurements": [{"name": "v", "value": float(name.split("_V")[1])}],
+            }]}
+
+        with mock.patch.dict(os.environ, {"PEX_LOCAL_WORKERS": "2", "PEX_REPORT_CACHE": ""}), \
+                mock.patch.object(measure, "submit", side_effect=submit):
+            rows = measure.run_leg(self.tmp / "slug", self.tmp / "work", "dut", "local", "klt")
+        self.assertEqual([r["corner_id"] for r in rows],
+                         ["slug/V2.97/tt/novdd/27C", "slug/V3.30/tt/novdd/27C"])
+        self.assertEqual([r["measurements"][0]["value"] for r in rows], [2.97, 3.30])
+
+    def test_invalid_local_worker_count_stops_before_submission(self):
+        for count in ["0", "bad"]:
+            with self.subTest(count=count), mock.patch.dict(os.environ, {
+                "PEX_LOCAL_WORKERS": count, "PEX_REPORT_CACHE": "",
+            }), mock.patch.object(measure, "submit") as submit:
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as exc:
+                    measure.run_leg(self.tmp / "slug", self.tmp / "work", "dut", "local", "klt")
+                self.assertEqual(exc.exception.code, 2)
+                self.assertIn("PEX_LOCAL_WORKERS", stderr.getvalue())
+                submit.assert_not_called()
 
     def test_a_batch_submit_waits_for_fleet_capacity(self):
         self.req["measurements"] = [{"name": "v"}]

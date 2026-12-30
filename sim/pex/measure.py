@@ -77,6 +77,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -439,8 +440,9 @@ def save_report(path: Path, doc: dict) -> None:
 def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt: str) -> list[dict]:
     cache = report_cache()
     version = client_version(klt) if cache is not None else ""
-    corners: list[dict] = []
-    for req_dir in sorted(p for p in (slug_dir / "req").iterdir() if p.is_dir()):
+    requests = sorted(p for p in (slug_dir / "req").iterdir() if p.is_dir())
+
+    def measure_request(req_dir: Path) -> list[dict]:
         w = work / req_dir.name
         if w.exists():
             shutil.rmtree(w)
@@ -484,8 +486,22 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
             if (cache_path is not None and version_matches(doc, version)
                     and model_library_digest(cfg.pdk.model_lib) == digest):
                 save_report(cache_path, doc)
-        corners.extend(rows)
-    return corners
+        return rows
+
+    # Only an explicit local backend may run requests concurrently. Each has
+    # its own work directory, and map preserves the staged order of the rows.
+    workers = 1
+    if backend == "local":
+        try:
+            workers = int(os.environ.get("PEX_LOCAL_WORKERS", "1"))
+        except ValueError:
+            die("PEX_LOCAL_WORKERS must be a positive integer")
+        if workers < 1:
+            die("PEX_LOCAL_WORKERS must be a positive integer")
+    if workers == 1:
+        return [row for req in requests for row in measure_request(req)]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return [row for rows in pool.map(measure_request, requests) for row in rows]
 
 
 def main() -> int:
