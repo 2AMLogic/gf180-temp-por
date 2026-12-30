@@ -226,6 +226,7 @@ _spec.loader.exec_module(band)
 SCHEMATIC = REPO_ROOT / "design" / "netlist" / "temp_por_top.spice"
 EXTRACTED = REPO_ROOT / "layout" / "postlayout" / "temp_por_top.spice"
 NETLIST_DIR = CONTROL_DIR / "netlists"
+RESULTS_FILENAME = "net_attribution_results.md"
 
 
 def log_dir() -> Path:
@@ -237,7 +238,7 @@ def log_dir() -> Path:
 
 def results_md() -> Path:
     """The results file ``write_results`` regenerates."""
-    return CONTROL_DIR / "net_attribution_results.md"
+    return CONTROL_DIR / RESULTS_FILENAME
 
 #: How a removed card is spelled in the generated netlist. Commented out
 #: rather than deleted, so the generated netlist stays line-for-line
@@ -1250,7 +1251,7 @@ def previous_run_facts(commit: str, reports: int, *, anchors=None) -> dict:
     longer the one on disk, and what differed between the two has to be
     stated from the two files, not remembered.
     """
-    results = _blob_at(commit, results_md())
+    results = _blob_at(commit, CONTROL_DIR / RESULTS_FILENAME)
     text = results.decode() if results is not None else ""
     sch = _SCH_SHA_RE.search(text)
     ext = _EXT_SHA_RE.search(text)
