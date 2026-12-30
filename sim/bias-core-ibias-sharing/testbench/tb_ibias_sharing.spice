@@ -2,7 +2,7 @@
 * Do not edit. Sources:
 *   sim/bias-core-ibias-sharing/testbench/stimulus.spice
 *   design/netlist/bias_core.spice  (sha256 87b6f9437f43932e965022b3effd38d18cc21aa7bcf675fb1d383b6e91d8baeb)
-*   design/netlist/temp_core.spice  (sha256 f57225cc2550662da7421162909746603168b7cd5674a384bdee692d82478a29)
+*   design/netlist/temp_core.spice  (sha256 583ea45082b8b55eb21cd9794ffa99fb1970449f7277aa9a1ddb7b2e180b4868)
 *   design/netlist/por_comparator.spice  (sha256 0d1814a878b2cf7d5dc567ff2eac6c54096c5fc873f3c8540a75dc0a65810bbe)
 * Regenerate with:
 *   python3 sim/build_tb.py
@@ -254,6 +254,7 @@ XR2T2 T2 T1 VSS ppolyf_u r_width=4u r_length=29.14u m=1
 XR2T1 T1 T0 VSS ppolyf_u r_width=4u r_length=14.57u m=1
 XR2T0 T0 VSS VSS ppolyf_u r_width=4u r_length=7.29u m=1
 XRISO NA CTAT VSS ppolyf_u r_width=2u r_length=111.05u m=1
+XCCF CTAT VSS cap_mim_2f0_m3m4_noshield c_width=50u c_length=50u m=1
 XSW5 T5 VDD T4 VSS nfet_03v3 L=0.5u W=32u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'
 + ps='2*int((nf+2)/2) * (W/nf + 0.18u)' nrd='0.18u / W' nrs='0.18u / W' sa=0 sb=0 sd=0 m=1
 XSW4 T4 VSS T3 VSS nfet_03v3 L=0.5u W=32u nf=1 ad='int((nf+1)/2) * W/nf * 0.18u' as='int((nf+2)/2) * W/nf * 0.18u' pd='2*int((nf+1)/2) * (W/nf + 0.18u)'

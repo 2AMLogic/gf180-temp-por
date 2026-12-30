@@ -59,6 +59,9 @@
   "measure": {
     "vptat": "vptat_avg",
     "vctat": "vctat_avg",
+    "ctat_error_avg_c": "300.15 + (0.6533-vctat_avg)/1.86e-3 - tk_avg",
+    "ctat_error_min_c": "300.15 + (0.6533-vctat_max)/1.86e-3 - tk_avg",
+    "ctat_error_max_c": "300.15 + (0.6533-vctat_min)/1.86e-3 - tk_avg",
     "ptat_k_mvk": "vptat_avg/tk_avg*1e3",
     "terr_untrim_c": "vptat_avg/4.308842e-3 - tk_avg",
     "terr_supply_c": "(vptat_avg-vptatn_avg)/4.308842e-3",
@@ -99,6 +102,14 @@
       "max": 0.85,
       "min_spread_pct": 30.0,
       "description": "CTAT output = VEB of XQ1; falls ~1.86 mV/C"
+    },
+    "ctat_error_min_c": {
+      "min": -3.0,
+      "description": "Deterministic check of spec/target-spec.md#temp-accuracy-untrimmed. The highest settled pad voltage gives the lowest asynchronous reading, using the published CTAT transfer (0.6533 V at 27 C and -1.86 mV/C)."
+    },
+    "ctat_error_max_c": {
+      "max": 3.0,
+      "description": "Deterministic check of spec/target-spec.md#temp-accuracy-untrimmed. The lowest settled pad voltage gives the highest asynchronous CTAT reading."
     },
     "terr_untrim_c": {
       "min": -3.0,

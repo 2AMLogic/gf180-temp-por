@@ -777,7 +777,55 @@ Paired single-point diagnostics used ngspice 47 and open_pdks `f6eeac7d` on the 
 
 The nominal increase exceeds the +0.4–0.6 µA estimate. The hot FF increase meets the ≤1.2 µA guard band. At both points the cell draws <20 µA, disabled IBIAS stays below 25 nA, and the reset-asserted assembly draws <3 µA. The revised designer bench measured 0.300 mV and 0.560 mV peak-to-peak PTAT ripple respectively. Each single-temperature designer run leaves the PTAT and CTAT temperature-spread checks untested.
 
-The corrected loop bench still needs an 81-point record superseding `20261230-193416-0655c9b`. Full-grid designer (216 points), startup (81) and top-release (81) records and their matched-corner comparisons are also outstanding.
+### CTAT commutation filter and asynchronous readout
+
+The input switches inject charge into `NA`, the single-PNP emitter node
+that drives `CTAT`. The 50 × 50 µm MiM capacitor `XCCF` adds about 5 pF
+from the pad to `VSS`. Together with the 20 kΩ isolation resistor
+`XRISO` it forms a roughly 0.1 µs low-pass filter. The resistor isolates
+the feedback node from the capacitor and `XMENCT` still discharges the
+pad when the sensor is disabled. The filter adds 2,500 µm² of nominal
+plate area to the schematic sizing for the physical redraw (#458).
+
+At SS/−40 °C/2.97 V, the revised designer bench measured −40.62 to
+−40.21 °C on its unloaded CTAT pad, with a mean of −40.40 °C. The
+unfiltered bench reported −42.62 to −36.22 °C at this corner.
+At FF/125 °C/3.63 V, a single-cell ngspice 47 transient with a 500 nA
+bias, a 1 pF pad load and a 5 ns maximum timestep measured 126.05–128.32 °C
+before adding the filter and 126.40–127.16 °C with it. The settled mean
+was 126.56 °C in both cases. At that corner the revised designer bench
+measured 126.17–127.28 °C on its unloaded pad. Both benches now decode
+the settled mean and extrema with the published CTAT transfer and check
+the deterministic endpoints against ±3 °C. A voltage minimum gives a
+temperature maximum because the slope is negative. These checks also
+expose the existing process spread in the published nominal transfer.
+For example, the [unchopped designer record](../sim/temp-core-designer-check/records/20260819-172959-fd167d8.md)
+gave 0.460423 V at BJT_FF/125 °C/3.63 V, which decodes to 130.70 °C.
+
+A local diagnostic with the generated phase-1 fork completed all 81
+points. Phase margin was 26.01–38.70° and gain margin was 4.50–7.70 dB.
+Against the August 19 unchopped schematic record, phase margin fell
+6.92–10.60° and the gain-margin change ranged from −0.26 to +0.24 dB.
+Against the 80 measured points in the December 30 unfiltered record,
+phase margin improved 5.13–7.43° and gain margin improved 1.14–1.78 dB.
+The fork is generated from the exported schematic and checked by
+`python3 sim/build_tb.py --check`.
+
+Single-point ngspice 47 diagnostics against the unchopped schematic
+(`356a2e7c`) used the designer bench for cell current and disabled
+IBIAS. The reset-asserted current uses the assembly rail ramp over
+1.5–1.9 ms.
+
+| Current | TT/27 °C/3.30 V, unchopped → filtered | FF/125 °C/3.63 V, unchopped → filtered |
+| --- | ---: | ---: |
+| Enabled cell | 11.0044 → 11.6828 µA (+0.6784 µA) | 16.2662 → 17.2063 µA (+0.9401 µA) |
+| Disabled IBIAS | 0.001425 → 0.001425 nA | 0.152164 → 0.152164 nA |
+| Reset-asserted assembly | 1.181581 → 1.181639 µA (+0.058 nA) | 2.384693 → 2.384845 µA (+0.152 nA) |
+
+The corrected phase-1 bench still needs an 81-point fleet record
+superseding `20261230-193416-0655c9b`. Full-grid designer (216 points),
+startup (81) and top-release (81) records and their matched-corner
+comparisons are also outstanding.
 
 ## Out of scope here, on purpose
 

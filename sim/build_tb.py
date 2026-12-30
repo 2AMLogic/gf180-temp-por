@@ -4,8 +4,9 @@
     python3 sim/build_tb.py            # (re)generate every fragment
     python3 sim/build_tb.py --check    # verify each is current; write nothing
 
-A generated fragment is ``<experiment>/testbench/stimulus.spice`` followed by a
-verbatim copy of one or more ``design/netlist/<cell>.spice`` exports.
+A generated fragment is ``<experiment>/testbench/stimulus.spice`` followed by
+one or more ``design/netlist/<cell>.spice`` exports. The phase-1 loop bench
+rewires two mirror gates to expose its AC injection point.
 
 Why generate instead of ``.include``: the corner runner rejects ``.include``
 inside a fragment (``sim/harness/README.md``), so the device under test has to
@@ -43,6 +44,7 @@ POSTLAYOUT_DIR = REPO_ROOT / "layout" / "postlayout"
 FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "temp-core-designer-check": ("tb_temp_core.spice", ("temp_core",)),
     "temp-core-startup": ("tb_temp_core_startup.spice", ("temp_core",)),
+    "temp-core-loop-stability": ("tb_temp_core_loop_stability.spice", ("temp_core",)),
     "por-comparator-designer-check": ("tb_por_comparator.spice", ("por_comparator",)),
     "por-output-chain-pulse": ("tb_por_pulse.spice", ("por_output_chain",)),
     "por-output-chain-deglitch": ("tb_por_deglitch.spice", ("por_output_chain",)),
@@ -168,6 +170,24 @@ POSTLAYOUT_FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 
 
+def _temp_core_loopbreak(export: str) -> str:
+    """Keep the phase-1 circuit identical to the export except at the PG break."""
+    edits = {
+        "\n.subckt temp_core VDD VSS IBIAS EN PTAT CTAT\n":
+            "\n.subckt temp_core_loopbreak VDD VSS IBIAS EN PTAT CTAT PG_FB\n",
+        "\n*.PININFO VDD:B VSS:B IBIAS:I EN:I PTAT:O CTAT:O\n":
+            "\n*.PININFO VDD:B VSS:B IBIAS:I EN:I PTAT:O CTAT:O PG_FB:I\n",
+        "\nXMP1 M1D PG VDD VDD ": "\nXMP1 M1D PG_FB VDD VDD ",
+        "\nXMP2 M2D PG VDD VDD ": "\nXMP2 M2D PG_FB VDD VDD ",
+        "\n.ends\n": "\n.ends temp_core_loopbreak\n",
+    }
+    for original, replacement in edits.items():
+        if export.count(original) != 1:
+            raise ValueError(f"temp_core loop break expected one {original.strip()!r}")
+        export = export.replace(original, replacement)
+    return export
+
+
 def _assemble(
     slug: str,
     fragments: dict[str, tuple[str, tuple[str, ...]]],
@@ -191,6 +211,8 @@ def _assemble(
         text = (source_dir / f"{cell}.spice").read_text()
         digest = hashlib.sha256(text.encode()).hexdigest()
         header.append(f"*   {source_label}/{cell}.spice  (sha256 {digest})")
+        if slug == "temp-core-loop-stability" and source_dir == NETLIST_DIR:
+            text = _temp_core_loopbreak(text)
         bodies.append(text)
     header += ["* Regenerate with:", "*   python3 sim/build_tb.py", "", ""]
     return "\n".join(header) + stimulus.read_text() + "\n" + "\n".join(bodies)

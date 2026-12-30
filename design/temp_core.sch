@@ -741,7 +741,17 @@ L=111.05u
 model=ppolyf_u
 spiceprefix=X
 m=1}
-T {XRISO: CTAT pad isolation} 840 1420 0 0 0.3 0.3 {}
+N 1160 1270 1160 1230 {}
+C {devices/lab_pin.sym} 1160 1230 0 0 {name=l_ctat_filter lab=CTAT}
+N 1160 1330 1160 1370 {}
+C {devices/lab_pin.sym} 1160 1370 0 0 {name=l_ctat_filter_vss lab=VSS}
+C {symbols/cap_mim_analog.sym} 1160 1300 0 0 {name=CCF
+W=50u
+L=50u
+model=cap_mim_2f0_m3m4_noshield
+spiceprefix=X
+m=1}
+T {XRISO and XCCF low-pass filter the CTAT pad} 840 1420 0 0 0.3 0.3 {}
 N -740 1530 -740 1490 {}
 C {devices/lab_pin.sym} -740 1490 0 0 {name=l180 lab=T5}
 N -780 1560 -840 1560 {}

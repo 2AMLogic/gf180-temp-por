@@ -31,7 +31,10 @@
     "meas tran vptat_post avg v(ptat) from=27m to=29m",
     "meas tran vptat_post_max max v(ptat) from=27m to=29m",
     "meas tran vptat_post_min min v(ptat) from=27m to=29m",
-    "meas tran vctat_post avg v(ctat) from=27m to=29m"
+    "meas tran vctat_post avg v(ctat) from=27m to=29m",
+    "meas tran vctat_post_max max v(ctat) from=27m to=29m",
+    "meas tran vctat_post_min min v(ctat) from=27m to=29m",
+    "meas tran tk_post avg v(tk) from=27m to=29m"
   ],
   "measure": {
     "vibias_asserted_v": "vib_pre",
@@ -43,6 +46,9 @@
     "vptat_asserted_mv": "vptat_pre*1e3",
     "vptat_released_v": "vptat_post",
     "vctat_released_v": "vctat_post",
+    "ctat_error_avg_c": "300.15 + (0.6533-vctat_post)/1.86e-3 - tk_post",
+    "ctat_error_min_c": "300.15 + (0.6533-vctat_post_max)/1.86e-3 - tk_post",
+    "ctat_error_max_c": "300.15 + (0.6533-vctat_post_min)/1.86e-3 - tk_post",
     "iq_por_ua": "-iq_pre*1e6",
     "vptat_ripple_mv": "(vptat_post_max-vptat_post_min)*1e3"
   },
@@ -79,6 +85,14 @@
       "max": 0.85,
       "min_spread_pct": 30.0,
       "description": "same, on the CTAT pad (VEB of temp_core's 1x PNP)."
+    },
+    "ctat_error_min_c": {
+      "min": -3.0,
+      "description": "Deterministic check of spec/target-spec.md#temp-accuracy-untrimmed. The highest settled pad voltage on the released assembly gives the lowest asynchronous reading, using the published CTAT transfer (0.6533 V at 27 C and -1.86 mV/C)."
+    },
+    "ctat_error_max_c": {
+      "max": 3.0,
+      "description": "Deterministic check of spec/target-spec.md#temp-accuracy-untrimmed. The lowest settled pad voltage on the released assembly gives the highest asynchronous CTAT reading."
     },
     "vref_asserted_v": {
       "min": 1.14,

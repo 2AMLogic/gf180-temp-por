@@ -9,7 +9,8 @@
 * time average over 500..600 us in tb.json, after the loop, the chopper and
 * the two-pole PTAT filter have settled. The disabled branch is
 * unchanged (EN stays low). The measures are the same quantities as before,
-* as averages, plus the PTAT ripple and the chop frequency.
+* as averages, plus pad extrema and the chop frequency. The worst
+* asynchronous CTAT readings use the settled voltage extrema.
 * The other half is a verbatim copy of design/netlist/temp_core.spice,
 * appended by build_tb.py to produce tb_temp_core.spice. Edit THIS file (or
 * the schematic), never the generated fragment.
