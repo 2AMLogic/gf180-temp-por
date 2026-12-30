@@ -696,14 +696,14 @@ class Item5CoverageTest(unittest.TestCase):
         rows = {row["id"]: row for row in manifest["spec_rows"]["5"]}
         self.assertEqual(check.inventories.ROW_BASIS["temp-trim-strategy"]["kind"], "decision")
         self.assertNotIn("temp-trim-strategy", rows)
-        self.assertNotIn("gap", rows["temp-accuracy-trimmed"])
+        # DR-031 changed temp_core: the strap row stays a declared gap, and the
+        # pre-DR-031 model run must not be cited for it.
+        self.assertIn("DR-031", rows["temp-accuracy-trimmed"]["gap"])
         strap_citations = [
             entry["file"] for entry in manifest["evidence"]["5"]
             if "temp-accuracy-trimmed" in entry["rows"]
         ]
-        self.assertEqual(strap_citations, [
-            "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
-        ])
+        self.assertEqual(strap_citations, [])
 
     def test_missing_declarations_cannot_be_replaced_by_duplicates_or_other_rows(self):
         manifest = json.loads(check.MANIFEST.read_bytes())
