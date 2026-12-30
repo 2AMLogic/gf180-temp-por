@@ -1295,6 +1295,27 @@ marker over the shared n+ base ring would extract a 26th device the golden
 netlist never asked for, and marking the sixteen dummies would add sixteen
 more.
 
+**Each segment's marks are drawn to the DRM's p+ poly-resistor rules, as of
+[#851](https://github.com/2AMLogic/gf180-temp-por/issues/851).** The curated
+deck does not run the `PRES.*` family; the PDK's own deck does
+([`native-drc-triage.md`](native-drc-triage.md)), and it reported four of them
+on every one of the 50 bodies as they were drawn before: Pplus 0.2 µm past the
+Poly2 where `PRES.5` asks 0.3, SAB 0.25 µm past it in width where `PRES.6`
+asks 0.28, SAB 0.19 µm from the head contact where `PRES.7` asks 0.22, and
+SAB running 0.2 µm past `RES_MK` at each end where `PRES.9a` wants the two to
+coincide — so the salicide-blocked poly was 0.4 µm longer than the body the
+extractor measured. `_r_segment` now draws Pplus 0.3 µm beyond the Poly2 on
+every side, SAB 0.28 µm beyond it in width, and SAB and `RES_MK` ending
+together at the body's own ends, which leaves 0.39 µm to a head contact.
+At the 3 µm pitch, neighbouring implants sit exactly at the `PP.2` minimum
+of 0.4 µm. Neighbouring SABs sit 0.44 µm apart, leaving 0.02 µm above the
+`SB.2` minimum. The generator checks both gaps before drawing the leg. The
+recognised body (`Poly2 & RES_MK & Pplus & SAB`) is still the leg rectangle,
+so the extracted netlist did not change by a byte; what moved is the cell's
+top edge, 0.1 µm higher with the Pplus past the tallest body, and the drawn
+area. `layout/tests/test_pres.py` measures the four rules on the generator's
+own output, per body.
+
 **The MiM cap `XCC` is drawn too, as of #259 — this cell now draws every
 golden device it has.** It was the last one out anywhere in the block, and the
 last thing any post-layout netlist here spliced in **ideal**; both
@@ -1559,8 +1580,8 @@ recorded at `layout/reports/temp_por_top/stats.json`):
 ```
 top_cell: temp_por_top
 bbox_um: (-44.25, -394.25) - (910.25, 208.25)  954.5 x 602.5
-area_um2: 402062.0571
-density: 0.6991334901503905
+area_um2: 403027.6947
+density: 0.7008126080218402
 ```
 
 These three measures of block area exclude pads. The target-spec row uses
@@ -1569,9 +1590,9 @@ the top cell's bounding box.
 | Measure | Value | Source |
 | --- | ---: | --- |
 | **This cell's bounding-box footprint (the row's measurement convention)** | **954.5 × 602.5 µm = 575 086.25 µm² (0.57508625 mm²)** — 1334.5 × 794.5 µm = 1.060 mm² before the #755 compaction | `stats.json`'s `bbox_um` |
-| Sum of the four sub-cells' own bounding boxes (`bias_core` 437.1 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.005 µm) | 344 196 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward, and `bias_core`'s 1.7 µm when #733 opened room for the `XMPIB` tie post |
-| Drawn-polygon area summed across layers | 402 062.1 µm² ≈ 0.402062 mm² | `stats.json`'s `total.area_um2` |
-| Per-contributor split of the footprint | sub-cells 344 196 µm² (59.9 %), guard ring + seam moat 15 347 µm² (2.7 %), rails 6 594 µm² (1.1 %), top-level routing 3 257 µm² (0.6 %), whitespace 205 693 µm² (35.8 %) | `layout/reports/area-breakdown.md` |
+| Sum of the four sub-cells' own bounding boxes (`bias_core` 437.1 × 286.2, `por_comparator` 445.5 × 165.7, `por_output_chain` 225.8 × 106.4, `temp_core` 569.25 × 213.105 µm) | 344 253 µm² ≈ 0.344 mm² | each cell's own `stats.json`; `temp_core`'s box grew 1.65 µm when #532's deepest substrate strap (below the 32 µm trim-switch run) extended it downward and 0.1 µm when #851 drew its resistor marks to the `PRES` rules (the Pplus past the top of the tallest body is the cell's top edge), and `bias_core`'s 1.7 µm when #733 opened room for the `XMPIB` tie post |
+| Drawn-polygon area summed across layers | 403 027.7 µm² ≈ 0.403028 mm² | `stats.json`'s `total.area_um2` |
+| Per-contributor split of the footprint | sub-cells 344 253 µm² (59.9 %), guard ring + seam moat 15 347 µm² (2.7 %), rails 6 594 µm² (1.1 %), top-level routing 3 257 µm² (0.6 %), whitespace 205 636 µm² (35.8 %) | `layout/reports/area-breakdown.md` |
 
 The footprint is 1.67× the sum of the sub-cells' own boxes; the gap is
 floorplan spacing — the leased clearances between instances, the rails, the
@@ -1580,7 +1601,7 @@ temp-sensor domain right of `temp_core` that the wider POR domain forces (see
 "The compaction (#755)" above) — not a stray shape inflating the box. The
 third row is not coverage: it adds every drawn layer's own area, so stacked
 layers are counted once each, and the union of every drawn layer is
-139 965 µm² (24.3 % of the footprint). Both the footprint and the sub-cell sum
+140 004 µm² (24.3 % of the footprint). Both the footprint and the sub-cell sum
 are over the `≤0.05 mm²` wave-1 planning budget
 `spec/target-spec.md#area` carried before this measurement (11.5× and 6.9×
 respectively) — see DR-022 for the convention and the ratified disposition, and
@@ -2181,7 +2202,7 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9`,
+  sha256:7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
   sha256:7d95fad80fa55ffb6c8902fe6b719b8ba163baeaca9ca3e12229a1d21eb7123c`,

@@ -28,7 +28,7 @@ from harness import (  # noqa: E402
     evidence_store, klt_batch, mc_report, montecarlo, testbench,
 )
 from harness.montecarlo import BindingPoint, ManifestError, McPoint  # noqa: E402
-from harness.runner import PointResult  # noqa: E402
+from harness.runner import PointResult, parse_measurements  # noqa: E402
 from testutil import (  # noqa: E402
     fake_klt_get, fake_pdk, fetch_logs_through, published, stored_manifest,
 )
@@ -627,6 +627,22 @@ class DeriveTempTrimTests(unittest.TestCase):
 
 
 class TempTrimTermsTests(unittest.TestCase):
+    def test_design_table_uses_the_corner_temperature_for_each_half_step(self):
+        logs = SIM_DIR / "temp-core-designer-check" / "corners" / "20260731-230435-80f0981"
+        design_rows = (SIM_DIR.parent / "design" / "temp_core.md").read_text().splitlines()
+        v25 = parse_measurements((logs / "bjt_ff_25c_3.30v.log").read_text())["vptat"]
+        for temp_c in (-40, 125):
+            corner = f"bjt_ff_{temp_c}c_3.30v"
+            with self.subTest(corner=corner):
+                vptat = parse_measurements((logs / f"{corner}.log").read_text())["vptat"]
+                terms = montecarlo.temp_trim_terms(v25, vptat, temp_c + 273.15)
+                rows = [line for line in design_rows if line.startswith(f"| `{corner}` |")]
+                self.assertEqual(len(rows), 1, f"expected one design table row for {corner}")
+                values = [float(cell) for cell in rows[0].split("|")[2:-1]]
+                self.assertEqual(len(values), 3)
+                for published, derived in zip(values, (terms.curvature_c, terms.quant_c, terms.total_c)):
+                    self.assertAlmostEqual(published, derived, places=3)
+
     def test_terms_agree_with_derive_temp_trim(self):
         t_k = 233.15  # -40 C
         k25 = 4.3e-3
@@ -683,7 +699,8 @@ class SharedTrimModelTests(unittest.TestCase):
                 )
 
     def test_scripts_route_the_formula_through_the_shared_helper(self):
-        for script in self.SCRIPTS:
+        # analyze_derived.py no longer applies a per-die trim (DR-037).
+        for script in self.SCRIPTS[1:]:
             src = script.read_text()
             self.assertIn("from harness.montecarlo import", src, str(script))
             self.assertIn("temp_trim_terms(", src, str(script))

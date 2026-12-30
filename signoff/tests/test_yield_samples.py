@@ -35,7 +35,9 @@ class SampleSetTest(unittest.TestCase):
         doc = ys.build_sample_set("temp-accuracy-mc")
         self.assertEqual(len(doc["measurements"]), 8)  # 2 rows x 4 binding points
         record = (REPO_ROOT / "sim/temp-accuracy-mc/records/20260802-082345-989ce7a.md").read_text()
-        for m in doc["measurements"]:
+        untrimmed = [m for m in doc["measurements"] if m["spec_row"] == "temp-accuracy-untrimmed"]
+        self.assertEqual(len(untrimmed), 4)
+        for m in untrimmed:
             self.assertEqual(len(m["samples"]), 500, m["name"])
             name, label = m["name"].split("@")
             row = re.search(
@@ -47,6 +49,32 @@ class SampleSetTest(unittest.TestCase):
             lo, hi = m["limits"]["min"], m["limits"]["max"]
             inside = sum(lo <= v <= hi for v in m["samples"]) / 500 * 100
             self.assertAlmostEqual(inside, float(row[3]), places=2)
+
+    def test_shipped_trim_yield_uses_the_ptat_pin_at_fixed_gain(self):
+        experiment = "temp-accuracy-mc"
+        doc = ys.build_sample_set(experiment)
+        report = json.loads((ys.OUT_DIR / f"{experiment}.yield.json").read_text())
+        tb = ys.testbench.load(ys.SIM_DIR / experiment)
+        logs = ys.montecarlo.load_samples(tb, ys.CAMPAIGNS[experiment]["record_id"])
+        samples = {m["name"]: m for m in doc["measurements"] if m["spec_row"] == "temp-accuracy-trimmed"}
+        grades = {m["name"]: m for m in report["measurements"] if m["spec_row"] == "temp-accuracy-trimmed"}
+        self.assertEqual(set(samples), {f"terr_code32_c@{label}" for label in logs})
+        self.assertEqual(set(samples), set(grades))
+        for label, draws in logs.items():
+            name = f"terr_code32_c@{label}"
+            with self.subTest(label=label):
+                errors = [d.measurements["vptattgt_v"] / 4.308842e-3 - d.measurements["vtktgt_k"] for d in draws]
+                self.assertEqual(len(samples[name]["samples"]), 500)
+                self.assertEqual(grades[name]["n"], len(errors))
+                for actual, expected in zip(samples[name]["samples"], errors):
+                    self.assertAlmostEqual(actual, expected, places=6)
+                limits = {"min": -1.5, "max": 1.5, "target_yield": ys.TARGET_YIELD}
+                self.assertEqual(samples[name]["limits"], limits)
+                self.assertEqual(grades[name]["limits"], limits)
+                self.assertEqual(grades[name]["yield"]["empirical"]["estimate"],
+                                 sum(abs(e) <= 1.5 for e in errors) / len(errors))
+                self.assertEqual(grades[name]["status"], "fail")
+                self.assertEqual(grades[name]["negative_control"]["verdict"], "detected")
 
     def test_por_rows_limits_and_recorded_campaign(self):
         """The POR set is verified offline against its DR-030 record (#416):
@@ -309,10 +337,11 @@ class ControlExtractionTest(unittest.TestCase):
     parser and counts, never drops, the draws that came back incomplete."""
 
     RECORD = "20990101-000000-cafe123"
-    #: a die whose 25 C reading and binding-temperature reading give a
-    #: POSITIVE trimmed curvature, so the half-LSB allowance adds.
-    NOMINAL_VALUES = {"vptat25_v": 1.3, "vptattgt_v": 1.75, "vtktgt_k": 398.15,
-                      "aoffstgt_uv": 10.0, "dvbetgt_mv": 60.0, "terr_untrim_c": 5.0}
+    # A common +0.6% PTAT gain error cancels in a per-die 25 C trim.
+    # At fixed code 32 it costs 2.39 C at the hot binding point.
+    NOMINAL_VALUES = {"vptat25_v": 4.308842e-3 * 298.15 * 1.006,
+                      "vptattgt_v": 4.308842e-3 * 398.15 * 1.006, "vtktgt_k": 398.15,
+                      "aoffstgt_uv": 10.0, "dvbetgt_mv": 60.0, "terr_untrim_c": 398.15 * 0.006}
     POR_VALUES = {"vpor_rise_v": 2.75, "vpor_fall_v": 2.45, "v_hys_mv": 300.0,
                   "rise_chatter_mv": 0.0, "fall_chatter_mv": 0.0,
                   "comp_offs_rise_mv": 6.0, "comp_offs_fall_mv": 5.0}
@@ -391,14 +420,11 @@ class ControlExtractionTest(unittest.TestCase):
         self.assertEqual(len(by_name), 8)
         for m in doc["measurements"]:
             self.assertEqual((len(m["samples"]), m["errored"], m["failed_unmeasurable"]), (6, 1, 1), m["name"])
-        trimmed = by_name["terr_trim_c@temp_hi_vdd_lo"]
-        # derived per die from that die's own 25 C reading, exactly as the nominal is
-        k25 = self.NOMINAL_VALUES["vptat25_v"] / ys.montecarlo.TRIM_REFERENCE_K
-        t_k = self.NOMINAL_VALUES["vtktgt_k"]
-        curvature = self.NOMINAL_VALUES["vptattgt_v"] / k25 - t_k
-        self.assertGreater(curvature, 0)
-        self.assertAlmostEqual(trimmed["samples"][0], curvature + ys.montecarlo.TRIM_LSB_FRAC / 2 * t_k)
-        self.assertNotIn("vptat25_v", by_name)
+        trimmed = by_name["terr_code32_c@temp_hi_vdd_lo"]
+        self.assertEqual(trimmed["samples"], [self.NOMINAL_VALUES["terr_untrim_c"]] * 6)
+        self.assertGreater(trimmed["samples"][0], trimmed["limits"]["max"])
+        self.assertLess(abs(ys.montecarlo.derive_temp_trim(self.NOMINAL_VALUES)["terr_trim_c"]),
+                        trimmed["limits"]["max"])
 
     def test_partial_draw_is_unmeasurable_for_every_row(self):
         for experiment, values, missing_measurement in (

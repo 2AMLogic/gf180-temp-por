@@ -4,7 +4,7 @@
   "evidence": {
     "3": {
       "file": "layout/reports/temp_por_top/drc.json",
-      "content_hash": "sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9"
+      "content_hash": "sha256:7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a"
     },
     "4": {
       "file": "layout/reports/temp_por_top/lvs.json"
@@ -12,13 +12,13 @@
     "11": [
       {
         "file": "layout/reports/temp_por_top/erc_supply.json",
-        "content_hash": "sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9"
+        "content_hash": "sha256:7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a"
       },
       "layout/reports/temp_por_top/lvs.json"
     ],
     "8": {
       "file": "signoff/evidence/characterization-report.json",
-      "content_hash": "sha256:ae1c3c2514ccf7315168a4f0b7aad447632525fb24a51fcf0b65f6dc07120fa5"
+      "content_hash": "sha256:97e3f903caa2afe3b5653efd771cd8e13a227fb631a15314a17745821768de6f"
     },
     "1": {
       "file": "signoff/evidence/t1-item-1-design-sources.json",
@@ -26,19 +26,19 @@
     },
     "2": {
       "file": "signoff/evidence/t1-item-2-layout.json",
-      "content_hash": "sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9"
+      "content_hash": "sha256:7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a"
     },
     "9": {
       "file": "signoff/evidence/t1-item-9-testbenches.json",
-      "content_hash": "sha256:c0eb94bcb3b5cd8ecc3fd07b0adf9e33ac796f892b6be2b523958ba7c2aaad86"
+      "content_hash": "sha256:7f7b412bd66d06a4093b1bb78526e2bbbe42415bac206bf9bc3301fa0bfeaa52"
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",
-      "content_hash": "sha256:ddf6297e72d1197f0be73346fec6d35d728422246ebe0788b399125a2e2003b2"
+      "content_hash": "sha256:a6f3d7e0c9a207e3138bb2cfe0132e1c3dea8e5309c4ab283731413659d2e07c"
     },
     "7": {
       "file": "layout/reports/temp_por_top/pex.json",
-      "content_hash": "sha256:fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9"
+      "content_hash": "sha256:7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a"
     },
     "6": [
       {
@@ -170,10 +170,6 @@
         "id": "temp-supply-sensitivity"
       },
       {
-        "id": "temp-trim-strategy",
-        "gap": "no klt sim envelope: the row states a trim mechanism and its measured LSB and range but no pass/fail limit, and sim/temp-core-designer-check/'s rtrim_lsb_pct / rtrim_range_pct bounds are design-intent windows rather than a ratified target, so there is no limit for an envelope to grade -- tracked in #879"
-      },
-      {
         "id": "temp-vt-transfer"
       }
     ],
@@ -197,7 +193,7 @@
     "7": [
       {
         "id": "temp-accuracy-trimmed",
-        "gap": "derived row: sim/temp-accuracy-vt/analyze_derived.py computes it from the raw V(T) readings, and sim/pex/build_requests.py does not re-express it as a .meas, so the klt pex report carries no delta row for it -- tracked in #391"
+        "gap": "the top-level PEX report has no separate result for the +/-1.5 C stretch on the fixed code-32 strap (see #391)"
       }
     ]
   }

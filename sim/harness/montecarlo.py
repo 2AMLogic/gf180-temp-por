@@ -477,9 +477,9 @@ def run_mc_grid(
 # derived (Python-side) per-sample quantities
 # ---------------------------------------------------------------------------
 
-#: design/temp_core.md "Trim: single 25 C gain trim" / analyze_derived.py:
-#: one trim LSB as a fraction of R2, quoted at the wider (conservative) end
-#: of the measured 0.2287-0.2423 % range. Public (no underscore): the trim
+#: design/temp_core.md, "Selectable-trim corner model":
+#: assumed selectable gain step as a fraction of R2, taken from the largest
+#: measured 32-to-33 step over PVT. Public (no underscore): the trim
 #: model's constants are part of the derive hook's contract, and derived
 #: analysis (sim/temp-accuracy-mc/analyze_breakdown.py) re-uses them rather
 #: than reciting a second copy.
@@ -499,7 +499,7 @@ class TempTrimTerms(NamedTuple):
     k25: float
     #: residual curvature: the trimmed read minus the true temperature (C)
     curvature_c: float
-    #: the trim ladder's own half-LSB quantisation allowance at ``t_k`` (C)
+    #: the model's half-step allowance at the reading's temperature ``t_k`` (C)
     quant_c: float
     #: curvature and quantisation summed in the worse direction (C)
     total_c: float
@@ -531,13 +531,14 @@ def temp_trim_terms(
 def derive_temp_trim(measurements: dict[str, float]) -> dict[str, float]:
     """Per-sample trimmed temperature error from a die's own 25 C anchor.
 
-    Same renormalisation ``sim/temp-accuracy-vt/analyze_derived.py`` performs
-    on the deterministic grid (see that script's module docstring for the
-    full rationale), applied per MC sample instead of per corner-sweep point:
-    each die's *own* 25 C reading stands in for the one-point calibration a
+    This models an ideal per-die trim that wave 1 cannot perform: its ladder
+    is metal-strapped at code 32, and the deterministic row is graded on that
+    strap instead (DR-037, which also records what this means for the Monte
+    Carlo figure). Each die's *own* 25 C reading stands in for the one-point calibration a
     real 25 C production trim would perform on that same die, so
     ``k25`` is per-sample, not the shared nominal constant
-    ``terr_untrim_c`` uses.
+    ``terr_untrim_c`` uses. This models selectable per-die trim. Wave-1
+    item 6 uses the logged fixed-gain PTAT error at mask code 32.
 
     Requires ``vptat25_v``, ``vptattgt_v`` and ``vtktgt_k`` in ``measurements``
     (the pre-trim 25 C reading, the binding-temperature reading, and the
