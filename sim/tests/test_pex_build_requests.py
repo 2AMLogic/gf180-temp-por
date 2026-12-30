@@ -31,6 +31,7 @@ import json
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -267,6 +268,41 @@ class StageGrouping(unittest.TestCase):
             self.assertTrue(body.startswith('* stimulus fragment\n\n.include "dut.spice"\n'), body)
             self.assertNotIn("tb_pex.spice", body)
             self.assertEqual((p.parent / "dut.spice").read_text(), "* stand-in DUT\n")
+
+    def snapshot(self):
+        """Path -> bytes of everything under the slug's request root."""
+        req = self.outdir / self.SLUG / "req"
+        return {p.relative_to(req).as_posix(): p.read_bytes()
+                for p in req.rglob("*") if p.is_file()}
+
+    def assert_rejected_group_writes_nothing(self, translate, message):
+        """A refusal through `stage()`, into fresh output and then over a
+        prior good staging of the same directory."""
+        refused = mock.patch.object(build_requests.klt_batch, "translate_deck", translate)
+        with refused, self.assertRaises(SystemExit) as cm:
+            self.stage([27])
+        self.assertIn(message, str(cm.exception))
+        self.assertEqual(self.snapshot(), {})
+        self.stage([27])
+        before = self.snapshot()
+        self.assertIn("T27C_V2.97/request.json", before)
+        self.assertIn("T27C_V2.97/body.spice", before)
+        with refused, self.assertRaises(SystemExit):
+            self.stage([27])
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_swept_axis_refusal_writes_nothing(self):
+        def lifted(text, **kw):
+            return replace(self.translate(text, **kw), lifted=(("vdd_val", 3.3),))
+
+        self.assert_rejected_group_writes_nothing(lifted, "unexpected swept axis")
+
+    def test_a_missing_stimulus_include_writes_nothing(self):
+        def bare(text, **kw):
+            unit = self.translate(text, **kw)
+            return replace(unit, body=unit.body.split("\n", 1)[1])
+
+        self.assert_rejected_group_writes_nothing(bare, "expected one include of tb_pex.spice")
 
     def test_a_repeated_temperature_is_refused_before_any_request_is_written(self):
         with self.assertRaises(build_requests.klt_batch.BatchIncompatible) as cm:
