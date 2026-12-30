@@ -8,7 +8,14 @@ for the topology this loop implements, and → "Loop stability" for the full
 account of what each record here establishes.
 
 The DR-031 schematic bench fixes P1 at VDD and P2 at VSS during the AC
-sweep. Its margins apply to phase 1. Stability with the chopper running
+sweep. A `.nodeset` starts the DC solve with `PG` 1.2 V below the rail, in the
+region where the PMOS mirror supplies current. The solver releases that
+guess before convergence. The bench checks the unloaded PTAT operating
+range (0.9–2.1 V, as in the designer bench) and requires at least unity
+loop gain at the low-frequency end of the AC sweep. At FS/27 °C/3.30 V the
+saturated solution puts PTAT near the rail and has negative gain in dB.
+
+The measured margins apply to phase 1. Stability with the chopper running
 requires a separate measurement. The extracted bench still targets the
 unchopped physical revision.
 
@@ -28,9 +35,9 @@ back. Both fragments below break the loop the same way:
 - A new port `PG_FB` carries only the two connections that close the loop —
   `XMP1`/`XMP2`'s gates. The testbench injects an AC test signal onto it and
   bridges it to `PG` with a `DC 0 / AC 1` voltage source, so the closed-loop
-  DC operating point is unchanged (`dc_bias_delta_mv` in every record's
-  `checks` is the self-test for that: it must read 0 at every corner) while
-  the small-signal ratio `T(jw) = V(PG)/V(PG_FB)` is the closed-loop-equivalent
+  DC equations still enforce equal voltages on the two gates and `PG`.
+  Both the regulating and saturated DC solutions satisfy that equality.
+  The small-signal ratio `T(jw) = V(PG)/V(PG_FB)` is the closed-loop-equivalent
   open-loop gain around the whole loop, independent of the injection source's
   polarity or amplitude.
 

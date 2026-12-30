@@ -751,7 +751,7 @@ and disabled IBIAS draw was 0.152164 nA on both circuits. These were
 `--no-write` single-point diagnostics; the two temperature-spread checks
 failed on each run because the other temperatures were absent.
 
-The full-grid designer, startup, phase-1 loop and assembly records for this correction are outstanding. The December 20 records above document the single-filter revision. The assembly run is required to quantify the reset-asserted `por-iq` change and check released-pad ripple across PVT.
+The December 20 records above document the single-filter revision. The measurements below use the subsequent four-switch load mirror.
 
 ### Load-mirror commutation
 
@@ -761,7 +761,23 @@ The first DR-031 circuit left `XML1`/`XML2` in the same orientation in both phas
 
 The designer bench now measures the delivered `P1`/`P2` phases (rail-to-rail swing, duty, and the lower of the two for overlap). The same test holds the phases static inside `temp_core` and requires the swing checks to fail. `chop_khz` still times the ring output.
 
-The full-grid records remain outstanding, and the single-point figures in the sections above predate these four switches.
+### Phase-1 bias and current after load-mirror commutation
+
+The [December 30 phase-1 record](../sim/temp-core-loop-stability/records/20261230-193416-0655c9b.md) and its [artifact manifest](../manifests/artifacts/temp-core-loop-stability-20261230-193416-0655c9b.manifest.json) cover the four-switch circuit. The bench obtained margins at 80 of 81 corners. At those 80 coordinates, phase margin was 18.63–33.39°, down 12.43–16.33° from the [August 19 unchopped schematic](../sim/temp-core-loop-stability/records/20260819-182610-a4eebe7.md). Gain margin fell 0.92–1.85 dB. All 81 baseline rows passed. The August deck SHA-256 starts with `2b29e635e963` and matches the base schematic bench.
+
+At FS/27 °C/3.30 V the December bench settled at 3.20781 V PTAT and 1.761 mV on `PG`. The two ends of the 0 V injection source agreed even in saturation. With −152.40 dB loop gain at 1 Hz the sweep could not measure the phase crossing. The [revised bench](../sim/temp-core-loop-stability/README.md) seeds `PG` in the active mirror region and checks both PTAT bias and low-frequency loop gain. On this corner it settles at 1.29332 V PTAT and 2.13633 V on `PG`, with 104.06 dB gain, 0.7113 MHz unity-gain crossover, 28.205° phase margin and 4.853 dB gain margin. The running-clock designer bench averages 1.29269 V PTAT at the same point. The unchopped schematic recorded 43.163° and 6.471 dB there.
+
+Paired single-point diagnostics used ngspice 47 and open_pdks `f6eeac7d` on the unchopped base (`356a2e7c`) and four-switch schematic (`7a71934e`). Enabled current and disabled IBIAS come from the designer bench. For the assembled block, a 2 ms transient retained the top-release bench's rail ramp and 1.5–1.9 ms current measurement. RESETn was below 2 nV at 1.9 ms in all four assembly runs.
+
+| Quantity | TT/27 °C/3.30 V, base → revised | Change | FF/125 °C/3.63 V, base → revised | Change |
+| --- | ---: | ---: | ---: | ---: |
+| Enabled cell current | 11.00440 → 11.68744 µA | +0.68304 µA | 16.26617 → 17.21019 µA | +0.94402 µA |
+| Disabled IBIAS draw | 0.001425 → 0.001425 nA | <0.000001 nA | 0.152164 → 0.152164 nA | <0.000001 nA |
+| Reset-asserted assembly current | 1.181581 → 1.181639 µA | +0.058 nA | 2.384693 → 2.384845 µA | +0.152 nA |
+
+The nominal increase exceeds the +0.4–0.6 µA estimate. The hot FF increase meets the ≤1.2 µA guard band. At both points the cell draws <20 µA, disabled IBIAS stays below 25 nA, and the reset-asserted assembly draws <3 µA. The revised designer bench measured 0.300 mV and 0.560 mV peak-to-peak PTAT ripple respectively. Each single-temperature designer run leaves the PTAT and CTAT temperature-spread checks untested.
+
+The corrected loop bench still needs an 81-point record superseding `20261230-193416-0655c9b`. Full-grid designer (216 points), startup (81) and top-release (81) records and their matched-corner comparisons are also outstanding.
 
 ## Out of scope here, on purpose
 
@@ -984,10 +1000,9 @@ Two rows are worth reading twice:
   | Phase margin | **34.2°** (`ff_-40c_2.97v`) | **47.1°** (`ss_27c_3.63v`) |
   | Gain margin | **4.43 dB** (`res_ss_-40c_3.63v`) | **7.50 dB** (`res_ff_125c_2.97v`) |
 
-  The loop-break technique's own DC operating point was verified identical to
-  the closed loop at every one of the 81 points (`V(PG)` and the injection
-  node differ by exactly 0 mV, `checks.dc_bias_delta_mv` in the record), and
-  the DC `V(PTAT)`/`V(CTAT)` values it reports at `tt`/27 °C/3.3 V — 1.29334 V
+  The injection source kept `V(PG)` and the feedback node equal at all 81
+  points (`checks.dc_bias_delta_mv`). The pad voltages give an independent
+  nominal bias check. The DC `V(PTAT)`/`V(CTAT)` values at `tt`/27 °C/3.3 V — 1.29334 V
   / 0.65335 V — match `sim/temp-core-designer-check/`'s own clean-tree
   schematic-level record (`20260731-230435-80f0981`: 1.293341 V / 0.653347 V)
   to better than 1 ppm. This is a **schematic-level** record

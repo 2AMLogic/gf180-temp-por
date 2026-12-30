@@ -12,7 +12,6 @@
     "let dc_vptat = v(ptat)",
     "let dc_vctat = v(ctat)",
     "let dc_vpg = v(xdut.pg)",
-    "let dc_vpgfb = v(pg_fb)",
     "ac dec 30 1 10g",
     "let loopgain_db = vdb(xdut.pg) - vdb(pg_fb)",
     "let loopphase_deg = (vp(xdut.pg) - vp(pg_fb)) * 180 / 3.14159265358979",
@@ -25,8 +24,6 @@
     "vptat_dc_v": "op1.dc_vptat",
     "vctat_dc_v": "op1.dc_vctat",
     "vpg_dc_v": "op1.dc_vpg",
-    "vpgfb_dc_v": "op1.dc_vpgfb",
-    "dc_bias_delta_mv": "(op1.dc_vpg - op1.dc_vpgfb)*1e3",
     "dc_loopgain_db": "loopgain_db[0]",
     "fc0db_mhz": "fc0db/1e6",
     "phase_margin_deg": "phase_at_fc0db",
@@ -34,10 +31,14 @@
     "gain_margin_db": "-1*gain_at_fpx0"
   },
   "checks": {
-    "dc_bias_delta_mv": {
-      "min": -0.001,
-      "max": 0.001,
-      "description": "the loop-break injection source (DC value 0) must reproduce the true closed-loop DC operating point exactly -- v(xdut.pg) and v(pg_fb) are the same physical node in design/netlist/temp_core.spice, so a 0 V DC source between them is indistinguishable from the wire it replaces. A nonzero delta here means the break technique is loading the circuit (see testbench/tb.json's description and sim/temp-core-designer-check's own vptat/vctat DC records for the closed-loop cross-check this substitutes for)."
+    "vptat_dc_v": {
+      "min": 0.9,
+      "max": 2.1,
+      "description": "The phase-1 DC solution must produce a live PTAT pad in the unloaded designer bench's operating range across PVT."
+    },
+    "dc_loopgain_db": {
+      "min": 0.0,
+      "description": "The AC linearization must start at or above unity gain at 1 Hz for the reported unity-gain crossover to describe the regulating loop."
     },
     "phase_margin_deg": {
       "min": -180.0,

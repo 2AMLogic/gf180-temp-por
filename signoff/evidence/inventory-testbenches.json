@@ -1047,11 +1047,11 @@
         },
         {
           "path": "sim/temp-core-loop-stability/testbench/tb.json",
-          "sha256": "sha256:0cb3bc8158c974f973d6ddb9033246cc31782565e963eebebed03d85afa76e93"
+          "sha256": "sha256:a572cec75c797203e50e7542e68c029571ed49d3021e1961a88e9c59818f473a"
         },
         {
           "path": "sim/temp-core-loop-stability/testbench/tb_temp_core_loop_stability.spice",
-          "sha256": "sha256:07ff16b185d7d2d066fbbbd6d9f8b6aeeb34635387402af0447d6c92907f8f29"
+          "sha256": "sha256:85c4259bfd35d07d6b74079f1c2b67f721a74c9bda4231646ac7c6b3af9dcb0c"
         }
       ]
     },

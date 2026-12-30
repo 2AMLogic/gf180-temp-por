@@ -41,10 +41,9 @@
 * v(xdut.pg), same idiom sim/temp-core-designer-check/testbench/tb_temp_core
 * .spice already uses for v(xdut.nb) etc.) and PG_FB with a single voltage
 * source, DC 0 / AC 1. At DC that source is indistinguishable from the wire
-* it replaces -- V(PG_FB) - V(xdut.pg) = 0 forces the exact same equality a
-* real single node PG would have, so the closed-loop DC operating point is
-* unchanged (see sim/temp-core-loop-stability/README or the record's own
-* edge-case comparison against sim/temp-core-designer-check for the check).
+* it replaces. This preserves all DC solutions, including a saturated one.
+* The PG nodeset below guides the solve to the active mirror branch, and
+* the bench checks the resulting PTAT bias and low-frequency loop gain.
 * At the AC test frequency the source forces V(PG_FB) - V(xdut.pg) = 1<0deg
 * exactly, regardless of the loading either side presents -- and because the
 * two node voltages that result are both linear in that same forcing
@@ -102,8 +101,11 @@ ibref vdd ibias dc 500n
 Rlp   ptat 0 1T
 Rlc   ctat 0 1T
 
-* Loop-break injection: DC 0 (so the DC operating point is unaffected, per
-* the algebra above) / AC 1 (the small-signal stimulus the .ac sweep uses).
+* The running mirror biases PG about 1 V below VDD. Start Newton iteration
+* in that region. ngspice releases the guess before solving the DC circuit.
+.nodeset v(xdut.pg)={vdd_val-1.2}
+
+* Preserve DC feedback and inject the small-signal stimulus for the AC sweep.
 vac   pg_fb xdut.pg dc 0 ac 1
 
 * DR-031: hold the chopper in a static phase for the .ac sweep (see the
