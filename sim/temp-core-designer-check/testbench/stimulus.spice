@@ -14,6 +14,9 @@
 * appended by build_tb.py to produce tb_temp_core.spice. Edit THIS file (or
 * the schematic), never the generated fragment.
 *
+* Commutator probe: v(povl) is the lower of the DELIVERED phases P1 and P2,
+* so it rises only while both switch sets are on together.
+*
 * Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
 * harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c.
 *
@@ -41,6 +44,7 @@
 * period of it for the chop frequency.
 
 Btk tk 0 v='temper + 273.15'
+Bovl povl 0 v='min(v(xdut.p1), v(xdut.p2))'
 Rtk tk 0 1G
 
 * ---- 1. enabled DUT ---------------------------------------------------

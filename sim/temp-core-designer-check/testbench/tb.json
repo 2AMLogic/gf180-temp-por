@@ -47,7 +47,14 @@
     "meas tran nl63_avg avg v(nl63) from=500u to=600u",
     "meas tran pg_max max v(xdut.pg) from=500u to=600u",
     "meas tran pg_min min v(xdut.pg) from=500u to=600u",
-    "meas tran tper trig v(xdut.ck) val=1.65 rise=1 td=500u targ v(xdut.ck) val=1.65 rise=2 td=500u"
+    "meas tran tper trig v(xdut.ck) val=1.65 rise=1 td=500u targ v(xdut.ck) val=1.65 rise=2 td=500u",
+    "meas tran p1_max max v(xdut.p1) from=500u to=600u",
+    "meas tran p1_min min v(xdut.p1) from=500u to=600u",
+    "meas tran p1_avg avg v(xdut.p1) from=500u to=600u",
+    "meas tran p2_max max v(xdut.p2) from=500u to=600u",
+    "meas tran p2_min min v(xdut.p2) from=500u to=600u",
+    "meas tran p2_avg avg v(xdut.p2) from=500u to=600u",
+    "meas tran povl_max max v(povl) from=500u to=600u"
   ],
   "measure": {
     "vptat": "vptat_avg",
@@ -73,7 +80,12 @@
     "ptat_ripple_mv": "(vptat_max-vptat_min)*1e3",
     "ctat_ripple_mv": "(vctat_max-vctat_min)*1e3",
     "pg_ripple_mv": "(pg_max-pg_min)*1e3",
-    "chop_khz": "1/tper*1e-3"
+    "chop_khz": "1/tper*1e-3",
+    "p1_swing_pct": "(p1_max-p1_min)/vdd_avg*100",
+    "p2_swing_pct": "(p2_max-p2_min)/vdd_avg*100",
+    "p1_duty_pct": "p1_avg/vdd_avg*100",
+    "p2_duty_pct": "p2_avg/vdd_avg*100",
+    "phase_overlap_pct": "povl_max/vdd_avg*100"
   },
   "checks": {
     "vptat": {
@@ -163,6 +175,28 @@
       "min": 40.0,
       "max": 400.0,
       "description": "DR-031 section 1: chop frequency about 100 kHz from the local current-starved ring. Sanity bound only -- it catches a dead or runaway clock, which would show up as ripple or as no chopping at all"
+    },
+    "p1_swing_pct": {
+      "min": 90.0,
+      "description": "Delivered commutator phase P1 toggles rail to rail; a stuck phase reads 0"
+    },
+    "p1_duty_pct": {
+      "min": 35.0,
+      "max": 55.0,
+      "description": "Delivered commutator phase P1 high-time share; both phases must get a comparable slot"
+    },
+    "p2_swing_pct": {
+      "min": 90.0,
+      "description": "Delivered commutator phase P2 toggles rail to rail; a stuck phase reads 0"
+    },
+    "p2_duty_pct": {
+      "min": 35.0,
+      "max": 55.0,
+      "description": "Delivered commutator phase P2 high-time share; both phases must get a comparable slot"
+    },
+    "phase_overlap_pct": {
+      "max": 40.0,
+      "description": "Non-overlap of the delivered phases: the lower of P1/P2 never reaches the switch-on region"
     }
   }
 }

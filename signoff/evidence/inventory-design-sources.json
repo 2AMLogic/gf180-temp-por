@@ -20,7 +20,7 @@
     },
     {
       "path": "design/temp_core.sch",
-      "sha256": "sha256:fc8bdadef8c39fb85c3073c31c4af7c3a97804f30a1f3c86508327827a61f642"
+      "sha256": "sha256:16af3597d9d099acf230943c5c815742256c0c5bfc157de45130eddb1292ba70"
     },
     {
       "path": "design/temp_por_top.sch",
@@ -42,11 +42,11 @@
     },
     {
       "path": "design/netlist/temp_core.spice",
-      "sha256": "sha256:7ecb6e8b62e92708ee4b9f38f1578447e6571173fd5669120def2b2d6db6143d"
+      "sha256": "sha256:f57225cc2550662da7421162909746603168b7cd5674a384bdee692d82478a29"
     },
     {
       "path": "design/netlist/temp_por_top.spice",
-      "sha256": "sha256:1f07eef0a94d532ef7800e7a093d32d14cc7f8c189114ca96fee08cd3ecfc2ac"
+      "sha256": "sha256:014499f44e6bbb1dd9d6d4d3ab45ae38f707baeb54f55c6e644a5f9bd59a1dec"
     }
   ]
 }

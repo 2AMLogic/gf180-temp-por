@@ -753,6 +753,16 @@ failed on each run because the other temperatures were absent.
 
 The full-grid designer, startup, phase-1 loop and assembly records for this correction are outstanding. The December 20 records above document the single-filter revision. The assembly run is required to quantify the reset-asserted `por-iq` change and check released-pad ripple across PVT.
 
+### Load-mirror commutation
+
+The first DR-031 circuit left `XML1`/`XML2` in the same orientation in both phases, so their mismatch stayed a DC error. Four more switches, `XCL1`–`XCL4` (nfet 2 µm/0.5 µm), now swap the two mirror drains (`ML1D`/`ML2D`) between `N1` and `N2` on `P1`/`P2`. Both mirror gates stay on `N1`, so each device is the diode in one phase and the output in the other, and its threshold error changes sign between phases.
+
+`sim/tests/test_temp_core_chop_sensitivity.py` perturbs `delvto` by 0.6 mV on one device (`XMI2`, then `XML2`) at TT/27 °C/3.30 V and requires the averaged `V(NA) − V(NB)` to move by less than 50 µV and mean PTAT by less than 1.5 mV. It is a deterministic sensitivity check; yield belongs to #453.
+
+The designer bench now measures the delivered `P1`/`P2` phases (rail-to-rail swing, duty, and the lower of the two for overlap). The same test holds the phases static inside `temp_core` and requires the swing checks to fail. `chop_khz` still times the ring output.
+
+The full-grid records remain outstanding, and the single-point figures in the sections above predate these four switches.
+
 ## Out of scope here, on purpose
 
 - **Mismatch / Monte Carlo** — issue #15 owns the schematic mismatch

@@ -202,7 +202,7 @@ m=1
 model=pfet_03v3
 spiceprefix=X}
 N -260 230 -260 190 {}
-C {devices/lab_pin.sym} -260 190 0 0 {name=l53 lab=N1}
+C {devices/lab_pin.sym} -260 190 0 0 {name=l53 lab=ML1D}
 N -300 260 -360 260 {}
 C {devices/lab_pin.sym} -360 260 0 0 {name=l54 lab=N1}
 N -260 290 -260 330 {}
@@ -217,7 +217,7 @@ m=1
 model=nfet_03v3
 spiceprefix=X}
 N -20 230 -20 190 {}
-C {devices/lab_pin.sym} -20 190 0 0 {name=l57 lab=N2}
+C {devices/lab_pin.sym} -20 190 0 0 {name=l57 lab=ML2D}
 N -60 260 -120 260 {}
 C {devices/lab_pin.sym} -120 260 0 0 {name=l58 lab=N1}
 N -20 290 -20 330 {}
@@ -1708,6 +1708,66 @@ C {devices/lab_pin.sym} -930 3720 0 0 {name=l437 lab=VSS}
 C {symbols/nfet_03v3.sym} -1000 3720 0 0 {name=MDR2
 L=1u
 W=1u
+nf=1
+m=1
+model=nfet_03v3
+spiceprefix=X}
+N -20 5970 -20 5930 {}
+C {devices/lab_pin.sym} -20 5930 0 0 {name=l900 lab=N1}
+N -60 6000 -100 6000 {}
+C {devices/lab_pin.sym} -100 6000 0 0 {name=l901 lab=P1}
+N -20 6030 -20 6070 {}
+C {devices/lab_pin.sym} -20 6070 0 0 {name=l902 lab=ML1D}
+N -20 6000 30 6000 {}
+C {devices/lab_pin.sym} 30 6000 0 0 {name=l903 lab=VSS}
+C {symbols/nfet_03v3.sym} -40 6000 0 0 {name=CL1
+L=0.5u
+W=2u
+nf=1
+m=1
+model=nfet_03v3
+spiceprefix=X}
+N 220 5970 220 5930 {}
+C {devices/lab_pin.sym} 220 5930 0 0 {name=l906 lab=N2}
+N 180 6000 140 6000 {}
+C {devices/lab_pin.sym} 140 6000 0 0 {name=l907 lab=P1}
+N 220 6030 220 6070 {}
+C {devices/lab_pin.sym} 220 6070 0 0 {name=l908 lab=ML2D}
+N 220 6000 270 6000 {}
+C {devices/lab_pin.sym} 270 6000 0 0 {name=l909 lab=VSS}
+C {symbols/nfet_03v3.sym} 200 6000 0 0 {name=CL2
+L=0.5u
+W=2u
+nf=1
+m=1
+model=nfet_03v3
+spiceprefix=X}
+N 460 5970 460 5930 {}
+C {devices/lab_pin.sym} 460 5930 0 0 {name=l912 lab=N1}
+N 420 6000 380 6000 {}
+C {devices/lab_pin.sym} 380 6000 0 0 {name=l913 lab=P2}
+N 460 6030 460 6070 {}
+C {devices/lab_pin.sym} 460 6070 0 0 {name=l914 lab=ML2D}
+N 460 6000 510 6000 {}
+C {devices/lab_pin.sym} 510 6000 0 0 {name=l915 lab=VSS}
+C {symbols/nfet_03v3.sym} 440 6000 0 0 {name=CL3
+L=0.5u
+W=2u
+nf=1
+m=1
+model=nfet_03v3
+spiceprefix=X}
+N 700 5970 700 5930 {}
+C {devices/lab_pin.sym} 700 5930 0 0 {name=l918 lab=N2}
+N 660 6000 620 6000 {}
+C {devices/lab_pin.sym} 620 6000 0 0 {name=l919 lab=P2}
+N 700 6030 700 6070 {}
+C {devices/lab_pin.sym} 700 6070 0 0 {name=l920 lab=ML1D}
+N 700 6000 750 6000 {}
+C {devices/lab_pin.sym} 750 6000 0 0 {name=l921 lab=VSS}
+C {symbols/nfet_03v3.sym} 680 6000 0 0 {name=CL4
+L=0.5u
+W=2u
 nf=1
 m=1
 model=nfet_03v3
