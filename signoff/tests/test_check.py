@@ -668,8 +668,43 @@ class CitationHashDriftTest(unittest.TestCase):
         ok, _ = self.run_drift(self.report("sha256:aa"), self.report("sha256:aa"))
         self.assertTrue(ok)
 
+    def test_item5_checks_listed_citations_with_unchanged_coverage(self):
+        first = {"file": "por-vth.json", "content_hash": "sha256:aa"}
+        second = {"file": "por-ramp-rate.json", "content_hash": "sha256:bb"}
+        graded = {"items": [{
+            "tier": "T1", "id": 5, "status": "met",
+            "citation": first, "citations": [first, second],
+            "row_coverage": {"row_sources": {"por-ramp-rate": "derived"}},
+        }]}
+        for change, listed in (
+            ("digest", [first, dict(second, content_hash="sha256:cc")]),
+            ("file", [first, dict(second, file="other.json")]),
+            ("missing citation", [first]),
+        ):
+            with self.subTest(change=change):
+                committed = copy.deepcopy(graded)
+                committed["items"][0]["citations"] = listed
+                ok, err = self.run_drift(committed, graded)
+                self.assertFalse(ok)
+                self.assertIn("citations", err)
+                self.assertIn("--regen", err)
+
 
 class Item5CoverageTest(unittest.TestCase):
+    def test_trim_definition_and_strap_accuracy_have_distinct_evidence(self):
+        manifest = json.loads(check.MANIFEST.read_bytes())
+        rows = {row["id"]: row for row in manifest["spec_rows"]["5"]}
+        self.assertEqual(check.inventories.ROW_BASIS["temp-trim-strategy"]["kind"], "decision")
+        self.assertNotIn("temp-trim-strategy", rows)
+        self.assertNotIn("gap", rows["temp-accuracy-trimmed"])
+        strap_citations = [
+            entry["file"] for entry in manifest["evidence"]["5"]
+            if "temp-accuracy-trimmed" in entry["rows"]
+        ]
+        self.assertEqual(strap_citations, [
+            "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
+        ])
+
     def test_missing_declarations_cannot_be_replaced_by_duplicates_or_other_rows(self):
         manifest = json.loads(check.MANIFEST.read_bytes())
         rows = manifest["spec_rows"]["5"]
@@ -686,7 +721,7 @@ class Item5CoverageTest(unittest.TestCase):
         self.assertIn(f"duplicate row IDs: {duplicate}", err.getvalue())
         self.assertIn("unexpected row IDs: corner-grid", err.getvalue())
 
-    def test_row_drift_fails_with_the_same_partial_verdict(self):
+    def test_row_drift_fails_with_the_same_verdict(self):
         committed = json.loads(check.REPORT.read_bytes())
         for field, value in (
             ("uncovered_rows", ["test-row"]),
@@ -1209,7 +1244,10 @@ class SimInputFreshnessTest(unittest.TestCase):
         manifest = self.fixture_manifest()
         entries = [entry for entry in manifest["evidence"]["5"]
                    if entry["file"].startswith("signoff/evidence/model-run/")]
-        self.assertEqual(len(entries), 2)
+        self.assertCountEqual(
+            [entry["rows"] for entry in entries],
+            [["temp-accuracy-trimmed"], ["temp-supply-sensitivity"]],
+        )
         for entry in entries:
             path = self.root / entry["file"]
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -1563,28 +1601,24 @@ class GraderSelectionTest(unittest.TestCase):
         grader.assert_not_called()
         report.write_text.assert_not_called()
 
-    def test_main_refuses_missing_item5_gap_rows_before_grading_or_writing(self):
+    def test_main_refuses_uncited_missing_item5_row_before_grading_or_writing(self):
         pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
         stub = self.stub(pinned)
-        manifest = json.loads(check.MANIFEST.read_bytes())
-        rows = manifest["spec_rows"]["5"]
-        gaps = sorted(row["id"] for row in rows if "gap" in row)
-        self.assertTrue(gaps)
-        manifest["spec_rows"]["5"] = [row for row in rows if "gap" not in row]
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "block-manifest.json"
-            path.write_text(json.dumps(manifest))
+        missing = "test-uncited-measurement"
+        with mock.patch.dict(check.inventories.ROW_BASIS, {
+            missing: {"kind": check.inventories.MEASURED},
+        }):
             for flags in ([], ["--regen"]):
                 with self.subTest(flags=flags):
                     regen = mock.Mock(return_value=True)
                     grader = mock.Mock(return_value=({}, False))
                     report = mock.MagicMock()
                     ret, err = self.run_main(
-                        ["--klt", stub, *flags], MANIFEST=path, REPORT=report,
+                        ["--klt", stub, *flags], REPORT=report,
                         regen_anchored_evidence=regen, run_grader=grader,
                     )
                     self.assertEqual(ret, 1)
-                    self.assertIn(f"missing row IDs: {', '.join(gaps)}", err)
+                    self.assertIn(f"missing row IDs: {missing}", err)
                     regen.assert_not_called()
                     grader.assert_not_called()
                     report.write_text.assert_not_called()
@@ -1651,6 +1685,45 @@ class GraderSelectionTest(unittest.TestCase):
         self.assertIn("warn grader is 'klt 9.9.9'", err)
         self.assertNotIn("FAIL", err)
         self.assertEqual(self.launches(stub), 1)
+
+
+class CharacterizationProsePinTest(unittest.TestCase):
+    def test_item8_links_to_the_envelope_or_quotes_the_current_spec_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            spec = root / "spec/target-spec.md"
+            readme = root / "signoff/README.md"
+            spec.parent.mkdir()
+            readme.parent.mkdir()
+            spec.write_text("first revision\n")
+            previous = check.sha256_file(spec)
+            spec.write_text("second revision\n")
+            current = check.sha256_file(spec)
+            prefix_length = len("sha256:") + 8
+
+            envelope_link = "[envelope](evidence/characterization-report.json)"
+            for quote, expected in (
+                (envelope_link, True),
+                ("[envelope](evidence/other.json)", False),
+                (f"{envelope_link} `{previous}`", False),
+                (current, True),
+                (current[:prefix_length] + "…", True),
+                (previous[:prefix_length] + "…", False),
+                (current[:prefix_length], False),
+                ("", False),
+            ):
+                with self.subTest(quote=quote):
+                    # A correct digest elsewhere cannot satisfy the item 8 row.
+                    readme.write_text(
+                        f"| 8 | Characterization report | {quote} |\n\n"
+                        f"| 8 | Other table | `{current}` |\n"
+                    )
+                    with contextlib.redirect_stderr(io.StringIO()) as err:
+                        ok = check.check_characterization_prose_pin(root)
+                    self.assertEqual(ok, expected, err.getvalue())
+                    if not expected:
+                        self.assertIn("item 8", err.getvalue())
+                        self.assertIn(current, err.getvalue())
 
 
 class ProseCountTest(unittest.TestCase):
