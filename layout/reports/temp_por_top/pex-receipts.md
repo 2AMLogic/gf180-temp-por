@@ -1,4 +1,76 @@
-# Fleet receipts for the `temp_por_top` PEX grid
+# Measurement receipts for the `temp_por_top` PEX grid
+
+## Local run on the combined #849 and #851 layout
+
+The [request reports](pex-local-reports.tar.gz) cover **23 of 78 requests**
+(207 schematic and 0 extracted corner results) on the grid for GDS
+`36477f74e52d1e6c6d50cf421ea1ba248cad3a24f205abf08391a5f6a59aec9a`.
+Each archive member is one complete nine-corner `klt sim` JSON report.
+The four-bench signoff report still cites the preceding layout.
+
+| Bench | Schematic requests | Extracted requests | Required per leg |
+|---|---:|---:|---:|
+| `por-vth` | 9 | 0 | 9 |
+| `por-brownout` | 9 | 0 | 9 |
+| `por-ramp-rate` | 0 | 0 | 9 |
+| `temp-accuracy-vt` | 5 | 0 | 12 |
+
+`klt pex 0.8.0` produced extraction netlist `42126ce1…`.
+The patched simulation netlist hashes to `2c9e29f8…` and the schematic
+reference to `ae7021b9…`. The simulation used `klt 0.10.0`, ngspice 47
+(binary SHA-256 `8b94cdad…`) and GF180MCU D model library `f6f4a96e…`.
+Archive SHA-256 is `bc2b3cf75fa1baef7b7e832de4b901972327f5791dca5580f0c297c353e8e23a`. The driver stored the JSON reports with the
+deck and log paths from the measuring worker.
+
+<details>
+<summary>Per-request cache keys</summary>
+
+| Leg | Bench | Request | Cache key |
+|---|---|---|---|
+| schematic | `por-brownout` | `T-40C_V2.97` | `26fa078554fa8053da63f696ffe994a1f1f035568d9f12e6c64246ca1bab0eb0` |
+| schematic | `por-brownout` | `T-40C_V3.30` | `96b61106291084708bee658609c41cc9a60dec4eb044cf901db1c0a30c51a612` |
+| schematic | `por-brownout` | `T-40C_V3.63` | `95e8e39ec78fe541e2124e12486afd4e5372912498d1a27d2e33dac047bf9f04` |
+| schematic | `por-brownout` | `T125C_V2.97` | `0c6f3f34bce4940d1c4ef7e759fd468fb1944f22cb2f7310a65274419453fb2a` |
+| schematic | `por-brownout` | `T125C_V3.30` | `1fecd396a183f20df57a1ccd7323441283f39a13bd3c2c2e23419db0b63bd5ae` |
+| schematic | `por-brownout` | `T125C_V3.63` | `5a8eeb907352b28e4467a77bb2eaae8de3283a573414d7d389dcd5213f29d1ca` |
+| schematic | `por-brownout` | `T27C_V2.97` | `2d46740a47f249856d7b604fab281ce64c05d5fe7c266ea0d6b59bb7fd8ac278` |
+| schematic | `por-brownout` | `T27C_V3.30` | `44933650917a4d24339f2a92529146a15e3e6877976ad1efd45ef5266f27b988` |
+| schematic | `por-brownout` | `T27C_V3.63` | `e32a7d0a038121d37067de0c3304461cd77dc4eb19caacab373142915364ee3a` |
+| schematic | `por-vth` | `T-40C_V2.97` | `c7900c02c2c103a31478684c6b23090c427ebb7d2a63e27969da1ee7a7a422f8` |
+| schematic | `por-vth` | `T-40C_V3.30` | `44257e41be9e33ae233f1d010d54d9df0a7a359d9ba27aec0e1c940d14f9e1fe` |
+| schematic | `por-vth` | `T-40C_V3.63` | `4cd17dd97f4cee136dbbaa079f28aa4e6a17819080c5a7ef836c80ee8b3e456c` |
+| schematic | `por-vth` | `T125C_V2.97` | `dc915aac05c446939fb3a2370510cd4c5991ebf5e0fcd06269652818b314f578` |
+| schematic | `por-vth` | `T125C_V3.30` | `35679dafafc9fea83f5d2d10b4c47f6277cd3ca8d45d808148e4919310700238` |
+| schematic | `por-vth` | `T125C_V3.63` | `949137dc1f7dd09dd23ae2ef14ccf66d12fc3114523fa0fd35f4933e470f1d95` |
+| schematic | `por-vth` | `T27C_V2.97` | `f2239a1644f6fd89754feb6410c418dcc56f4556edb4dfcda49a47fee4233c7c` |
+| schematic | `por-vth` | `T27C_V3.30` | `ed163603d6e4029665fab913791bc37607cbc6a093b6cc25bf081fea67ca0dd0` |
+| schematic | `por-vth` | `T27C_V3.63` | `ec28e7ffe6e1f8e64b7dbe6d9ad077d56be8a67c50934a9de628e624ac9f54f7` |
+| schematic | `temp-accuracy-vt` | `T-40C_V3.30` | `a5559c83d3aa1dc0525a78c347fac1880dc3dbd71527a9d29ddd3221c530f37a` |
+| schematic | `temp-accuracy-vt` | `T125C_V2.97` | `74d4e1d996c6f01e3852b0e8cb30a7058e45682dbf734bf735fb84b589d81b3f` |
+| schematic | `temp-accuracy-vt` | `T125C_V3.30` | `014bc780aeeede1229b79b09120fc19efe99c1a68b60eba86d59221cbe310951` |
+| schematic | `temp-accuracy-vt` | `T125C_V3.63` | `31ff3dd1a3dd784f692a6bde52f4f46fa1f4eceaaa63869d7bf05206df512324` |
+| schematic | `temp-accuracy-vt` | `T25C_V3.30` | `cd9424f262a107661b7112861a2e2d1c5e54638e7662ff001759428706e4b7e3` |
+
+</details>
+
+To resume on a machine with these tools and models, run the following from
+the repository root. Set `KLT_NGSPICE_BINARY` to the executable itself.
+The path shown is for the packaged ngspice 47 installation. Each cached
+report is revalidated against the staged request, engine, models and both
+SPICE inputs. A changed input causes the driver to simulate that request.
+
+```bash
+source <(python3 sim/run_corners.py --print-env)
+mkdir -p sim/.work
+export PEX_SCRATCH="$(mktemp -d "$PWD/sim/.work/pex-871.XXXXXX")"
+export UV_TOOL_DIR="$PEX_SCRATCH/uv-tools" PEX_REPORT_CACHE="$PEX_SCRATCH/report-cache"
+tar -xzf layout/reports/temp_por_top/pex-local-reports.tar.gz -C "$PEX_SCRATCH"
+export KLT_NGSPICE_BINARY=/opt/eda/ngspice-47/ngspice/bin/ngspice
+export SPICE_LIB_DIR=/opt/eda/ngspice-47/ngspice/share/ngspice
+PEX_BACKEND=local PEX_LOCAL_WORKERS=4 bash sim/pex/run_pex.sh
+```
+
+## Fleet run on the earlier #864 layout
 
 Receipts for the 78 `klt sim` requests (39 per leg) behind [`pex.json`](pex.json),
 written from the per-request reports the driver itself retained. Unlike the

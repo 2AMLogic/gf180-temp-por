@@ -63,10 +63,9 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 ## Now
 
 1. **Complete the `temp_por_top` PEX grid on the combined #849 and #851 geometry.**
-   The [#869 fleet receipts](../layout/reports/temp_por_top/pex-receipts.md)
-   cover the earlier #864 layout (`7e5ca12d…`). The local retry on
-   `36477f74…` can reuse completed requests with the same `PEX_SCRATCH`
-   and `PEX_BACKEND=local`. #861 tracks the separate #862 redraw.
+   The local run on `36477f74…` has 23 of 78 requests available to resume
+   on another worker. The cited signoff grid still covers #864 (`7e5ca12d…`).
+   #861 tracks the separate #862 redraw. [Coverage and resume command](../layout/reports/temp_por_top/pex-receipts.md)
 2. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
    full-grid PVT records for the revised (two-pole filter) schematic:
    designer check, startup, loop stability and top-level reset release.
