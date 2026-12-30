@@ -333,11 +333,29 @@ def request_pdk(req: dict, work: Path) -> Pdk | None:
     return pdk
 
 
-def local_engine_digest() -> str | None:
-    binary = shutil.which("ngspice")
-    if binary is None:
+def local_engine_digest(req: dict, work: Path) -> str | None:
+    """Hash the same executable klt resolves for this staged request."""
+    options = req.get("options") or {}
+    if not isinstance(options, dict):
         return None
-    return hashlib.sha256(Path(binary).read_bytes()).hexdigest()
+    selected = options.get("ngspice_binary")
+    if selected in (None, ""):
+        selected = os.environ.get("KLT_NGSPICE_BINARY") or "ngspice"
+    if not isinstance(selected, str):
+        return None
+    if os.path.dirname(selected):
+        # klt anchors explicit paths at the directory of request.json.
+        selected = str(work.absolute() / os.path.expanduser(os.path.expandvars(selected)))
+    try:
+        binary = shutil.which(selected)
+        if binary is not None:
+            data = Path(binary).read_bytes()
+            # A launcher script's digest cannot identify the build it runs.
+            if not data.startswith(b"#!"):
+                return hashlib.sha256(data).hexdigest()
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 def local_report_matches(doc: dict, work: Path, version: str, engine_digest: str,
@@ -500,7 +518,7 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
         hit = None
         if cache is not None and pdk is not None and version != "unknown":
             digest = model_library_digest(pdk.model_lib)
-            engine = local_engine_digest() if request_backend == "local" else None
+            engine = local_engine_digest(req, w) if request_backend == "local" else None
             if digest is not None and (cfg is not None or engine is not None):
                 def matches(doc):
                     if cfg is not None:
@@ -529,7 +547,7 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
                 die(str(exc))
             if (cache_path is not None and matches(doc)
                     and model_library_digest(pdk.model_lib) == digest
-                    and (cfg is not None or local_engine_digest() == engine)):
+                    and (cfg is not None or local_engine_digest(req, w) == engine)):
                 save_report(cache_path, doc)
         return rows
 

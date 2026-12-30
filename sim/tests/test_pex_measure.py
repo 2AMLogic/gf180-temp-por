@@ -826,9 +826,10 @@ class ReportCache(unittest.TestCase):
 
         return mock.Mock(side_effect=run)
 
-    def leg(self, klt: mock.Mock, work: str = "work", dut: str = "dut") -> list[dict]:
+    def leg(self, klt: mock.Mock, work: str = "work", dut: str = "dut",
+            backend: str = "batch") -> list[dict]:
         with mock.patch.object(measure.subprocess, "run", klt):
-            return measure.run_leg(self.tmp / "slug", self.tmp / work, dut, "batch", "klt")
+            return measure.run_leg(self.tmp / "slug", self.tmp / work, dut, backend, "klt")
 
     @staticmethod
     def submits(klt: mock.Mock) -> int:
@@ -844,52 +845,52 @@ class ReportCache(unittest.TestCase):
         self.assertEqual(self.submits(klt), 0)
         self.assertTrue((self.tmp / "again" / "T27C_V2.97" / "report.json").exists())
 
-    def test_local_cache_binds_engine_models_and_netlist(self):
+    def local_doc(self, engine, dut="dut", value=1.0):
         def digest(data):
             return hashlib.sha256(data).hexdigest()
 
-        def local_doc(engine, dut):
-            doc = fleet_doc()
-            doc["provenance"] = {"klt_version": "0.10.0"}
-            doc["environment"] = {
-                "backend": {"resolved": "local"}, "engine": "ngspice",
-                "engine_build": {"binary_sha256": engine},
-                "models_lib_sha256": digest(self.model.read_bytes()),
-                # klt 0.10.0's shape for inputs staged outside the checkout
-                "netlist_closure": [
-                    {"path": None, "scope": "external",
-                     "sha256": digest(self.request.with_name("body.spice").read_bytes())},
-                    {"path": None, "scope": "external", "sha256": digest(dut.encode())},
-                ],
-            }
-            return doc
+        doc = fleet_doc()
+        doc["provenance"] = {"klt_version": "0.10.0"}
+        doc["environment"] = {
+            "backend": {"resolved": "local"}, "engine": "ngspice",
+            "engine_build": {"binary_sha256": engine},
+            "models_lib_sha256": digest(self.model.read_bytes()),
+            # klt 0.10.0's shape for inputs staged outside the checkout
+            "netlist_closure": [
+                {"path": None, "scope": "external",
+                 "sha256": digest(self.request.with_name("body.spice").read_bytes())},
+                {"path": None, "scope": "external", "sha256": digest(dut.encode())},
+            ],
+        }
+        doc["corners"][0]["measurements"][0]["value"] = value
+        return doc
 
+    def test_local_cache_binds_engine_models_and_netlist(self):
         def leg(klt, engine="one", dut="dut"):
-            with mock.patch.object(measure.subprocess, "run", klt), \
-                    mock.patch.object(measure, "local_engine_digest", return_value=engine):
-                return measure.run_leg(self.tmp / "slug", self.tmp / "work", dut, "local", "klt")
+            with mock.patch.object(measure, "local_engine_digest", return_value=engine):
+                return self.leg(klt, dut=dut, backend="local")
 
-        doc = local_doc("one", "dut")
+        doc = self.local_doc("one")
         original = leg(self.klt(doc))
         self.assertEqual(leg(self.klt()), original)
         kept, = self.cache.glob("*.json")
-        kept.write_text(json.dumps(local_doc("one", "different")))
+        kept.write_text(json.dumps(self.local_doc("one", "different")))
         klt = self.klt(doc)
         leg(klt)
         self.assertEqual(self.submits(klt), 1)
-        klt = self.klt(local_doc("two", "dut"))
+        klt = self.klt(self.local_doc("two"))
         leg(klt, engine="two")
         self.assertEqual(self.submits(klt), 1)
-        klt = self.klt(local_doc("one", "changed"))
+        klt = self.klt(self.local_doc("one", "changed"))
         leg(klt, dut="changed")
         self.assertEqual(self.submits(klt), 1)
         self.model.write_text(".param vt=0.8\n")
-        klt = self.klt(local_doc("one", "dut"))
+        klt = self.klt(self.local_doc("one"))
         leg(klt)
         self.assertEqual(self.submits(klt), 1)
 
         # An unverifiable closure keeps the fresh rows and caches nothing.
-        good = local_doc("one", "dut")["environment"]["netlist_closure"]
+        good = self.local_doc("one")["environment"]["netlist_closure"]
         for label, closure in (
             ("reordered", good[::-1]),
             ("missing include", good[:1]),
@@ -901,10 +902,45 @@ class ReportCache(unittest.TestCase):
             with self.subTest(label=label):
                 for entry in self.cache.glob("*.json"):
                     entry.unlink()
-                bad = local_doc("one", "dut")
+                bad = self.local_doc("one")
                 bad["environment"]["netlist_closure"] = closure
                 self.assertEqual(leg(self.klt(bad)), original)
                 self.assertEqual(list(self.cache.glob("*.json")), [])
+
+    def test_warm_local_cache_respects_ngspice_overrides(self):
+        def binary(path, data):
+            path.write_bytes(data)
+            path.chmod(0o755)
+            return hashlib.sha256(data).hexdigest()
+
+        default = binary(self.tmp / "ngspice", b"PATH binary")
+        override_path = self.tmp / "alternate-ngspice"
+        override = binary(override_path, b"environment binary")
+        requested = binary(self.request.with_name("request-ngspice"), b"request binary")
+        launcher_path = self.tmp / "ngspice-launcher"
+        launcher = binary(launcher_path, b"#!/bin/sh\nexec ngspice \"$@\"\n")
+
+        def measure_then_retry(engine, value):
+            klt = self.klt(self.local_doc(engine, value=value))
+            rows = self.leg(klt, backend="local")
+            self.assertEqual(self.submits(klt), 1)
+            self.assertEqual(rows[0]["measurements"][0]["value"], value)
+            self.assertEqual(self.leg(self.klt(), backend="local"), rows)
+
+        with mock.patch.dict(os.environ, {"PATH": str(self.tmp), "KLT_NGSPICE_BINARY": ""}):
+            measure_then_retry(default, 1.0)
+            with mock.patch.dict(os.environ, {"KLT_NGSPICE_BINARY": str(override_path)}):
+                measure_then_retry(override, 2.0)
+                with mock.patch.dict(os.environ, {"KLT_NGSPICE_BINARY": str(launcher_path)}):
+                    for value in (3.0, 4.0):
+                        klt = self.klt(self.local_doc(launcher, value=value))
+                        rows = self.leg(klt, backend="local")
+                        self.assertEqual(self.submits(klt), 1)
+                        self.assertEqual(rows[0]["measurements"][0]["value"], value)
+                self.assertEqual(len(list(self.cache.glob("*.json"))), 2)
+                self.req["options"] = {"ngspice_binary": "./request-ngspice"}
+                self.request.write_text(json.dumps(self.req))
+                measure_then_retry(requested, 5.0)
 
     def split_report(self) -> dict:
         """The klt 0.10.0 sharded shape after finalize_batch_remote.
