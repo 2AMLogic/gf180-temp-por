@@ -1095,7 +1095,7 @@
         },
         {
           "path": "sim/temp-core-startup/testbench/tb.json",
-          "sha256": "sha256:edd0c49babf3c3c729a9014671ae0a63b85199c702d7d2b5db1a49ab7cd82231"
+          "sha256": "sha256:1879bba76610a1e4eb21ff6595ce12028e9c7fa026424d7f01441ca91397a6bc"
         },
         {
           "path": "sim/temp-core-startup/testbench/tb_temp_core_startup.spice",

@@ -374,6 +374,15 @@ class AnchoredEvidenceTest(unittest.TestCase):
             f.write("* edit\n")
         self.assert_fails("changed since it was inventoried")
 
+    def test_changed_startup_checks_need_item_9_regeneration(self):
+        rel = "sim/temp-core-startup/testbench/tb.json"
+        self.edit_json(rel, lambda bench: bench["checks"].pop("p1_swing_run1_pct"))
+        self.assert_fails("T1 item 9", rel, "changed since it was inventoried")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(check.regen_anchored_evidence(self.tmp))
+        ok, err = self.run_check()
+        self.assertTrue(ok, err)
+
     def test_testbench_delete_fails(self):
         next((self.tmp / "sim/por-vth/testbench").glob("*.spice")).unlink()
         self.assert_fails("no longer in the tree")
