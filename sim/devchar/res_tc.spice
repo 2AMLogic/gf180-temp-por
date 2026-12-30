@@ -1,7 +1,7 @@
 * res_tc.spice -- Resistor-flavor temperature-coefficient characterization
 * deck (issue #4)
 *
-* Template deck. Tokens (substituted by run_devchar.sh):
+* Template deck. Tokens (substituted by run_devchar.py):
 *   @@PDK_ROOT@@   volare PDK root, e.g. ~/.volare
 *   @@CORNER@@     resistor corner section: res_typical | res_ss | res_ff
 *   @@TEMP@@       circuit temperature in degC

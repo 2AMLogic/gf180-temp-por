@@ -1,7 +1,7 @@
 * mos_vt_sub.spice -- MOS Vt / subthreshold characterization deck (issue #4)
 *
-* Template deck. Tokens (substituted by run_devchar.sh, one instantiation
-* per device/corner/temp/polarity combination -- see run_devchar.sh for the
+* Template deck. Tokens (substituted by run_devchar.py, one instantiation
+* per device/corner/temp/polarity combination -- see run_devchar.py for the
 * per-device/per-polarity token tables, since NMOS/PMOS need mirrored bias
 * networks (source/body tie, gate-sweep direction, signed measure targets)
 * that this template deliberately keeps as plain node/value substitution
@@ -29,7 +29,7 @@
 * Subthreshold swing: two-point method between ITARGET_SSLO and
 * ITARGET_SSHI (one decade of drain current apart), SS[mV/dec] =
 * (Vg_at_ISSHI - Vg_at_ISSLO) * 1000 for NMOS (sign flips for PMOS, see
-* run_devchar.sh's post-processing).
+* run_devchar.py's post-processing).
 
 .include '@@PDK_ROOT@@/gf180mcuD/libs.tech/ngspice/design.ngspice'
 .lib '@@PDK_ROOT@@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice' @@CORNER@@

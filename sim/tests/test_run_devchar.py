@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Unit tests for sim/devchar/run_devchar.py's CsvWriter (#24). No PDK and
-no ngspice required -- these exercise the append-time row-count
-verification in isolation from the ngspice-driven deck runs.
+"""Unit tests for sim/devchar/run_devchar.py. No PDK or ngspice required.
 
     python3 -m unittest discover -s sim/tests -v
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 DEVCHAR_DIR = SIM_DIR / "devchar"
@@ -23,6 +24,28 @@ import run_devchar as rd  # noqa: E402
 
 def _blank_row(fields: list[str]) -> dict:
     return {f: f"v_{f}" for f in fields}
+
+
+class ResolveEnvTests(unittest.TestCase):
+    def test_ngspice_precedence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            model_dir = Path(tmp) / "gf180mcuD" / "libs.tech" / "ngspice"
+            model_dir.mkdir(parents=True)
+            (model_dir / "sm141064.ngspice").touch()
+
+            # With no binaries on PATH, the version probe reports which one it tried.
+            for flag, env, expected in [
+                (None, "from-env", "from-env"),
+                ("from-flag", "from-env", "from-flag"),
+                (None, "", "ngspice"),
+            ]:
+                with self.subTest(flag=flag, env=env), patch.dict(
+                    os.environ, NGSPICE=env, PATH=tmp
+                ):
+                    args = argparse.Namespace(pdk_root=tmp, ngspice=flag)
+                    with self.assertRaises(FileNotFoundError) as error:
+                        rd.resolve_env(args)
+                    self.assertEqual(error.exception.filename, expected)
 
 
 class CsvWriterVerificationTests(unittest.TestCase):
