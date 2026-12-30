@@ -2386,9 +2386,27 @@ class DeckListReportShapeTests(BatchTestCase):
         # directory cannot supply evidence for the current invocation.
         current = self.root / "retry"
         current.mkdir()
-        for entry in ({"report": str(report)}, {"dir": str(d)}):
+        linked_prior = current / "prior"
+        linked_prior.symlink_to(d, target_is_directory=True)
+        for entry in ({"report": str(report)}, {"dir": str(d)},
+                      {"report": str(linked_prior / "report.json")}, {"dir": str(linked_prior)}):
             with self.subTest(entry=entry):
                 self.assertIsNone(klt_batch._member_report(entry, current))
+
+    def test_member_report_accepts_outdir_at_or_below_a_symlink(self):
+        output = self.root / "output"
+        output.mkdir()
+        link = self.root / "linked-output"
+        link.symlink_to(output, target_is_directory=True)
+        member = link / "member"
+        member.mkdir()
+        report = member / "report.json"
+        report.write_text("{}")
+
+        for outdir in (link, member):
+            for entry in ({"report": str(report)}, {"dir": str(member)}):
+                with self.subTest(outdir=outdir, entry=entry):
+                    self.assertEqual(klt_batch._member_report(entry, outdir), report)
 
 
 class ResultValidationTests(BatchTestCase):
