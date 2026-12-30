@@ -41,6 +41,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Barrier
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
@@ -719,6 +720,43 @@ class RunLegDiagnostics(unittest.TestCase):
         self.assertEqual(corners[0]["measurements"][1], {"name": "t_reassert_us", "value": None,
                                                           "status": "error"})
 
+    def test_parallel_local_requests_keep_their_own_inputs_and_staged_order(self):
+        self.req["measurements"] = [{"name": "v"}]
+        self.request.write_text(json.dumps(self.req))
+        other = self.request.parent.parent / "T27C_V3.30"
+        shutil.copytree(self.request.parent, other)
+        ready = Barrier(2, timeout=5)
+
+        def submit(cmd, backend, name):
+            self.assertEqual(backend, "local")
+            work = Path(cmd[2]).parent
+            self.assertEqual(work.name, name)
+            self.assertEqual((work / "dut.spice").read_text(), "dut")
+            ready.wait()
+            return {"corner_count": 1, "corners": [{
+                "corner_id": "tt/novdd/27C",
+                "measurements": [{"name": "v", "value": float(name.split("_V")[1])}],
+            }]}
+
+        with mock.patch.dict(os.environ, {"PEX_LOCAL_WORKERS": "2", "PEX_REPORT_CACHE": ""}), \
+                mock.patch.object(measure, "submit", side_effect=submit):
+            rows = measure.run_leg(self.tmp / "slug", self.tmp / "work", "dut", "local", "klt")
+        self.assertEqual([r["corner_id"] for r in rows],
+                         ["slug/V2.97/tt/novdd/27C", "slug/V3.30/tt/novdd/27C"])
+        self.assertEqual([r["measurements"][0]["value"] for r in rows], [2.97, 3.30])
+
+    def test_invalid_local_worker_count_stops_before_submission(self):
+        for count in ["0", "bad"]:
+            with self.subTest(count=count), mock.patch.dict(os.environ, {
+                "PEX_LOCAL_WORKERS": count, "PEX_REPORT_CACHE": "",
+            }), mock.patch.object(measure, "submit") as submit:
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as exc:
+                    measure.run_leg(self.tmp / "slug", self.tmp / "work", "dut", "local", "klt")
+                self.assertEqual(exc.exception.code, 2)
+                self.assertIn("PEX_LOCAL_WORKERS", stderr.getvalue())
+                submit.assert_not_called()
+
     def test_a_batch_submit_waits_for_fleet_capacity(self):
         self.req["measurements"] = [{"name": "v"}]
         self.request.write_text(json.dumps(self.req))
@@ -788,9 +826,10 @@ class ReportCache(unittest.TestCase):
 
         return mock.Mock(side_effect=run)
 
-    def leg(self, klt: mock.Mock, work: str = "work", dut: str = "dut") -> list[dict]:
+    def leg(self, klt: mock.Mock, work: str = "work", dut: str = "dut",
+            backend: str = "batch") -> list[dict]:
         with mock.patch.object(measure.subprocess, "run", klt):
-            return measure.run_leg(self.tmp / "slug", self.tmp / work, dut, "batch", "klt")
+            return measure.run_leg(self.tmp / "slug", self.tmp / work, dut, backend, "klt")
 
     @staticmethod
     def submits(klt: mock.Mock) -> int:
@@ -805,6 +844,146 @@ class ReportCache(unittest.TestCase):
         self.assertEqual(corners[0]["measurements"][0]["value"], 1.0)
         self.assertEqual(self.submits(klt), 0)
         self.assertTrue((self.tmp / "again" / "T27C_V2.97" / "report.json").exists())
+
+    def local_doc(self, engine, dut="dut", value=1.0):
+        def digest(data):
+            return hashlib.sha256(data).hexdigest()
+
+        doc = fleet_doc()
+        doc["provenance"] = {"klt_version": "0.10.0"}
+        doc["environment"] = {
+            "backend": {"resolved": "local"}, "engine": "ngspice",
+            "engine_build": {"binary_sha256": engine},
+            "models_lib_sha256": digest(self.model.read_bytes()),
+            # klt 0.10.0's shape for inputs staged outside the checkout
+            "netlist_closure": [
+                {"path": None, "scope": "external",
+                 "sha256": digest(self.request.with_name("body.spice").read_bytes())},
+                {"path": None, "scope": "external", "sha256": digest(dut.encode())},
+            ],
+        }
+        doc["corners"][0]["measurements"][0]["value"] = value
+        return doc
+
+    def test_local_cache_binds_engine_models_and_netlist(self):
+        def leg(klt, engine="one", dut="dut"):
+            with mock.patch.object(measure, "local_engine_digest", return_value=engine):
+                return self.leg(klt, dut=dut, backend="local")
+
+        doc = self.local_doc("one")
+        original = leg(self.klt(doc))
+        self.assertEqual(leg(self.klt()), original)
+        kept, = self.cache.glob("*.json")
+        kept.write_text(json.dumps(self.local_doc("one", "different")))
+        klt = self.klt(doc)
+        leg(klt)
+        self.assertEqual(self.submits(klt), 1)
+        klt = self.klt(self.local_doc("two"))
+        leg(klt, engine="two")
+        self.assertEqual(self.submits(klt), 1)
+        klt = self.klt(self.local_doc("one", "changed"))
+        leg(klt, dut="changed")
+        self.assertEqual(self.submits(klt), 1)
+        self.model.write_text(".param vt=0.8\n")
+        klt = self.klt(self.local_doc("one"))
+        leg(klt)
+        self.assertEqual(self.submits(klt), 1)
+
+        # An unverifiable closure keeps the fresh rows and caches nothing.
+        good = self.local_doc("one")["environment"]["netlist_closure"]
+        for label, closure in (
+            ("reordered", good[::-1]),
+            ("missing include", good[:1]),
+            ("extra file", good + good[1:]),
+            ("unhashed", [good[0], {"target": "$X", "sha256": None}]),
+            ("not a list of entries", ["body.spice", "dut.spice"]),
+            ("absent", None),
+        ):
+            with self.subTest(label=label):
+                for entry in self.cache.glob("*.json"):
+                    entry.unlink()
+                bad = self.local_doc("one")
+                bad["environment"]["netlist_closure"] = closure
+                self.assertEqual(leg(self.klt(bad)), original)
+                self.assertEqual(list(self.cache.glob("*.json")), [])
+
+    def test_warm_and_fresh_local_results_use_the_same_pdk(self):
+        # The entry points match byte for byte. Only an included file differs.
+        self.model.write_text('.include "level.spice"\n')
+        self.model.with_name("level.spice").write_text(".param level=1\n")
+        other_root = self.tmp / "other"
+        other_model = other_root / self.model.relative_to(self.tmp)
+        other_model.parent.mkdir(parents=True)
+        shutil.copyfile(self.model, other_model)
+        other_model.with_name("level.spice").write_text(".param level=2\n")
+
+        def simulate(cmd, backend, name):
+            models = json.loads(Path(cmd[2]).read_text())["models"]
+            root = Path(models.get("pdk_root") or os.environ["PDK_ROOT"])
+            lib = root / models["pdk"] / models["lib"]
+            level = lib.with_name("level.spice").read_text().removeprefix(".param level=")
+            return self.local_doc("engine", value=float(level))
+
+        def run():
+            return measure.run_leg(self.tmp / "slug", self.tmp / "work", "dut", "local", "klt")
+
+        with mock.patch.dict(os.environ, {"PDK_ROOT": str(self.tmp)}), \
+                mock.patch.object(measure, "client_version", return_value="0.10.0"), \
+                mock.patch.object(measure, "local_engine_digest", return_value="engine"), \
+                mock.patch.object(measure, "submit", side_effect=simulate) as submit:
+            first = run()
+            self.assertEqual(first[0]["measurements"][0]["value"], 1)
+            os.environ["PDK_ROOT"] = str(other_root)
+            warm = run()
+            self.assertEqual(submit.call_count, 1)
+            with mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": ""}):
+                fresh = run()
+            self.assertEqual(warm, fresh)
+            self.assertEqual(fresh, first)
+
+            os.environ["GF180_PDK_PATH"] = str(other_root / self.req["models"]["pdk"])
+            self.assertEqual(run()[0]["measurements"][0]["value"], 2)
+            self.assertEqual(submit.call_count, 3)
+
+            # An explicit request pin takes precedence over both selectors.
+            self.req["models"]["pdk_root"] = str(self.tmp)
+            self.request.write_text(json.dumps(self.req))
+            self.assertEqual(run()[0]["measurements"][0]["value"], 1)
+
+    def test_warm_local_cache_respects_ngspice_overrides(self):
+        def binary(path, data):
+            path.write_bytes(data)
+            path.chmod(0o755)
+            return hashlib.sha256(data).hexdigest()
+
+        default = binary(self.tmp / "ngspice", b"PATH binary")
+        override_path = self.tmp / "alternate-ngspice"
+        override = binary(override_path, b"environment binary")
+        requested = binary(self.request.with_name("request-ngspice"), b"request binary")
+        launcher_path = self.tmp / "ngspice-launcher"
+        launcher = binary(launcher_path, b"#!/bin/sh\nexec ngspice \"$@\"\n")
+
+        def measure_then_retry(engine, value):
+            klt = self.klt(self.local_doc(engine, value=value))
+            rows = self.leg(klt, backend="local")
+            self.assertEqual(self.submits(klt), 1)
+            self.assertEqual(rows[0]["measurements"][0]["value"], value)
+            self.assertEqual(self.leg(self.klt(), backend="local"), rows)
+
+        with mock.patch.dict(os.environ, {"PATH": str(self.tmp), "KLT_NGSPICE_BINARY": ""}):
+            measure_then_retry(default, 1.0)
+            with mock.patch.dict(os.environ, {"KLT_NGSPICE_BINARY": str(override_path)}):
+                measure_then_retry(override, 2.0)
+                with mock.patch.dict(os.environ, {"KLT_NGSPICE_BINARY": str(launcher_path)}):
+                    for value in (3.0, 4.0):
+                        klt = self.klt(self.local_doc(launcher, value=value))
+                        rows = self.leg(klt, backend="local")
+                        self.assertEqual(self.submits(klt), 1)
+                        self.assertEqual(rows[0]["measurements"][0]["value"], value)
+                self.assertEqual(len(list(self.cache.glob("*.json"))), 2)
+                self.req["options"] = {"ngspice_binary": "./request-ngspice"}
+                self.request.write_text(json.dumps(self.req))
+                measure_then_retry(requested, 5.0)
 
     def split_report(self) -> dict:
         """The klt 0.10.0 sharded shape after finalize_batch_remote.

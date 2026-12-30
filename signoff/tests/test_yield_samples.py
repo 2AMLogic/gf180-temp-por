@@ -138,6 +138,29 @@ class SampleSetTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, error):
                         ys.check_sample_set("por-threshold-mc")
 
+    def test_changed_line_endings_are_refused(self):
+        """Only the bytes differ, so the parsed document still matches."""
+        for attr, load, experiment in [
+            ("sample_path", ys.load_sample_set, "por-threshold-mc"),
+            ("control_path", ys.load_control_set, "por-threshold-mc"),
+        ]:
+            committed = getattr(ys, attr)(experiment).read_bytes()
+            for ending in (b"\r\n", b"\r"):
+                with self.subTest(attr=attr, ending=ending), tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / "por-threshold-mc.samples.json"
+                    path.write_bytes(committed.replace(b"\n", ending))
+                    with mock.patch.object(ys, attr, return_value=path):
+                        with self.assertRaisesRegex(ValueError, "not the document"):
+                            load(experiment)
+
+    def test_changed_line_endings_make_a_rederived_set_stale(self):
+        committed = ys.sample_path("temp-accuracy-mc").read_bytes()
+        with tempfile.TemporaryDirectory(dir=ys.SIM_DIR) as tmp:
+            path = Path(tmp) / "temp-accuracy-mc.samples.json"
+            path.write_bytes(committed.replace(b"\n", b"\r\n"))
+            with mock.patch.object(ys, "sample_path", return_value=path):
+                self.assertEqual(ys.check_sample_set("temp-accuracy-mc"), 1)
+
     def test_a_cited_manifest_is_required_even_beside_local_logs(self):
         """A partial restore -- the record without its manifest, other logs
         under its corner directory -- is refused by both modes, never re-read

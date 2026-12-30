@@ -1435,9 +1435,12 @@ golden netlist has.
 
 All four sub-circuits instanced into one cell, with the two guard rings, the
 `VDD`/`VSS` rails and the ratified 5-pad pinout (`VDD`, `VSS`, `PTAT`, `CTAT`,
-`RESETn`). **No sub-circuit is modified to fit**: each of the four functions
-this cell calls still produces its own committed GDS byte-for-byte, so
-`temp_por_top` inherits their recorded results rather than re-opening them.
+`RESETn`). The assembly retains the resistor masks measured by the
+[committed PEX grid](reports/temp_por_top/pex-receipts.md) on GDS `7e5ca12d…`.
+The standalone `bias_core` and `por_comparator` layouts include the #849 HRES
+redraw. Their extracted device values match the assembly revisions, but their
+parasitics differ. Use the assembly's own reports for block-level results.
+The [integration step](../docs/ROADMAP.md#now) requires a new PEX grid.
 
 **Routing.** This is the first cell in the repo to route above Metal1, and it
 is why the "single metal level" limit below now reads differently: the

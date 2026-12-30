@@ -30,6 +30,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 LAYOUT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LAYOUT_DIR))
@@ -259,6 +260,13 @@ class RSegmentMarksTest(MarkChecks, unittest.TestCase):
 
     def test_pres6_sab_beyond_the_body_in_width(self):
         self.each(lambda leg, body: self.assert_sab_width(leg["poly"], leg["sab"], body))
+
+    def test_pres6_geometry_uses_its_own_sab_overhang(self):
+        baseline = self.draw(2.0, 3.2)
+        # This is a legal increase for the high-sheet resistors under HRES.9
+        # and SB.2. The plain bank is sized independently under PRES.6.
+        with patch.object(bc, "SAB_OVERHANG_UM", 0.285):
+            self.assertEqual(self.draw(2.0, 3.2)["sab"], baseline["sab"])
 
     def test_pres7_sab_clear_of_the_head_contacts(self):
         self.each(lambda leg, body: self.assert_sab_clears_contacts(leg["sab"], leg["contacts"], body))

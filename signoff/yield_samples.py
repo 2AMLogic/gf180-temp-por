@@ -67,7 +67,7 @@ import statistics
 import subprocess
 import sys
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -415,15 +415,27 @@ def _check_provenance(committed: dict, expected: dict, what: str) -> None:
         raise ValueError(f"{what}: provenance fields differ from the recorded campaign")
 
 
-def _check_document(text: str, run: CampaignRun, measurements: list[dict], what: str) -> None:
-    """Hold a committed set to the exact text the builder writes for it.
+def _check_document(
+    what: str, text: str, doc: dict, run: CampaignRun, experiment: str,
+    build_measurements: Callable[[dict[str, list[float]]], list[dict]],
+) -> dict:
+    """Verify a committed set against its recorded campaign, offline.
 
-    Value equality lets through what ``klt yield`` rejects: an extra top-level
-    key (``corners`` makes it read a simulation report) or a float where it
-    requires an integer (``1400.0 == 1400``).
+    ``build_measurements`` rebuilds the expected rows from the committed
+    samples. The set is held to the exact text the builder writes for it,
+    because value equality lets through what ``klt yield`` rejects: an extra
+    top-level key (``corners`` makes it read a simulation report) or a float
+    where it requires an integer (``1400.0 == 1400``).
     """
+    _check_provenance(doc["provenance"], run.provenance, what)
+    values = {m["name"]: m["samples"] for m in doc["measurements"]}
+    measurements = build_measurements(values)
+    if doc["measurements"] != measurements:
+        raise ValueError(f"{what}: measurement rows or draw counts differ from the recorded campaign")
+    _check_pairing(run, experiment, values)
     if text != render({"provenance": run.provenance, "measurements": measurements}):
         raise ValueError(f"{what}: not the document the builder writes for the recorded campaign")
+    return doc
 
 
 # ---------------------------------------------------------------------------
@@ -526,17 +538,13 @@ def build_control_set(experiment: str, *, corners_dir: Path | None = None,
 def load_control_set(experiment: str, *, repo_root: Path = REPO_ROOT) -> dict:
     """Verify the committed control against the append-only record, offline."""
     path = control_path(experiment, repo_root)
-    text = path.read_text()
+    text = _read_exact(path)
     doc = json.loads(text)
     run = _read_control_run(experiment, repo_root)
-    _check_provenance(doc["provenance"], run.provenance, path.name)
-    values = {m["name"]: m["samples"] for m in doc["measurements"]}
-    measurements = _campaign_measurements(run, values, experiment)
-    if doc["measurements"] != measurements:
-        raise ValueError(f"{path.name}: measurement rows or draw counts differ from the recorded campaign")
-    _check_pairing(run, experiment, values)
-    _check_document(text, run, measurements, path.name)
-    return doc
+    return _check_document(
+        path.name, text, doc, run, experiment,
+        lambda values: _campaign_measurements(run, values, experiment),
+    )
 
 
 def _negative_control(control: dict, measurement: dict, experiment: str) -> dict:
@@ -588,24 +596,26 @@ def load_sample_set(experiment: str, *, repo_root: Path = REPO_ROOT) -> dict:
     lists, and the provenance must be what the record states.
     """
     path = sample_path(experiment, repo_root)
-    text = path.read_text()
+    text = _read_exact(path)
     doc = json.loads(text)
     run = _read_campaign(experiment, CAMPAIGNS[experiment]["record_id"], repo_root)
     if not run.stored:
         raise ValueError(f"{path.name}: {experiment}'s record keeps its logs in git; re-derive the set from them")
-    _check_provenance(doc["provenance"], run.provenance, path.name)
-    values = {m["name"]: m["samples"] for m in doc["measurements"]}
-    control_set = load_control_set(experiment, repo_root=repo_root)
-    measurements = _nominal_measurements(run, values, control_set, experiment)
-    if doc["measurements"] != measurements:
-        raise ValueError(f"{path.name}: measurement rows or draw counts differ from the recorded campaign")
-    _check_pairing(run, experiment, values)
-    _check_document(text, run, measurements, path.name)
-    return doc
+    return _check_document(
+        path.name, text, doc, run, experiment,
+        lambda values: _nominal_measurements(
+            run, values, load_control_set(experiment, repo_root=repo_root), experiment),
+    )
 
 
 def render(doc: dict) -> str:
     return json.dumps(doc, indent=1) + "\n"
+
+
+def _read_exact(path: Path) -> str:
+    """The file's text with its line endings as stored: ``read_text`` turns
+    CRLF into LF, which would hide that from an exact-text comparison."""
+    return path.read_bytes().decode("utf-8")
 
 
 def _write_or_check(path: Path, text: str, check: bool, what: str) -> int:
@@ -615,7 +625,7 @@ def _write_or_check(path: Path, text: str, check: bool, what: str) -> int:
         path.write_text(text)
         print(f"wrote {rel}")
         return 0
-    if not path.is_file() or path.read_text() != text:
+    if not path.is_file() or _read_exact(path) != text:
         print(f"FAIL {rel} is stale; re-run {what}")
         return 1
     print(f"ok   {rel}")
