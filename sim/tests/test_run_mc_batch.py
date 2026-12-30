@@ -226,6 +226,52 @@ class McDeckGroupingTests(McBatchFixture):
         self.assertEqual(self.calls(), [])
         self.assertFalse((self.root / "stage").exists())
 
+    def test_design_include_aliases_are_refused_before_staging(self):
+        manifest_path = self.tb.directory / testbench.MANIFEST_NAME
+        manifest = json.loads(manifest_path.read_text())
+        symlink = manifest_path.with_name("symlink.spice")
+        hardlink = manifest_path.with_name("hardlink.spice")
+        symlink.symlink_to(self.pdk.design_include)
+        hardlink.hardlink_to(self.pdk.design_include)
+        for alias in (symlink, hardlink):
+            with self.subTest(alias=alias.name):
+                manifest["netlist"] = alias.name
+                manifest_path.write_text(json.dumps(manifest))
+                self.tb = testbench.load(manifest_path)
+                with self.assertRaisesRegex(klt_batch.BatchIncompatible, "design include"):
+                    self.grid()
+                self.assertEqual(self.calls(), [])
+                self.assertFalse((self.root / "stage").exists())
+
+    def test_multiline_manifest_values_are_refused_before_staging(self):
+        manifest_path = self.tb.directory / testbench.MANIFEST_NAME
+        manifest = json.loads(manifest_path.read_text())
+        include = f'.include "{self.tb.netlist}"'
+        fragment = manifest_path.with_name("multiline\nfragment.spice")
+        fragment.write_bytes(self.tb.netlist.read_bytes())
+        first, *remaining = manifest["mc"]["binding_points"]
+        cases = {
+            "options": [f"reltol=1e-5\n{include}"],
+            "params": {"ibias": f"5u\r{include}"},
+            "analyses": [f"op\n{include}"],
+            "measure": {"vout": f"v(out)\n{include}"},
+            "name": f"mc-exp\n{include}",
+            "netlist": fragment.name,
+            "mc": {**manifest["mc"], "binding_points": [
+                {**first, "label": "a\nsecond line"}, *remaining,
+            ]},
+        }
+        for field, value in cases.items():
+            with self.subTest(field=field):
+                manifest_path.write_text(json.dumps({**manifest, field: value}))
+                self.tb = testbench.load(manifest_path)
+                bps = montecarlo.load_binding_points(self.tb)
+                self.points = montecarlo.build_mc_grid(bps, 3, 7, enforce_min=False)
+                with self.assertRaisesRegex(klt_batch.BatchIncompatible, rf"{field}.*one line"):
+                    self.grid()
+                self.assertEqual(self.calls(), [])
+                self.assertFalse((self.root / "stage").exists())
+
 
 class McDeckResultTests(McBatchFixture):
     def test_samples_come_back_in_points_order_with_logs_and_measurements(self):

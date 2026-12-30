@@ -58,6 +58,7 @@ import re
 import statistics
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
@@ -405,25 +406,60 @@ def compose_mc_deck(tb: Testbench, pdk: Pdk, point: McPoint) -> str:
     )
 
 
-def compose_mc_deck_for_fleet(tb: Testbench, pdk: Pdk, point: McPoint) -> str:
-    """Render one sample against the worker's PDK and the fragment staged beside the deck."""
-    if tb.netlist == pdk.design_include:
+def _require_fleet_mc_line(field: str, value: object) -> None:
+    text = str(value)
+    if "\n" in text or "\r" in text:
+        raise klt_batch.BatchIncompatible(f"{field} must fit on one line for fleet Monte Carlo")
+
+
+def _fleet_mc_paths(tb: Testbench, pdk: Pdk) -> dict[str, str]:
+    """Validate inputs shared by the grid and return the worker's deck paths."""
+    design = pdk.design_include
+    try:
+        aliases_design = tb.netlist.samefile(design)
+    except FileNotFoundError:
+        # The fleet's design include may only be installed on the worker.
+        aliases_design = tb.netlist == design
+    except OSError as exc:
+        raise klt_batch.BatchIncompatible(f"cannot compare {tb.netlist} with {design}: {exc}") from exc
+    if aliases_design:
         raise klt_batch.BatchIncompatible(f"testbench is also the PDK design include: {tb.netlist}")
+
+    # Each interpolated manifest value belongs to one deck line. A line break
+    # could add a dependency card whose target the harness does not stage.
+    _require_fleet_mc_line("name", tb.name)
+    _require_fleet_mc_line("netlist basename", tb.netlist.name)
+    for index, option in enumerate(tb.options):
+        _require_fleet_mc_line(f"options[{index}]", option)
+    for key, value in tb.params.items():
+        _require_fleet_mc_line(f"params[{key!r}]", f"{key}={value}")
+    for index, analysis in enumerate(tb.analyses):
+        _require_fleet_mc_line(f"analyses[{index}]", analysis)
+    for name, expr in tb.measure.items():
+        _require_fleet_mc_line(f"measure[{name!r}]", f"{name} = {expr}")
+
+    root = f"$PDK_ROOT/{pdk.variant}"
+    return {
+        "design_include": f"{root}/{design.relative_to(pdk.path).as_posix()}",
+        "model_lib": f"{root}/{pdk.model_lib.relative_to(pdk.path).as_posix()}",
+        "netlist": tb.netlist.name,
+    }
+
+
+def _validate_fleet_mc_point(point: McPoint) -> None:
+    _require_fleet_mc_line("mc.binding_points label", point.label)
     sections = point.corner.sections
     if len(set(sections)) != len(sections):
         raise klt_batch.BatchIncompatible(
             f"duplicate model section in {point.corner.name}: {sections}"
         )
 
-    root = f"$PDK_ROOT/{pdk.variant}"
-    design = pdk.design_include.relative_to(pdk.path).as_posix()
-    lib = pdk.model_lib.relative_to(pdk.path).as_posix()
-    return _render_mc_deck(
-        tb, pdk, point,
-        design_include=f"{root}/{design}",
-        model_lib=f"{root}/{lib}",
-        netlist=tb.netlist.name,
-    )
+
+def compose_mc_deck_for_fleet(tb: Testbench, pdk: Pdk, point: McPoint) -> str:
+    """Render one sample against the worker's PDK and the fragment staged beside the deck."""
+    paths = _fleet_mc_paths(tb, pdk)
+    _validate_fleet_mc_point(point)
+    return _render_mc_deck(tb, pdk, point, **paths)
 
 
 def run_mc_grid(
@@ -455,8 +491,14 @@ def run_mc_grid(
         # how the deck names its files (#767). The streams klt returns are
         # joined into <log_dir>/<corner_id>.log; a sample klt did not
         # return as a clean engine exit is an error, never an ok.
+        compose = compose_mc_deck_for_fleet
+        if points:
+            paths = _fleet_mc_paths(tb, pdk)
+            for point in points:
+                _validate_fleet_mc_point(point)
+            compose = partial(_render_mc_deck, **paths)
         return run_batch_decks(
-            tb, pdk, points, workdir, batch, compose_mc_deck_for_fleet,
+            tb, pdk, points, workdir, batch, compose,
             group_by=lambda point: point.label, includes=(tb.netlist,),
             jobs=jobs, timeout_s=timeout_s, on_result=on_result, log_dir=log_dir,
         )
