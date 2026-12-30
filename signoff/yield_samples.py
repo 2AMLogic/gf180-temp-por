@@ -482,7 +482,7 @@ def build_control_set(experiment: str, *, corners_dir: Path | None = None,
 def load_control_set(experiment: str, *, repo_root: Path = REPO_ROOT) -> dict:
     """Verify the committed control against the append-only record, offline."""
     path = control_path(experiment, repo_root)
-    text = path.read_text()
+    text = _read_exact(path)
     doc = json.loads(text)
     run = _read_control_run(experiment, repo_root)
     return _check_document(
@@ -540,7 +540,7 @@ def load_sample_set(experiment: str, *, repo_root: Path = REPO_ROOT) -> dict:
     lists, and the provenance must be what the record states.
     """
     path = sample_path(experiment, repo_root)
-    text = path.read_text()
+    text = _read_exact(path)
     doc = json.loads(text)
     run = _read_campaign(experiment, CAMPAIGNS[experiment]["record_id"], repo_root)
     if not run.stored:
@@ -556,6 +556,12 @@ def render(doc: dict) -> str:
     return json.dumps(doc, indent=1) + "\n"
 
 
+def _read_exact(path: Path) -> str:
+    """The file's text with its line endings as stored: ``read_text`` turns
+    CRLF into LF, which would hide that from an exact-text comparison."""
+    return path.read_bytes().decode("utf-8")
+
+
 def _write_or_check(path: Path, text: str, check: bool, what: str) -> int:
     rel = path.relative_to(REPO_ROOT)
     if not check:
@@ -563,7 +569,7 @@ def _write_or_check(path: Path, text: str, check: bool, what: str) -> int:
         path.write_text(text)
         print(f"wrote {rel}")
         return 0
-    if not path.is_file() or path.read_text() != text:
+    if not path.is_file() or _read_exact(path) != text:
         print(f"FAIL {rel} is stale; re-run {what}")
         return 1
     print(f"ok   {rel}")
