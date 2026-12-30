@@ -32,6 +32,8 @@ scratch), each validated report is keyed on the staged files, the resolved
 PDK model library and its dependencies, the backend and the client version.
 A cache hit rechecks the report. Fleet hits print the original job IDs.
 Local hits also bind the ngspice binary and the staged netlist closure.
+For local runs the driver pins the harness-selected PDK in the working copy
+of the request, including when the cache is disabled.
 
 THE EXTRACTED LEG IS PATCHED -- these are the whole of the edits, and they are
 needed because klt's gf180mcu deck extracts devices that the PDK models do not
@@ -319,10 +321,15 @@ def report_key(work: Path, backend: str, version: str, model_digest: str) -> str
     return h.hexdigest()
 
 
-def request_pdk(req: dict, work: Path) -> Pdk | None:
-    """Resolve the library named by a staged PDK-backed request."""
+def bind_request_pdk(req: dict, work: Path) -> Pdk | None:
+    """Resolve the staged PDK and pin that install for local execution."""
+    backend = req.get("backend")
     models = req.get("models")
-    if req.get("backend") not in ("local", "batch") or not models:
+    if backend not in ("local", "batch") or not models:
+        return None
+    if backend == "local" and models.keys() != {"pdk", "lib"}:
+        # A custom model declaration (e.g. an explicit pdk_root) belongs to
+        # klt. Only bind and cache the model selection emitted by build_requests.
         return None
     try:
         pdk = find_pdk(models["pdk"])
@@ -330,6 +337,10 @@ def request_pdk(req: dict, work: Path) -> Pdk | None:
         die(str(exc))
     if pdk.variant != models["pdk"] or pdk.path / models["lib"] != pdk.model_lib:
         die(f"{work.name}: staged models {models} differ from {pdk.model_lib}")
+    if backend == "local":
+        # klt does not consult GF180_PDK_PATH. Embed the selected root in the
+        # request passed to klt and hashed for lookup, even on a cache hit.
+        models["pdk_root"] = str(pdk.path.parent.resolve())
     return pdk
 
 
@@ -501,6 +512,7 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
         req = json.loads((w / "request.json").read_text())
         if backend:
             req["backend"] = backend
+        pdk = bind_request_pdk(req, w)
         (w / "request.json").write_text(json.dumps(req, indent=2) + "\n")
         cmd = [klt, "sim", str(w / "request.json"), "-o", str(w / "klt"), "--format", "json"]
         request_backend = req.get("backend")
@@ -510,7 +522,6 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
             # let the client wait out a fleet capacity refusal (#467); the
             # bounded retry below still covers a wait that expires refused
             cmd += ["--wait-for-capacity", "600"]
-        pdk = request_pdk(req, w) if request_backend == "batch" or cache is not None else None
         cfg = None
         if pdk and request_backend == "batch":
             cfg = klt_batch.BatchConfig(pdk=pdk, stage_root=w)
@@ -525,7 +536,10 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
                         return version_matches(doc, version)
                     return local_report_matches(doc, w, version, engine, pdk.model_lib)
 
-                key = report_key(w, request_backend, version, digest if cfg else f"{digest}|{engine}")
+                # Older local entries could bind another install's dependencies,
+                # even if their staged request already contained a root.
+                model_key = digest if cfg else f"pinned-pdk:{digest}|{engine}"
+                key = report_key(w, request_backend, version, model_key)
                 cache_path = cache / f"{key}.json"
                 hit = cached_result(cache_path, slug_dir.name, w.name, req, cfg, matches)
         if hit is not None:

@@ -907,6 +907,49 @@ class ReportCache(unittest.TestCase):
                 self.assertEqual(leg(self.klt(bad)), original)
                 self.assertEqual(list(self.cache.glob("*.json")), [])
 
+    def test_warm_and_fresh_local_results_use_the_same_pdk(self):
+        # The entry points match byte for byte. Only an included file differs.
+        self.model.write_text('.include "level.spice"\n')
+        self.model.with_name("level.spice").write_text(".param level=1\n")
+        other_root = self.tmp / "other"
+        other_model = other_root / self.model.relative_to(self.tmp)
+        other_model.parent.mkdir(parents=True)
+        shutil.copyfile(self.model, other_model)
+        other_model.with_name("level.spice").write_text(".param level=2\n")
+
+        def simulate(cmd, backend, name):
+            models = json.loads(Path(cmd[2]).read_text())["models"]
+            root = Path(models.get("pdk_root") or os.environ["PDK_ROOT"])
+            lib = root / models["pdk"] / models["lib"]
+            level = lib.with_name("level.spice").read_text().removeprefix(".param level=")
+            return self.local_doc("engine", value=float(level))
+
+        def run():
+            return measure.run_leg(self.tmp / "slug", self.tmp / "work", "dut", "local", "klt")
+
+        with mock.patch.dict(os.environ, {"PDK_ROOT": str(self.tmp)}), \
+                mock.patch.object(measure, "client_version", return_value="0.10.0"), \
+                mock.patch.object(measure, "local_engine_digest", return_value="engine"), \
+                mock.patch.object(measure, "submit", side_effect=simulate) as submit:
+            first = run()
+            self.assertEqual(first[0]["measurements"][0]["value"], 1)
+            os.environ["PDK_ROOT"] = str(other_root)
+            warm = run()
+            self.assertEqual(submit.call_count, 1)
+            with mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": ""}):
+                fresh = run()
+            self.assertEqual(warm, fresh)
+            self.assertEqual(fresh, first)
+
+            os.environ["GF180_PDK_PATH"] = str(other_root / self.req["models"]["pdk"])
+            self.assertEqual(run()[0]["measurements"][0]["value"], 2)
+            self.assertEqual(submit.call_count, 3)
+
+            # An explicit request pin takes precedence over both selectors.
+            self.req["models"]["pdk_root"] = str(self.tmp)
+            self.request.write_text(json.dumps(self.req))
+            self.assertEqual(run()[0]["measurements"][0]["value"], 1)
+
     def test_warm_local_cache_respects_ngspice_overrides(self):
         def binary(path, data):
             path.write_bytes(data)

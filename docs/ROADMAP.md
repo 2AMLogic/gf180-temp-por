@@ -62,13 +62,16 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 
 ## Now
 
-1. **Integrate the #849 resistor geometry into `temp_por_top` with a full PEX grid.**
+1. **Integrate the standalone resistor geometry into `temp_por_top` ([#849](https://github.com/2AMLogic/gf180-temp-por/issues/849)).**
    The standalone `bias_core` and `por_comparator` cells carry the redraw.
    The assembly uses the #851 geometry measured in [PR #893](../layout/reports/temp_por_top/pex-receipts.md)
    for #869 (`7e5ca12d…`). Remove both `hres=False` overrides in
    `layout/build_cells.py` when staging the combined layout. Include #862
-   if it lands first (#861). Regenerate the assembly evidence, net attribution
-   and all 78 PEX requests together before updating the signoff pins.
+   if it lands first (#861). On the assembled GDS, verify 0.2 µm Pplus enclosure
+   at all 14 contacts and the 0.1 µm head overlap at all seven resistors.
+   Regenerate native DRC (zero HRES.1–10 and HRES.12a markers), curated DRC,
+   LVS, net attribution and the full 78-request PEX grid before updating the
+   signoff pins.
 2. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
    full-grid PVT records for the revised (two-pole filter) schematic:
    designer check, startup, loop stability and top-level reset release.
