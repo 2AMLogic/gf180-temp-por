@@ -121,6 +121,13 @@ class CompareTest(unittest.TestCase):
         self.assertTrue(compare.passes(2.999, check))
         self.assertEqual(compare.limit(check), "< 3")
 
+    def test_unmeasured_corner_is_refused_even_with_a_new_fleet_error(self):
+        self.write("old", record({}))
+        self.write("new", record({}).replace(f"`{B}` | 90 | PASS",
+                                             f"`{B}` | n/a | ERROR — runner lost"))
+        with self.assertRaisesRegex(SystemExit, B):
+            self.run_main()
+
     def test_newer_postlayout_record_is_not_the_baseline(self):
         self.write("old", record({A: "90"}))
         self.write("old", record({A: "50"}, provenance="extracted"), "20270101-000000-bbbbbbb.md")

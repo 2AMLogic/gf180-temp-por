@@ -1202,6 +1202,14 @@ def deck_spiceinit_text() -> str:
 # --------------------------------------------------------------------------
 
 
+def launch_timeout_seconds(value: str | float) -> float:
+    """Parse the optional klt per-launch budget, in seconds."""
+    seconds = _finite(float(value) if isinstance(value, str) else value)
+    if seconds is None or not 0 < seconds <= 86400:
+        raise ValueError("batch.launch_timeout_s must be a positive number up to 86400 seconds")
+    return seconds
+
+
 @dataclass
 class BatchConfig:
     pdk: Pdk
@@ -1230,6 +1238,8 @@ class BatchConfig:
     #: the poll timeout.
     wait_for_capacity_s: int = 600
     capacity_retries: int = 3
+    #: Bounds one fleet launch call on clients that support batch.launch_timeout_s.
+    launch_timeout_s: float | None = None
     #: Set once a run-wide fatal condition (runner/client ``klt`` mismatch, a
     #: runner PDK that is not the local one) is seen; every later request in
     #: the same run is then refused without being submitted, so a grid does
@@ -1243,6 +1253,21 @@ class BatchConfig:
     #: Memo for :meth:`local_model_lib_sha256`; ``""`` means "tried, could
     #: not read it" (distinct from "not computed yet").
     _model_lib_sha256: str | None = field(default=None, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.launch_timeout_s is not None:
+            self.launch_timeout_s = launch_timeout_seconds(self.launch_timeout_s)
+
+    def apply_request_timeouts(self, request: dict) -> None:
+        if self.poll_timeout_s is not None:
+            request.setdefault("batch", {})["poll_timeout_s"] = self.poll_timeout_s
+        if self.launch_timeout_s is not None:
+            request.setdefault("batch", {})["launch_timeout_s"] = self.launch_timeout_s
+
+    def client_timeout(self, poll: float, waves: int = 1) -> float:
+        """Allow time for admission and launch before each polling window."""
+        per_wave = self.wait_for_capacity_s + (self.launch_timeout_s or 0) + poll
+        return per_wave * waves + self.client_slack_s
 
     def local_model_lib_sha256(self) -> str | None:
         """SHA-256 of ``pdk.model_lib``, hashed once per run, or ``None`` if
@@ -1274,6 +1299,9 @@ class UnitOutcome:
     #: nothing was staged for this unit at all (a halted run).
     request_path: Path | None = None
     report_path: Path | None = None
+    #: The engine finished and the only error was a missing measurement.
+    #: Its finite readings can still be cited from the retained fleet report.
+    missing_measurements_only: bool = False
 
     @property
     def ok(self) -> bool:
@@ -1430,8 +1458,7 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
         }
     if exclude:
         request["exclude"] = exclude
-    if cfg.poll_timeout_s is not None:
-        request["batch"] = {"poll_timeout_s": cfg.poll_timeout_s}
+    cfg.apply_request_timeouts(request)
     return request
 
 
@@ -1619,7 +1646,7 @@ def submit_envelope(staged: StagedRequest, cfg: BatchConfig, workdir: Path) -> d
     Raises :class:`BatchError` otherwise; there is no local fallback."""
     poll = cfg.poll_timeout_s or _corner_bound(staged)
     report = invoke_klt(staged.path, workdir, cfg,
-                        poll + cfg.wait_for_capacity_s + cfg.client_slack_s,
+                        cfg.client_timeout(poll),
                         extra_args=("--portable-paths",))
     check_envelope(report, staged, cfg)
     body = staged.path.with_name(staged.request["netlist"])
@@ -1827,8 +1854,7 @@ def _build_deck_request(units: list[DeckUnit], cfg: BatchConfig) -> dict:
         ],
         "options": {"timeout_s": first.timeout_s},
     }
-    if cfg.poll_timeout_s is not None:
-        request["batch"] = {"poll_timeout_s": cfg.poll_timeout_s}
+    cfg.apply_request_timeouts(request)
     return request
 
 
@@ -2631,11 +2657,13 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
                     + (f" [{', '.join(codes)}]" if codes else "")
                     + f"); the analysis most likely did not run -- see {log}")
 
-    tolerated = tolerate_absent and status == "error" and absence_only and bool(absent)
-    if status != "pass" and not tolerated:
-        return fail(f"klt corner status {status!r}" + (f" [{', '.join(codes)}]" if codes else "")
-                    + (f": {detail}" if detail else "")
-                    + (f" (measurement(s) without a value: {', '.join(absent)})" if absent else ""))
+    missing_measurements_only = status == "error" and absence_only and bool(absent)
+    if status != "pass" and not (tolerate_absent and missing_measurements_only):
+        outcome = fail(f"klt corner status {status!r}" + (f" [{', '.join(codes)}]" if codes else "")
+                       + (f": {detail}" if detail else "")
+                       + (f" (measurement(s) without a value: {', '.join(absent)})" if absent else ""))
+        outcome.missing_measurements_only = missing_measurements_only and u.trace is None
+        return outcome
     if absent and not tolerate_absent:
         return fail(f"requested measurement(s) missing from the result: {', '.join(absent)}")
 
@@ -2773,10 +2801,8 @@ def _submit(
             # The capacity wait is additive, not part of ``poll`` (#467): klt
             # runs it on its own clock before the poll clock starts, so a
             # submit that waits out a full refusal window and then runs must
-            # not be killed by our own subprocess bound. Mirrors the
-            # ``cfg.wait_for_capacity_s * waves`` term in ``do_set``.
-            report = invoke_klt(staged.path, report_dir, cfg,
-                                poll + cfg.wait_for_capacity_s + cfg.client_slack_s)
+            # not be killed by our own subprocess bound.
+            report = invoke_klt(staged.path, report_dir, cfg, cfg.client_timeout(poll))
             kind.validate(staged, report)
             keep(staged, report)
             kept = staged.report_path
@@ -2808,7 +2834,7 @@ def _submit(
         staged: list[StagedRequest] = [kind.stage(b, True) for b in batches]
         longest = max(kind.bound(s) for s in staged)
         waves = -(-len(staged) // max(1, cfg.max_in_flight))
-        total = (cfg.poll_timeout_s or longest) * waves + cfg.wait_for_capacity_s * waves
+        timeout = cfg.client_timeout(cfg.poll_timeout_s or longest, waves)
         outdir = cfg.stage_root.resolve() / "klt-set"
         try:
             # klt leaves a refused member's old report and streams in place.
@@ -2817,7 +2843,7 @@ def _submit(
                 outdir.mkdir()
             except FileExistsError:
                 outdir = Path(tempfile.mkdtemp(prefix="klt-set-", dir=outdir.parent))
-            env = invoke_klt_set([s.path for s in staged], outdir, cfg, total + cfg.client_slack_s)
+            env = invoke_klt_set([s.path for s in staged], outdir, cfg, timeout)
         except KltMissing:
             raise
         except (BatchError, OSError) as exc:

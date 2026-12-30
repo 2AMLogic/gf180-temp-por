@@ -70,11 +70,12 @@ def read_record(path: Path) -> tuple[str, dict[str, dict[str, float]]]:
                 except ValueError:
                     pass  # "n/a": the measurement did not resolve
             corner = cells[0].strip("`")
-            if cells[-1].startswith(("ERROR — klt sim refused or failed",
-                                     "ERROR — klt sim returned no JSON",
-                                     "ERROR — klt sim returned output that is not a JSON report",
-                                     "ERROR — batch run returned no outcome",
-                                     "ERROR — not expressible as a klt sim request")):
+            status = cells[-1]
+            if (status.startswith("ERROR") and not values) or status.startswith((
+                "ERROR — klt sim refused or failed", "ERROR — klt sim returned no JSON",
+                "ERROR — klt sim returned output that is not a JSON report",
+                "ERROR — batch run returned no outcome", "ERROR — not expressible as a klt sim request",
+            )):
                 raise SystemExit(f"{path}: fleet returned no measurement report for {corner}")
             if corner in points:
                 raise SystemExit(f"{path}: duplicate corner {corner}")

@@ -1640,6 +1640,23 @@ class GridTests(TbFixture):
         self.assertTrue(all(not r.measurements for r in res))
         self.assertNoLocalNgspice()
 
+    def test_missing_crossing_preserves_other_readings_on_an_error_point(self):
+        self.mode("missing_meas")
+        results, _ = self.grid()
+        for result in results:
+            self.assertEqual(result.status, "error")
+            self.assertEqual(len(result.measurements), 1)
+            name, value = next(iter(result.measurements.items()))
+            self.assertIn(name, self.tb.measure)
+            self.assertEqual(value, 0.125)
+
+    def test_engine_failure_cannot_supply_partial_readings(self):
+        self.mode("timeout_corner")
+        results, _ = self.grid()
+        for result in results:
+            self.assertEqual(result.status, "error")
+            self.assertEqual(result.measurements, {})
+
 
 class CliTests(TbFixture):
     def _args(self, *extra):
@@ -1666,6 +1683,22 @@ class CliTests(TbFixture):
             code = cli.run(self._args())
         self.assertNotEqual(code, cli.EXIT_OK)
         self.assertNoLocalNgspice()
+
+    def test_launch_timeout_reaches_submitted_request_with_capacity_wait(self):
+        with mock.patch.object(cliutil, "find_pdk", return_value=self.pdk), \
+                mock.patch.object(cli, "WORK_DIR", self.root / "work"):
+            code = cli.run(self._args("--backend", "batch", "--batch-launch-timeout", "1800"))
+        self.assertEqual(code, cli.EXIT_OK)
+        call, = [c for c in self.calls() if c[0] == "sim"]
+        self.assertEqual(json.loads(Path(call[1]).read_text())["batch"], {"launch_timeout_s": 1800})
+        self.assertEqual(call[call.index("--wait-for-capacity") + 1], "600")
+
+    def test_invalid_launch_timeout_is_rejected_before_submission(self):
+        for value in ("0", "-1", "86401", "inf", "nan"):
+            with self.subTest(value=value), contextlib.redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit):
+                self._args("--backend", "batch", "--batch-launch-timeout", value)
+        self.assertEqual(self.calls(), [])
 
     def test_missing_klt_is_an_environment_error(self):
         (self.bin / "klt").unlink()
@@ -1998,6 +2031,10 @@ class CapacityWaitTests(BatchTestCase):
     def test_non_default_capacity_wait_is_forwarded(self):
         self.assertEqual(
             self.flag(self.submit(wait_for_capacity_s=120), "--wait-for-capacity"), "120")
+
+    def test_client_budget_reserves_the_launch_timeout_for_each_wave(self):
+        cfg = self.cfg(wait_for_capacity_s=600, launch_timeout_s=1800, client_slack_s=7)
+        self.assertEqual(cfg.client_timeout(100, waves=2), (600 + 1800 + 100) * 2 + 7)
 
     def test_zero_capacity_wait_is_forwarded_not_dropped(self):
         # klt documents 0 as "one attempt" -- an explicit opt-out, which only
@@ -2888,6 +2925,12 @@ class EmitRequestCliTests(BatchTestCase):
         self.emit()
         self.assertEqual(list((self.root / "tb").glob("records/*")), [])
         self.assertEqual(list(self.out.rglob("*.md")), [])
+
+    def test_launch_timeout_is_staged_for_each_temperature(self):
+        code, _ = self.emit("--batch-launch-timeout", "1800")
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertEqual([json.loads(p.read_text())["batch"] for p in self.requests()],
+                         [{"launch_timeout_s": 1800}, {"launch_timeout_s": 1800}])
 
     def test_one_request_per_temperature_carrying_the_ratified_limits(self):
         self.emit()

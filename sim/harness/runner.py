@@ -1626,7 +1626,15 @@ def _unit_result(tb: Testbench, point, out: klt_batch.UnitOutcome, *, stepped: b
     """
     deck_name = f"{point.corner_id}.spice"
     if not out.ok:
-        return PointResult(point=point, status="error", seconds=out.seconds,
+        measurements = {}
+        if out.missing_measurements_only and out.report_path is not None:
+            # A missing crossing can coexist with valid readings on the same
+            # transient. Only take named outputs from the verified report.
+            for name in tb.measure:
+                value = out.values.get(f"m_{name}")
+                if value is not None:
+                    measurements[name] = value
+        return PointResult(point=point, status="error", measurements=measurements, seconds=out.seconds,
                            deck=deck_name, message=out.message)
     output = out.text()
     measurements = parse_measurements(output)

@@ -58,9 +58,15 @@ the `por_top` netlist and without the sensor's loads.
 | cold release and `por-iq` | `sim/por-top-release` | `sim/temp-por-top-release` |
 | `IBIAS` split and 1 µs rejection, reported only | `sim/por-top-ibias-sharing` | `sim/por-output-chain-ibias-sharing` |
 
-Run each bench through `python3 sim/run_corners.py <bench> --backend batch`
-on a worker with the batch submit profile and artifact broker. For the
-five-pin ramp, pass `por-ramp-rate/testbench-floor`. It runs the existing
+Run each grid on a worker with the batch submit profile and artifact broker.
+For a klt with configurable launch timeouts, this example allows 1800 seconds
+per launch and submits one request at a time. The capacity wait is 600 seconds.
+
+```sh
+python3 sim/run_corners.py por-top-vth --backend batch -j 1 --batch-launch-timeout 1800
+```
+
+For the five-pin ramp, pass `por-ramp-rate/testbench-floor`. It runs the existing
 five-pin ramp deck with the same measurements as the three-pin bench.
 Both sample the absolute floor from startup and the ratio above 1 mV.
 They include every sample below 2.47 V, the minimum allowed release voltage.
