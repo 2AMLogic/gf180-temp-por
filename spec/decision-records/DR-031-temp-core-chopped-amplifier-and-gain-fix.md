@@ -99,10 +99,24 @@ and the 265 mV worst-case cascode margin are unchanged:
   take the **same 4 µm width** so the ratio is made of identically drawn
   squares. Common-centroid interdigitation remains #17's layout job.
 
-Area cost estimate: roughly +0.4k µm² (mirror) and +0.7k µm² (`XR1`), plus
-the matching ladder-width change; the `area` row is re-checked after child 2.
-This is the least certain item in the record because the two gain
-contributors were never separated; child 3's breakdown re-run is the check.
+**Area cost in the revised schematic.** Relative to the unchopped export at
+`356a2e7c`, the three gain-mirror channels add 288 µm² of W × L. The poly
+bodies add 731 µm² at `XR1` and 18,025 µm² across `XR2F` and `XR2T0–5`.
+Child 3's mismatch breakdown will measure the gain improvement from this sizing.
+
+Nominal MiM plate overlap grows from 144 to 33,008 µm² (**+32,864 µm²**).
+The CTAT filter adds a 100 × 100 µm plate (`XCCF`). The two PTAT filter
+plates are 116 × 116 µm (`XCF`) and 95 × 95 µm (`XCF1`). `XNTC` adds
+16 × 16 µm, the three `XRCK` clock capacitors add 5 × 5 µm each, and the
+Miller plate (`XCC`) grows from 12 × 12 to 14 × 14 µm.
+[Unchopped export](../../layout/netlist/pre-dr031/temp_core.spice) ·
+[Revised export](../../design/netlist/temp_core.spice)
+
+The added plate area alone equals 27.1% of the existing 121,310 µm²
+`temp_core` footprint. The assembled pre-DR-031 GDS occupies 0.575086 mm²,
+11.5× the ≤0.05 mm² planning budget. The redraw in #458 will determine
+the revised bounding box after placement, spacing and routing.
+[Measured area and planning budget](../target-spec.md#area)
 
 ### 4. Trim-ladder re-balance
 
