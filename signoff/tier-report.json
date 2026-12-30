@@ -373,7 +373,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:efc2413c5551cbbb6db342ed216503b2779798fda832d5e830fd4e8f1e3b043d",
+        "content_hash": "sha256:35320349223ff4cd369b01571e9d1edbb0415739f8a55e56f0c029c9ed79bbc6",
         "input_verified": null,
         "exit_status": 0,
         "attestation": {

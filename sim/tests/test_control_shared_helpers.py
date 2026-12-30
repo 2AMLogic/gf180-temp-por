@@ -931,14 +931,13 @@ class ReportRegenerationTests(unittest.TestCase):
     def test_net_attribution_report_tables_reproduce_from_the_logs(self):
         rna = _load(self.CONTROL / "run_net_attribution.py", "run_net_attribution")
         committed = rna.results_md().read_text()
-        with unittest.mock.patch.object(rna, "results_md",
-                                        return_value=self.out / "net_attribution_results.md"):
+        replay = self.out / "net_attribution_results.md"
+        replay.write_text(committed)
+        with unittest.mock.patch.object(rna, "results_md", return_value=replay):
             self.assertEqual(rna.main(["--report-only"]), 0)
 
         self.assertEqual(
-            _through_section_6(
-                (self.out / "net_attribution_results.md").read_text()
-            ),
+            _through_section_6(replay.read_text()),
             _through_section_6(committed),
             "net_attribution_results.md's sections 1-6 no longer regenerate "
             "byte-for-byte from the committed netlists and logs -- a "

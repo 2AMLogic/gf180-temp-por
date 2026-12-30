@@ -93,13 +93,13 @@ In progress today. Each is held on a named run or receipt, not on design work.
   campaign still runs N=500 and belongs to item 7.
 - **Negative control (#417).** Done when sampled known-bad variants make
   `klt yield` report `detected`.
-- **Net attribution (#321).** Done: the 60-deck control ran on the batch
-  fleet from a dispatch worker through #331's path, and
-  `net_attribution_results.md` carries the star-model rows, a generated
-  comparison with the dangling-leg rows they replace, and the execution
-  record. The per-net ranking did not move (`all` still gives back 1/3 at
-  3.4 mV/µs); the 2.5 mV/µs rung is no longer a failure point of the
-  extraction at `ss`/−40 °C. #324 no longer waits on this. Still stale:
+- **Net attribution (#321).** The [60-deck control](../sim/por-brownout-slew/control/net_attribution_results.md)
+  ran on local ngspice against the combined #849 and #851 extraction and
+  replays from its saved inputs and logs. The per-net ranking matches the
+  previous batch run, with `pg` still the best single net. At `ss`/−40 °C,
+  the extracted anchor passes all three supplies at 2.5 mV/µs, while the
+  `all` arm passes zero at 3.4 mV/µs (one in the previous run).
+  #324 no longer waits on this. Still stale:
   `run_por_edge_check.py` (#232) carries 2026-08-11 rows and baselines from
   the dangling-leg rows and has no batch path.
   [Decision on #321](https://github.com/2AMLogic/gf180-temp-por/issues/321#issuecomment-6054107056)
