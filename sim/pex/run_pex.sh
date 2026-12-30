@@ -42,7 +42,7 @@ OUT=layout/reports/$CELL/pex.json
 SCRATCH="${PEX_SCRATCH:-/tmp/pex-$CELL}"
 KLTW="$SCRATCH/klt"
 mkdir -p "$SCRATCH"
-# a re-run on this host after a fleet refusal resumes from the requests that
+# a re-run on this host after an interruption resumes from the requests that
 # already ran (sim/pex/measure.py); PEX_REPORT_CACHE= (empty) turns that off
 export PEX_REPORT_CACHE="${PEX_REPORT_CACHE-$SCRATCH/report-cache}"
 printf '#!/bin/sh\nexec uvx --from "klayout-tools==%s" klt "$@"\n' "$KLT_VERSION" > "$KLTW"

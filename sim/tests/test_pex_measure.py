@@ -844,6 +844,48 @@ class ReportCache(unittest.TestCase):
         self.assertEqual(self.submits(klt), 0)
         self.assertTrue((self.tmp / "again" / "T27C_V2.97" / "report.json").exists())
 
+    def test_local_cache_binds_engine_models_and_netlist(self):
+        def digest(data):
+            return hashlib.sha256(data).hexdigest()
+
+        def local_doc(engine, dut):
+            doc = fleet_doc()
+            doc["provenance"] = {"klt_version": "0.10.0"}
+            doc["environment"] = {
+                "backend": {"resolved": "local"}, "engine": "ngspice",
+                "engine_build": {"binary_sha256": engine},
+                "models_lib_sha256": digest(self.model.read_bytes()),
+                "netlist_closure": [
+                    {"path": "body.spice", "sha256": digest(self.request.with_name("body.spice").read_bytes())},
+                    {"path": "dut.spice", "sha256": digest(dut.encode())},
+                ],
+            }
+            return doc
+
+        def leg(klt, engine="one", dut="dut"):
+            with mock.patch.object(measure.subprocess, "run", klt), \
+                    mock.patch.object(measure, "local_engine_digest", return_value=engine):
+                return measure.run_leg(self.tmp / "slug", self.tmp / "work", dut, "local", "klt")
+
+        doc = local_doc("one", "dut")
+        original = leg(self.klt(doc))
+        self.assertEqual(leg(self.klt()), original)
+        kept, = self.cache.glob("*.json")
+        kept.write_text(json.dumps(local_doc("one", "different")))
+        klt = self.klt(doc)
+        leg(klt)
+        self.assertEqual(self.submits(klt), 1)
+        klt = self.klt(local_doc("two", "dut"))
+        leg(klt, engine="two")
+        self.assertEqual(self.submits(klt), 1)
+        klt = self.klt(local_doc("one", "changed"))
+        leg(klt, dut="changed")
+        self.assertEqual(self.submits(klt), 1)
+        self.model.write_text(".param vt=0.8\n")
+        klt = self.klt(local_doc("one", "dut"))
+        leg(klt)
+        self.assertEqual(self.submits(klt), 1)
+
     def split_report(self) -> dict:
         """The klt 0.10.0 sharded shape after finalize_batch_remote.
 

@@ -26,11 +26,12 @@ netlist in as `dut.spice` of the staged `klt sim` requests
 The measurement document it prints is the `klt sim` responses' corners,
 corner ids prefixed with the slug.
 
-An attempt the fleet refuses midway (`batch_no_capacity`) is not re-paid:
+A retry can reuse completed requests after an interruption or fleet refusal:
 with `PEX_REPORT_CACHE` naming a directory (`run_pex.sh` sets one under its
 scratch), each validated report is keyed on the staged files, the resolved
 PDK model library and its dependencies, the backend and the client version.
-A cache hit rechecks the report and prints the original job IDs on stderr.
+A cache hit rechecks the report. Fleet hits print the original job IDs.
+Local hits also bind the ngspice binary and the staged netlist closure.
 
 THE EXTRACTED LEG IS PATCHED -- these are the whole of the edits, and they are
 needed because klt's gf180mcu deck extracts devices that the PDK models do not
@@ -89,7 +90,7 @@ NO_VALUE = frozenset({"measurement", "derived_input_unavailable"})
 import lvs_reference  # noqa: E402  (layout/lvs_reference.py)
 import postlayout  # noqa: E402  (layout/postlayout.py)
 from harness import klt_batch  # noqa: E402
-from harness.pdk import PdkNotFound, find_pdk  # noqa: E402
+from harness.pdk import Pdk, PdkNotFound, find_pdk  # noqa: E402
 
 
 def die(msg: str) -> "NoReturn":  # noqa: F821
@@ -252,7 +253,7 @@ def submit(cmd: list[str], backend: str | None, name: str) -> dict:
 
 
 def report_cache() -> Path | None:
-    """Directory keeping this host's earlier attempts' fleet reports
+    """Directory keeping this host's earlier attempts' reports
     (`PEX_REPORT_CACHE`), or None to submit every request."""
     d = os.environ.get("PEX_REPORT_CACHE")
     return Path(d) if d else None
@@ -299,7 +300,7 @@ def model_library_digest(entry: Path) -> str | None:
                     raise ValueError(f"unresolved library path in {path}: {line}")
                 pending.append(path.parent / target)
     except (OSError, RuntimeError, ValueError) as exc:
-        print(f"{entry}: skipping fleet report cache: {exc}", file=sys.stderr)
+        print(f"{entry}: skipping report cache: {exc}", file=sys.stderr)
         return None
     return digest.hexdigest()
 
@@ -318,10 +319,10 @@ def report_key(work: Path, backend: str, version: str, model_digest: str) -> str
     return h.hexdigest()
 
 
-def fleet_config(req: dict, work: Path) -> klt_batch.BatchConfig | None:
-    """Resolve the library named by a staged PDK-backed batch request."""
+def request_pdk(req: dict, work: Path) -> Pdk | None:
+    """Resolve the library named by a staged PDK-backed request."""
     models = req.get("models")
-    if req.get("backend") != "batch" or not models:
+    if req.get("backend") not in ("local", "batch") or not models:
         return None
     try:
         pdk = find_pdk(models["pdk"])
@@ -329,7 +330,29 @@ def fleet_config(req: dict, work: Path) -> klt_batch.BatchConfig | None:
         die(str(exc))
     if pdk.variant != models["pdk"] or pdk.path / models["lib"] != pdk.model_lib:
         die(f"{work.name}: staged models {models} differ from {pdk.model_lib}")
-    return klt_batch.BatchConfig(pdk=pdk, stage_root=work)
+    return pdk
+
+
+def local_engine_digest() -> str | None:
+    binary = shutil.which("ngspice")
+    if binary is None:
+        return None
+    return hashlib.sha256(Path(binary).read_bytes()).hexdigest()
+
+
+def local_report_matches(doc: dict, work: Path, version: str, engine_digest: str,
+                         model_lib: Path) -> bool:
+    """Require the named engine, model and both staged SPICE inputs."""
+    env = doc.get("environment") or {}
+    closure = {Path(item["path"]).name: item["sha256"] for item in env.get("netlist_closure", [])}
+    expected = {name: hashlib.sha256((work / name).read_bytes()).hexdigest()
+                for name in ("body.spice", "dut.spice")}
+    return (doc.get("provenance", {}).get("klt_version") == version
+            and env.get("backend", {}).get("resolved") == "local" and not env.get("remote")
+            and env.get("engine") == "ngspice"
+            and env.get("engine_build", {}).get("binary_sha256") == engine_digest
+            and env.get("models_lib_sha256") == hashlib.sha256(model_lib.read_bytes()).hexdigest()
+            and closure == expected)
 
 
 def version_matches(doc: dict, version: str) -> bool:
@@ -416,11 +439,11 @@ def measurement_rows(doc: dict, slug: str, request: str, req: dict,
     return rows
 
 
-def cached_result(path: Path, version: str, slug: str, request: str, req: dict,
-                  cfg: klt_batch.BatchConfig) -> tuple[dict, list[dict]] | None:
+def cached_result(path: Path, slug: str, request: str, req: dict,
+                  cfg: klt_batch.BatchConfig | None, matches) -> tuple[dict, list[dict]] | None:
     try:
         doc = json.loads(path.read_text())
-        if version_matches(doc, version):
+        if matches(doc):
             return doc, measurement_rows(doc, slug, request, req, cfg)
     except FileNotFoundError:
         pass
@@ -460,21 +483,33 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
             # let the client wait out a fleet capacity refusal (#467); the
             # bounded retry below still covers a wait that expires refused
             cmd += ["--wait-for-capacity", "600"]
-        cfg = fleet_config(req, w)
+        pdk = request_pdk(req, w) if request_backend == "batch" or cache is not None else None
+        cfg = None
+        if pdk and request_backend == "batch":
+            cfg = klt_batch.BatchConfig(pdk=pdk, stage_root=w)
         cache_path = None
         hit = None
-        if cache is not None and cfg is not None and version != "unknown":
-            digest = model_library_digest(cfg.pdk.model_lib)
-            if digest is not None:
-                key = report_key(w, req["backend"], version, digest)
+        if cache is not None and pdk is not None and version != "unknown":
+            digest = model_library_digest(pdk.model_lib)
+            engine = local_engine_digest() if request_backend == "local" else None
+            if digest is not None and (cfg is not None or engine is not None):
+                def matches(doc):
+                    if cfg is not None:
+                        return version_matches(doc, version)
+                    return local_report_matches(doc, w, version, engine, pdk.model_lib)
+
+                key = report_key(w, request_backend, version, digest if cfg else f"{digest}|{engine}")
                 cache_path = cache / f"{key}.json"
-                hit = cached_result(cache_path, version, slug_dir.name, w.name, req, cfg)
+                hit = cached_result(cache_path, slug_dir.name, w.name, req, cfg, matches)
         if hit is not None:
             doc, rows = hit
-            jobs = klt_batch._remote_jobs(doc["environment"]["remote"])
-            ids = ", ".join(job["job_id"] for job in jobs)
-            print(f"{w.name}: reusing the fleet report of an earlier attempt (jobs {ids})",
-                  file=sys.stderr)
+            if cfg is None:
+                print(f"{w.name}: reusing the local report of an earlier attempt", file=sys.stderr)
+            else:
+                jobs = klt_batch._remote_jobs(doc["environment"]["remote"])
+                ids = ", ".join(job["job_id"] for job in jobs)
+                print(f"{w.name}: reusing the fleet report of an earlier attempt (jobs {ids})",
+                      file=sys.stderr)
         else:
             doc = submit(cmd, request_backend, w.name)
         (w / "report.json").write_text(json.dumps(doc, indent=1) + "\n")
@@ -483,8 +518,9 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
                 rows = measurement_rows(doc, slug_dir.name, w.name, req, cfg)
             except (ValueError, KeyError, TypeError, AttributeError, klt_batch.BatchResultError) as exc:
                 die(str(exc))
-            if (cache_path is not None and version_matches(doc, version)
-                    and model_library_digest(cfg.pdk.model_lib) == digest):
+            if (cache_path is not None and matches(doc)
+                    and model_library_digest(pdk.model_lib) == digest
+                    and (cfg is not None or local_engine_digest() == engine)):
                 save_report(cache_path, doc)
         return rows
 
