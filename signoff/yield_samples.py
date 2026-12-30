@@ -451,6 +451,8 @@ def _campaign_measurements(run: CampaignRun, values: dict[str, list[float]], exp
                     **measurement,
                     "name": f"terr_code32_c@{label}",
                     "spec_row": "temp-accuracy-trimmed",
+                    # Read from the model check, which is no longer graded here,
+                    # because it is what records the stretch limit.
                     "limits": _limits(run.tb.checks["terr_trim_c"]),
                 })
     return measurements

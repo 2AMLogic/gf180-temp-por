@@ -49,6 +49,10 @@ changes, and the design-intent windows in `tb.json` are unchanged.
   [DR-037](DR-037-temp-trim-row-graded-on-shipped-strap.md). All 108
   assembled-path schematic readings at the shipped code are within ±1.5 °C.
   Together the cited envelopes cover all 14 measured or derived rows.
+- **T1 item 5 therefore grades `met`, taking `t1_met_count` from 8 to 9.**
+  The cause is this reclassification: it removes the last declared item 5 gap,
+  the `temp-trim-strategy` row. The row gains no new verification. Items 6
+  and 7 stay `unmet`.
 - Item 6 uses the recorded code-32 PTAT error with the published transfer
   for both temperature windows. At the ±1.5 °C stretch, 81–94 of 500 draws
   pass per binding point. The historical per-die calibration result remains
