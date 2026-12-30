@@ -1996,14 +1996,14 @@
   },
   "timing": {
     "stages": {
-      "read_layout": 0.001,
-      "device_extraction": 0.047,
+      "read_layout": 0.007,
+      "device_extraction": 0.313,
       "diagnostics": 0.0,
-      "netlist_write": 0.001,
+      "netlist_write": 0.003,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.001
     },
-    "total_seconds": 0.127,
-    "unattributed_seconds": 0.077
+    "total_seconds": 0.631,
+    "unattributed_seconds": 0.307
   }
 }

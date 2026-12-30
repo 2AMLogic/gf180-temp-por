@@ -1,7 +1,7 @@
 {
   "rule": "M2.2b",
   "planted": "Metal2 line 0.29 um from a 20 um x 20 um Metal2 plate, added to temp_por_top (native_drc_klayout.py, mode=plant)",
-  "base_layout": "sha256:32ff1afacd7b25780dbbea3ddb54a17ca3350aa30fba57ff3a07da2a755c33fe",
+  "base_layout": "sha256:36477f74e52d1e6c6d50cf421ea1ba248cad3a24f205abf08391a5f6a59aec9a",
   "native_count_on_block": 0,
   "native_count_on_planted": 1,
   "curated_status_on_planted": "clean",
