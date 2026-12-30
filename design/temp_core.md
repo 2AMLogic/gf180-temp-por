@@ -676,7 +676,13 @@ No pin or port was added. The loop is now clocked, so the two `op`-based benches
 
 ### Measured against DR-031, before the filter and startup correction
 
-The December 20 schematic runs cover the [designer check (216 points)](../sim/temp-core-designer-check/records/20261220-051908-5631386.md), [startup (81 points)](../sim/temp-core-startup/records/20261220-041718-0f5260a.md) and [phase-1 loop stability (81 points)](../sim/temp-core-loop-stability/records/20261220-041718-0f5260a.md). Their netlists use the original single 45 pF filter. The current schematic revision is described below.
+The December 20 schematic runs measure the original single 45 pF filter. The designer and startup records failed their checks. Phase-1 loop stability passed. Each record pins the deck and `tb.json` at its run commit. To recover both inputs, use `git show <commit>:sim/<experiment>/testbench/<file>` and compare the SHA-256 digests with the record.
+
+| Historical schematic record | Run commit | Recorded deck SHA-256 prefix | Revised deck SHA-256 prefix |
+| --- | --- | --- | --- |
+| [Designer check (216 points)](../sim/temp-core-designer-check/records/20261220-051908-5631386.md) | `5631386e` | `dedfbc45d534` | `855f7a781890` |
+| [Startup (81 points)](../sim/temp-core-startup/records/20261220-041718-0f5260a.md) | `0f5260a6` | `e8532c652d55` | `9c6cad95af2f` |
+| [Phase-1 loop stability (81 points)](../sim/temp-core-loop-stability/records/20261220-041718-0f5260a.md) | `0f5260a6` | `2693a6043817` | `94a368586033` |
 
 The December 5 post-layout delta reports identify the unchopped schematic runs for the [designer check](../sim/temp-core-designer-check/records/20260801-073732-8b7e57f.md), [startup](../sim/temp-core-startup/records/20260801-073944-8b7e57f.md) and [loop stability](../sim/temp-core-loop-stability/records/20260819-182610-a4eebe7.md). The first two historical records flag a dirty working tree at `8b7e57f`. Each comparison matches process, temperature and supply across all nine process settings, including `res_ff`, `res_ss`, `bjt_ff` and `bjt_ss`.
 
@@ -705,13 +711,23 @@ The residue is a charge kick per commutation, not the offset square wave: each `
 
 With the single-pole implementation, enlarging the pad capacitor also lengthens settling. Cold-start settling scales with the same capacitance, at ≈0.5 µs/pF (`tt`) to ≈0.7 µs/pF (`ss`), and the original designer-check measurement ran from 300 to 400 µs with an `EN` step at 20 µs: it is settled only up to about 50 pF at `ss`. At 90 pF the `tt_27c` point is still 0.2 % low at 325 µs; at 125 pF the `ss` points are 0.5–0.6 mV adrift across a 600–700 µs window. Meeting ≤1 mV at the fast corners needs `XCF` ≥125 pF **and** a settling window of about 1 ms (three times the bench time), or a change that shortens the start or shrinks the kick. Kick-side levers were tried in the same probes and none helped: halving either commutator's width (≤3 %), a 0.29 pF capacitor on `N2` (52 % worse), and 1.8–2.8× the Miller capacitance (≤10 %).
 
-The `ss_-40c` pad-load regression is a latch, not gain error: with only the 10 MΩ load on the `CTAT` pad (≈78 nA out of `XQ1`'s emitter) the loaded copy settles into a large-signal limit cycle at about 1 MHz (`PG` swinging 2.05–2.63 V) with `PTAT` at 0.37 V. The load on `PTAT` alone gives the expected −5.8 %. This low-current state motivated changing the startup detector threshold.
+The 10 MΩ load on `CTAT` draws about 78 nA through `XRISO` at 0.78 V. This current comes out of the single-PNP leg at `NA`. During startup the mirror current can fall below the pad current, so the load pulls `NA` down as the amplifier tries to recover. The resulting limit cycle at SS/−40 °C motivated the startup detector change.
 
 ### Revised filter and startup detector
 
 The revised output uses two RC poles. The mirror feeds the top of the trim ladder at `PSENSE`, where `XCF1` (95 × 95 µm, about 18 pF) shunts the switching current. A 2 × 900 µm poly resistor `XRPF` then feeds the pad and `XCF` (116 × 116 µm, about 27 pF). Together the MIM plates occupy 22,481 µm², compared with 22,500 µm² for the single filter. The series resistor adds to the loaded output impedance. `XMENPT` still discharges the pad on disable. The designer check measures 500–600 µs to let both nodes settle.
 
-The startup detector compares the mirrored loop current against the bias-referenced pull-up on `ND`. Reducing `XMSU2` from 2/2 µm to 0.6/2 µm raises the loop current required to turn off the startup kick. This allows the loaded circuit to leave the partial-current state during enable.
+The startup detector compares the mirror replica current against the bias-referenced pull-up on `ND`. With the original 2/2 µm `XMSU2`, the detector releases `PG` before the loaded amplifier can sustain the mirror current. `N2` stays too low to turn on `XMS2N`. The second-stage pull-up `XMS2P` charges `PG`, cutting off the PMOS mirror. As the replica current falls, `XMSU1` charges `ND` and `XMSU3` pulls `PG` down again. Reducing `XMSU2` to 0.6/2 µm raises the replica current needed to release the kick. The repeated kicks during startup give `N2` time to recover and the amplifier takes over.
+
+The [loaded startup regression](../sim/tests/test_temp_core_loaded_startup.py) isolates the detector and pad load at **SS/−40 °C/2.97 V**, using ngspice 47 and open_pdks `f6eeac7d`. It keeps the two-pole filter fixed, changes the detector width only in scratch decks and uses 1 TΩ on the unloaded pad. The extrema below cover 80–120 µs after the start of the transient, with `EN` asserted at 20 µs.
+
+| `XMSU2` width | 10 MΩ load | Peak `ND` | `N2` range | `PG` range |
+| --- | --- | ---: | ---: | ---: |
+| 2 µm | CTAT only | 993 mV | 0.015–0.464 V | 1.739–2.276 V |
+| 2 µm | PTAT only | 7.3 mV | 0.844–0.884 V | 1.792–1.801 V |
+| 0.6 µm | Both pads | 26.7 mV | 0.846–0.886 V | 1.795–1.805 V |
+
+With both pads loaded, restoring just the 2 µm detector produces 34 rising crossings of 2 V on `PG` in that window. In the 500–600 µs measurement window the loaded PTAT average is 0.317 V with that detector and 0.906 V with the revised one. The latter gives the −9.84% error below. These single-corner controls establish the failure mechanism at 2.97 V. The full designer grid must still check the other supplies and corners.
 
 Single-point ngspice diagnostics produced the following results using the committed bench analyses and limits.
 

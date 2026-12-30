@@ -730,7 +730,23 @@ are archived measurements of the earlier circuit. Their files and results
 are retained below for comparison, but their citations have been withdrawn
 from current item 5 coverage until they are rerun. The two output-chain
 envelopes still reproduce against the current decks and remain cited.
-The new assembly and designer records required by #452 are also outstanding.
+The four full-grid records required by #452 are also outstanding. They
+check the revised circuit's startup, loop stability, current and ripple.
+The 12 item 5 gaps require fresh assembly evidence against the revised
+schematic, with the corresponding model runs for the derived rows.
+
+| Evidence to regenerate after #452 | Item 5 rows awaiting it |
+| --- | --- |
+| `por-vth` | `por-vth-rise`, `por-vth-fall`, `por-hysteresis` |
+| `por-ramp-rate` | `por-ramp-rate` |
+| `por-brownout-slew` | `por-brownout` |
+| `temp-accuracy-vt` | `temp-vt-transfer`, `temp-iq`, `por-iq`, `iq-total`, `temp-accuracy-untrimmed` |
+| `temp-accuracy-vt` and its two derived models | `temp-accuracy-trimmed`, `temp-supply-sensitivity` |
+
+The two item 6 gaps for `temp-accuracy-untrimmed` and
+`temp-accuracy-trimmed` require the mismatch campaign and negative control
+in #453. The physical redraw and extracted comparison belong to item 7
+in #458.
 
 | Envelope | Grid | Rows covered |
 |---|---|---|
