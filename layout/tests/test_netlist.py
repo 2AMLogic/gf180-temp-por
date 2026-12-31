@@ -296,6 +296,14 @@ class ResetTopInvariantsTest(unittest.TestCase):
         self.assertIn("external_load: instantiated in por_top, which must not contain it",
                       self.failures(deck))
 
+    def test_primitive_device_in_the_wrapper_is_reported(self):
+        deck = reset_top_deck(*self.ROWS.values(), "Rload RESETn VSS 1k")
+        self.assertEqual(self.failures(deck), ["por_top: unexpected primitive device Rload"])
+
+    def test_primitive_outside_the_wrapper_is_allowed(self):
+        deck = reset_top_deck(*self.ROWS.values()) + "\n.subckt load a b\nRload a b 1k\n.ends\n"
+        self.assertEqual(self.failures(deck), [])
+
     def test_each_missing_cell_is_reported(self):
         for cell in self.ROWS:
             rows = [row for name, row in self.ROWS.items() if name != cell]

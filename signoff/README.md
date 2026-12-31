@@ -219,10 +219,15 @@ The spec also records performance misses and pending decisions.
 - The three [3σ] threshold targets on `por_top` await [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936).
   The 81-point `por-top-vth` record covers deterministic corners. Item 9
   inventories the assembly's `por-top-vth-mc` bench for the pending campaign.
+- DR-017's 0.50–0.65 V immunity bracket for a 300 ns supply excursion comes
+  from two five-pad corners. The reset-only grid covers the 0.20 V valley
+  at 81 corners. Its immunity boundary remains open. [DR-035](../spec/decision-records/DR-035-reset-only-top-cell.md)
 - Pulse, ramp and floor qualification for `por_top` awaits recorded grids
   measuring the hold after joint bias/comparator qualification and the
-  signed valid-low margin from zero supply. The earlier pad-width and
-  masked-ratio records cover narrower measurements. [Bench results](../design/por_top.md#qualified-hold-and-floor-checks)
+  valid-low margin from zero supply through the release NAND switch. The
+  earlier pad-width and input-gated floor records use different timing
+  references. The local four-ramp grid exceeds its conservative floor
+  bound at SF / 27 °C / 3.63 V, 1 V/s, where one step spans release. [Bench results](../design/por_top.md#qualified-hold-and-floor-checks)
 - `temp-accuracy-untrimmed` / `temp-accuracy-trimmed` are recorded
   **measured-and-not-met**. Monte Carlo mean ±3σ spans −19.23…+19.63 °C
   at code 32 at the worst binding point, exceeding both the ±3 °C untrimmed

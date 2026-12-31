@@ -13,6 +13,8 @@
 .options abstol=1e-13
 .options vntol=1e-8
 .options method=gear
+.options trtol=1
+.options chgtol=1e-18
 .include "../../../por-ramp-rate/testbench-floor/tb_por_ramp_rate.spice"
 .control
 set numdgt=10
@@ -48,38 +50,66 @@ let qual3 = (v(xr3.bias_ok)+v(xr3.por_raw)-abs(v(xr3.bias_ok)-v(xr3.por_raw))-v(
 meas tran tqual3 when qual3=0 rise=last
 let qual4 = (v(xr4.bias_ok)+v(xr4.por_raw)-abs(v(xr4.bias_ok)-v(xr4.por_raw))-v(vddr4))/2
 meas tran tqual4 when qual4=0 rise=last
-let trip_r = v(xr1.xpor.trip)/(v(vddr1)+1e-9)
-let rstb_r = v(xr1.xpor.rstb)/(v(vddr1)+1e-9)
-meas tran trip_at_switch find trip_r when rstb_r=0.5 fall=last
-meas tran rail_at_switch find v(vddr1) when rstb_r=0.5 fall=last
-let ratio_3 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.3*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.3*v(vddr1)))*(v(vddr1) gt 1e-3)/(v(vddr1)+1e-9))
-print ratio_3
-let mv_3 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.3*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.3*v(vddr1))))*1e3
-print mv_3
-let ratio_4 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.4*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.4*v(vddr1)))*(v(vddr1) gt 1e-3)/(v(vddr1)+1e-9))
-print ratio_4
-let mv_4 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.4*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.4*v(vddr1))))*1e3
-print mv_4
-let ratio_5 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.5*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.5*v(vddr1)))*(v(vddr1) gt 1e-3)/(v(vddr1)+1e-9))
-print ratio_5
-let mv_5 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.5*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.5*v(vddr1))))*1e3
-print mv_5
+let cmd1 = v(xr1.xpor.rstb)-0.5*v(vddr1)
+meas tran swrail1 find v(vddr1) when cmd1=0 fall=last
+let before1 = maximum(time*((v(vddr1) lt 2.47) or (cmd1 ge 0)))
+let after1 = minimum(time+(time le before1)*maximum(time))
+let held1 = (time le after1)
+let cmd2 = v(xr2.xpor.rstb)-0.5*v(vddr2)
+meas tran swrail2 find v(vddr2) when cmd2=0 fall=last
+let before2 = maximum(time*((v(vddr2) lt 2.47) or (cmd2 ge 0)))
+let after2 = minimum(time+(time le before2)*maximum(time))
+let held2 = (time le after2)
+let cmd3 = v(xr3.xpor.rstb)-0.5*v(vddr3)
+meas tran swrail3 find v(vddr3) when cmd3=0 fall=last
+let before3 = maximum(time*((v(vddr3) lt 2.47) or (cmd3 ge 0)))
+let after3 = minimum(time+(time le before3)*maximum(time))
+let held3 = (time le after3)
+let cmd4 = v(xr4.xpor.rstb)-0.5*v(vddr4)
+meas tran swrail4 find v(vddr4) when cmd4=0 fall=last
+let before4 = maximum(time*((v(vddr4) lt 2.47) or (cmd4 ge 0)))
+let after4 = minimum(time+(time le before4)*maximum(time))
+let held4 = (time le after4)
 let hold_1vs_ms = (trel1-tqual1)*1e3
 print hold_1vs_ms
-let floor_excess_1vs_v = maximum((v(resetnr1)-0.1*v(vddr1))*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.3*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.3*v(vddr1))))
-print floor_excess_1vs_v
 let hold_10vs_ms = (trel2-tqual2)*1e3
 print hold_10vs_ms
-let floor_excess_10vs_v = maximum((v(resetnr2)-0.1*v(vddr2))*((v(vddr2) lt 2.47) or (v(xr2.xpor.trip) lt 0.3*v(vddr2)) or (v(xr2.xpor.pgdg) lt 0.3*v(vddr2))))
-print floor_excess_10vs_v
 let hold_100kvs_ms = (trel3-tqual3)*1e3
 print hold_100kvs_ms
-let floor_excess_100kvs_v = maximum((v(resetnr3)-0.1*v(vddr3))*((v(vddr3) lt 2.47) or (v(xr3.xpor.trip) lt 0.3*v(vddr3)) or (v(xr3.xpor.pgdg) lt 0.3*v(vddr3))))
-print floor_excess_100kvs_v
 let hold_1mvs_ms = (trel4-tqual4)*1e3
 print hold_1mvs_ms
-let floor_excess_1mvs_v = maximum((v(resetnr4)-0.1*v(vddr4))*((v(vddr4) lt 2.47) or (v(xr4.xpor.trip) lt 0.3*v(vddr4)) or (v(xr4.xpor.pgdg) lt 0.3*v(vddr4))))
-print floor_excess_1mvs_v
-wrdata ramp-rails.dat v(vddr1) v(vddr2) v(vddr3) v(vddr4)
+let held_max_1vs_mv = maximum(v(resetnr1)*held1)*1e3
+print held_max_1vs_mv
+let held_excess_1vs_v = maximum((v(resetnr1)-0.1*v(vddr1))*held1)
+print held_excess_1vs_v
+let edge_step_1vs_ns = (after1-before1)*1e9
+print edge_step_1vs_ns
+let held_max_10vs_mv = maximum(v(resetnr2)*held2)*1e3
+print held_max_10vs_mv
+let held_excess_10vs_v = maximum((v(resetnr2)-0.1*v(vddr2))*held2)
+print held_excess_10vs_v
+let edge_step_10vs_ns = (after2-before2)*1e9
+print edge_step_10vs_ns
+let held_max_100kvs_mv = maximum(v(resetnr3)*held3)*1e3
+print held_max_100kvs_mv
+let held_excess_100kvs_v = maximum((v(resetnr3)-0.1*v(vddr3))*held3)
+print held_excess_100kvs_v
+let edge_step_100kvs_ns = (after3-before3)*1e9
+print edge_step_100kvs_ns
+let held_max_1mvs_mv = maximum(v(resetnr4)*held4)*1e3
+print held_max_1mvs_mv
+let held_excess_1mvs_v = maximum((v(resetnr4)-0.1*v(vddr4))*held4)
+print held_excess_1mvs_v
+let edge_step_1mvs_ns = (after4-before4)*1e9
+print edge_step_1mvs_ns
+let switch_rail_1vs_v = swrail1
+print switch_rail_1vs_v
+let switch_rail_10vs_v = swrail2
+print switch_rail_10vs_v
+let switch_rail_100kvs_v = swrail3
+print switch_rail_100kvs_v
+let switch_rail_1mvs_v = swrail4
+print switch_rail_1mvs_v
+wrdata ramp.dat v(vddr1) v(xr1.xpor.rstb) v(resetnr1) v(vddr2) v(xr2.xpor.rstb) v(resetnr2) v(vddr3) v(xr3.xpor.rstb) v(resetnr3) v(vddr4) v(xr4.xpor.rstb) v(resetnr4)
 .endc
 .end

@@ -19,11 +19,10 @@
 * sampling breakpoints. por_top has the same RESETn load and no sensor pads.
 *
 * Substantiates spec/target-spec.md#por-ramp-rate and
-* #por-reset-valid-floor on por_top. At every sampled rail below the minimum
-* release voltage, or while either release NAND input (TRIP or PGDG) is low
-* (< 0.3 of the instantaneous rail), check RESETn and RESETn - 0.1*VDD,
-* including zero supply. The ratio above 1 mV is diagnostic. Time the pulse
-* from the final joint BIAS_OK and POR_RAW decision at half the local rail.
+* #por-reset-valid-floor on por_top. Check RESETn and RESETn - 0.1*VDD
+* from zero through the first sample after the release NAND output (RSTB)
+* falls below half the local rail. Include every sample below 2.47 V.
+* Time the hold from the final joint BIAS_OK and POR_RAW decision.
 
 * Collinear PWL knots at 0.1 mV intervals resolve the first mV of each ramp.
 vr1 vddr1 0 PWL(0 0

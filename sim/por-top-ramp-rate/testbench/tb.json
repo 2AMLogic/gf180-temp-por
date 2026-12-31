@@ -1,6 +1,6 @@
 {
   "description": "Four supply ramps on the schematic assembly named by this record. The reset-only and five-pin benches use this same manifest with their own DUT and pad loads.",
-  "claim": "spec/target-spec.md#por-ramp-rate, #por-reset-pulse and #por-reset-valid-floor. Four monotonic ramps on the assembled DUT. Time the hold from the last joint BIAS_OK/POR_RAW qualification, and check both valid-low limits from zero supply.",
+  "claim": "spec/target-spec.md#por-ramp-rate, #por-reset-pulse and #por-reset-valid-floor. Four monotonic ramps on the assembled DUT. Time the hold from the last joint BIAS_OK/POR_RAW qualification and check both valid-low limits from zero through the release NAND switch.",
   "netlist": "tb_por_ramp_rate.spice",
   "nominal_supply_v": 3.3,
   "supply_tolerance": 0.1,
@@ -16,7 +16,9 @@
     "reltol=1e-4",
     "abstol=1e-13",
     "vntol=1e-8",
-    "method=gear"
+    "method=gear",
+    "trtol=1",
+    "chgtol=1e-18"
   ],
   "analyses": [
     "tran 2m 3.7",
@@ -49,7 +51,27 @@
     "let qual3 = (v(xr3.bias_ok)+v(xr3.por_raw)-abs(v(xr3.bias_ok)-v(xr3.por_raw))-v(vddr3))/2",
     "meas tran tqual3 when qual3=0 rise=last",
     "let qual4 = (v(xr4.bias_ok)+v(xr4.por_raw)-abs(v(xr4.bias_ok)-v(xr4.por_raw))-v(vddr4))/2",
-    "meas tran tqual4 when qual4=0 rise=last"
+    "meas tran tqual4 when qual4=0 rise=last",
+    "let cmd1 = v(xr1.xpor.rstb)-0.5*v(vddr1)",
+    "meas tran swrail1 find v(vddr1) when cmd1=0 fall=last",
+    "let before1 = maximum(time*((v(vddr1) lt 2.47) or (cmd1 ge 0)))",
+    "let after1 = minimum(time+(time le before1)*maximum(time))",
+    "let held1 = (time le after1)",
+    "let cmd2 = v(xr2.xpor.rstb)-0.5*v(vddr2)",
+    "meas tran swrail2 find v(vddr2) when cmd2=0 fall=last",
+    "let before2 = maximum(time*((v(vddr2) lt 2.47) or (cmd2 ge 0)))",
+    "let after2 = minimum(time+(time le before2)*maximum(time))",
+    "let held2 = (time le after2)",
+    "let cmd3 = v(xr3.xpor.rstb)-0.5*v(vddr3)",
+    "meas tran swrail3 find v(vddr3) when cmd3=0 fall=last",
+    "let before3 = maximum(time*((v(vddr3) lt 2.47) or (cmd3 ge 0)))",
+    "let after3 = minimum(time+(time le before3)*maximum(time))",
+    "let held3 = (time le after3)",
+    "let cmd4 = v(xr4.xpor.rstb)-0.5*v(vddr4)",
+    "meas tran swrail4 find v(vddr4) when cmd4=0 fall=last",
+    "let before4 = maximum(time*((v(vddr4) lt 2.47) or (cmd4 ge 0)))",
+    "let after4 = minimum(time+(time le before4)*maximum(time))",
+    "let held4 = (time le after4)"
   ],
   "measure": {
     "vddrel_1vs_v": "vddrel1",
@@ -74,22 +96,26 @@
     "t_release_1mvs_ms": "trel4*1e3",
     "vref_at_rel_1mvs_v": "vref_rel4",
     "biasok_at_rel_1mvs_v": "biasok_rel4",
-    "floor_ratio_1vs": "maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.3*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.3*v(vddr1)))*(v(vddr1) gt 1e-3)/(v(vddr1)+1e-9))",
-    "floor_ratio_10vs": "maximum(v(resetnr2)*((v(vddr2) lt 2.47) or (v(xr2.xpor.trip) lt 0.3*v(vddr2)) or (v(xr2.xpor.pgdg) lt 0.3*v(vddr2)))*(v(vddr2) gt 1e-3)/(v(vddr2)+1e-9))",
-    "floor_ratio_100kvs": "maximum(v(resetnr3)*((v(vddr3) lt 2.47) or (v(xr3.xpor.trip) lt 0.3*v(vddr3)) or (v(xr3.xpor.pgdg) lt 0.3*v(vddr3)))*(v(vddr3) gt 1e-3)/(v(vddr3)+1e-9))",
-    "floor_ratio_1mvs": "maximum(v(resetnr4)*((v(vddr4) lt 2.47) or (v(xr4.xpor.trip) lt 0.3*v(vddr4)) or (v(xr4.xpor.pgdg) lt 0.3*v(vddr4)))*(v(vddr4) gt 1e-3)/(v(vddr4)+1e-9))",
-    "floor_mv_1vs": "maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.3*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.3*v(vddr1))))*1e3",
-    "floor_mv_10vs": "maximum(v(resetnr2)*((v(vddr2) lt 2.47) or (v(xr2.xpor.trip) lt 0.3*v(vddr2)) or (v(xr2.xpor.pgdg) lt 0.3*v(vddr2))))*1e3",
-    "floor_mv_100kvs": "maximum(v(resetnr3)*((v(vddr3) lt 2.47) or (v(xr3.xpor.trip) lt 0.3*v(vddr3)) or (v(xr3.xpor.pgdg) lt 0.3*v(vddr3))))*1e3",
-    "floor_mv_1mvs": "maximum(v(resetnr4)*((v(vddr4) lt 2.47) or (v(xr4.xpor.trip) lt 0.3*v(vddr4)) or (v(xr4.xpor.pgdg) lt 0.3*v(vddr4))))*1e3",
     "hold_1vs_ms": "(trel1-tqual1)*1e3",
-    "floor_excess_1vs_v": "maximum((v(resetnr1)-0.1*v(vddr1))*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.3*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.3*v(vddr1))))",
     "hold_10vs_ms": "(trel2-tqual2)*1e3",
-    "floor_excess_10vs_v": "maximum((v(resetnr2)-0.1*v(vddr2))*((v(vddr2) lt 2.47) or (v(xr2.xpor.trip) lt 0.3*v(vddr2)) or (v(xr2.xpor.pgdg) lt 0.3*v(vddr2))))",
     "hold_100kvs_ms": "(trel3-tqual3)*1e3",
-    "floor_excess_100kvs_v": "maximum((v(resetnr3)-0.1*v(vddr3))*((v(vddr3) lt 2.47) or (v(xr3.xpor.trip) lt 0.3*v(vddr3)) or (v(xr3.xpor.pgdg) lt 0.3*v(vddr3))))",
     "hold_1mvs_ms": "(trel4-tqual4)*1e3",
-    "floor_excess_1mvs_v": "maximum((v(resetnr4)-0.1*v(vddr4))*((v(vddr4) lt 2.47) or (v(xr4.xpor.trip) lt 0.3*v(vddr4)) or (v(xr4.xpor.pgdg) lt 0.3*v(vddr4))))"
+    "held_max_1vs_mv": "maximum(v(resetnr1)*held1)*1e3",
+    "held_excess_1vs_v": "maximum((v(resetnr1)-0.1*v(vddr1))*held1)",
+    "edge_step_1vs_ns": "(after1-before1)*1e9",
+    "held_max_10vs_mv": "maximum(v(resetnr2)*held2)*1e3",
+    "held_excess_10vs_v": "maximum((v(resetnr2)-0.1*v(vddr2))*held2)",
+    "edge_step_10vs_ns": "(after2-before2)*1e9",
+    "held_max_100kvs_mv": "maximum(v(resetnr3)*held3)*1e3",
+    "held_excess_100kvs_v": "maximum((v(resetnr3)-0.1*v(vddr3))*held3)",
+    "edge_step_100kvs_ns": "(after3-before3)*1e9",
+    "held_max_1mvs_mv": "maximum(v(resetnr4)*held4)*1e3",
+    "held_excess_1mvs_v": "maximum((v(resetnr4)-0.1*v(vddr4))*held4)",
+    "edge_step_1mvs_ns": "(after4-before4)*1e9",
+    "switch_rail_1vs_v": "swrail1",
+    "switch_rail_10vs_v": "swrail2",
+    "switch_rail_100kvs_v": "swrail3",
+    "switch_rail_1mvs_v": "swrail4"
   },
   "checks": {
     "vddrel_1vs_v": {
@@ -184,73 +210,65 @@
       "max": 3600.0,
       "description": "Liveness at 1 V/us (fast limit): RESETn does release inside the run."
     },
-    "floor_ratio_1vs": {
-      "max": 0.1,
-      "description": "Supplementary ratio above 1 mV. The signed excess checks the proportional limit including zero supply."
-    },
-    "floor_ratio_10vs": {
-      "max": 0.1,
-      "description": "Supplementary ratio above 1 mV. The signed excess checks the proportional limit including zero supply."
-    },
-    "floor_ratio_100kvs": {
-      "max": 0.1,
-      "description": "Supplementary ratio above 1 mV. The signed excess checks the proportional limit including zero supply."
-    },
-    "floor_ratio_1mvs": {
-      "max": 0.1,
-      "description": "Supplementary ratio above 1 mV. The signed excess checks the proportional limit including zero supply."
-    },
-    "floor_mv_1vs": {
-      "max": 300.0,
-      "description": "spec/target-spec.md#por-reset-valid-floor, absolute limb, at 1 V/s (slow limit): the largest V(RESETn) from power-on while reset is required low."
-    },
-    "floor_mv_10vs": {
-      "max": 300.0,
-      "description": "spec/target-spec.md#por-reset-valid-floor, absolute limb, at 10 V/s: the largest V(RESETn) from power-on while reset is required low."
-    },
-    "floor_mv_100kvs": {
-      "max": 300.0,
-      "description": "spec/target-spec.md#por-reset-valid-floor, absolute limb, at 0.1 V/us: the largest V(RESETn) from power-on while reset is required low."
-    },
-    "floor_mv_1mvs": {
-      "max": 300.0,
-      "description": "spec/target-spec.md#por-reset-valid-floor, absolute limb, at 1 V/us (fast limit): the largest V(RESETn) from power-on while reset is required low."
-    },
     "hold_1vs_ms": {
       "min": 1.0,
       "description": "spec/target-spec.md#por-reset-pulse from final joint bias-valid and comparator release decision to the first RESETn rising crossing of 1 V."
-    },
-    "floor_excess_1vs_v": {
-      "max": 1e-08,
-      "description": "spec/target-spec.md#por-reset-valid-floor from zero supply. Allow one solver vntol (10 nV) on RESETn minus 0.1*VDD while held low."
     },
     "hold_10vs_ms": {
       "min": 1.0,
       "description": "spec/target-spec.md#por-reset-pulse from final joint bias-valid and comparator release decision to the first RESETn rising crossing of 1 V."
     },
-    "floor_excess_10vs_v": {
-      "max": 1e-08,
-      "description": "spec/target-spec.md#por-reset-valid-floor from zero supply. Allow one solver vntol (10 nV) on RESETn minus 0.1*VDD while held low."
-    },
     "hold_100kvs_ms": {
       "min": 1.0,
       "description": "spec/target-spec.md#por-reset-pulse from final joint bias-valid and comparator release decision to the first RESETn rising crossing of 1 V."
-    },
-    "floor_excess_100kvs_v": {
-      "max": 1e-08,
-      "description": "spec/target-spec.md#por-reset-valid-floor from zero supply. Allow one solver vntol (10 nV) on RESETn minus 0.1*VDD while held low."
     },
     "hold_1mvs_ms": {
       "min": 1.0,
       "description": "spec/target-spec.md#por-reset-pulse from final joint bias-valid and comparator release decision to the first RESETn rising crossing of 1 V."
     },
-    "floor_excess_1mvs_v": {
+    "held_max_1vs_mv": {
+      "max": 300.0,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Absolute valid-low ceiling through the first sample beyond the release NAND switch and the minimum release rail."
+    },
+    "held_excess_1vs_v": {
       "max": 1e-08,
-      "description": "spec/target-spec.md#por-reset-valid-floor from zero supply. Allow one solver vntol (10 nV) on RESETn minus 0.1*VDD while held low."
+      "description": "spec/target-spec.md#por-reset-valid-floor. Proportional valid-low limit on the same interval from zero supply. Numerical tolerance is one solver vntol."
+    },
+    "held_max_10vs_mv": {
+      "max": 300.0,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Absolute valid-low ceiling through the first sample beyond the release NAND switch and the minimum release rail."
+    },
+    "held_excess_10vs_v": {
+      "max": 1e-08,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Proportional valid-low limit on the same interval from zero supply. Numerical tolerance is one solver vntol."
+    },
+    "held_max_100kvs_mv": {
+      "max": 300.0,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Absolute valid-low ceiling through the first sample beyond the release NAND switch and the minimum release rail."
+    },
+    "held_excess_100kvs_v": {
+      "max": 1e-08,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Proportional valid-low limit on the same interval from zero supply. Numerical tolerance is one solver vntol."
+    },
+    "held_max_1mvs_mv": {
+      "max": 300.0,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Absolute valid-low ceiling through the first sample beyond the release NAND switch and the minimum release rail."
+    },
+    "held_excess_1mvs_v": {
+      "max": 1e-08,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Proportional valid-low limit on the same interval from zero supply. Numerical tolerance is one solver vntol."
     }
   },
   "unchecked_measurement_notes": {
     "vref_at_rel_1mvs_v": "VREF at the fast-limit release, context for vddrel_1mvs_v.",
-    "biasok_at_rel_1mvs_v": "BIAS_OK at the fast-limit release, context for vddrel_1mvs_v."
+    "biasok_at_rel_1mvs_v": "BIAS_OK at the fast-limit release, context for vddrel_1mvs_v.",
+    "edge_step_1vs_ns": "Width of the final accepted timestep included at the held-low boundary.",
+    "edge_step_10vs_ns": "Width of the final accepted timestep included at the held-low boundary.",
+    "edge_step_100kvs_ns": "Width of the final accepted timestep included at the held-low boundary.",
+    "edge_step_1mvs_ns": "Width of the final accepted timestep included at the held-low boundary.",
+    "switch_rail_1vs_v": "Rail at the final falling RSTB crossing of half VDD. A missing crossing leaves the run unresolved.",
+    "switch_rail_10vs_v": "Rail at the final falling RSTB crossing of half VDD. A missing crossing leaves the run unresolved.",
+    "switch_rail_100kvs_v": "Rail at the final falling RSTB crossing of half VDD. A missing crossing leaves the run unresolved.",
+    "switch_rail_1mvs_v": "Rail at the final falling RSTB crossing of half VDD. A missing crossing leaves the run unresolved."
   }
 }

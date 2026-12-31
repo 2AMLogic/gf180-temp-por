@@ -272,6 +272,11 @@ def check_invariants(netlists: dict[str, str]) -> list[str]:
             if top == RESET_TOP_CELL
             else [c for c in netlists if c not in TOP_PINOUTS]
         )
+        if top == RESET_TOP_CELL:
+            for card in _subckt_body(netlists[top], top):
+                name = card.split()[0]
+                if name[0].isalpha() and name[0].lower() != "x":
+                    failures.append(f"{top}: unexpected primitive device {name}")
         by_cell: dict[str, list[list[str]]] = {}
         for row in instance_lines(netlists[top], top=top):
             by_cell.setdefault(row[-1], []).append(row)

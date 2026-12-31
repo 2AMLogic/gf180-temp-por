@@ -18,7 +18,7 @@ It instances three cells of `temp_por_top` and changes none of them:
 | `xpor` | `por_output_chain` | [`por_output_chain.md`](por_output_chain.md) |
 
 `design/netlist.py --check` fails if the port list changes, if one of the three
-is missing or doubled, or if the cell instances anything else. The pads are
+is missing or doubled, or if a primitive device or another subcircuit appears in the wrapper. The pads are
 proposed as [`pinout-por-top`](../spec/target-spec.md#pinout-por-top) by
 [DR-035](../spec/decision-records/DR-035-reset-only-top-cell.md).
 The downstream logic must operate down to 2.22 V or lower
@@ -56,7 +56,7 @@ release and slew benches also measure the hold after the final decision.
 | `por-brownout` re-assertion and qualified regenerated hold | `sim/por-top-brownout-slew` | `sim/por-brownout-slew` |
 | pad-low width on a 1 µs falling edge outside the guaranteed slew | `sim/por-top-brownout` | `sim/por-brownout` |
 | dips that must not cause a reset | `sim/por-top-brownout-spurious` | `sim/por-brownout-spurious` |
-| `POR_RAW` glitches | `sim/por-top-glitch` | `sim/por-glitch` |
+| 300 ns supply excursion to 0.20 V | `sim/por-top-glitch` | `sim/por-glitch` |
 | qualified cold-start hold and `por-iq` | `sim/por-top-release` | `sim/temp-por-top-release` |
 | `IBIAS` split and 1 µs rejection, reported only | `sim/por-top-ibias-sharing` | `sim/por-output-chain-ibias-sharing` |
 
@@ -68,21 +68,28 @@ per launch and submits one request at a time. The capacity wait is 600 seconds.
 python3 sim/run_corners.py por-top-vth --backend batch -j 1 --batch-launch-timeout 1800
 ```
 
-For the five-pin ramp, pass `por-ramp-rate/testbench-floor`. Its four
-supplies have the same slopes and collinear breakpoints as the three-pin
-bench. From the zero-volt operating point they check two quantities at
-each held-low sample. They limit RESETn to 0.3 V and RESETn − 0.1 × VDD to 0 V
-(with 10 nV numerical tolerance, the solver's `vntol`). The division-free
-check includes VDD = 0. The legacy ratio above 1 mV remains a diagnostic.
-Every sample below 2.47 V is included. Above that voltage the gate stays
-active while either release NAND input (`TRIP` or `PGDG`) is below
-0.3 × VDD. [Ramp measurement expressions](../sim/por-top-ramp-rate/testbench/tb.json)
+For the five-pin ramp, pass `por-ramp-rate/testbench-floor`. Both decks use
+the same four supply slopes, 5 pF on RESETn and collinear breakpoints through
+the first millivolt. They check both limbs of the valid-low limit from zero
+supply. The absolute ceiling is 0.3 V. The proportional check measures
+RESETn − 0.1 × VDD with 10 nV numerical tolerance (one solver `vntol`).
 
-The [floor gate control](../sim/por-top-ramp-rate/control/results.md) at
-TT / 27 °C / 3.30 V on the 1 V/s ramp puts `TRIP` at 0.472 of VDD when
-the NAND output crosses half the rail on both tops. A 0.5 cutoff includes
-the release edge. At this point the 0.3 and 0.4 cutoffs give the same
-absolute and ratio maxima on each top.
+The held-low interval ends when the release NAND output (`RSTB`), which
+drives the pad inverter, makes its final falling crossing of half the local
+rail. The floor also applies whenever VDD is below 2.47 V. For each ramp the
+bench grades every accepted sample from startup through the **first sample
+past both conditions**. This includes the far side of the crossing even
+when the solver steps over it. It records the rail at the crossing and the
+width of the bracketing timestep. A missing crossing leaves the measurement
+unresolved. On the nominal three-pad 10 V/s ramp the original solver settings
+stepped across the edge in 87.3 µs. With `trtol=1` and `chgtol=1e-18`, the
+two samples are 23.1 ns apart. [Ramp manifest](../sim/por-top-ramp-rate/testbench/tb.json)
+
+The earlier 0.3 × VDD gate on the NAND inputs ended before the output
+switched. On the nominal 1 V/s ramp, TRIP reached about 0.472 × VDD at
+switching. The [paired control](../sim/por-top-ramp-rate/control/results.md)
+checks the revised measurements against the rail, RSTB and pad samples on
+both sides of the edge at TT / 27 °C / 3.30 V.
 
 `python3 sim/por_top_compare.py` compares the newest schematic records on
 the same PDK build at all 81 coordinates. It reports each check separately
@@ -108,7 +115,7 @@ below).
 | `por-vth-fall` (2.22 to 2.63 V) | 2.407 to 2.453 V, 81/81 | 2.405 to 2.451 V, 81/81 | grid passes, [3σ] pending #936 |
 | `por-hysteresis` (100 to 250 mV) | 163 to 205 mV, 81/81 | 165 to 207 mV, 81/81 | grid passes, [3σ] pending #936 |
 | `por-ramp-rate` | single release at all four slopes, 81/81 | same, 81/81 | qualified hold and floor pending recorded grids |
-| `por-reset-valid-floor` | worst ratio above 1 mV 5.99%, absolute peak 23.0 mV | 6.05%, 23.5 mV | zero-supply qualification pending recorded grids |
+| `por-reset-valid-floor` | earlier input gate: worst ratio above 1 mV 5.99%, peak 23.0 mV | same gate: 6.05%, 23.5 mV | full held-low interval pending recorded grids, one coarse release step on the local grid below |
 | `por-brownout`, re-assertion during dip at 2.30 mV/µs | valid-low reached, 81/81 | valid-low reached, 81/81 | re-assertion during dip passes. DR-013 early decision persists on this slew (3.15112 V on `por_top` at TT / −40 °C / 3.30 V) |
 | `por-reset-pulse` (≥ 1 ms after qualification) | existing fast-edge record measures pad-low width | same timing reference | pending recorded startup and in-envelope recovery holds |
 | `por-iq` (< 3.0 µA, DR-018) | 0.657 to 2.384 µA, 81/81 | 0.657 to 2.385 µA, 81/81 | met |
@@ -136,20 +143,51 @@ qualification awaits artifact-backed records for the revised benches.
 
 | `por_top` supply waveform | Hold after qualification (ms) | Minimum required (ms) |
 |---|---:|---:|
-| 1 V/s startup | 4.094–11.169 | 1 |
-| 10 V/s startup | 4.140–11.777 | 1 |
-| 0.1 V/µs startup | 4.705–16.185 | 1 |
-| 1 V/µs startup | 4.709–16.104 | 1 |
+| 1 V/s startup | 4.099–11.171 | 1 |
+| 10 V/s startup | 4.157–11.779 | 1 |
+| 0.1 V/µs startup | 4.705–16.183 | 1 |
+| 1 V/µs startup | 4.709–16.113 | 1 |
 | 1 ms cold-start ramp | 4.700–16.147 | 1 |
 | Recovery from the 2.30 mV/µs dip | 4.699–16.141 | 1 |
 
-Across the four ramps, the greatest signed excess (clamped to zero
-outside the gate) was 1.1 × 10⁻¹⁷ V. The largest absolute pad voltage
-was 22.952 mV. Each ramp has a breakpoint every 100 µV through 1 mV.
-At TT / 27 °C / 3.30 V, the three-pin traces contain 54–1,364 accepted
-samples from zero through 1 mV, with a largest rail step of 52.11 µV.
-The paired control reports the qualification and release times and
-sampling for each top and rate. [Control results](../sim/por-top-ramp-rate/control/results.md)
+All 324 ramp/corner combinations returned a release NAND crossing. The floor
+check passed on **323/324**. At those points the largest absolute RESETn was
+22.953 mV, the largest RESETn − 0.1 × VDD was 1.06 × 10⁻¹⁷ V, and the
+timestep spanning the end of the interval was 15.6–96.4 ns.
+
+At **SF / 27 °C / 3.63 V, 1 V/s**, the step spanned **65.26 µs**.
+Including its far endpoint gave 2.595 V on RESETn and 2.335 V of excess.
+The local grid fails both floor limits at this point. The step includes the
+release transition, so this grid cannot resolve the pad voltage at the NAND
+switch there. Two local repeats at this coordinate changed only the transient
+error controls. Both resolve RESETn low across the switch.
+
+| `trtol` | `chgtol` (C) | Bracketing step | RSTB/VDD before → after | Peak RESETn through far sample |
+|---:|---:|---:|---:|---:|
+| 1 | 1e-18 | 65.26 µs | 1.00000 → 0.000002 | 2.595 V |
+| 0.5 | 1e-19 | 15.81 ns | 0.50475 → 0.49547 | 4.259 mV |
+| 0.25 | 1e-19 | 12.21 ns | 0.50185 → 0.49468 | 4.301 mV |
+
+On both finer runs the peak signed excess was zero to solver precision.
+The table explains the failed bound in the full grid. Formal qualification
+awaits an artifact-backed grid with the release edges resolved. To repeat
+the tighter solves, run the grid command below and, in its
+`sim/.work/por-top-ramp-rate/<record-id>/` directory, run:
+
+```sh
+for tolerance in 0.5 0.25; do
+  sed -e "s/^\.options trtol=1$/.options trtol=$tolerance/" \
+      -e 's/^\.options chgtol=1e-18$/.options chgtol=1e-19/' \
+      sf_27c_3.63v.spice > "sf-refined-$tolerance.spice"
+  ngspice -b "sf-refined-$tolerance.spice"
+done
+```
+
+Each ramp has a breakpoint every 100 µV through the first millivolt.
+At TT / 27 °C / 3.30 V the three-pad traces contain 66–5,415 samples
+through that first millivolt, with a largest rail step of 51.18 µV.
+The paired control gives the two RSTB levels bracketing each release and
+recomputes the floor maxima from the traces. [Control results](../sim/por-top-ramp-rate/control/results.md)
 
 Reproduce the local check with `python3 sim/run_corners.py <bench> --backend local --no-write`
 for `por-top-ramp-rate`, `por-ramp-rate/testbench-floor`, `por-top-release`
@@ -169,8 +207,11 @@ window. On `por_top`, `PGDGB` rises to 2.97 V and `XMDIS` discharges
 `RESETn` reaches 2.8 V 3.94 ms after VDD returns on `temp_por_top` and
 6.88 ms after on `por_top`. The bench samples 5.50 ms after the return.
 
-The dip is below the depth boundary of DR-014 and DR-017. The bench fails
-at 81/81 points on both tops. Across the grid the post-glitch check
+[DR-017](../spec/decision-records/DR-017-por-glitch-representative-depth.md)
+swept the five-pad assembly at two PVT points. Both regenerated reset at
+a 0.50 V valley and rode through 0.65 V on the 300 ns excursion. The
+three-pad grid tested only 0.20 V, where all 81 points failed rejection.
+Its supply-dip immunity boundary remains open. Across the grid the post-glitch check
 passes at 21 points on `temp_por_top` and 20 on `por_top`. The matched-waveform
 comparison and the outstanding operator disposition are documented in the
 [ratification evidence](../ratification/market-key/comps/por-top-dips.md).
@@ -248,22 +289,18 @@ reset, so its release, dwell and pulse cells in the table below are zero or
 | `por-top-ramp-rate` | `t_release_10vs_ms` | 1 to 3600 | 81/81: 262.612 to 271.359 | 81/81: 259.552 to 271.358 | 0 |
 | `por-top-ramp-rate` | `t_release_100kvs_ms` | 1 to 3600 | 81/81: 4.74171 to 16.3772 | 81/81: 4.73929 to 16.3759 | 0 |
 | `por-top-ramp-rate` | `t_release_1mvs_ms` | 1 to 3600 | 81/81: 4.74931 to 27.2742 | 81/81: 4.74706 to 27.1596 | 0 |
-| `por-top-ramp-rate` | `floor_ratio_1vs` | ≤ 0.1 | 81/81: 0.00211032 to 0.0605351 | 81/81: 0.00155785 to 0.05993 | 0 |
-| `por-top-ramp-rate` | `floor_ratio_10vs` | ≤ 0.1 | 81/81: 0.00327469 to 0.0168908 | 81/81: 0.00200709 to 0.0155018 | 0 |
-| `por-top-ramp-rate` | `floor_ratio_100kvs` | ≤ 0.1 | 81/81: 0.0035058 to 0.00392127 | 81/81: 0.00217434 to 0.00241591 | 0 |
-| `por-top-ramp-rate` | `floor_ratio_1mvs` | ≤ 0.1 | 81/81: 0.00357094 to 0.00415893 | 81/81: 0.0021639 to 0.00253782 | 0 |
-| `por-top-ramp-rate` | `floor_mv_1vs` | ≤ 300 | 81/81: 0.0770733 to 23.5199 | 81/81: 0.0762343 to 22.9518 | 0 |
-| `por-top-ramp-rate` | `floor_mv_10vs` | ≤ 300 | 81/81: 0.0962272 to 5.26553 | 81/81: 0.0866795 to 4.49131 | 0 |
-| `por-top-ramp-rate` | `floor_mv_100kvs` | ≤ 300 | 81/81: 1.1685 to 3.36388 | 81/81: 0.729055 to 2.02757 | 0 |
-| `por-top-ramp-rate` | `floor_mv_1mvs` | ≤ 300 | 81/81: 1.8093 to 3.82202 | 81/81: 1.11047 to 2.28346 | 0 |
 | `por-top-ramp-rate` | `hold_1vs_ms` | ≥ 1 | not measured | not measured | n/a |
-| `por-top-ramp-rate` | `floor_excess_1vs_v` | ≤ 1e-08 | not measured | not measured | n/a |
 | `por-top-ramp-rate` | `hold_10vs_ms` | ≥ 1 | not measured | not measured | n/a |
-| `por-top-ramp-rate` | `floor_excess_10vs_v` | ≤ 1e-08 | not measured | not measured | n/a |
 | `por-top-ramp-rate` | `hold_100kvs_ms` | ≥ 1 | not measured | not measured | n/a |
-| `por-top-ramp-rate` | `floor_excess_100kvs_v` | ≤ 1e-08 | not measured | not measured | n/a |
 | `por-top-ramp-rate` | `hold_1mvs_ms` | ≥ 1 | not measured | not measured | n/a |
-| `por-top-ramp-rate` | `floor_excess_1mvs_v` | ≤ 1e-08 | not measured | not measured | n/a |
+| `por-top-ramp-rate` | `held_max_1vs_mv` | ≤ 300 | not measured | not measured | n/a |
+| `por-top-ramp-rate` | `held_excess_1vs_v` | ≤ 1e-08 | not measured | not measured | n/a |
+| `por-top-ramp-rate` | `held_max_10vs_mv` | ≤ 300 | not measured | not measured | n/a |
+| `por-top-ramp-rate` | `held_excess_10vs_v` | ≤ 1e-08 | not measured | not measured | n/a |
+| `por-top-ramp-rate` | `held_max_100kvs_mv` | ≤ 300 | not measured | not measured | n/a |
+| `por-top-ramp-rate` | `held_excess_100kvs_v` | ≤ 1e-08 | not measured | not measured | n/a |
+| `por-top-ramp-rate` | `held_max_1mvs_mv` | ≤ 300 | not measured | not measured | n/a |
+| `por-top-ramp-rate` | `held_excess_1mvs_v` | ≤ 1e-08 | not measured | not measured | n/a |
 | `por-top-brownout` | `resetn_pre_dip_v` | ≥ 2.8 | 73/81: 2.96999 to 3.63 | 80/81: 2.96999 to 3.63 | 0 |
 | `por-top-brownout` | `vdd_dip_v` | ≤ 1.05 | 73/81: 1 to 1 | 80/81: 1 to 1 | 0 |
 | `por-top-brownout` | `t_reassert_us` | 0 to 50 | 0/81: 52.01 to 66.15 | 0/81: 52.01 to 61.09 | 0 |
@@ -310,10 +347,11 @@ reset, so its release, dwell and pulse cells in the table below are zero or
 - `por-top-release` `20261231-043722-179120c` against `temp-por-top-release` `20261231-050539-179120c`, open_pdks `f6eeac7d`
 - `por-top-ibias-sharing` `20261231-053254-6387f91` against `por-output-chain-ibias-sharing` `20261231-061026-9f9a898`, open_pdks `f6eeac7d`
 
-The first `por-top-ramp-rate` record (`20261231-043721-179120c`) reads floor
-ratios near 1.0 at many points. That was the bench: it called the release
-NAND's inputs low below half the rail, and so graded the release edge. It is
-superseded by the record above.
+The first `por-top-ramp-rate` record (`20261231-043721-179120c`) included
+the release edge in its floor maximum. The superseding paired records
+used the narrower 0.3 × VDD input gate. The new `held_max_*` and
+`held_excess_*` measurements use the NAND output crossing and have
+distinct names so those records cannot supply a pass for the new interval.
 <!-- results:end -->
 
 ## Not covered

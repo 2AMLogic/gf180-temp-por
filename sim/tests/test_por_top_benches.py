@@ -80,16 +80,9 @@ def expected_from_sibling(sibling: str) -> dict:
         checks["hold_startup_ms"] = {"min": 1.0}
         checks["iq_por_ua"] = {"max": 3.0, "exclusive_max": True}  # DR-018; the sibling holds the withdrawn 1.0
     if sibling == "por-ramp-rate":
+        want["options"] += ["trtol=1", "chgtol=1e-18"]
         for n, rate in enumerate(RATES, start=1):
             rail = f"v(vddr{n})"
-            gate = (f"(({rail} lt 2.47) or (v(xr{n}.xpor.trip) lt 0.3*{rail})"
-                    f" or (v(xr{n}.xpor.pgdg) lt 0.3*{rail}))")
-            held = f"v(resetnr{n})*{gate}"
-            want["measure"][f"floor_ratio_{rate}"] = (
-                f"maximum({held}*(v(vddr{n}) gt 1e-3)/(v(vddr{n})+1e-9))")
-            want["measure"][f"floor_mv_{rate}"] = f"maximum({held})*1e3"
-            checks[f"floor_ratio_{rate}"] = {"max": 0.1}
-            checks[f"floor_mv_{rate}"] = {"max": 300.0}
             raw, bias = f"v(xr{n}.por_raw)", f"v(xr{n}.bias_ok)"
             want["analyses"] += [
                 f"let qual{n} = ({bias}+{raw}-abs({bias}-{raw})-{rail})/2",
@@ -97,8 +90,21 @@ def expected_from_sibling(sibling: str) -> dict:
             ]
             want["measure"][f"hold_{rate}_ms"] = f"(trel{n}-tqual{n})*1e3"
             checks[f"hold_{rate}_ms"] = {"min": 1.0}
-            want["measure"][f"floor_excess_{rate}_v"] = f"maximum((v(resetnr{n})-0.1*{rail})*{gate})"
-            checks[f"floor_excess_{rate}_v"] = {"max": 1e-8}
+        for n, rate in enumerate(RATES, start=1):
+            rail, pad = f"v(vddr{n})", f"v(resetnr{n})"
+            want["analyses"] += [
+                f"let cmd{n} = v(xr{n}.xpor.rstb)-0.5*{rail}",
+                f"meas tran swrail{n} find {rail} when cmd{n}=0 fall=last",
+                f"let before{n} = maximum(time*(({rail} lt 2.47) or (cmd{n} ge 0)))",
+                f"let after{n} = minimum(time+(time le before{n})*maximum(time))",
+                f"let held{n} = (time le after{n})",
+            ]
+            want["measure"][f"held_max_{rate}_mv"] = f"maximum({pad}*held{n})*1e3"
+            want["measure"][f"held_excess_{rate}_v"] = f"maximum(({pad}-0.1*{rail})*held{n})"
+            want["measure"][f"switch_rail_{rate}_v"] = f"swrail{n}"
+            want["measure"][f"edge_step_{rate}_ns"] = f"(after{n}-before{n})*1e9"
+            checks[f"held_max_{rate}_mv"] = {"max": 300.0}
+            checks[f"held_excess_{rate}_v"] = {"max": 1e-8}
     if sibling == "por-brownout-slew":
         want["analyses"][0] = "tran 20u 55m"
         want["analyses"] += [
@@ -168,37 +174,60 @@ class SiblingTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("ngspice"), "requires ngspice, no PDK")
 class QualificationTests(unittest.TestCase):
-    def test_short_hold_and_sub_millivolt_floor_fault(self):
+    def test_missing_nand_switch_leaves_a_required_measurement_unresolved(self):
+        tb = testbench.load(SIM_DIR / "por-top-ramp-rate")
+        name = "switch_rail_1vs_v"
+        cards = ["tran 10u 1m"]
+        cards.extend(a for a in tb.analyses if a.startswith(("let cmd1 ", "meas tran swrail1 ")))
+        cards.extend([f"let m_{name} = {tb.measure[name]}", f"print m_{name}"])
+        for rstb, crosses in (("PWL(0 3.3 0.5m 3.3 0.6m 0)", True), ("3.3", False)):
+            with self.subTest(rstb=rstb), tempfile.TemporaryDirectory() as tmp:
+                deck = Path(tmp) / "fixture.spice"
+                lines = ["Synthetic release NAND output", "vr vddr1 0 3.3",
+                         "xr1 vddr1 wrapper", ".subckt wrapper rail", "xpor rail gate",
+                         ".ends", ".subckt gate rail", f"vc rstb 0 {rstb}", ".ends"]
+                deck.write_text("\n".join(lines + runner.deck_control_block(cards) + [""]))
+                run = subprocess.run(["ngspice", "-b", deck.name], cwd=tmp, text=True,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
+                readings = runner.parse_measurements(run.stdout)
+                self.assertEqual(name in runner.missing_measurements(tb, readings), not crosses)
+                if crosses:
+                    self.assertAlmostEqual(readings[name], 3.3)
+
+    def test_short_hold_and_floor_faults_before_release(self):
         # Both conditions become true, one drops out, then the other is last
         # to qualify. A 25 ms power-on clock or a first-crossing clock passes
-        # incorrectly. The pad also exceeds 10% of VDD only below 1 mV.
+        # incorrectly. The first pad fault is below 1 mV. The second is
+        # above 2.47 V with both NAND inputs already high, before RSTB falls.
         ramp = manifest("por-top-ramp-rate")
         recovery = manifest("por-top-brownout-slew")
         late = "PWL(0 0 10m 0 10.001m 3.3 22m 3.3 22.001m 0 25m 0 25.001m 3.3)"
         early = "PWL(0 0 5m 0 5.001m 3.3 21m 3.3 21.001m 0 23m 0 23.001m 3.3)"
-        for bias, raw in ((late, early), (early, late)):
+        for bias, raw, fault in ((late, early, ""), (early, late, "24m 0 24.1m 0.41 24.9m 0.41 25m 0")):
             with self.subTest(bias_last=bias == late), tempfile.TemporaryDirectory() as tmp:
                 lines = [
                     "Synthetic bias, decision and pad waveforms",
                     "vrail vddr1 0 PWL(0 0 1m 0.0005 2m 0.0005 4m 3.3)",
-                    "vpad resetnr1 0 PWL(0 0 1m 0.00025 1.5m 0.00025 2m 0 25.5m 0 25.501m 3.3)",
+                    f"vpad resetnr1 0 PWL(0 0 1m 0.00025 1.5m 0.00025 2m 0 {fault} 25.5m 0 25.501m 3.3)",
                     "xr1 vddr1 fixture", "xdut vddr1 fixture",
                     ".subckt fixture rail", f"vb bias_ok 0 {bias}", f"vr por_raw 0 {raw}",
                     "xpor rail gate", ".ends", ".subckt gate rail",
-                    "et trip 0 rail 0 1", "ep pgdg 0 rail 0 1", ".ends",
+                    "et trip 0 rail 0 1", "ep pgdg 0 rail 0 1",
+                    "vc rstb 0 PWL(0 0 4m 3.3 25.4m 3.3 25.401m 0)", ".ends",
                     "ev vdd 0 vddr1 0 1",
                     "vregen resetn 0 PWL(0 0 12m 0 12.001m 3.3 21m 3.3 21.001m 0 25.5m 0 25.501m 3.3)",
                 ]
                 cards = ["tran 10u 30m"]
                 cards += [a for a in ramp["analyses"] if a.startswith(
-                    ("let qual1 ", "meas tran tqual1 ", "meas tran trel1 "))]
+                    ("let qual1 ", "meas tran tqual1 ", "meas tran trel1 ",
+                     "let cmd1 ", "let before1 ", "let after1 ", "let held1 "))]
                 cards += [a for a in recovery["analyses"] if a.startswith(
                     ("let qual ", "meas tran tqual_recovery ", "meas tran trel_recovery "))]
                 for name, expr in {
                     "startup": ramp["measure"]["hold_1vs_ms"],
                     "recovered": recovery["measure"]["hold_recovery_ms"],
-                    "excess": ramp["measure"]["floor_excess_1vs_v"],
-                    "ratio": ramp["measure"]["floor_ratio_1vs"],
+                    "excess": ramp["measure"]["held_excess_1vs_v"],
+                    "peak_mv": ramp["measure"]["held_max_1vs_mv"],
                 }.items():
                     cards += [f"let {name} = {expr}", f"print {name}"]
                 deck = Path(tmp) / "fixture.spice"
@@ -208,8 +237,8 @@ class QualificationTests(unittest.TestCase):
                 readings = runner.parse_bare_measurements(run.stdout)
                 for name in ("startup", "recovered"):
                     self.assertAlmostEqual(readings[name], 0.5, delta=0.002)
-                self.assertLess(readings["ratio"], 0.1)
-                self.assertAlmostEqual(readings["excess"], 0.0002, delta=1e-8)
+                self.assertAlmostEqual(readings["peak_mv"], 410 if fault else 0.25, delta=1e-6)
+                self.assertAlmostEqual(readings["excess"], 0.08 if fault else 0.0002, delta=1e-8)
 
 
 class ThresholdMismatchTests(unittest.TestCase):
@@ -239,17 +268,15 @@ class ThresholdMismatchTests(unittest.TestCase):
 class PairedControlTests(unittest.TestCase):
     """Check the diagnoses against the raw logs, without rerunning ngspice."""
 
-    def test_floor_cutoff_excludes_release_on_both_tops(self):
+    def test_floor_control_resolves_all_four_release_edges_on_both_tops(self):
         logs = runner.read_bare_logs(SIM_DIR / "por-top-ramp-rate" / "control")
         self.assertEqual(set(logs), {"por_top", "temp_por_top"})
         for top, m in logs.items():
-            with self.subTest(top=top):
-                self.assertLess(0.4, m["trip_at_switch"])
-                self.assertLess(m["trip_at_switch"], 0.5)
-                self.assertEqual(m["ratio_3"], m["ratio_4"])
-                self.assertEqual(m["mv_3"], m["mv_4"])
-                self.assertLess(m["ratio_3"], 0.1)
-                self.assertGreater(m["ratio_5"], 0.1)
+            for rate in RATES:
+                with self.subTest(top=top, rate=rate):
+                    self.assertGreater(m[f"edge_step_{rate}_ns"], 0)
+                    self.assertLessEqual(m[f"held_max_{rate}_mv"], 300)
+                    self.assertLessEqual(m[f"held_excess_{rate}_v"], 1e-8)
 
     def test_glitch_recovery_straddles_the_sample(self):
         logs = runner.read_bare_logs(SIM_DIR / "por-top-glitch" / "control")

@@ -22,10 +22,9 @@
 * else does.
 *
 * Records what a 300 ns supply glitch to 0.2 V does to RESETn on por_top.
-* temp_por_top fails this at every point, because 0.2 V is below the
-* 0.5-0.65 V depth the block can ride through (DR-014, DR-017). It cannot
-* show a change in deglitch strength, since it fails either way;
-* sim/por-top-ibias-sharing/ measures that.
+* DR-017 bracketed the 300 ns immunity boundary at 0.50-0.65 V on
+* temp_por_top. This single valley leaves the por_top boundary open.
+* sim/por-top-ibias-sharing/ separately exercises POR_RAW at steady VDD.
 
 vsup vdd 0 PWL(
 + 0          0

@@ -23,7 +23,9 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
    `pinout` and every other existing row stay as they are.
 2. **The cell is `por_top`.** It instances `bias_core`, `por_comparator` and
    `por_output_chain`, one each, unmodified, and nothing else.
-   `design/netlist.py --check` fails if that or the port list changes.
+   `design/netlist.py --check` checks the port list, instance types and
+   counts, connection widths and absence of primitive devices in the wrapper.
+   The netlist regression test compares the shared cell bodies on both tops.
 3. **Apply §4 at the ratified limits and statistical bases.** The three
    threshold rows are targets pending [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
    for [3σ] evidence on `por_top`. The integrator must supply a digital
@@ -31,6 +33,10 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
    Under §5 rule 1, `por-iq` covers the whole supply current **with RESETn
    asserted**. The temperature rows, `temp-iq` and `iq-total` require the
    sensor. §5 sets no released-state current limit for `por_top`.
+   [DR-017](DR-017-por-glitch-representative-depth.md) measured its
+   0.50–0.65 V bracket for a 300 ns supply dip on the five-pad assembly
+   at TT / 27 °C / 3.30 V and SS / 125 °C / 2.97 V. The three-pad grid
+   tested a single valley of 0.20 V, so its immunity boundary remains open.
 4. **The variant keeps DR-010's rule** that one always-on device holds the
    shared `IBIAS` net. That device is `XMBD` inside `por_output_chain`.
 
@@ -60,9 +66,12 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
   then, the three [3σ] targets lack assembly-level mismatch evidence.
 - Qualification of the variant's reset pulse, ramp envelope and valid-low
   floor awaits recorded grids with the DR-005 joint-decision clock and
-  the proportional floor checked from zero supply. The
+  both valid-low limits checked from zero supply through the release
+  NAND output switching. The
   [local checks](../../design/por_top.md#qualified-hold-and-floor-checks)
   cover cold startup, recovery after a 2.30 mV/µs dip, and four ramp rates.
+  At SF / 27 °C / 3.63 V the 1 V/s grid step spans the release edge and
+  its conservative floor bound exceeds both limits.
 - Removing the sensor load is expected to increase the output chain’s
   released-state bias current and shorten its deglitch dwell. The paired
   benches measure the current and test rejection of 1 µs `POR_RAW` pulses.
@@ -73,7 +82,7 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
   [paired recovery control](../../sim/por-top-glitch/control/results.md)
   shows `RESETn` returning to 2.8 V after 6.88 ms, beyond the 5.50 ms
   observation delay. The five-pad timer retains charge and recovers in
-  3.94 ms. Both tops fail the glitch rejection check at this depth (DR-017).
+  3.94 ms. Both tops fail the glitch rejection check at this depth.
 - A change to any of the three shared cells now has to be re-checked on two
   assemblies.
 - `por_top` has no layout, so it has no area figure and no post-layout
