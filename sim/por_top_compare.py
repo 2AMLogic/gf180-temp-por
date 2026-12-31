@@ -7,11 +7,14 @@ For each ``sim/por-top-*/`` bench, take its newest schematic record and the
 newest schematic record of the sibling that runs the same deck on
 ``temp_por_top``, and print one Markdown row per check: how many of the 81
 points pass and the range measured on each top, and how many points pass on
-``temp_por_top`` but not on ``por_top``. Exits 1 if there is any such point.
+``temp_por_top`` but not on ``por_top``. Exits 1 for a lost pass or a failed
+three-pad-only check.
 
-Both sides use the por_top manifest's limits. A missing measurement does not
-pass. If an entire check lacks measurements on either top, the comparison
-is incomplete and exits 2 unless a lost pass already requires exit 1.
+Paired checks use the por_top manifest's limits. The IBIAS bench also
+checks reset state and pulse response on the three-pad circuit alone.
+A missing measurement does not pass. If a paired check lacks measurements
+on either top, or a three-pad-only check has an unmeasured point, the
+comparison is incomplete and exits 2 unless a failure already requires exit 1.
 At a rounded boundary in an older record, use the recorded decision if
 the original bound matches. Report uncertain regradings and exit nonzero.
 The two records must name the same open_pdks build (DR-032); the script stops
@@ -46,6 +49,10 @@ PAIRS = {
     "por-top-release": "temp-por-top-release",
     "por-top-ibias-sharing": "por-output-chain-ibias-sharing",
 }
+
+# The five-pad IBIAS bench forces EN and samples both branches before reset
+# releases. Its reset voltages describe the load conditions. It applies no pulses.
+THREE_PAD_IBIAS_CHECKS = {"resetn_asserted_mv", "resetn_released_v", "dwell_released_us"}
 
 
 def newest_schematic_record(slug: str) -> Path:
@@ -212,7 +219,7 @@ def limit(check: dict) -> str:
 
 
 def main() -> int:
-    lost = 0
+    failed = False
     incomplete = False
     print("| Bench | Check | Limit | `temp_por_top` | `por_top` | Passes there, not here |")
     print("|---|---|---|---|---|---|")
@@ -226,8 +233,20 @@ def main() -> int:
         sources.append((bench, new_path, sibling, old_path, new.build))
         checks = json.loads((SIM / bench / "testbench" / "tb.json").read_text())["checks"]
         for name, check in checks.items():
-            before = {c: old.grade(c, name, check) for c in old.points}
             after = {c: new.grade(c, name, check) for c in new.points}
+            if bench == "por-top-ibias-sharing" and name in THREE_PAD_IBIAS_CHECKS:
+                observed = [after[c] for c, point in new.points.items() if name in point]
+                if len(observed) != len(after) or None in observed:
+                    incomplete = True
+                if False in observed:
+                    failed = True
+                # A low five-pad RESETn at the forced-EN sample is expected.
+                # Show its reading, without grading it as a failed release.
+                reference = side(old, name, None) if name == "resetn_released_v" else "—"
+                print(f"| `{bench}` | `{name}` | {limit(check)} | {reference} "
+                      f"| {side(new, name, after)} | n/a |")
+                continue
+            before = {c: old.grade(c, name, check) for c in old.points}
             notes = []
             for corner in before:
                 if before[corner] is None or after[corner] is None:
@@ -241,7 +260,7 @@ def main() -> int:
                     if v2 is not None and f"{v1:g}" == f"{v2:g}":
                         pair = f"{v1} (pass) → {v2} (fail)"
                     notes.append(f"`{corner}` ({pair})")
-                    lost += 1
+                    failed = True
             measured = all(any(name in p for p in record.points.values()) for record in (old, new))
             if not measured:
                 incomplete = True
@@ -253,10 +272,15 @@ def main() -> int:
                 print(f"| `{bench}` | `{name}` | reported | {side(old, name, None)} "
                       f"| {side(new, name, None)} | n/a |")
     print()
+    if "por-top-ibias-sharing" in PAIRS:
+        print("In the five-pad IBIAS bench, `asserted` and `released` denote sensor disabled "
+              "and sensor enabled. RESETn is low at both samples. "
+              "Only the three-pad bench samples an actual release and applies the 1 µs pulses.")
+        print()
     for bench, new_path, sibling, old_path, build in sources:
         print(f"- `{bench}` `{new_path.stem}` against `{sibling}` `{old_path.stem}`, "
               f"open_pdks `{build[:8]}`")
-    return 1 if lost else (2 if incomplete else 0)
+    return 1 if failed else (2 if incomplete else 0)
 
 
 if __name__ == "__main__":

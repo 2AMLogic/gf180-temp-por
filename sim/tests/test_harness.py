@@ -1873,6 +1873,13 @@ class RecordRenderingTests(unittest.TestCase):
                          report.render_record(self.record, "smoke-bias"))
         self.assertNotIn("fleet runner", report.render_record(self.record, "smoke-bias"))
 
+    def test_public_record_identifies_pdk_without_the_workers_install_path(self):
+        pdk = self.record["environment"]["pdk"]
+        pdk.update(path="/worker/install/gf180mcuD", discovered_via="search_root:/worker/install")
+        text = report.render_record(self.record, "smoke-bias")
+        self.assertIn(f"- PDK: {pdk['variant']} @ open_pdks `{pdk['open_pdks_version']}`\n", text)
+        self.assertNotIn("/worker/install", text)
+
     def test_a_batch_record_names_the_pdk_the_fleet_runner_read(self):
         record = self._record(batch=self.BATCH_PROVENANCE)
         self.assertEqual(record["environment"]["batch"], self.BATCH_PROVENANCE)

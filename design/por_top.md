@@ -37,8 +37,9 @@ the two assemblies differ only by its leakage and its load on the rails.
 After release there is one real difference. The shared `IBIAS` net feeds both
 `por_output_chain` and, once it is enabled, `temp_core`.
 [DR-024](../spec/decision-records/DR-024-por-output-chain-real-ibias-delivery.md)
-measured what `por_output_chain` gets in `temp_por_top`: 172 to 577 nA while
-reset is asserted, and 91 to 304 nA after release. Removing the sensor leaves the output chain as the main load on
+measured 172 to 577 nA into `por_output_chain` with the sensor disabled and
+91 to 304 nA with the sensor enabled. Its bench forces the enable pin in two
+copies of the five-pad circuit. Removing the sensor leaves the output chain as the main load on
 `IBIAS` in both states. A higher released-state current would shorten the
 filter dwell, allowing both a qualifying brownout and a shorter `POR_RAW`
 glitch to reach `RESETn`. The current and pulse benches measure these
@@ -57,7 +58,7 @@ The paired benches drive the same rails and RESETn loads. Both assemblies measur
 | early comparator assertion on a falling rail | `sim/por-top-brownout-spurious` | `sim/por-brownout-spurious` |
 | 300 ns supply excursion to 0.20 V | `sim/por-top-glitch` | `sim/por-glitch` |
 | qualified cold-start hold and `por-iq` | `sim/por-top-release` | `sim/temp-por-top-release` |
-| `IBIAS` split and 1 µs rejection, reported only | `sim/por-top-ibias-sharing` | `sim/por-output-chain-ibias-sharing` |
+| `IBIAS` split on both assemblies, 1 µs pulse rejection on `por_top` | `sim/por-top-ibias-sharing` | `sim/por-output-chain-ibias-sharing` (sensor enable forced) |
 
 Run each grid on a worker with the batch submit profile and artifact broker.
 For a klt with configurable launch timeouts, this example allows 1800 seconds
@@ -268,7 +269,12 @@ window. On `por_top`, `PGDGB` rises to 2.97 V and `XMDIS` discharges
 swept the five-pad assembly at two PVT points. Both regenerated reset at
 a 0.50 V valley and rode through 0.65 V on the 300 ns excursion. The
 three-pad grid tested only 0.20 V, where all 81 points failed rejection.
-Its supply-dip immunity boundary remains open. Across the grid the post-glitch check
+At the same two PVT points as DR-017 (TT / 27 °C / 3.30 V and SS / 125 °C /
+2.97 V), a separate three-pad control also found a regenerated reset at
+0.50 V and a released output at 0.65 V. The other 79 points have only
+the 0.20 V measurement. [Three-pad depth control](../sim/por-top-glitch/control/depth_results.md)
+
+Across the grid the post-glitch check
 passes at 21 points on `temp_por_top` and 20 on `por_top`. The matched-waveform
 comparison and the outstanding operator disposition are documented in the
 [ratification evidence](../ratification/market-key/comps/por-top-dips.md).
@@ -290,10 +296,12 @@ transient, so a missing crossing affects only the checks that require it.
 
 ### `IBIAS` without the sensor
 
-| Current into `por_output_chain`, 81 points | `RESETn` asserted | `RESETn` released |
-|---|---|---|
-| `por_top` | 172 to 577 nA | 172 to 577 nA |
-| `temp_por_top` (DR-024, re-measured here) | 172 to 577 nA | 91 to 304 nA |
+| Assembly | Condition at sample | Current into `por_output_chain`, 81 points |
+|---|---|---:|
+| `por_top` | RESETn asserted, 1.9 ms | 172 to 577 nA |
+| `por_top` | RESETn released, 25 ms | 172 to 577 nA |
+| Five-pad circuit (DR-024) | Sensor disabled (EN = VSS), 590 µs | 172 to 577 nA |
+| Five-pad circuit (DR-024) | Sensor enabled (EN = VDD), 590 µs | 91 to 304 nA |
 
 Without `temp_core` the released state keeps the asserted current, as expected.
 With `POR_RAW` driven low at steady supply, filter dwell after release is
@@ -303,10 +311,11 @@ stays at the rail. The faster filter leaves less rejection margin, and no
 bench here searches for the widest rejected pulse. No ratified row sets one.
 
 The 220 nA floor that the current benches check is a design figure from before
-DR-027, not a spec row. It is missed at the same 11 asserted points on both
-tops. The sibling bench only toggles the sensor enable and never releases
-reset, so its release, dwell and pulse cells in the table below are zero or
-"not measured".
+DR-027. It is missed at the same 11 points with three-pad reset asserted
+and with the five-pad sensor disabled. At the five-pad sensor-enabled
+sample, RESETn is within 50 nV of zero across the grid. The five-pad bench
+measures branch currents in two fixed enable states. Only the three-pad
+bench exercises the released filter with pulses.
 
 ### Every check
 
@@ -389,11 +398,13 @@ reset, so its release, dwell and pulse cells in the table below are zero or
 | `por-top-ibias-sharing` | `ibias_por_released_na` | ≥ 220 | 20/81: 91.076 to 304.144 | 70/81: 172.248 to 577.453 | 0 |
 | `por-top-ibias-sharing` | `vibias_asserted_v` | ≥ 0.3 | 81/81: 0.506965 to 0.820909 | 81/81: 0.506976 to 0.820909 | 0 |
 | `por-top-ibias-sharing` | `vibias_released_v` | ≥ 0.3 | 81/81: 0.460264 to 0.793125 | 81/81: 0.506976 to 0.820909 | 0 |
-| `por-top-ibias-sharing` | `resetn_asserted_mv` | ≤ 300 | not measured | 81/81: 4.88508e-07 to 1.97618e-06 | n/a |
-| `por-top-ibias-sharing` | `resetn_released_v` | ≥ 2.8 | 0/81: -4.9581e-08 to 4.53497e-08 | 81/81: 2.96999 to 3.63 | 0 |
-| `por-top-ibias-sharing` | `dwell_released_us` | ≤ 30 | not measured | 81/81: 1.67 to 12.25 | n/a |
+| `por-top-ibias-sharing` | `resetn_asserted_mv` | ≤ 300 | — | 81/81: 4.88508e-07 to 1.97618e-06 | n/a |
+| `por-top-ibias-sharing` | `resetn_released_v` | ≥ 2.8 | 81/81 measured: -4.9581e-08 to 4.53497e-08 | 81/81: 2.96999 to 3.63 | n/a |
+| `por-top-ibias-sharing` | `dwell_released_us` | ≤ 30 | — | 81/81: 1.67 to 12.25 | n/a |
 | `por-top-ibias-sharing` | `pgdg_min_1us_burst_v` | reported | not measured | 81/81 measured: 2.91737 to 3.6298 | n/a |
 | `por-top-ibias-sharing` | `resetn_min_1us_burst_v` | reported | not measured | 81/81 measured: 2.96999 to 3.63 | n/a |
+
+In the five-pad IBIAS bench, `asserted` and `released` denote sensor disabled and sensor enabled. RESETn is low at both samples. Only the three-pad bench samples an actual release and applies the 1 µs pulses.
 
 - `por-top-vth` `20261231-042601-8f229ee` against `por-vth` `20261231-043721-179120c`, open_pdks `f6eeac7d`
 - `por-top-ramp-rate` `20261231-060111-4f3473c` against `por-ramp-rate` `20261231-060110-4f3473c`, open_pdks `f6eeac7d`

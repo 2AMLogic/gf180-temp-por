@@ -454,7 +454,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:71fedaee09532401088a9bb7353674fa16c47d524efccc8851c4b46f0aa4a393",
+        "content_hash": "sha256:155154b9837165ed73882c26207294dbdd63ddf9afbc71c155c8a24f3d0a1986",
         "input_verified": null,
         "exit_status": 0,
         "attestation": {
@@ -477,7 +477,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:3d7bacf1a33425df5eb65febe407fe910e5df9a83b3ce6e2caedb8e5f324fd7a",
+        "content_hash": "sha256:eab1ef80f68467800f3d14310e01639e46306c9443e625f1eb8190c6375c60a4",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -486,7 +486,7 @@
             "path": "signoff/evidence/inventory-testbenches.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:3d7bacf1a33425df5eb65febe407fe910e5df9a83b3ce6e2caedb8e5f324fd7a",
+          "content_hash": "sha256:eab1ef80f68467800f3d14310e01639e46306c9443e625f1eb8190c6375c60a4",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 9 (Testbenches shipped): the committed testbench files of 33 sim/ experiments mapped to all 30 spec rows, the cold-start invocation and the pinned PDK revision. Every member file is listed, each with its sha256 except these documentation members, listed by path only: sim/harness/README.md, sim/por-brownout-slew/testbench/README.md. Those are checked for presence and for the text the inventory quotes from them, not byte for byte, so a wording edit leaves the inventory unchanged. signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the hashed files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-testbenches.json"
@@ -508,7 +508,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:89bb05eb030117a63d4659e044f8e68f65f20389eefa6145219957ce6164b8f3",
+        "content_hash": "sha256:9f91e8256a1a89f352937e669f86640a217b58277c910e4737dbca4c7703dc41",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -517,7 +517,7 @@
             "path": "signoff/evidence/inventory-repo-hygiene.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:89bb05eb030117a63d4659e044f8e68f65f20389eefa6145219957ce6164b8f3",
+          "content_hash": "sha256:9f91e8256a1a89f352937e669f86640a217b58277c910e4737dbca4c7703dc41",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 10 (Repo hygiene): .github/workflows/ci.yml, LICENSE, README.md, spec/target-spec.md with the stated assertions. Every member file is listed, each with its sha256 except these documentation members, listed by path only: .github/workflows/ci.yml, README.md. Those are checked for presence and for the text the inventory quotes from them, not byte for byte, so a wording edit leaves the inventory unchanged. signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the hashed files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-repo-hygiene.json"

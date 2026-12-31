@@ -35,8 +35,11 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
    sensor. §5 sets no released-state current limit for `por_top`.
    [DR-017](DR-017-por-glitch-representative-depth.md) measured its
    0.50–0.65 V bracket for a 300 ns supply dip on the five-pad assembly
-   at TT / 27 °C / 3.30 V and SS / 125 °C / 2.97 V. The three-pad grid
-   tested a single valley of 0.20 V, so its immunity boundary remains open.
+   at TT / 27 °C / 3.30 V and SS / 125 °C / 2.97 V. The three-pad
+   circuit regenerated reset at 0.50 V and rode through 0.65 V in an
+   independent control at those two points. The grid-wide boundary
+   remains open. Only 0.20 V has a full three-pad record.
+   [Three-pad depth control](../../sim/por-top-glitch/control/depth_results.md)
 4. **The variant keeps DR-010's rule** that one always-on device holds the
    shared `IBIAS` net. That device is `XMBD` inside `por_output_chain`.
 
@@ -80,9 +83,11 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
   RESETn reaches valid low at both, with early assertion above 2.63 V.
   The minimum qualifying dip still needs a full grid. The early assertions
   carry the DR-013 failure into the operator's disposition.
-- Removing the sensor load is expected to increase the output chain’s
-  released-state bias current and shorten its deglitch dwell. The paired
-  benches measure the current and test rejection of 1 µs `POR_RAW` pulses.
+- The three-pad output chain receives 172–577 nA both before and after
+  reset releases. The five-pad bench measures 91–304 nA with the sensor
+  enabled by a forced high on EN and RESETn still low. Only the three-pad
+  bench applies three 1 µs `POR_RAW` pulses after actual release. RESETn
+  stayed high at all 81 points. [Bias and pulse measurements](../../design/por_top.md#ibias-without-the-sensor)
   No ratified row sets a minimum rejected pulse width.
 - A supply dip acts directly on the output chain (DR-014). At FF / −40 °C /
   2.97 V the 300 ns excursion to 0.2 V drives `PGDGB` high on `por_top`,

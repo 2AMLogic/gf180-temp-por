@@ -21,8 +21,8 @@
 * The bias current por_output_chain receives from the shared IBIAS net when
 * temp_core is not on that net, and how short a POR_RAW pulse its deglitch
 * filter then rejects. DR-024 measured the same current on the four-cell
-* block: temp_core takes part of it once RESETn releases. In por_top nothing
-* does, so the filter runs faster after release than it does there.
+* block with temp_core's EN forced low and high. In por_top there is no
+* sensor load. This deck measures filter dwell after the pad releases.
 *
 * The three cells are wired exactly as in design/por_top.sch. They are
 * instanced one by one, not through the por_top subcircuit, so that each

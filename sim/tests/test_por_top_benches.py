@@ -375,9 +375,20 @@ class PairedControlTests(unittest.TestCase):
         self.assertLess(reset_only["tim_min"], original["tim_min"])
         self.assertLess(original["recovery"], 0.0255)
         self.assertGreater(reset_only["recovery"], 0.0255)
-        for m in logs.values():
+        for m in (original, reset_only):
             self.assertEqual(m["recovery"], m["last_rise"])
             self.assertGreaterEqual(m["final_v"], 2.8)
+
+    def test_three_pad_depth_bracket_at_the_two_dr017_points(self):
+        logs = runner.read_bare_logs(SIM_DIR / "por-top-glitch" / "control", "depth_*.log")
+        for point, rail in (("tt_27c_3.30v", 3.30), ("ss_125c_2.97v", 2.97)):
+            for valley in (0.50, 0.65):
+                with self.subTest(point=point, valley=valley):
+                    m = logs[f"depth_{point}_{valley:.2f}v"]
+                    self.assertGreaterEqual(m["pre"], 2.8)
+                    self.assertAlmostEqual(m["valley_v"], valley)
+                    self.assertAlmostEqual(m["final_rail"], rail)
+                    self.assertEqual(m["post_min"] < 1.65, valley == 0.50)
 
 
 class IbiasBenchTests(unittest.TestCase):

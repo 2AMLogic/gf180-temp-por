@@ -220,8 +220,10 @@ The spec also records performance misses and pending decisions.
   The 81-point `por-top-vth` record covers deterministic corners. Item 9
   inventories the assembly's `por-top-vth-mc` bench for the pending campaign.
 - DR-017's 0.50–0.65 V immunity bracket for a 300 ns supply excursion comes
-  from two five-pad corners. The reset-only grid covers the 0.20 V valley
-  at 81 corners. Its immunity boundary remains open. [DR-035](../spec/decision-records/DR-035-reset-only-top-cell.md)
+  from two five-pad corners. The three-pad depth control measured the
+  same bracket at those two corners. The reset-only grid covers 0.20 V
+  at 81 corners. Its grid-wide boundary remains open.
+  [Three-pad depth control](../sim/por-top-glitch/control/depth_results.md)
 - The `por_top` brownout grid reached valid low on the 1 V dip. The
   30 µs guarantee below 2.22 V remains open. The two-point control
   shows early assertion above 2.63 V at both points. [Shallow dip](../sim/por-top-brownout-slew/control/results.md)

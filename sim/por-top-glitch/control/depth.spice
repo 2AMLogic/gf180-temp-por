@@ -1,0 +1,6 @@
+* Reset-only counterpart to por-glitch/control/depth_sweep.spice (DR-017).
+* Vary the valley only. Each edge and the low plateau last 100 ns.
+vsup vdd 0 PWL(0 0 1m {vdd_val} 20m {vdd_val} 20.0001m {valley}
++ 20.0002m {valley} 20.0003m {vdd_val} 30m {vdd_val})
+Crn resetn 0 5p
+xdut vdd 0 resetn por_top

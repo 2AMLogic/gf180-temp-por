@@ -649,8 +649,7 @@ def render_record_document(
         "",
         "Everything needed to re-run this record:",
         "",
-        f"- PDK: {pdk.get('variant')} @ open_pdks `{pdk.get('open_pdks_version')}`"
-        f" ({pdk.get('path')}, found via {pdk.get('discovered_via')})",
+        f"- PDK: {pdk.get('variant')} @ open_pdks `{pdk.get('open_pdks_version')}`",
         *_batch_pdk_lines(env),
         f"- ngspice: {env['ngspice']}",
         f"- Harness: sim/harness {env['harness_version']}, python {env['python']}",

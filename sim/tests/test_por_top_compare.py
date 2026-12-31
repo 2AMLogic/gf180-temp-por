@@ -91,6 +91,28 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("| not measured | not measured | n/a |", out)
 
+    def test_forced_sensor_enable_is_not_a_five_pad_release_check(self):
+        bench = "por-top-ibias-sharing"
+        sibling = "por-output-chain-ibias-sharing"
+        manifest = self.sim / bench / "testbench" / "tb.json"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({"checks": {"resetn_released_v": {"min": 2.8},
+                                                   "dwell_released_us": {"max": 30}}}))
+        five_pad = record({}).replace("v_mv", "resetn_released_v")
+        self.write(sibling, five_pad.replace("| 90 | PASS", "| 0 | PASS"))
+        three_pad = record({}).replace("v_mv", "resetn_released_v | dwell_released_us")
+        self.write(bench, three_pad.replace("| 90 | PASS", "| 3.3 | 12 | PASS"))
+        with mock.patch.object(compare, "PAIRS", {bench: sibling}):
+            code, out = self.run_main()
+            self.assertEqual(code, 0)
+            self.assertIn("81/81 measured: 0 to 0 | 81/81: 3.3 to 3.3 | n/a |", out)
+            self.assertIn("≤ 30 | — | 81/81: 12 to 12 | n/a |", out)
+            self.assertIn("sensor enabled", out)
+            self.write(bench, three_pad.replace("| 90 | PASS", "| 3.3 | n/a | PASS"))
+            self.assertEqual(self.run_main()[0], 2)
+            self.write(bench, three_pad.replace("| 90 | PASS", "| 0.01 | 12 | PASS"))
+            self.assertEqual(self.run_main()[0], 1)
+
     def legacy_record(self, slug: str, checks: dict, row_status: str) -> str:
         manifest = self.sim / slug / "testbench" / "tb.json"
         manifest.parent.mkdir(parents=True, exist_ok=True)
