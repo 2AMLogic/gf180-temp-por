@@ -170,7 +170,6 @@ SLEW_MVUS = 2.30
 Family = tuple[str, float]            # (corner, temp C)
 SS_40: Family = ("ss", -40.0)
 FF_125: Family = ("ff", 125.0)
-FAMILIES = (SS_40, FF_125)
 SUPPLIES_V = band.SUPPLIES_V
 
 #: The two points record 20261214-183042-2fb9a79's failures reduce to: the
@@ -186,7 +185,8 @@ AMP_NETS = ("xbias__NA", "xbias__NB", "xbias__N1", "xbias__N2", "xbias__PG",
             "xbias__NZ", "xbias__NBTOP")
 
 #: PART B's rescaling ladders. Absolute fF for the deglitch node so the
-#: superseded extraction's own value can sit on the ladder as a rung.
+#: superseded extraction's own value can sit on the ladder as a rung (38.7,
+#: carried here as a literal).
 NDG_C_F_TARGETS_FF = (30.0, 38.7, 45.0, 48.0, 60.0)
 AMP_R_FACTORS = (0.25, 0.5, 0.75)
 
@@ -195,9 +195,6 @@ SCALE_PREFIX = "* RESCALED by run_rung_shift_attribution.py: "
 
 _HEADER_KLT = re.compile(r"\bklt (\S+), deck")
 _HEADER_GDS = re.compile(r"^\s*\*\s+GDS sha256 ([0-9a-f]+)", re.MULTILINE)
-#: The pre-#314 model's own spelling of one net's lumped C, read ONLY to put
-#: the superseded extraction's value on the rescaling ladder as a rung.
-_LEGACY_C_CARD = re.compile(r"^C_\d+\s+xpor__NDG__par\s+VSS\s+(\S+)", re.MULTILINE)
 _INCLUDE_LINE = re.compile(r'^(\.(?:include|lib))\s+"([^"]+)"(.*)$')
 
 Point = tuple[str, float, float]       # (corner, temp C, vdd)

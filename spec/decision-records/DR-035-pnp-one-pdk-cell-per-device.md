@@ -121,10 +121,10 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
   native DRC deck reports zero `BJT.*` and `LVS_BJT.*` markers. The
   consequence for native LVS is documented above.
 - **Keep the shared well and extend each mark to a ring outside the array**
-  — declined. `BJT.3` keeps a mark 0.1 µm off COMP it does not cover, so a
-  tail cannot pass the base ring, the interior stripes or a dummy emitter
-  without cutting them, and the centre unit of `temp_core`'s 3×3 is boxed in
-  by all three. The marks would have stopped being device footprints.
+  — declined. The extensions would cross the base rings, interior stripes
+  or dummy emitters and would no longer describe the footprint of one
+  device. `BJT.3` checks spacing to COMP outside the mark; it does not
+  establish that a mark cannot cross COMP.
 - **Split the wells but keep the interior stripes** — declined. The stripes
   existed because a shared well's ring could not reach an inner emitter;
   with a base ring 0.32 µm from every emitter they have no job, and in a
@@ -165,11 +165,14 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
   boxes must be updated if the arrays move or the ring dimensions change.
 - Sixteen post-layout testbench fragments are rebuilt from the new
   extraction. The retained top-level `pex.json` measured the #851
-  resistor layout (`7e5ca12d…`). Item 7's freshness gate therefore
-  fails on the combined GDS (`029d3c25…`). [#861](https://github.com/2AMLogic/gf180-temp-por/issues/861)
-  tracks completion of the four-bench PEX grid on this revision.
+  resistor layout (`7e5ca12d…`). The combined GDS (`029d3c25…`) differs
+  from that measurement. `signoff/owed-pex-rerun.json` declares the exact
+  stale pair under [#861](https://github.com/2AMLogic/gf180-temp-por/issues/861).
+  Item 7 remains unmet while the four-bench PEX grid is owed.
 - The 60 retained net-attribution runs in `sim/por-brownout-slew/control/`
-  measured extraction `289152546834…`. Plain `--report-only` recovers the
+  comprise six schematic runs, six unmodified extraction runs and 48
+  modified arms. Their extracted anchor is `289152546834…`. Plain
+  `--report-only` recovers the
   measured netlist from Git history and verifies each retained closure.
   The merged extraction is `13a7639d4f04…`. The freshness test binds this
   pair of digests to the pending fleet rerun under #913.
@@ -178,13 +181,14 @@ Nplus (32/0) and `DRC_BJT` (127/5). It is not the whole cell:
   were run on, per `sim/`'s append-only rule, but the netlist is no longer at
   the recorded path in the tree: recover it from git history, starting from
   the commit the record ID ends with (e.g. `f608aa5`). Records whose
-  netlist this redraw leaves byte-identical are unaffected. For example,
-  `por-comparator-designer-check`'s committed fragment still hashes to the
-  value its record `20261205-100529-2de05f7` names (`f24d2c5f…`).
+  netlist this redraw leaves byte-identical are unaffected. The standalone
+  #849 resistor redraw also changes the bias and comparator extractions;
+  recover the corresponding historical netlists for their retained records.
 - Tool versions: `layout/reports/` is produced by the klt build pinned in
   `layout/toolchain.json` (0.8.0). The KLayout module beneath it is not
-  pinned; these reports record 0.30.12, where the ones they replace recorded
-  0.30.14.
+  pinned. The original #856 reports record 0.30.12; the combined standalone
+  bias-cell reports record 0.30.14, as do the #849 standalone comparator
+  reports.
 - The interconnect parasitics the extraction carries on `NC`, `NA`, `EC`
   and `ER` move with the redrawn rings (more Metal1 around each emitter),
   so a post-layout re-run should be read as its own record, not as a

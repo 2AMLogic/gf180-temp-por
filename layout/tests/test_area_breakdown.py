@@ -5,9 +5,10 @@
 
 The tests that need geometry are gated on the ``klayout`` python module, the
 way ``layout/tests/test_check_gds_grid.py`` gates its own: CI runs this suite
-twice, once without it and once with. The synthetic-layout cases assert
-hand-computed areas, so a class that starts swallowing its neighbour's geometry
-fails here rather than in a committed report.
+once per matrix entry, without it on 3.9 and with it on 3.11. The
+synthetic-layout cases assert hand-computed areas, so a class that starts
+swallowing its neighbour's geometry fails here rather than in a committed
+report.
 """
 
 from __future__ import annotations

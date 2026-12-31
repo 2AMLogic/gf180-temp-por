@@ -32,7 +32,7 @@
     {
       "layer": 62,
       "datatype": 0,
-      "shapes": 24
+      "shapes": 4
     },
     {
       "layer": 75,
@@ -1962,7 +1962,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.12",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -1981,10 +1981,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:1cb8a269e9ca8f4d41f0c68a58a3759732443f2ec3179775ebb25a4bd565b286",
+      "content_hash": "sha256:9758eab76029b4fe01930e59360429903c2441ea4a31d1d968455eb85143aad9",
       "role": "layout"
     },
-    "gds_sha256": "1cb8a269e9ca8f4d41f0c68a58a3759732443f2ec3179775ebb25a4bd565b286"
+    "gds_sha256": "9758eab76029b4fe01930e59360429903c2441ea4a31d1d968455eb85143aad9"
   },
   "parasitics": null,
   "spef_path": null,
@@ -1996,14 +1996,14 @@
   },
   "timing": {
     "stages": {
-      "read_layout": 0.001,
-      "device_extraction": 0.201,
+      "read_layout": 0.002,
+      "device_extraction": 0.126,
       "diagnostics": 0.0,
-      "netlist_write": 0.007,
+      "netlist_write": 0.002,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.001
     },
-    "total_seconds": 0.416,
-    "unattributed_seconds": 0.206
+    "total_seconds": 0.272,
+    "unattributed_seconds": 0.14
   }
 }

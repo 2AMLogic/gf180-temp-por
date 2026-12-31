@@ -621,7 +621,7 @@ rest of its net, which is both a larger delay and a more faithful one.
 ### `bias_core` — the shared bias/reference core, whole (#68, completed by #90)
 
 `design/bias_core.sch`'s **50 devices** — all of them — drawn from
-`design/netlist/bias_core.spice`. 437.1 × 286.2 µm, 3838 polygons.
+`design/netlist/bias_core.spice`. 437.1 × 286.2 µm, 4480 polygons.
 
 **What a clean run here covers.** #68 drew the 34 MOS devices and left the
 other 16 out, deliberately: the curated deck recognised `nfet`/`pfet` only, so
@@ -832,10 +832,10 @@ Recorded result (`layout/reports/bias_core/`):
 | ----- | ------ |
 | `klt drc --deck gf180mcu` | clean — 0 violations (`bjt.*` and `mim.*` rules now exercised, not skipped) |
 | `klt extract --deck gf180mcu` | **70** devices (18 nfet, 16 pfet, 10 bjt, 24 ppolyf_u_1k, 2 MiM), 47 nets, 5 pins |
-| `klt lvs` | **match** — 70/70 devices, 47/47 nets, 5/5 pins, 0 errors, no warnings. The synthetic `vsubs` pin, the anonymous well nets and the PNPs' `NWQ` base net are all gone since #516: every body/bulk terminal resolves through the drawn, implanted ties. |
-| negative control `topology` | detected (exit 3; `device.unmatched` 1, `topology` 6) |
-| negative control `device-param` | detected (exit 3; `device.property` 5, `topology` 6) |
-| negative control `passive-param` | detected (exit 3; `device.property` 11, `topology` 9) |
+| `klt lvs` | **match** — 70/70 devices, 47/47 nets, 5/5 pins, 0 errors, two `device.geometry_not_compared` warnings. The synthetic `vsubs` pin, the anonymous well nets and the PNPs' `NWQ` base net are all gone since #516: every body/bulk terminal resolves through the drawn, implanted ties. |
+| negative control `topology` | detected (exit 3; `device.unmatched` 1, `topology` 1) |
+| negative control `device-param` | detected (exit 3; `device.property` 5, `topology` 1) |
+| negative control `passive-param` | detected (exit 3; `device.property` 11, `topology` 3) |
 | `klt tap-distance` (klt 0.9.1, per point, 20 µm limit) | **pass** — every point of p+ diffusion outside Poly2 in each Nwell is within 20 µm of an n+ tap in the same well. The PMOS source/drain diffusion has two taps and reaches 17.201 µm (island 8), the maximum in both the [top-cell report](../signoff/evidence/tap-distance/temp_por_top.tap-distance.json) and standalone `bias_core.gds`. The PNP emitters reach 5.321 µm, each in its own well since #856 (14.001 µm in the former shared well). |
 
 ### `por_comparator` — the POR threshold comparator (#69, sense divider #91)
@@ -1434,9 +1434,15 @@ golden netlist has.
 
 All four sub-circuits instanced into one cell, with the two guard rings, the
 `VDD`/`VSS` rails and the ratified 5-pad pinout (`VDD`, `VSS`, `PTAT`, `CTAT`,
-`RESETn`). **No sub-circuit is modified to fit**: each of the four functions
-this cell calls still produces its own committed GDS byte-for-byte, so
-`temp_por_top` inherits their recorded results rather than re-opening them.
+`RESETn`). The assembly retains the resistor masks measured by the
+[committed PEX grid](reports/temp_por_top/pex-receipts.md) on GDS `7e5ca12d…`.
+The standalone `bias_core` and `por_comparator` layouts include the #849 HRES
+redraw. The #856 PNP redraw is present in both the standalone cells and the
+assembly. Their extracted device values match the assembly revisions, but
+resistor parasitics differ. Use the assembly's own reports for block-level
+results. The committed PEX report predates the PNP redraw; its re-run is
+owed under #861. The [integration step](../docs/ROADMAP.md#now) requires a
+new PEX grid.
 
 **Routing.** This is the first cell in the repo to route above Metal1, and it
 is why the "single metal level" limit below now reads differently: the

@@ -342,8 +342,9 @@ explicit common-centroid plan rather than "best effort."
 
 - Classic common-centroid ring: `XQ1` at the array's geometric center,
   the eight `XQ8A..XQ8H` unit devices placed in a symmetric ring around it
-  (octagonal placement — one unit device roughly every 45°), each unit
-  device equidistant from `XQ1`'s center and in the same orientation. This
+  on a square grid at 14 µm pitch, in the same orientation. The four axis
+  units are 14 µm from `XQ1`'s center and the four diagonal units are
+  14√2 µm away. Their shared centroid is at `XQ1`. This
   is exactly what `design/temp_core.md` flags as the reason the schematic
   instantiates eight discrete unit cells rather than one `par=8` device
   (which, per that document's own PDK finding, would not even give an 8:1

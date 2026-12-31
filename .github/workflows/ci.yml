@@ -73,9 +73,6 @@ jobs:
 
       # Per-suite steps give separate logs; `make test` in the Makefile is the
       # source of truth for which suites exist -- keep these in sync with it.
-      - name: layout/tests (lvs_reference.py transform unit tests, no PDK/klt)
-        run: python3 -m unittest discover -s layout/tests -t layout/tests
-
       - name: scripts/tests (artifact-manifest check unit tests, no broker/klt)
         run: |
           # The handoff hook tests are optional locally but must run here.
@@ -104,19 +101,16 @@ jobs:
       - name: signoff/tests (evidence gates and row coverage)
         run: python3 -m unittest discover -s signoff/tests -t signoff/tests
 
-      - name: layout/tests, again, with klayout (gated tests execute, not skip)
-        if: matrix.python-version == '3.11'
-        # #645. The layout/tests step above runs on both matrix legs BEFORE
-        # klayout is installed, so every skipUnless(klayout) test in it
-        # silently skips there -- a green run of that step is not evidence the
-        # klayout-gated negative controls executed. This second pass runs
-        # after the grader install above, which guarantees the klayout module
-        # (an install failure fails the job first), so a klayout skip cannot
-        # happen silently. This step is what makes a skipUnless(klayout) test
-        # safe to add anywhere under layout/tests: it re-runs the whole
-        # directory rather than a file list, so a new gated test is covered
-        # here with no list to keep up. -v makes any skip visible per-test in
-        # the log.
+      - name: layout/tests (layout-tooling unit tests; klayout-gated tests run on 3.11)
+        # #906. Runs once per matrix entry, deliberately AFTER the 3.11-only
+        # grader install above. On 3.9 klayout is absent, so this exercises
+        # the dependency-free path and skipUnless(klayout) tests skip. On 3.11
+        # the install guarantees the klayout module (an install failure fails
+        # the job first), so those gated tests execute rather than skip
+        # silently (#645). That is what makes a skipUnless(klayout) test safe
+        # to add anywhere under layout/tests: the whole directory is
+        # discovered, with no file list to keep up. -v makes any skip visible
+        # per-test in the log.
         run: python3 -m unittest discover -s layout/tests -t layout/tests -v
 
       - name: layout/check_gds_grid.py (every committed GDS vertex on the manufacturing grid)
@@ -126,13 +120,9 @@ jobs:
         # be a whole multiple of build_cells.MFG_GRID_UM. Needs only the
         # `klayout` python module, which the grader install above already
         # pulls in (klayout-tools depends on klayout>=0.30) -- no new pip
-        # install. It cannot live in the pre-install layout/tests unittest
-        # step above: that step runs on both matrix entries before klayout
-        # is installed, so a skipUnless(klayout) test would silently skip
-        # there instead of guarding anything. That hazard is closed by the
-        # "layout/tests, again, with klayout" step above: it re-runs the
-        # suite after the grader install, which is what makes a
-        # skipUnless(klayout) test safe to add anywhere under layout/tests.
+        # install. It is a dedicated end-product check, separate from the
+        # layout/tests unit tests above, which only exercise the detector on
+        # synthetic geometry.
         run: python3 layout/check_gds_grid.py
 
       - name: layout/build_cells.py --check (committed GDS reproduces from the generator)

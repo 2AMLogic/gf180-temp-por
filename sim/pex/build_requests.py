@@ -14,12 +14,18 @@ experiment as: stimulus fragment + one `.include "dut.spice"`.
 
 It adds no measurement of its own. The deck is composed by the harness's own
 `compose_deck`, taken apart by `klt_batch.translate_deck`, grouped by
-`klt_batch.group_units` and staged by `klt_batch._stage`, so the analysis, the
+`klt_batch.group_units`, built by `klt_batch._build_request` and rendered by
+`klt_batch.staged_body`, so the analysis, the
 `.meas` cards, the PVT grid and the checks come from the experiment's committed
 `tb.json` unchanged. The grouping is the harness's one home for that rule, so
 a repeated corner -- `--temps 27 27`, or a bench that lists a temperature
 twice -- is refused there, before any request file is written; the CLI prints
 that refusal as one `error:` line and exits 3.
+
+Each request group is checked and transformed in memory before anything is
+written to its directory: a refused group creates nothing there and leaves a
+previous request and body as they were. The body and DUT are written first,
+the request JSON last.
 
 MECHANICAL EDITS (all visible in the staged files)
 
@@ -136,7 +142,8 @@ def stage(slug: str, outdir: Path, temps: list[float] | None, dut: str) -> list[
     exp = outdir / slug
     exp.mkdir(parents=True, exist_ok=True)
     stub = exp / "tb_pex.spice"
-    stub.write_text(stimulus_text(tb.directory / "stimulus.spice"))
+    stimulus = stimulus_text(tb.directory / "stimulus.spice")
+    stub.write_text(stimulus)
     tb = replace(tb, netlist=stub)
 
     corner_list = corners_mod.resolve_corners(list(tb.corners))
@@ -155,21 +162,24 @@ def stage(slug: str, outdir: Path, temps: list[float] | None, dut: str) -> list[
         members = [units[i] for i in indices]
         vdd = corners_mod.parse_corner_id(members[0].key)[2]
         name = f"T{members[0].temp_c:g}C_V{vdd}"
-        req_path, request = klt_batch._stage(members, pdk, cfg, name)
-        request["backend"] = "batch"
+        request = klt_batch._build_request(members, pdk, cfg)
         refuse_swept_axis(slug, request)
         rewrite_derived_rows(request)
-        req_path.write_text(json.dumps(request, indent=2) + "\n")
+        req_dir = cfg.stage_root / name
+        req_path = req_dir / "request.json"
+        body_path = req_dir / request["netlist"]
         # `klt pex` re-points the DUT `.include` in the request's own netlist,
         # so inline the stimulus stub (which holds that include) into body.spice
-        body = req_path.parent / "body.spice"
-        lines = body.read_text().splitlines()
+        lines = klt_batch.staged_body(members[0].body, req_dir).splitlines()
         hit = [i for i, ln in enumerate(lines) if ln.strip().startswith(".include") and "tb_pex.spice" in ln]
         if len(hit) != 1:
-            raise SystemExit(f"{body}: expected one include of tb_pex.spice, saw {len(hit)}")
-        lines[hit[0]:hit[0] + 1] = stub.read_text().splitlines()
-        body.write_text("\n".join(lines) + "\n")
-        (req_path.parent / "dut.spice").write_text((NETLIST_DIR / f"{dut}.spice").read_text())
+            raise SystemExit(f"{body_path}: expected one include of tb_pex.spice, saw {len(hit)}")
+        lines[hit[0]:hit[0] + 1] = stimulus.splitlines()
+        dut_text = (NETLIST_DIR / f"{dut}.spice").read_text()
+        req_dir.mkdir(parents=True, exist_ok=True)
+        body_path.write_text("\n".join(lines) + "\n")
+        (req_dir / "dut.spice").write_text(dut_text)
+        req_path.write_text(json.dumps(request, indent=2) + "\n")
         out.append(req_path)
         print(f"{slug}: {req_path.relative_to(outdir)} ({len(members)} corners)")
     return out

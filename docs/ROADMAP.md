@@ -12,8 +12,7 @@ ladder, eleven of eleven checklist items `met` in
 [`spec/target-spec.md`](../spec/target-spec.md), with no ratified row relaxed
 to get there (#386).
 
-Status as of 2026-12-21, `main` @ `fdd696d0`. This file orders the work. It is
-not the evidence: the verdict of record is
+Status as of 2026-12-30, with #908, the standalone #849 resistor redraw and the #856 PNP redraw. The verdict of record is
 [`signoff/tier-report.json`](../signoff/tier-report.json), the claim is
 [`signoff/block-manifest.json`](../signoff/block-manifest.json), and the
 generated queue snapshot is [`WORK_PLAN.md`](../WORK_PLAN.md).
@@ -22,8 +21,7 @@ generated queue snapshot is [`WORK_PLAN.md`](../WORK_PLAN.md).
 
 Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 [`signoff/toolchain.json`](../signoff/toolchain.json)): **`tier: null`,
-`t1_met_count: 8` of 11.** The count has not moved since the previous anchor
-of this file (2026-11-16).
+`t1_met_count: 9` of 11.** PR #908 brought item 5 to `met`.
 
 | # | Item | Verdict | Evidence or gap |
 |---|---|---|---|
@@ -31,16 +29,16 @@ of this file (2026-11-16).
 | 2 | Layout | met | `layout/cells/temp_por_top.gds`, 5 sub-cells + top |
 | 3 | DRC clean | met | `layout/reports/temp_por_top/drc.json`; coverage gaps disclosed in [`signoff/README.md`](../signoff/README.md) |
 | 4 | LVS clean | met | `layout/reports/temp_por_top/lvs.json`, `status: match`; three `device.geometry_not_compared` warnings disclosed in `signoff/README.md` |
-| 5 | Corner verification | unmet, `partial_coverage` | 81-point records exist as Markdown only; 15 rows are declared gaps with no `klt sim` envelope (#383, #388, #389) |
-| 6 | Monte Carlo | unmet, `check_failed` | both `klt yield` reports fail: temperature rows miss yield (#415), POR rows under-sampled at N=500 (#416); no negative control (#417) |
-| 7 | Post-layout | unmet, `check_failed` | The PEX run on the resistor redraw (`7e5ca12d…`, #869) has the same 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
+| 5 | Corner verification | met | Six `klt sim` and two `model-run` envelopes cover all 14 measured or derived rows, including the 108-corner fixed-strap check (DR-037) |
+| 6 | Monte Carlo | unmet, `check_failed` | Temperature rows miss yield (#415). The N=1400 POR campaign meets the sample requirement (#416). |
+| 7 | Post-layout | unmet, `check_failed` | The retained top-level PEX run (`7e5ca12d…`, #869) had 72 errored `por-brownout` rows at 8 corners. It predates the PNP redraw (`029d3c25…`); the re-run is declared owed under #861. |
 | 8 | Characterization report | met | `spec/target-spec.md`, 29 rows; two temperature rows recorded not met (DR-029) |
 | 9 | Testbenches shipped | met | 24 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
 | 11 | Power delivery | met | `erc_supply.json`, zero findings |
 
 - The target spec is ratified (DR-008); decisions are in `spec/decision-records/`,
-  through DR-033.
+  through DR-037.
 - The layout evidence is produced with `klt 0.8.0`
   ([`layout/toolchain.json`](../layout/toolchain.json); pin moved by #400).
 - The assembled footprint is 0.575086 mm² (954.5 × 602.5 µm), down from
@@ -64,22 +62,24 @@ of this file (2026-11-16).
 
 ## Now
 
-In progress today. Each is held on a named run or receipt, not on design work.
-
-1. **Re-run the `temp_por_top` PEX grid when the layout redraws are combined.**
-   PR #893 records the fleet measurements of the #864 resistor redraw
-   (`7e5ca12d…`) for #869.
-   #861 tracks the measurement on the combined resistor and PNP redraw
-   (`029d3c25…`). [Fleet receipts](../layout/reports/temp_por_top/pex-receipts.md)
+1. **Integrate the standalone resistor geometry into `temp_por_top` ([#849](https://github.com/2AMLogic/gf180-temp-por/issues/849)).**
+   The standalone `bias_core` and `por_comparator` cells carry the HRES redraw;
+   `bias_core` also carries the PNP redraw. The assembly uses the #851 resistor
+   masks measured in [PR #893](../layout/reports/temp_por_top/pex-receipts.md)
+   for #869 (`7e5ca12d…`) together with the #856 PNP redraw (`029d3c25…`).
+   Remove both `hres=False` overrides in `layout/build_cells.py` when staging
+   the combined layout. On the assembled GDS, verify 0.2 µm Pplus enclosure
+   at all 14 contacts and the 0.1 µm head overlap at all seven resistors.
+   Regenerate native DRC (zero HRES.1–10 and HRES.12a markers), curated DRC,
+   LVS, net attribution (#913) and the full 78-request PEX grid (#861) before
+   updating the signoff pins. The existing PEX waiver is pinned to the
+   current `029d3c25…` GDS; it does not cover a further layout change.
 2. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
    full-grid PVT records for the revised (two-pole filter) schematic:
    designer check, startup, loop stability and top-level reset release.
 
 ## Next
 
-- **Item 5 chain: #388 pilot on `por-vth`, then #389, then #383.** Done when
-  every expressible row has a committed, passing `klt sim` envelope cited in
-  `signoff/block-manifest.json`.
 - **Temperature accuracy: #453 after #452.** Done when `klt yield` regrades
   `temp-accuracy-mc` on the revised schematic; if a row still fails it goes
   to the operator on #415, not to a relaxed row.
@@ -135,7 +135,7 @@ Direction, each with the question to answer first.
   the budget on their own
   ([`layout/reports/area-breakdown.md`](../layout/reports/area-breakdown.md),
   `spec/target-spec.md#area`). What remains is cell-level density and device
-  sizing. No issue is open for it.
+  sizing (#938).
 - **Cross-domain IR drop and crosstalk.** Unanswered by any record in `sim/`
   (`README.md`). The extraction lacks distributed route resistance and
   lateral coupling; which of these must klayout-tools provide before the

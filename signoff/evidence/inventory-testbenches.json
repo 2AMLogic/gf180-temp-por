@@ -217,7 +217,7 @@
         },
         {
           "path": "sim/bias-core-designer-check/testbench-postlayout/tb_bias_core.spice",
-          "sha256": "sha256:bd69f41306ecd08b1a12483ab441c948b83237f38233a31e2bb1e062780e4864"
+          "sha256": "sha256:e1b68da7190af3fc0351a8367348f4bd4fb25c9a6fdc0d890cdb01bfc06e40dd"
         },
         {
           "path": "sim/bias-core-designer-check/testbench/stimulus.spice",
@@ -257,7 +257,7 @@
         },
         {
           "path": "sim/bias-core-ibias-sharing/testbench-postlayout/tb_ibias_sharing.spice",
-          "sha256": "sha256:1e062bfd965392ea82da30f67c79dd194b2af83d646a90f6f7e0bd9ea4e5a370"
+          "sha256": "sha256:ad2bab4b02ec305a3dcf1671b641c2beb63b3d21c73b6fee5c07ccbeffa55751"
         },
         {
           "path": "sim/bias-core-ibias-sharing/testbench/stimulus.spice",
@@ -297,7 +297,7 @@
         },
         {
           "path": "sim/bias-core-startup/testbench-postlayout/tb_bias_core_startup.spice",
-          "sha256": "sha256:90d23ae6197440ac4ef7ef466f2d65c45ad7617620182957a462d187d69fda39"
+          "sha256": "sha256:ec9daeba596476822a26996f6a689ddcff9bf938f2aad01304102fcc2b2914e7"
         },
         {
           "path": "sim/bias-core-startup/testbench/stimulus.spice",
@@ -464,7 +464,7 @@
         },
         {
           "path": "sim/por-comparator-designer-check/testbench-postlayout/tb_por_comparator_postlayout.spice",
-          "sha256": "sha256:f24d2c5fc21203f522c022d7a1149d7446fa69a2ac7f04b4b50a5ccde40eab4f"
+          "sha256": "sha256:8b94cb89a4f29adf41bd233e27e283a20f2646074b3238c4cccaaaa2a50dc2a1"
         },
         {
           "path": "sim/por-comparator-designer-check/testbench/stimulus.spice",
@@ -624,7 +624,7 @@
         },
         {
           "path": "sim/por-output-chain-ibias-sharing/testbench-postlayout/tb_por_ibias_sharing.spice",
-          "sha256": "sha256:fd4c7aa577bbd3c15aec51aeeaf2b074052af5ae3bab353e115d6765985a3344"
+          "sha256": "sha256:138e589c202bbbe4e38a063ff0045a4e19743bd713b03a8a3cc23c8c5b4bd71d"
         },
         {
           "path": "sim/por-output-chain-ibias-sharing/testbench/stimulus.spice",
@@ -744,7 +744,7 @@
         },
         {
           "path": "sim/por-threshold-mc/testbench-postlayout/tb_por_threshold_mc_postlayout.spice",
-          "sha256": "sha256:99c341e2145168e210fd1b31dffcc72a37206044455f0a36b5374cc765a66283"
+          "sha256": "sha256:70fca317a3691f8bd5f9bb7c6e4825856d59c65f85ad8bcb296283ecc9ca9d26"
         },
         {
           "path": "sim/por-threshold-mc/testbench/stimulus.spice",

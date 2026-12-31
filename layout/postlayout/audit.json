@@ -16,8 +16,8 @@
         "nets_total": 47,
         "nets_with_parasitics": 47,
         "fraction": 1.0,
-        "total_resistance_ohm": 126900.6447,
-        "total_capacitance_ff": 1956.720413,
+        "total_resistance_ohm": 126904.3307,
+        "total_capacitance_ff": 1956.699073,
         "coupling_capacitance_ff": 0.372853,
         "distributed_rc": false,
         "critical_nets": []
@@ -54,7 +54,7 @@
       ],
       "provenance": {
         "klt_version": "0.8.0",
-        "klayout_version": "0.30.12",
+        "klayout_version": "0.30.14",
         "deck": {
           "name": "gf180mcu",
           "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
@@ -71,7 +71,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "1cb8a269e9ca8f4d41f0c68a58a3759732443f2ec3179775ebb25a4bd565b286"
+        "gds_sha256": "9758eab76029b4fe01930e59360429903c2441ea4a31d1d968455eb85143aad9"
       },
       "lvs_status": "match"
     },
@@ -88,8 +88,8 @@
         "nets_total": 15,
         "nets_with_parasitics": 15,
         "fraction": 1.0,
-        "total_resistance_ohm": 17761.8667,
-        "total_capacitance_ff": 526.794236,
+        "total_resistance_ohm": 17763.8056,
+        "total_capacitance_ff": 527.06127,
         "coupling_capacitance_ff": 0.056665,
         "distributed_rc": false,
         "critical_nets": []
@@ -137,7 +137,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "e6e5601250e6c78e25511fe5eb3c669dcd3c5fbe08f577766490571e142533e3"
+        "gds_sha256": "a378afd963230e4518cd00919e8ad03d76bfa3df5fe6c073a04e239e3b05bc96"
       },
       "lvs_status": "match"
     },

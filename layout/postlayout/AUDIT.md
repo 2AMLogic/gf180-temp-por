@@ -12,8 +12,8 @@ for where this sits in the flow.
 
 | cell | drawn devices | ideal (not drawn) | parasitic R/C cards | nets with parasitics | ΣR | ΣC | of which coupling |
 |---|---|---|---|---|---|---|---|
-| `bias_core` | 70 | 0 | 302 | 47/47 (100.0 %) | 126901 Ω | 1956.7 fF | 0.373 fF |
-| `por_comparator` | 21 | 0 | 102 | 15/15 (100.0 %) | 17762 Ω | 526.8 fF | 0.057 fF |
+| `bias_core` | 70 | 0 | 302 | 47/47 (100.0 %) | 126904 Ω | 1956.7 fF | 0.373 fF |
+| `por_comparator` | 21 | 0 | 102 | 15/15 (100.0 %) | 17764 Ω | 527.1 fF | 0.057 fF |
 | `por_output_chain` | 33 | 0 | 151 | 18/18 (100.0 %) | 64904 Ω | 901.0 fF | 8.239 fF |
 | `temp_core` | 115 | 0 | 587 | 69/69 (100.0 %) | 61909 Ω | 1785.7 fF | 3.321 fF |
 | `temp_por_top` | 239 | 0 | 1145 | 136/136 (100.0 %) | 273353 Ω | 6780.8 fF | 12.699 fF |

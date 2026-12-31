@@ -33,8 +33,9 @@ A member is recorded one of two ways:
   PDK pin), so removing that text, or the file, still fails; rewording the
   prose around it does not.
 
-Pure stdlib; no klt, PDK, xschem or ngspice. Nothing here runs a simulation
-or touches `sim/` evidence: `sim/` is only read.
+Pure stdlib; no klt, PDK, xschem or ngspice. The spec-row grammar is shared
+with the sim harness, so `sim/` is put on the import path here. Nothing here
+runs a simulation or writes `sim/` evidence: `sim/` is only read.
 """
 
 from __future__ import annotations
@@ -42,9 +43,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+sys.path.insert(0, str(REPO_ROOT / "sim"))
+
+from harness import klt_batch  # noqa: E402
 
 SPEC = "spec/target-spec.md"
 CI_WORKFLOW = ".github/workflows/ci.yml"
@@ -245,7 +251,7 @@ def _read(root: Path, rel: str) -> str:
 
 
 def spec_row_ids(root: Path = REPO_ROOT) -> list[str]:
-    return sorted(set(re.findall(r'<a id="([a-z0-9-]+)"></a>`', _read(root, SPEC))))
+    return sorted(klt_batch.spec_row_ids(_read(root, SPEC)))
 
 
 def _ci_commands(root: Path) -> list[str]:
