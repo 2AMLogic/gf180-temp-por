@@ -172,6 +172,39 @@ class CompareTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "DR-032"):
             self.run_main()
 
+    def test_unverified_runner_models_give_no_pass_or_fail(self):
+        batch = "- ngspice: batch via klt sim; ngspice runs on the fleet\n"
+        match = batch + "- PDK the fleet runner read: match (3 fleet job(s), backend batch)\n"
+        unknown = batch + ("- PDK the fleet runner read: not_comparable "
+                           "(3 fleet job(s), backend batch)\n")
+        for old, new in ((match, unknown), (unknown, match), (match, batch)):
+            self.write("old", record({}) + old)
+            self.write("new", record({B: "101"}) + new)
+            code, out = self.run_main()
+            self.assertEqual(code, 2)
+            self.assertIn("not compared: runner models unverified", out)
+            self.assertNotIn("81/81:", out)
+        self.write("old", record({}) + match)
+        self.write("new", record({}) + match)
+        self.assertEqual(self.run_main()[0], 0)
+
+    def test_only_falling_edge_crossings_are_graded(self):
+        name, time = "vdd_at_praw_b1_v", "t_praw_b1_us"
+        (self.sim / "new" / "testbench" / "tb.json").write_text(
+            json.dumps({"checks": {name: {"max": 2.73}}}))
+        base = record({}).replace("v_mv", f"{time} | {name}").replace(
+            "| 90 | PASS", "| 20 | 2.5 | PASS")
+        self.write("old", base)
+        self.write("new", base.replace(f"`{B}` | 20 | 2.5", f"`{B}` | 627 | 2.5")
+                   .replace(f"`{A}` | 20 | 2.5", f"`{A}` | 37 | 2.7"))
+        code, out = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("80/81: 2.5 to 2.7; 1 no crossing during fall, 0 unmeasured", out)
+        self.assertIn(f"`{B}` (2.5 (pass) → 2.5 (fail))", out)
+        # The same 2.7 V reading passes the rising ceiling, not the falling one.
+        self.assertIn("| 2.63 |", out.replace("≤ ", ""))
+        self.assertIn("79/81: 2.5 to 2.7; 1 no crossing", out)
+
     def test_different_points_are_refused(self):
         self.write("old", record({A: "90", B: "90"}))
         self.write("new", record({A: "90"}, omit=(B,)))

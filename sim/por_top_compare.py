@@ -18,7 +18,16 @@ comparison is incomplete and exits 2 unless a failure already requires exit 1.
 At a rounded boundary in an older record, use the recorded decision if
 the original bound matches. Report uncertain regradings and exit nonzero.
 The two records must name the same open_pdks build (DR-032); the script stops
-if they do not. It reads only committed files and measures nothing itself.
+if they do not. That name is the submitting host's. A batch record must also
+report that the fleet runner's model library matched it. Otherwise the pair
+gets ranges but no pass counts, and the comparison is incomplete.
+
+The brownout-spurious decisions are regraded over the falling edge only.
+A POR_RAW crossing after the edge ends is reported separately and does not
+pass, whatever rail voltage it was read at. Each is shown against both the
+rising ceiling in the manifest and the falling-threshold ceiling.
+
+It reads only committed files and measures nothing itself.
 """
 
 from __future__ import annotations
@@ -53,6 +62,16 @@ PAIRS = {
 # The five-pad IBIAS bench forces EN and samples both branches before reset
 # releases. Its reset voltages describe the load conditions. It applies no pulses.
 THREE_PAD_IBIAS_CHECKS = {"resetn_asserted_mv", "resetn_released_v", "dwell_released_us"}
+
+#: rail measurement -> (crossing time, falling-edge length in us), from the
+#: PWL sources in the brownout-spurious stimulus.
+FALL_WINDOWS = {
+    "vdd_at_praw_b1_v": ("t_praw_b1_us", 300.0),
+    "vdd_at_praw_b3_v": ("t_praw_b3_us", 1000.0),
+    "vdd_at_praw_b6_v": ("t_praw_b6_us", 3000.0),
+}
+#: spec/target-spec.md#por-vth-fall max. The manifest checks the rising one.
+FALLING_CEILING_V = 2.63
 
 
 def newest_schematic_record(slug: str) -> Path:
@@ -106,9 +125,22 @@ class Record:
     # Only completed rows were graded by the harness. An ERROR row can still
     # have individual values, but has no recorded per-check decisions.
     failures: dict[str, set[tuple[str, str]]]
+    # False for a batch record whose runner models were not shown to match.
+    verified: bool = True
+    models: str | None = None
+
+    def falling(self, corner: str, name: str) -> str:
+        """``during``, ``after`` (or never, with a time) or ``unmeasured``."""
+        time, end = FALL_WINDOWS[name]
+        point = self.points[corner]
+        if name not in point or time not in point:
+            return "unmeasured"
+        return "during" if point[time] <= end else "after"
 
     def grade(self, corner: str, name: str, check: dict) -> bool | None:
         value = self.points[corner].get(name)
+        if name in FALL_WINDOWS and self.falling(corner, name) != "during":
+            return False
         if self.exact or value is None:
             return passes(value, check)
         original = self.checks.get(name, {})
@@ -188,7 +220,11 @@ def read_record(path: Path) -> Record:
         extra = ", ".join(sorted(points.keys() - required)) or "none"
         raise SystemExit(f"{path}: expected the full 81-point grid (missing: {missing}, extra: {extra})")
     exact = report.POINT_PRECISION_NOTE in text.splitlines()
-    return Record(build[1], points, exact, {} if exact else recorded_checks(text), failures)
+    batch = re.search(r"^- ngspice: batch\b|^- PDK the fleet runner read:", text, re.M)
+    matched = re.search(r"^- PDK the fleet runner read: match \(", text, re.M)
+    models = re.search(r"^- PDK model library sha256 \(this host\): `([0-9a-f]{64})`", text, re.M)
+    return Record(build[1], points, exact, {} if exact else recorded_checks(text), failures,
+                  not batch or bool(matched), models and models[1])
 
 
 def passes(value: float | None, check: dict) -> bool:
@@ -199,16 +235,24 @@ def passes(value: float | None, check: dict) -> bool:
 
 
 def side(record: Record, name: str, grades: dict | None) -> str:
-    values = [p[name] for p in record.points.values() if name in p]
+    fall = ({c: record.falling(c, name) for c in record.points}
+            if name in FALL_WINDOWS else {})
+    values = [p[name] for c, p in record.points.items()
+              if name in p and fall.get(c, "during") == "during"]
+    absent = ""
+    if fall:
+        after = sum(v == "after" for v in fall.values())
+        unmeasured = sum(v == "unmeasured" for v in fall.values())
+        absent = f"; {after} no crossing during fall, {unmeasured} unmeasured"
     if not values:
-        return "not measured"
+        return f"0/{len(record.points)}{absent}" if grades is not None and fall else "not measured"
     span = f"{min(values):g} to {max(values):g}"
     if grades is None:
         return f"{len(values)}/{len(record.points)} measured: {span}"
     good = sum(v is True for v in grades.values())
     uncertain = sum(v is None for v in grades.values())
     note = f" ({uncertain} unresolved at limit)" if uncertain else ""
-    return f"{good}/{len(grades)}: {span}{note}"
+    return f"{good}/{len(grades)}: {span}{note}{absent}"
 
 
 def limit(check: dict) -> str:
@@ -230,9 +274,23 @@ def main() -> int:
         if new.build != old.build:
             raise SystemExit(f"{new_path.name} is on open_pdks {new.build[:8]} and "
                              f"{old_path.name} on {old.build[:8]}: not comparable (DR-032)")
+        if old.models and new.models and old.models != new.models:
+            raise SystemExit(f"{new_path.name} and {old_path.name} used different model "
+                             "libraries: not comparable (DR-032)")
         sources.append((bench, new_path, sibling, old_path, new.build))
+        unverified = [top for top, record in (("temp_por_top", old), ("por_top", new))
+                      if not record.verified]
         checks = json.loads((SIM / bench / "testbench" / "tb.json").read_text())["checks"]
-        for name, check in checks.items():
+        rows = [(name, check) for name, check in checks.items()]
+        rows += [(name, {**check, "max": FALLING_CEILING_V})
+                 for name, check in checks.items() if name in FALL_WINDOWS]
+        for name, check in rows:
+            if unverified:
+                incomplete = True
+                print(f"| `{bench}` | `{name}` | {limit(check)} | {side(old, name, None)} "
+                      f"| {side(new, name, None)} | not compared: runner models unverified for "
+                      f"{' and '.join(unverified)} |")
+                continue
             after = {c: new.grade(c, name, check) for c in new.points}
             if bench == "por-top-ibias-sharing" and name in THREE_PAD_IBIAS_CHECKS:
                 observed = [after[c] for c, point in new.points.items() if name in point]
@@ -261,6 +319,10 @@ def main() -> int:
                         pair = f"{v1} (pass) → {v2} (fail)"
                     notes.append(f"`{corner}` ({pair})")
                     failed = True
+            if name in FALL_WINDOWS and any(
+                    record.falling(c, name) == "unmeasured"
+                    for record in (old, new) for c in record.points):
+                incomplete = True
             measured = all(any(name in p for p in record.points.values()) for record in (old, new))
             if not measured:
                 incomplete = True

@@ -36,8 +36,10 @@
 *   26.0, 26.1, 26.2 ms   three 1 us POR_RAW lows with 0.1 us edges, the
 *                         burst sim/por-output-chain-deglitch/ uses.
 *   27.0 ms               POR_RAW low for 60 us. The time PGDG takes to fall
-*                         to its 1.0 V trip point is the dwell: a shorter
-*                         pulse is rejected, a longer one is passed.
+*                         to 1.0 V is reported as the dwell. 1.0 V is a
+*                         timing reference, not a rejection bound: RESETn can
+*                         fall first. Rejection is measured only for the
+*                         three-pulse 1 us burst above.
 
 vsup vdd 0 PWL(0 0 1m {vdd_val} 30m {vdd_val})
 
