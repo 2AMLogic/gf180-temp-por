@@ -71,7 +71,12 @@ def read_record(path: Path) -> tuple[str, dict[str, dict[str, float]]]:
                     pass  # "n/a": the measurement did not resolve
             corner = cells[0].strip("`")
             status = cells[-1]
-            if (status.startswith("ERROR") and not values) or status.startswith((
+            # The harness blanks the whole row when one .meas of a completed
+            # run does not resolve. That is a measurement miss (counted as not
+            # passing), not a lost submission.
+            unresolved = status.startswith(
+                "ERROR — klt corner status 'error' [derived_input_unavailable, measurement]")
+            if (status.startswith("ERROR") and not values and not unresolved) or status.startswith((
                 "ERROR — klt sim refused or failed", "ERROR — klt sim returned no JSON",
                 "ERROR — klt sim returned output that is not a JSON report",
                 "ERROR — batch run returned no outcome", "ERROR — not expressible as a klt sim request",

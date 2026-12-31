@@ -83,20 +83,171 @@ and lists both measurements at every corner that loses a pass. The
 ## Results
 
 <!-- results:begin -->
-**None recorded yet.** No 81-point grid has run on this netlist, so nothing
-here shows that `por_top` meets any reset row. The 81-point records on `por_top`
-and the `temp_por_top` baselines on the same PDK build are both still to come.
-<!-- results:end -->
+Measured on the fleet on 2026-12-31: schematic netlists, open_pdks `f6eeac7d`
+on both tops, 81 PVT points per bench, deterministic corners. **One point
+passes a check on `temp_por_top` and fails it on `por_top`** (`por-glitch`,
+below).
 
-The five-pin schematic records identify three existing misses to distinguish
-when reading the new runs.
+| Spec row | `por_top` result, 81 points | `temp_por_top`, same build | Status |
+|---|---|---|---|
+| `por-vth-rise` (2.47 to 2.73 V) | 2.584 to 2.630 V, 81/81 | 2.584 to 2.630 V, 81/81 | met |
+| `por-vth-fall` (2.22 to 2.63 V) | 2.407 to 2.453 V, 81/81 | 2.405 to 2.451 V, 81/81 | met |
+| `por-hysteresis` (100 to 250 mV) | 163 to 205 mV, 81/81 | 165 to 207 mV, 81/81 | met |
+| `por-ramp-rate` | releases at all four slopes, no chatter, 81/81 | same, 81/81 | met |
+| `por-reset-valid-floor` (ratio ≤ 0.1, ≤ 300 mV) | worst ratio 5.99 %, worst 23.0 mV, 81/81 | 6.05 %, 23.5 mV, 81/81 | met |
+| `por-brownout`, judged on the 2.30 mV/µs rung | 81/81 | 81/81 | met |
+| `por-reset-pulse` (≥ 1 ms), regenerated pulse | 4.74 to 16.28 ms at 80 points; `ss_-40c_2.97v` unresolved | 4.74 to 16.24 ms at 73 points; 8 unresolved | met where measured, one point not measured |
+| `por-iq` (< 3.0 µA, DR-018) | 0.657 to 2.384 µA, 81/81 | 0.657 to 2.385 µA, 81/81 | met |
 
-| Five-pin bench | Existing result | Interpretation |
+The cold-release values in `por-reset-pulse`'s band are in the table below
+as `t_release_ms` (5.6 to 17.0 ms on both tops). The one unresolved regenerated
+pulse is on the 1 µs falling edge, where `RESETn` does not re-assert; the same
+corner is unresolved on `temp_por_top`.
+
+The floor ratio is about ten times the 0.551 % that the spec row quotes from
+the cell-level bench, on both tops. Its worst case is on the 1 V/s ramp.
+
+### The point that got worse
+
+`por-glitch`, `ff_-40c_2.97v`, check `resetn_post_glitch_v` (≥ 2.8 V):
+`temp_por_top` reads 2.97 V and `por_top` reads 5.5e-10 V when sampled.
+`POR_RAW`'s minimum after the glitch is 2.97 V on both, and both fail this
+corner on `resetn_min_after_glitch_v`, so `RESETn` asserted on both. On
+`por_top` it had not released again by the sample. Why was not investigated.
+The bench applies a 0.2 V dip, below the depth boundary of DR-014 and DR-017,
+and fails at 81/81 points on both tops. Across the grid the post-glitch check
+passes at 21 points on `temp_por_top` and 20 on `por_top`.
+
+### Existing misses
+
+These fail on `temp_por_top` too, on the same build.
+
+| Bench | `temp_por_top` | `por_top` | Cause |
+|---|---|---|---|
+| `por-brownout` | 73 FAIL, 8 ERROR | 80 FAIL, 1 ERROR | 1 µs falling edge, outside the row's slew limit (DR-011). `t_reassert_us` 52 to 66 µs and 52 to 61 µs against 50 µs. |
+| `por-glitch` | 81 FAIL | 81 FAIL | 0.2 V dip (DR-014, DR-017). |
+| `por-brownout-spurious` | 76 FAIL, 5 ERROR | 76 FAIL, 5 ERROR | The falling-slew band of DR-013. |
+
+An ERROR row is a point where a `.meas` found no crossing. The harness then
+records no value for that point, and the comparison counts it as not passing.
+The 8 blank `por-brownout` rows on `temp_por_top` therefore cannot show a
+loss on `por_top` at those corners.
+
+### `IBIAS` without the sensor
+
+| Current into `por_output_chain`, 81 points | `RESETn` asserted | `RESETn` released |
 |---|---|---|
-| `por-brownout` | 73 FAIL, 8 ERROR | The 1 µs falling edge exceeds the DR-011 falling-slew limit. The qualifying 2.30 mV/µs rung is measured by `por-brownout-slew`. |
-| `por-glitch` | 81 FAIL | The 0.2 V dip falls below the depth boundary characterized by DR-014 and DR-017. |
-| `por-brownout-spurious` | 76 FAIL, 5 ERROR | DR-013 documents spurious assertions in the falling-slew band. |
+| `por_top` | 172 to 577 nA | 172 to 577 nA |
+| `temp_por_top` (DR-024, re-measured here) | 172 to 577 nA | 91 to 304 nA |
 
+Without `temp_core` the released state keeps the asserted current, as expected.
+The filter dwell after release is 1.7 to 12.3 µs, inside the 30 µs of
+`por-brownout`. Three 1 µs `POR_RAW` lows are still rejected at all 81 points:
+the filter output never falls below 2.92 V (it trips at 1.0 V) and `RESETn`
+stays at the rail. The faster filter leaves less rejection margin, and no
+bench here searches for the widest rejected pulse. No ratified row sets one.
+
+The 220 nA floor that the current benches check is a design figure from before
+DR-027, not a spec row. It is missed at the same 11 asserted points on both
+tops. The sibling bench only toggles the sensor enable and never releases
+reset, so its release, dwell and pulse cells in the table below are zero or
+"not measured".
+
+### Every check
+
+"Passes there, not here" counts points, using the same limits on both sides.
+
+| Bench | Check | Limit | `temp_por_top` | `por_top` | Passes there, not here |
+|---|---|---|---|---|---|
+| `por-top-vth` | `vpor_rise_v` | 2.47 to 2.73 | 81/81: 2.58384 to 2.63001 | 81/81: 2.58384 to 2.63001 | 0 |
+| `por-top-vth` | `vpor_fall_v` | 2.22 to 2.63 | 81/81: 2.40536 to 2.45092 | 81/81: 2.40723 to 2.45257 | 0 |
+| `por-top-vth` | `v_hys_mv` | 100 to 250 | 81/81: 164.633 to 206.847 | 81/81: 163.294 to 204.589 | 0 |
+| `por-top-vth` | `rise_chatter_guard_ms` | ≥ 16 | 81/81: 21.746 to 27.5671 | 81/81: 21.746 to 27.5671 | 0 |
+| `por-top-vth` | `fall_chatter_guard_ms` | ≥ 16 | 81/81: 31.2049 to 47.8942 | 81/81: 31.1961 to 47.8843 | 0 |
+| `por-top-vth` | `v_hys_rate_guard_delta_mv` | -70 to 70 | 81/81: 12.52 to 31.304 | 81/81: 12.053 to 30.366 | 0 |
+| `por-top-vth` | `vpor_rise_guard_v` | 2.47 to 2.73 | 81/81: 2.57545 to 2.62126 | 81/81: 2.57545 to 2.62126 | 0 |
+| `por-top-vth` | `vpor_fall_guard_v` | 2.22 to 2.63 | 81/81: 2.41658 to 2.46015 | 81/81: 2.41778 to 2.46122 | 0 |
+| `por-top-vth` | `vref_settle_early_v` | 1 to 1.35 | 81/81: 1.18759 to 1.21024 | 81/81: 1.18759 to 1.21024 | 0 |
+| `por-top-vth` | `vref_settle_late_v` | 1 to 1.35 | 81/81: 1.18759 to 1.21024 | 81/81: 1.18759 to 1.21024 | 0 |
+| `por-top-vth` | `vref_settle_drift_mv` | -2 to 2 | 81/81: -0.001 to 0.002 | 81/81: -0.001 to 0.002 | 0 |
+| `por-top-vth` | `por_raw_hi_droop_mv` | ≤ 50 | 81/81: 0 to 0 | 81/81: 0 to 0 | 0 |
+| `por-top-ramp-rate` | `vddrel_1vs_v` | 2.47 to 3.7 | 81/81: 2.57229 to 2.61842 | 81/81: 2.57248 to 2.61842 | 0 |
+| `por-top-ramp-rate` | `vddrel_10vs_v` | 2.47 to 3.7 | 81/81: 2.62612 to 2.71359 | 81/81: 2.59552 to 2.71358 | 0 |
+| `por-top-ramp-rate` | `vddrel_100kvs_v` | 2.47 to 3.7 | 81/81: 2.97 to 3.63 | 81/81: 2.97 to 3.63 | 0 |
+| `por-top-ramp-rate` | `vddrel_1mvs_v` | 2.47 to 3.7 | 81/81: 2.97 to 3.63 | 81/81: 2.97 to 3.63 | 0 |
+| `por-top-ramp-rate` | `chatter_1vs_us` | -0.001 to 0.001 | 81/81: 0 to 0 | 81/81: 0 to 0 | 0 |
+| `por-top-ramp-rate` | `chatter_10vs_us` | -0.001 to 0.001 | 81/81: 0 to 0 | 81/81: 0 to 0 | 0 |
+| `por-top-ramp-rate` | `chatter_100kvs_us` | -0.001 to 0.001 | 81/81: 0 to 0 | 81/81: 0 to 0 | 0 |
+| `por-top-ramp-rate` | `chatter_1mvs_us` | -0.001 to 0.001 | 81/81: 0 to 0 | 81/81: 0 to 0 | 0 |
+| `por-top-ramp-rate` | `resetn_at_1v_1vs_mv` | ≤ 300 | 81/81: 6.72846e-07 to 4.34118e-06 | 81/81: 6.63474e-07 to 4.31652e-06 | 0 |
+| `por-top-ramp-rate` | `resetn_at_2v_1vs_mv` | ≤ 300 | 81/81: 4.61744e-07 to 1.88832e-06 | 81/81: 4.58387e-07 to 1.88247e-06 | 0 |
+| `por-top-ramp-rate` | `resetn_at_1v_10vs_mv` | ≤ 300 | 81/81: 9.51469e-07 to 5.07037e-06 | 81/81: 8.57756e-07 to 4.82297e-06 | 0 |
+| `por-top-ramp-rate` | `resetn_at_2v_10vs_mv` | ≤ 300 | 81/81: 5.62193e-07 to 2.06339e-06 | 81/81: 5.28621e-07 to 2.0049e-06 | 0 |
+| `por-top-ramp-rate` | `resetn_at_1v_100kvs_mv` | ≤ 300 | 81/81: 0.0031045 to 0.0108058 | 81/81: 0.00209289 to 0.00571406 | 0 |
+| `por-top-ramp-rate` | `resetn_at_2v_100kvs_mv` | ≤ 300 | 81/81: 0.00110321 to 0.00240961 | 81/81: 0.000760837 to 0.00168286 | 0 |
+| `por-top-ramp-rate` | `resetn_at_1v_1mvs_mv` | ≤ 300 | 81/81: 0.0313626 to 3.81787 | 81/81: 0.0192776 to 2.27436 | 0 |
+| `por-top-ramp-rate` | `resetn_at_2v_1mvs_mv` | ≤ 300 | 81/81: 0.0110365 to 0.0242066 | 81/81: 0.00760839 to 0.0168366 | 0 |
+| `por-top-ramp-rate` | `t_release_1vs_ms` | 1 to 3600 | 81/81: 2572.29 to 2618.42 | 81/81: 2572.48 to 2618.42 | 0 |
+| `por-top-ramp-rate` | `t_release_10vs_ms` | 1 to 3600 | 81/81: 262.612 to 271.359 | 81/81: 259.552 to 271.358 | 0 |
+| `por-top-ramp-rate` | `t_release_100kvs_ms` | 1 to 3600 | 81/81: 4.74171 to 16.3772 | 81/81: 4.73929 to 16.3759 | 0 |
+| `por-top-ramp-rate` | `t_release_1mvs_ms` | 1 to 3600 | 81/81: 4.74931 to 27.2742 | 81/81: 4.74706 to 27.1596 | 0 |
+| `por-top-ramp-rate` | `floor_ratio_1vs` | ≤ 0.1 | 81/81: 0.00211032 to 0.0605351 | 81/81: 0.00155785 to 0.05993 | 0 |
+| `por-top-ramp-rate` | `floor_ratio_10vs` | ≤ 0.1 | 81/81: 0.00327469 to 0.0168908 | 81/81: 0.00200709 to 0.0155018 | 0 |
+| `por-top-ramp-rate` | `floor_ratio_100kvs` | ≤ 0.1 | 81/81: 0.0035058 to 0.00392127 | 81/81: 0.00217434 to 0.00241591 | 0 |
+| `por-top-ramp-rate` | `floor_ratio_1mvs` | ≤ 0.1 | 81/81: 0.00357094 to 0.00415893 | 81/81: 0.0021639 to 0.00253782 | 0 |
+| `por-top-ramp-rate` | `floor_mv_1vs` | ≤ 300 | 81/81: 0.0770733 to 23.5199 | 81/81: 0.0762343 to 22.9518 | 0 |
+| `por-top-ramp-rate` | `floor_mv_10vs` | ≤ 300 | 81/81: 0.0962272 to 5.26553 | 81/81: 0.0866795 to 4.49131 | 0 |
+| `por-top-ramp-rate` | `floor_mv_100kvs` | ≤ 300 | 81/81: 1.1685 to 3.36388 | 81/81: 0.729055 to 2.02757 | 0 |
+| `por-top-ramp-rate` | `floor_mv_1mvs` | ≤ 300 | 81/81: 1.8093 to 3.82202 | 81/81: 1.11047 to 2.28346 | 0 |
+| `por-top-brownout` | `resetn_pre_dip_v` | ≥ 2.8 | 73/81: 2.96999 to 3.63 | 80/81: 2.96999 to 3.63 | 0 |
+| `por-top-brownout` | `vdd_dip_v` | ≤ 1.05 | 73/81: 1 to 1 | 80/81: 1 to 1 | 0 |
+| `por-top-brownout` | `t_reassert_us` | 0 to 50 | 0/81: 52.01 to 66.15 | 0/81: 52.01 to 61.09 | 0 |
+| `por-top-brownout` | `t_pulse_regen_ms` | ≥ 1 | 73/81: 4.7387 to 16.2392 | 80/81: 4.74187 to 16.2848 | 0 |
+| `por-top-brownout` | `resetn_floor_in_dip_mv` | ≤ 100 | 0/81: 999.96 to 1000 | 0/81: 999.96 to 1000 | 0 |
+| `por-top-brownout` | `release_chatter_us` | -0.01 to 0.01 | 73/81: 0 to 0 | 80/81: 0 to 0 | 0 |
+| `por-top-brownout` | `resetn_final_v` | ≥ 2.8 | 73/81: 2.96999 to 3.63 | 80/81: 2.96999 to 3.63 | 0 |
+| `por-top-brownout-slew` | `resetn_pre_dip_v` | ≥ 2.8 | 81/81: 2.96999 to 3.63 | 81/81: 2.96999 to 3.63 | 0 |
+| `por-top-brownout-slew` | `vdd_dip_v` | ≤ 1.05 | 81/81: 1 to 1 | 81/81: 1 to 1 | 0 |
+| `por-top-brownout-slew` | `bias_ok_ratio_min_in_dip` | ≤ 0.5 | 81/81: -2.73741e-05 to -2.97948e-07 | 81/81: -2.76998e-05 to -3.7309e-08 | 0 |
+| `por-top-brownout-slew` | `resetn_ratio_min_in_dip` | ≤ 0.1 | 81/81: -7.92278e-07 to -3.63062e-07 | 81/81: -8.86658e-07 to -4.94693e-07 | 0 |
+| `por-top-brownout-slew` | `resetn_ratio_min_overall` | ≤ 0.15 | 81/81: -7.92278e-07 to -3.63062e-07 | 81/81: -8.86658e-07 to -4.94693e-07 | 0 |
+| `por-top-brownout-spurious` | `vdd_at_praw_b1_v` | ≤ 2.73 | 31/81: 1.87845 to 3.44706 | 31/81: 1.87941 to 3.44737 | 0 |
+| `por-top-brownout-spurious` | `vdd_at_praw_b3_v` | ≤ 2.73 | 2/81: 2.34783 to 3.48184 | 2/81: 2.35269 to 3.48164 | 0 |
+| `por-top-brownout-spurious` | `vdd_at_praw_b6_v` | ≤ 2.73 | 61/81: 2.34907 to 3.43976 | 61/81: 2.35317 to 3.43981 | 0 |
+| `por-top-glitch` | `resetn_pre_glitch_v` | ≥ 2.8 | 81/81: 2.96999 to 3.63 | 81/81: 2.96999 to 3.63 | 0 |
+| `por-top-glitch` | `vdd_glitch_v` | ≤ 1 | 81/81: 0.2 to 0.2 | 81/81: 0.2 to 0.2 | 0 |
+| `por-top-glitch` | `resetn_min_after_glitch_v` | ≥ 2.5 | 0/81: -2.56932e-05 to 1.56212e-09 | 0/81: -5.33528e-06 to 1.57726e-09 | 0 |
+| `por-top-glitch` | `resetn_post_glitch_v` | ≥ 2.8 | 21/81: 5.76268e-10 to 3.3 | 20/81: 5.46017e-10 to 3.3 | `ff_-40c_2.97v` (2.97 → 5.46017e-10) |
+| `por-top-release` | `vibias_asserted_v` | ≥ 0.3 | 81/81: 0.506965 to 0.820909 | 81/81: 0.506975 to 0.820909 | 0 |
+| `por-top-release` | `resetn_asserted_mv` | ≤ 300 | 81/81: 4.54181e-07 to 1.95442e-06 | 81/81: 5.01365e-07 to 1.97992e-06 | 0 |
+| `por-top-release` | `t_release_ms` | 1 to 29 | 81/81: 5.61461 to 16.9584 | 81/81: 5.614 to 16.9584 | 0 |
+| `por-top-release` | `resetn_released_v` | ≥ 2.8 | 81/81: 2.96999 to 3.63 | 81/81: 2.96999 to 3.63 | 0 |
+| `por-top-release` | `vref_asserted_v` | 1.14 to 1.26 | 81/81: 1.18759 to 1.21024 | 81/81: 1.18759 to 1.21024 | 0 |
+| `por-top-release` | `iq_por_ua` | < 3 | 81/81: 0.656669 to 2.38469 | 81/81: 0.656638 to 2.38402 | 0 |
+| `por-top-ibias-sharing` | `ibias_por_asserted_na` | ≥ 220 | 70/81: 172.247 to 577.376 | 70/81: 172.248 to 577.453 | 0 |
+| `por-top-ibias-sharing` | `ibias_por_released_na` | ≥ 220 | 20/81: 91.076 to 304.144 | 70/81: 172.248 to 577.453 | 0 |
+| `por-top-ibias-sharing` | `vibias_asserted_v` | ≥ 0.3 | 81/81: 0.506965 to 0.820909 | 81/81: 0.506976 to 0.820909 | 0 |
+| `por-top-ibias-sharing` | `vibias_released_v` | ≥ 0.3 | 81/81: 0.460264 to 0.793125 | 81/81: 0.506976 to 0.820909 | 0 |
+| `por-top-ibias-sharing` | `resetn_asserted_mv` | ≤ 300 | not measured | 81/81: 4.88508e-07 to 1.97618e-06 | n/a |
+| `por-top-ibias-sharing` | `resetn_released_v` | ≥ 2.8 | 0/81: -4.9581e-08 to 4.53497e-08 | 81/81: 2.96999 to 3.63 | 0 |
+| `por-top-ibias-sharing` | `dwell_released_us` | ≤ 30 | not measured | 81/81: 1.67 to 12.25 | n/a |
+| `por-top-ibias-sharing` | `pgdg_min_1us_burst_v` | reported | not measured | 81/81 measured: 2.91737 to 3.6298 | n/a |
+| `por-top-ibias-sharing` | `resetn_min_1us_burst_v` | reported | not measured | 81/81 measured: 2.96999 to 3.63 | n/a |
+
+- `por-top-vth` `20261231-042601-8f229ee` against `por-vth` `20261231-043721-179120c`, open_pdks `f6eeac7d`
+- `por-top-ramp-rate` `20261231-060111-4f3473c` against `por-ramp-rate` `20261231-060110-4f3473c`, open_pdks `f6eeac7d`
+- `por-top-brownout` `20261231-043722-179120c` against `por-brownout` `20261231-050537-179120c`, open_pdks `f6eeac7d`
+- `por-top-brownout-slew` `20261231-043720-179120c` against `por-brownout-slew` `20261231-050536-179120c`, open_pdks `f6eeac7d`
+- `por-top-brownout-spurious` `20261231-043722-179120c` against `por-brownout-spurious` `20261231-050538-179120c`, open_pdks `f6eeac7d`
+- `por-top-glitch` `20261231-043723-179120c` against `por-glitch` `20261231-050536-179120c`, open_pdks `f6eeac7d`
+- `por-top-release` `20261231-043722-179120c` against `temp-por-top-release` `20261231-050539-179120c`, open_pdks `f6eeac7d`
+- `por-top-ibias-sharing` `20261231-053254-6387f91` against `por-output-chain-ibias-sharing` `20261231-061026-9f9a898`, open_pdks `f6eeac7d`
+
+The first `por-top-ramp-rate` record (`20261231-043721-179120c`) reads floor
+ratios near 1.0 at many points. That was the bench: it called the release
+NAND's inputs low below half the rail, and so graded the release edge. It is
+superseded by the record above.
+<!-- results:end -->
 
 ## Not covered
 

@@ -115,6 +115,15 @@ class CompareTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, B):
             self.run_main()
 
+    def test_unresolved_measurement_row_is_not_a_lost_submission(self):
+        self.write("old", record({}))
+        self.write("new", record({}).replace(
+            f"`{B}` | 90 | PASS", f"`{B}` | n/a | ERROR — klt corner status 'error' "
+            "[derived_input_unavailable, measurement]: no value"))
+        code, out = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn(f"`{B}` (90 → n/a)", out)
+
     def test_strict_current_ceiling(self):
         check = {"max": 3.0, "exclusive_max": True}
         self.assertFalse(compare.passes(3.0, check))
