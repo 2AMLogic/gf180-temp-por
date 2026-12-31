@@ -241,10 +241,12 @@ These fail on `temp_por_top` too, on the same build.
 | `por-glitch` | 81 FAIL | 81 FAIL | 0.2 V dip (DR-014, DR-017). |
 | `por-brownout-spurious` | 76 FAIL, 5 ERROR | 76 FAIL, 5 ERROR | The falling-slew band of DR-013. |
 
-The eight blank five-pad `por-brownout` rows in these records had an
-unresolved crossing. A missing reading contributes no pass. The current
-harness retains independent readings returned by the fleet for the same
-transient, so a missing crossing affects only the checks that require it.
+The `por-brownout` and `por-brownout-spurious` ERROR points on both tops
+each have an unresolved crossing, and remain ERROR. Their other readings
+are recorded in superseding records, recovered without re-simulation from
+the pinned fleet reports by `sim/recover_partial_readings.py`. A missing
+reading still contributes no pass.
+
 
 ### `IBIAS` without the sensor
 
@@ -324,13 +326,13 @@ bench exercises the released filter with pulses.
 | `por-top-ramp-rate` | `held_excess_100kvs_v` | ≤ 1e-08 | 81/81: -0 to 2.24274e-18 | 81/81: -0 to 4.16777e-18 | 0 |
 | `por-top-ramp-rate` | `held_max_1mvs_mv` | ≤ 300 | 81/81: 3.01103 to 9.18992 | 81/81: 2.04502 to 9.18711 | 0 |
 | `por-top-ramp-rate` | `held_excess_1mvs_v` | ≤ 1e-08 | 81/81: -0 to 2.48135e-18 | 81/81: -0 to 1.05969e-17 | 0 |
-| `por-top-brownout` | `resetn_pre_dip_v` | ≥ 2.8 | 73/81: 2.96999 to 3.63 | 80/81: 2.96999 to 3.63 | 0 |
-| `por-top-brownout` | `vdd_dip_v` | ≤ 1.05 | 73/81: 1 to 1 | 80/81: 1 to 1 | 0 |
+| `por-top-brownout` | `resetn_pre_dip_v` | ≥ 2.8 | 81/81: 2.96999 to 3.63 | 81/81: 2.96999 to 3.63 | 0 |
+| `por-top-brownout` | `vdd_dip_v` | ≤ 1.05 | 81/81: 1 to 1 | 81/81: 1 to 1 | 0 |
 | `por-top-brownout` | `t_reassert_us` | 0 to 50 | 0/81: 52.01 to 66.15 | 0/81: 52.01 to 61.09 | 0 |
 | `por-top-brownout` | `t_pulse_regen_ms` | ≥ 1 | 73/81: 4.7387 to 16.2392 | 80/81: 4.74187 to 16.2848 | 0 |
 | `por-top-brownout` | `resetn_floor_in_dip_mv` | ≤ 100 | 0/81: 999.96 to 1000 | 0/81: 999.96 to 1000 | 0 |
 | `por-top-brownout` | `release_chatter_us` | -0.01 to 0.01 | 73/81: 0 to 0 | 80/81: 0 to 0 | 0 |
-| `por-top-brownout` | `resetn_final_v` | ≥ 2.8 | 73/81: 2.96999 to 3.63 | 80/81: 2.96999 to 3.63 | 0 |
+| `por-top-brownout` | `resetn_final_v` | ≥ 2.8 | 81/81: 2.96999 to 3.63 | 81/81: 2.96999 to 3.63 | 0 |
 | `por-top-brownout-slew` | `resetn_pre_dip_v` | ≥ 2.8 | 81/81: 2.96999 to 3.63 | 81/81: 2.96999 to 3.63 | 0 |
 | `por-top-brownout-slew` | `vdd_dip_v` | ≤ 1.05 | 81/81: 1 to 1 | 81/81: 1 to 1 | 0 |
 | `por-top-brownout-slew` | `bias_ok_ratio_min_in_dip` | ≤ 0.5 | 81/81: -2.73741e-05 to -2.97948e-07 | 81/81: -2.76998e-05 to -3.7309e-08 | 0 |
@@ -338,11 +340,11 @@ bench exercises the released filter with pulses.
 | `por-top-brownout-slew` | `resetn_ratio_min_overall` | ≤ 0.15 | 81/81: -7.92278e-07 to -3.63062e-07 | 81/81: -8.86658e-07 to -4.94693e-07 | 0 |
 | `por-top-brownout-slew` | `hold_recovery_ms` | ≥ 1 | 81/81: 4.69974 to 16.1412 | 81/81: 4.69902 to 16.1412 | 0 |
 | `por-top-brownout-spurious` | `vdd_at_praw_b1_v` | ≤ 2.73 | 3/81: 2.62212 to 3.44706; 29 no crossing during fall, 5 unmeasured | 3/81: 2.62067 to 3.44737; 29 no crossing during fall, 5 unmeasured | 0 |
-| `por-top-brownout-spurious` | `vdd_at_praw_b3_v` | ≤ 2.73 | 2/81: 2.34783 to 3.48184; 0 no crossing during fall, 5 unmeasured | 2/81: 2.35269 to 3.48164; 0 no crossing during fall, 5 unmeasured | 0 |
-| `por-top-brownout-spurious` | `vdd_at_praw_b6_v` | ≤ 2.73 | 61/81: 2.34907 to 3.43976; 0 no crossing during fall, 5 unmeasured | 61/81: 2.35317 to 3.43981; 0 no crossing during fall, 5 unmeasured | 0 |
+| `por-top-brownout-spurious` | `vdd_at_praw_b3_v` | ≤ 2.73 | 2/81: 2.34783 to 3.48184; 0 no crossing during fall, 0 unmeasured | 2/81: 2.35269 to 3.48164; 0 no crossing during fall, 0 unmeasured | 0 |
+| `por-top-brownout-spurious` | `vdd_at_praw_b6_v` | ≤ 2.73 | 61/81: 2.34907 to 3.49076; 0 no crossing during fall, 0 unmeasured | 61/81: 2.35317 to 3.49095; 0 no crossing during fall, 0 unmeasured | 0 |
 | `por-top-brownout-spurious` | `vdd_at_praw_b1_v` | ≤ 2.63 | 1/81: 2.62212 to 3.44706; 29 no crossing during fall, 5 unmeasured | 1/81: 2.62067 to 3.44737; 29 no crossing during fall, 5 unmeasured | 0 |
-| `por-top-brownout-spurious` | `vdd_at_praw_b3_v` | ≤ 2.63 | 2/81: 2.34783 to 3.48184; 0 no crossing during fall, 5 unmeasured | 2/81: 2.35269 to 3.48164; 0 no crossing during fall, 5 unmeasured | 0 |
-| `por-top-brownout-spurious` | `vdd_at_praw_b6_v` | ≤ 2.63 | 61/81: 2.34907 to 3.43976; 0 no crossing during fall, 5 unmeasured | 61/81: 2.35317 to 3.43981; 0 no crossing during fall, 5 unmeasured | 0 |
+| `por-top-brownout-spurious` | `vdd_at_praw_b3_v` | ≤ 2.63 | 2/81: 2.34783 to 3.48184; 0 no crossing during fall, 0 unmeasured | 2/81: 2.35269 to 3.48164; 0 no crossing during fall, 0 unmeasured | 0 |
+| `por-top-brownout-spurious` | `vdd_at_praw_b6_v` | ≤ 2.63 | 61/81: 2.34907 to 3.49076; 0 no crossing during fall, 0 unmeasured | 61/81: 2.35317 to 3.49095; 0 no crossing during fall, 0 unmeasured | 0 |
 | `por-top-glitch` | `resetn_pre_glitch_v` | ≥ 2.8 | 81/81: 2.96999 to 3.63 | 81/81: 2.96999 to 3.63 | 0 |
 | `por-top-glitch` | `vdd_glitch_v` | ≤ 1 | 81/81: 0.2 to 0.2 | 81/81: 0.2 to 0.2 | 0 |
 | `por-top-glitch` | `resetn_min_after_glitch_v` | ≥ 2.5 | 0/81: -2.56932e-05 to 1.56212e-09 | 0/81: -5.33528e-06 to 1.57726e-09 | 0 |
@@ -368,9 +370,9 @@ In the five-pad IBIAS bench, `asserted` and `released` denote sensor disabled an
 
 - `por-top-vth` `20261231-042601-8f229ee` against `por-vth` `20261231-043721-179120c`, open_pdks `f6eeac7d`
 - `por-top-ramp-rate` `20261231-112146-6a5e7f9` against `por-ramp-rate` `20261231-115956-5b825b4`, open_pdks `f6eeac7d`
-- `por-top-brownout` `20261231-043722-179120c` against `por-brownout` `20261231-050537-179120c`, open_pdks `f6eeac7d`
+- `por-top-brownout` `20261231-124224-2b7ab6c` against `por-brownout` `20261231-124239-2b7ab6c`, open_pdks `f6eeac7d`
 - `por-top-brownout-slew` `20261231-112146-6a5e7f9` against `por-brownout-slew` `20261231-112146-6a5e7f9`, open_pdks `f6eeac7d`
-- `por-top-brownout-spurious` `20261231-043722-179120c` against `por-brownout-spurious` `20261231-050538-179120c`, open_pdks `f6eeac7d`
+- `por-top-brownout-spurious` `20261231-124245-2b7ab6c` against `por-brownout-spurious` `20261231-124252-2b7ab6c`, open_pdks `f6eeac7d`
 - `por-top-glitch` `20261231-043723-179120c` against `por-glitch` `20261231-050536-179120c`, open_pdks `f6eeac7d`
 - `por-top-release` `20261231-112146-6a5e7f9` against `temp-por-top-release` `20261231-112146-6a5e7f9`, open_pdks `f6eeac7d`
 - `por-top-ibias-sharing` `20261231-053254-6387f91` against `por-output-chain-ibias-sharing` `20261231-061026-9f9a898`, open_pdks `f6eeac7d`
