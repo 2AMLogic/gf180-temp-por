@@ -46,16 +46,15 @@ effects. The spec sets no minimum rejected pulse width.
 
 ## Benches
 
-The paired benches drive the same rails and RESETn loads. The three-pin
-release and slew benches also measure the hold after the final decision.
+The paired benches drive the same rails and RESETn loads. Both assemblies measure the cold-start and recovery holds after the final joint decision.
 
 | Spec rows | Bench | `temp_por_top` bench |
 |---|---|---|
 | `por-vth-rise`, `por-vth-fall`, `por-hysteresis` | `sim/por-top-vth` | `sim/por-vth` |
 | `por-ramp-rate`, `por-reset-valid-floor` | `sim/por-top-ramp-rate` | `sim/por-ramp-rate/testbench-floor` |
-| `por-brownout` re-assertion and qualified regenerated hold | `sim/por-top-brownout-slew` | `sim/por-brownout-slew` |
+| `por-brownout` re-assertion and qualified regenerated hold | `sim/por-top-brownout-slew` | `sim/por-brownout-slew/testbench-hold` |
 | pad-low width on a 1 µs falling edge outside the guaranteed slew | `sim/por-top-brownout` | `sim/por-brownout` |
-| dips that must not cause a reset | `sim/por-top-brownout-spurious` | `sim/por-brownout-spurious` |
+| early comparator assertion on a falling rail | `sim/por-top-brownout-spurious` | `sim/por-brownout-spurious` |
 | 300 ns supply excursion to 0.20 V | `sim/por-top-glitch` | `sim/por-glitch` |
 | qualified cold-start hold and `por-iq` | `sim/por-top-release` | `sim/temp-por-top-release` |
 | `IBIAS` split and 1 µs rejection, reported only | `sim/por-top-ibias-sharing` | `sim/por-output-chain-ibias-sharing` |
@@ -80,8 +79,10 @@ rail. The floor also applies whenever VDD is below 2.47 V. For each ramp the
 bench grades every accepted sample from startup through the **first sample
 past both conditions**. This includes the far side of the crossing even
 when the solver steps over it. It records the rail at the crossing and the
-width of the bracketing timestep. A missing crossing leaves the measurement
-unresolved. On the nominal three-pad 10 V/s ramp the original solver settings
+width of the bracketing timestep. Each endpoint expression includes
+`0*swrail`, so ngspice requires the crossing to exist while preserving the
+original accepted sample times. A missing crossing leaves the two floor
+readings and the timestep unresolved on that ramp. On the nominal three-pad 10 V/s ramp the original solver settings
 stepped across the edge in 87.3 µs. With `trtol=1` and `chgtol=1e-18`, the
 two samples are 23.1 ns apart. [Ramp manifest](../sim/por-top-ramp-rate/testbench/tb.json)
 
@@ -93,7 +94,12 @@ both sides of the edge at TT / 27 °C / 3.30 V.
 
 `python3 sim/por_top_compare.py` compares the newest schematic records on
 the same PDK build at all 81 coordinates. It reports each check separately
-and lists both measurements at every corner that loses a pass. The
+and lists both measurements at every corner that loses a pass. New records
+preserve the full precision of the harness readings. At a rounded boundary
+in an older record, the comparator uses the per-check decision if it can
+verify the original bound against the pinned manifest. A changed or
+unverifiable bound that the printed value cannot resolve is marked
+unresolved and gives a nonzero exit. The
 `por-iq` comparison uses the strict DR-018 ceiling of 3.0 µA for both tops.
 The release bench averages the whole supply current from 1.5 to 1.9 ms
 with `RESETn` asserted. The released-state `IBIAS` measurement below is
@@ -119,6 +125,12 @@ below).
 | `por-brownout`, re-assertion during dip at 2.30 mV/µs | valid-low reached, 81/81 | valid-low reached, 81/81 | re-assertion during dip passes. DR-013 early decision persists on this slew (3.15112 V on `por_top` at TT / −40 °C / 3.30 V) |
 | `por-reset-pulse` (≥ 1 ms after qualification) | existing fast-edge record measures pad-low width | same timing reference | pending recorded startup and in-envelope recovery holds |
 | `por-iq` (< 3.0 µA, DR-018) | 0.657 to 2.384 µA, 81/81 | 0.657 to 2.385 µA, 81/81 | met |
+
+The falling-threshold row measures a quasi-static crossing. On the falling
+2.30 mV/µs edge at TT / 25 °C / 3.30 V, the reset pin asserted at **3.101 V**,
+471 mV above the 2.63 V upper target. The spurious-assertion bench in the
+table above observes the internal comparator decision (`POR_RAW`).
+[Matched reset-pin waveform](../ratification/market-key/comps/por-top-dips.md)
 
 The fast-edge diagnostic measured the pad from the 0.3 V falling crossing
 to the 1 V rising crossing, 4.74–16.28 ms at 80 points on `por_top`.
@@ -190,9 +202,10 @@ The paired control gives the two RSTB levels bracketing each release and
 recomputes the floor maxima from the traces. [Control results](../sim/por-top-ramp-rate/control/results.md)
 
 Reproduce the local check with `python3 sim/run_corners.py <bench> --backend local --no-write`
-for `por-top-ramp-rate`, `por-ramp-rate/testbench-floor`, `por-top-release`
-and `por-top-brownout-slew`. Use the batch command above for the recorded
-grids on a worker with the artifact broker.
+for both benches in each of the ramp, cold-start and recovery pairs above.
+The six fleet records use the same bench arguments with `--backend batch`
+and the artifact broker. The five-pad recovery bench uses the 2.30 mV/µs
+rung's circuit and extends its transient to 55 ms to capture release.
 
 ### The point that got worse
 
@@ -226,10 +239,10 @@ These fail on `temp_por_top` too, on the same build.
 | `por-glitch` | 81 FAIL | 81 FAIL | 0.2 V dip (DR-014, DR-017). |
 | `por-brownout-spurious` | 76 FAIL, 5 ERROR | 76 FAIL, 5 ERROR | The falling-slew band of DR-013. |
 
-An ERROR row is a point where a `.meas` found no crossing. The harness then
-records no value for that point, and the comparison counts it as not passing.
-The 8 blank `por-brownout` rows on `temp_por_top` therefore cannot show a
-loss on `por_top` at those corners.
+The eight blank five-pad `por-brownout` rows in these records had an
+unresolved crossing. A missing reading contributes no pass. The current
+harness retains independent readings returned by the fleet for the same
+transient, so a missing crossing affects only the checks that require it.
 
 ### `IBIAS` without the sensor
 

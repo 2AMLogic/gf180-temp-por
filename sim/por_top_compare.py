@@ -9,19 +9,26 @@ newest schematic record of the sibling that runs the same deck on
 points pass and the range measured on each top, and how many points pass on
 ``temp_por_top`` but not on ``por_top``. Exits 1 if there is any such point.
 
-Both sides use the por_top manifest's limits for each check. A point with no value for a checked measurement does not pass.
+Both sides use the por_top manifest's limits. A missing measurement does not
+pass. At a rounded boundary in an older record, use the recorded decision if
+the original bound matches. Report uncertain regradings and exit nonzero.
 The two records must name the same open_pdks build (DR-032); the script stops
 if they do not. It reads only committed files and measures nothing itself.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import re
+import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
-from harness import corners
+from harness import corners, report
+from harness.cliutil import fmt
 from harness.testbench import inclusive_max
 
 SIM = Path(__file__).resolve().parent
@@ -40,24 +47,91 @@ PAIRS = {
 
 
 def newest_schematic_record(slug: str) -> Path:
-    found = [p for p in (SIM / slug / "records").glob("*.md")
-             if "**Netlist provenance**: schematic" in p.read_text()]
-    if not found:
-        raise SystemExit(f"sim/{slug}/records: no schematic record")
-    latest = max(found)
-    if slug == "por-ramp-rate" and "/testbench-floor/" not in latest.read_text():
-        raise SystemExit(f"{latest}: rerun por-ramp-rate/testbench-floor for the matched floor readings")
-    return latest
+    records = {path: path.read_text() for path in (SIM / slug / "records").glob("*.md")}
+    schematic = {p: text for p, text in records.items() if "**Netlist provenance**: schematic" in text}
+    if slug == "por-ramp-rate":
+        candidates = [p for p, text in schematic.items() if "/testbench-floor/" in text]
+    elif slug == "por-brownout-slew":
+        # A newer run elsewhere in the slew ladder need not have the paired
+        # waveform. Before the first matched hold record, the 2.30 mV/us
+        # source rung supplies only the original dip readings.
+        candidates = [p for p, text in schematic.items() if "/testbench-hold/" in text]
+        if not candidates:
+            candidates = [p for p, text in schematic.items()
+                          if re.search(r"^- \*\*Claim\*\*:.*rung 'e-slew-2\.30mvus'", text, re.M)]
+    else:
+        candidates = list(schematic)
+    if not candidates:
+        raise SystemExit(f"sim/{slug}/records: no matching schematic record")
+    return max(candidates)
 
 
-def read_record(path: Path) -> tuple[str, dict[str, dict[str, float]]]:
-    """``(open_pdks commit, {corner-id: {measurement: value}})`` of a record."""
+def recorded_checks(text: str) -> dict:
+    """Recover the exact limits of a rounded record from its pinned manifest."""
+    source = re.search(r"^  - Testbench: .*?, `(sim/[\w./-]+/tb\.json)`$", text, re.M)
+    digest = re.search(r"^- Manifest sha256: `([0-9a-f]{64})`$", text, re.M)
+    if not (source and digest) or ".." in Path(source[1]).parts:
+        return {}
+    root = SIM.parent
+    manifest = root / source[1]
+    data = manifest.read_bytes() if manifest.is_file() else b""
+    if hashlib.sha256(data).hexdigest() != digest[1]:
+        commit = re.search(r"^- git: `([0-9a-f]{40})`", text, re.M)
+        if not commit:
+            return {}
+        # A shallow checkout or a dirty recorded tree may lack these bytes.
+        blob = subprocess.run(["git", "show", f"{commit[1]}:{source[1]}"], cwd=root,
+                              capture_output=True)
+        if blob.returncode or hashlib.sha256(blob.stdout).hexdigest() != digest[1]:
+            return {}
+        data = blob.stdout
+    return json.loads(data)["checks"]
+
+
+@dataclass
+class Record:
+    build: str
+    points: dict[str, dict[str, float]]
+    exact: bool
+    checks: dict
+    # Only completed rows were graded by the harness. An ERROR row can still
+    # have individual values, but has no recorded per-check decisions.
+    failures: dict[str, set[tuple[str, str]]]
+
+    def grade(self, corner: str, name: str, check: dict) -> bool | None:
+        value = self.points[corner].get(name)
+        if self.exact or value is None:
+            return passes(value, check)
+        original = self.checks.get(name, {})
+        uncertain = False
+        for key in ("min", "max"):
+            if key not in check:
+                continue
+            bound = check[key]
+            strict = key == "max" and check.get("exclusive_max", False)
+            kind = "exclusive_max" if strict else key
+            same_bound = original.get(key) == bound and (
+                key == "min" or bool(original.get("exclusive_max")) == strict)
+            if same_bound and corner in self.failures:
+                if (name, kind) in self.failures[corner]:
+                    return False
+            elif bound != 0 and value == float(fmt(float(bound))):
+                # The legacy format preserves ordering between distinct
+                # printed values and never rounds a nonzero reading to zero.
+                uncertain = True
+            elif not passes(value, {key: bound, "exclusive_max": strict}):
+                return False
+        return None if uncertain else True
+
+
+def read_record(path: Path) -> Record:
     text = path.read_text()
     build = re.search(r"open_pdks `([0-9a-f]{40})`", text)
     if not build:
         raise SystemExit(f"{path}: names no open_pdks build")
     names: list[str] = []
     points: dict[str, dict[str, float]] = {}
+    failures = {}
     for line in text.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if cells[0] == "corner-id":
@@ -66,7 +140,9 @@ def read_record(path: Path) -> tuple[str, dict[str, dict[str, float]]]:
             values = {}
             for name, cell in zip(names, cells[1:]):
                 try:
-                    values[name] = float(cell)
+                    value = float(cell)
+                    if math.isfinite(value):
+                        values[name] = value
                 except ValueError:
                     pass  # "n/a": the measurement did not resolve
             corner = cells[0].strip("`")
@@ -84,6 +160,14 @@ def read_record(path: Path) -> tuple[str, dict[str, dict[str, float]]]:
                 raise SystemExit(f"{path}: fleet returned no measurement report for {corner}")
             if corner in points:
                 raise SystemExit(f"{path}: duplicate corner {corner}")
+            # Older masks could emit a numeric floor without ever seeing
+            # the switch. Neither that bound nor its timestep is evidence.
+            for rate in ("1vs", "10vs", "100kvs", "1mvs"):
+                if f"switch_rail_{rate}_v" not in values:
+                    for key in (f"held_max_{rate}_mv", f"held_excess_{rate}_v", f"edge_step_{rate}_ns"):
+                        values.pop(key, None)
+            if status == "PASS" or status.startswith("FAIL — "):
+                failures[corner] = set(re.findall(r"(\w+) (min|max|exclusive_max)=", status))
             points[corner] = values
         elif names and points:
             break
@@ -94,7 +178,8 @@ def read_record(path: Path) -> tuple[str, dict[str, dict[str, float]]]:
         missing = ", ".join(sorted(required - points.keys())) or "none"
         extra = ", ".join(sorted(points.keys() - required)) or "none"
         raise SystemExit(f"{path}: expected the full 81-point grid (missing: {missing}, extra: {extra})")
-    return build.group(1), points
+    exact = report.POINT_PRECISION_NOTE in text.splitlines()
+    return Record(build[1], points, exact, {} if exact else recorded_checks(text), failures)
 
 
 def passes(value: float | None, check: dict) -> bool:
@@ -104,15 +189,17 @@ def passes(value: float | None, check: dict) -> bool:
             and (high is None or value <= high))
 
 
-def side(points: dict[str, dict[str, float]], name: str, check: dict | None) -> str:
-    values = {c: v[name] for c, v in points.items() if name in v}
+def side(record: Record, name: str, grades: dict | None) -> str:
+    values = [p[name] for p in record.points.values() if name in p]
     if not values:
         return "not measured"
-    span = f"{min(values.values()):g} to {max(values.values()):g}"
-    if check is None:
-        return f"{len(values)}/{len(points)} measured: {span}"
-    good = sum(passes(p.get(name), check) for p in points.values())
-    return f"{good}/{len(points)}: {span}"
+    span = f"{min(values):g} to {max(values):g}"
+    if grades is None:
+        return f"{len(values)}/{len(record.points)} measured: {span}"
+    good = sum(v is True for v in grades.values())
+    uncertain = sum(v is None for v in grades.values())
+    note = f" ({uncertain} unresolved at limit)" if uncertain else ""
+    return f"{good}/{len(grades)}: {span}{note}"
 
 
 def limit(check: dict) -> str:
@@ -124,30 +211,39 @@ def limit(check: dict) -> str:
 
 def main() -> int:
     lost = 0
+    uncertain = False
     print("| Bench | Check | Limit | `temp_por_top` | `por_top` | Passes there, not here |")
     print("|---|---|---|---|---|---|")
     sources = []
     for bench, sibling in PAIRS.items():
         new_path, old_path = newest_schematic_record(bench), newest_schematic_record(sibling)
-        (new_build, new), (old_build, old) = read_record(new_path), read_record(old_path)
-        if new_build != old_build:
-            raise SystemExit(f"{new_path.name} is on open_pdks {new_build[:8]} and "
-                             f"{old_path.name} on {old_build[:8]}: not comparable (DR-032)")
-        sources.append((bench, new_path, sibling, old_path, new_build))
+        new, old = read_record(new_path), read_record(old_path)
+        if new.build != old.build:
+            raise SystemExit(f"{new_path.name} is on open_pdks {new.build[:8]} and "
+                             f"{old_path.name} on {old.build[:8]}: not comparable (DR-032)")
+        sources.append((bench, new_path, sibling, old_path, new.build))
         checks = json.loads((SIM / bench / "testbench" / "tb.json").read_text())["checks"]
         for name, check in checks.items():
-            compared = any(name in p for p in old.values())
-            worse = []
-            for corner, readings in new.items():
-                before = old[corner].get(name)
-                after = readings.get(name)
-                if passes(before, check) and not passes(after, check):
-                    value = "n/a" if after is None else f"{after:g}"
-                    worse.append(f"`{corner}` ({before:g} → {value})")
-            lost += len(worse)
-            verdict = ", ".join(worse) or ("0" if compared else "n/a")
-            print(f"| `{bench}` | `{name}` | {limit(check)} | {side(old, name, check)} "
-                  f"| {side(new, name, check)} | {verdict} |")
+            before = {c: old.grade(c, name, check) for c in old.points}
+            after = {c: new.grade(c, name, check) for c in new.points}
+            notes = []
+            for corner in before:
+                if before[corner] is None or after[corner] is None:
+                    which = [top for top, grades in (("temp_por_top", before), ("por_top", after))
+                             if grades[corner] is None]
+                    notes.append(f"`{corner}` (rounded {' and '.join(which)} value at limit, unresolved)")
+                    uncertain = True
+                elif before[corner] and not after[corner]:
+                    v1, v2 = old.points[corner][name], new.points[corner].get(name)
+                    pair = f"{v1:g} → " + ("n/a" if v2 is None else f"{v2:g}")
+                    if v2 is not None and f"{v1:g}" == f"{v2:g}":
+                        pair = f"{v1} (pass) → {v2} (fail)"
+                    notes.append(f"`{corner}` ({pair})")
+                    lost += 1
+            compared = any(name in p for p in old.points.values())
+            verdict = ", ".join(notes) or ("0" if compared else "n/a")
+            print(f"| `{bench}` | `{name}` | {limit(check)} | {side(old, name, before)} "
+                  f"| {side(new, name, after)} | {verdict} |")
         if bench == "por-top-ibias-sharing":
             for name in ("pgdg_min_1us_burst_v", "resetn_min_1us_burst_v"):
                 print(f"| `{bench}` | `{name}` | reported | {side(old, name, None)} "
@@ -156,7 +252,7 @@ def main() -> int:
     for bench, new_path, sibling, old_path, build in sources:
         print(f"- `{bench}` `{new_path.stem}` against `{sibling}` `{old_path.stem}`, "
               f"open_pdks `{build[:8]}`")
-    return 1 if lost else 0
+    return 1 if lost else (2 if uncertain else 0)
 
 
 if __name__ == "__main__":

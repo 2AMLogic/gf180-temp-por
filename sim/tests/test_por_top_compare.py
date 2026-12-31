@@ -8,6 +8,7 @@ No PDK, no ngspice: the records are small ones written here.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import sys
@@ -20,7 +21,7 @@ SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
 import por_top_compare as compare  # noqa: E402
-from harness import corners  # noqa: E402
+from harness import corners, report, runner  # noqa: E402
 
 BUILD = "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
 OTHER_BUILD = "0" * 40
@@ -42,7 +43,7 @@ class CompareTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.sim = Path(tmp.name)
+        self.sim = Path(tmp.name) / "sim"
         for patch in (mock.patch.object(compare, "SIM", self.sim),
                       mock.patch.object(compare, "PAIRS", {"new": "old"})):
             patch.start()
@@ -82,6 +83,59 @@ class CompareTest(unittest.TestCase):
         code, out = self.run_main()
         self.assertEqual(code, 0)
         self.assertIn("| 80/81: 90 to 101 | 80/81: 90 to 102 | 0 |", out)
+
+    def legacy_record(self, slug: str, checks: dict, row_status: str) -> str:
+        manifest = self.sim / slug / "testbench" / "tb.json"
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text(json.dumps({"checks": {"v_mv": checks}}))
+        digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+        return (record({A: "1"}).replace(f"`{A}` | 1 | PASS", f"`{A}` | 1 | {row_status}")
+                + f"  - Testbench: `x.spice`, `sim/{slug}/testbench/tb.json`\n"
+                + f"- Manifest sha256: `{digest}`\n")
+
+    def test_rounded_legacy_rows_keep_each_original_check_decision(self):
+        self.write("old", self.legacy_record("old", {"min": 1}, "FAIL — other max=2 (got 3)"))
+        self.write("new", self.legacy_record("new", {"min": 1}, "FAIL — v_mv min=1 (got 1)"))
+        code, out = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn(f"81/81: 1 to 90 | 80/81: 1 to 90 | `{A}` (1.0 (pass) → 1.0 (fail))", out)
+
+    def test_changed_limit_at_a_rounded_value_reports_uncertainty(self):
+        self.write("old", self.legacy_record("old", {"min": 0.9}, "PASS"))
+        self.write("new", self.legacy_record("new", {"min": 1}, "PASS"))
+        code, out = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn(f"`{A}` (rounded temp_por_top value at limit, unresolved)", out)
+
+    def test_partial_error_row_has_no_recorded_pass_at_a_rounded_limit(self):
+        self.write("old", self.legacy_record("old", {"min": 1}, "ERROR — missing another measurement"))
+        self.write("new", self.legacy_record("new", {"min": 1}, "PASS"))
+        code, out = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn(f"`{A}` (rounded temp_por_top value at limit, unresolved)", out)
+
+    def test_new_point_values_round_trip_and_can_be_regraded(self):
+        points = corners.build_grid(corners.resolve_corners(["full"]),
+                                    corners.DEFAULT_TEMPERATURES_C, corners.supply_points())
+        check = {"min": 1}
+        (self.sim / "new" / "testbench" / "tb.json").write_text(
+            json.dumps({"checks": {"v_mv": check}}))
+        for slug, boundary in (("old", 1.0000001), ("new", 0.9999999)):
+            results = [runner.PointResult(p, "ok", {"v_mv": boundary if p.corner_id == A else 2.0})
+                       for p in points]
+            # The original bounds both passed. Only a later, tighter limit
+            # distinguishes these two readings.
+            original = {"v_mv": {"min": 0.9}}
+            summary = report.summarize(results, ["v_mv"])
+            result = {"points": [p.as_dict() for p in results], "measure": {"v_mv": "v(out)"},
+                      "checks": {"spec": original, "failures": report.evaluate_checks(original, results, summary)},
+                      "summary": summary, "status": "pass"}
+            self.write(slug, "- **Netlist provenance**: schematic\n"
+                       + "\n".join(report._result_lines(result)) + f"\nopen_pdks `{BUILD}`\n")
+        code, out = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("81/81: 1 to 2 | 80/81: 1 to 2", out)
+        self.assertIn(f"`{A}` (1.0000001 (pass) → 0.9999999 (fail))", out)
 
     def test_different_pdk_builds_are_refused(self):
         self.write("old", record({A: "90"}, build=OTHER_BUILD))
@@ -136,6 +190,15 @@ class CompareTest(unittest.TestCase):
                                              f"`{B}` | n/a | ERROR — runner lost"))
         with self.assertRaisesRegex(SystemExit, B):
             self.run_main()
+
+    def test_recovery_comparison_selects_the_matched_rung_and_hold_clock(self):
+        slug = "por-brownout-slew"
+        self.write(slug, record({}) + "- **Claim**: rung 'e-slew-2.30mvus'\n", "a.md")
+        self.write(slug, record({}) + "- **Claim**: rung 'b-slew-7.667mvus'\n", "c.md")
+        self.assertEqual(compare.newest_schematic_record(slug).name, "a.md")
+        paired = record({}).replace("x.spice", "sim/por-brownout-slew/testbench-hold/x.spice")
+        self.write(slug, paired, "b.md")
+        self.assertEqual(compare.newest_schematic_record(slug).name, "b.md")
 
     def test_newer_postlayout_record_is_not_the_baseline(self):
         self.write("old", record({A: "90"}))

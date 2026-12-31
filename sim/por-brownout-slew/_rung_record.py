@@ -85,7 +85,15 @@ def is_source_record(path: Path) -> bool:
     mid-string (not as its own filename suffix) is still a source record and
     must be parsed.
     """
-    return not any(path.stem.endswith(suffix) for suffix in DERIVED_SUFFIXES)
+    if path.stem.endswith(DERIVED_SUFFIXES):
+        return False
+    # The matched reset-pulse bench uses this same dip and records directory.
+    # Its verdict also grades the subsequent hold, outside the rung criterion.
+    provenance = "- **Netlist provenance**: schematic (`sim/por-brownout-slew/testbench-hold/"
+    if path.is_file():
+        with path.open() as record:
+            return not any(line.startswith(provenance) for line in record)
+    return True
 
 
 #: One occurrence of the rung's rate on a Claim line, in each of the three

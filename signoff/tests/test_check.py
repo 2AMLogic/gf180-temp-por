@@ -266,9 +266,9 @@ def populate(tmp: Path) -> None:
         if not sim_dir.is_dir():
             continue
         (tmp / "sim" / sim_dir.name).mkdir(parents=True, exist_ok=True)
-        for sub in ("testbench", "testbench-postlayout", "testbench-floor"):
-            if (sim_dir / sub).is_dir():
-                shutil.copytree(sim_dir / sub, tmp / "sim" / sim_dir.name / sub)
+        for sub in sim_dir.glob("testbench*"):
+            if sub.is_dir():
+                shutil.copytree(sub, tmp / "sim" / sim_dir.name / sub.name)
 
 
 class AnchoredEvidenceTest(unittest.TestCase):

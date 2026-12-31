@@ -346,6 +346,13 @@ class CommittedRecordTests(unittest.TestCase):
             sorted(c for c, passed in before.status.items() if not passed),
         )
 
+    def test_qualified_hold_record_is_not_a_rung_verdict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "20260101-000000-aaaaaaa.md"
+            deck = "sim/por-brownout-slew/testbench-hold/tb_por_top_brownout_slew.spice"
+            path.write_text(f"- **Netlist provenance**: schematic (`{deck}`)\n")
+            self.assertFalse(rr.is_source_record(path))
+
     def test_a_postlayout_delta_companion_is_not_a_rung_record(self):
         """#791 gave this experiment its first ``sim/postlayout_delta.py``
         companion (``-postlayout-delta``). Its Claim carries no rung, so

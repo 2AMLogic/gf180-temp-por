@@ -1,7 +1,6 @@
 {
-  "name": "por-top-brownout-slew",
-  "description": "A 1.0 V / 50 us dip falling at 2.30 mV/us on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid.",
-  "claim": "spec/target-spec.md#por-brownout -- a dip at the ratified falling-slew limit re-asserts RESETn during the dip on the reset-only assembly. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim. Time the regenerated hold after final joint qualification during recovery.",
+  "description": "Reset assertion and qualified recovery on the schematic assembly named by this record. The 1 V, 50 us dip uses a 2.30 mV/us falling and rising slew.",
+  "claim": "spec/target-spec.md#por-brownout and #por-reset-pulse. At the 2.30 mV/us rung, check valid low during the dip and time the regenerated hold after final joint qualification during recovery. Deterministic corners only.",
   "netlist": "tb_por_top_brownout_slew.spice",
   "nominal_supply_v": 3.3,
   "supply_tolerance": 0.1,

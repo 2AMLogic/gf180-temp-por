@@ -366,6 +366,7 @@
     "por-brownout-slew": {
       "testbench_dirs": [
         "testbench",
+        "testbench-hold",
         "testbench-postlayout"
       ],
       "pvt": {
@@ -381,6 +382,14 @@
         "supply_tolerance": 0.1
       },
       "files": [
+        {
+          "path": "sim/por-brownout-slew/testbench-hold/tb.json",
+          "sha256": "sha256:e63f25e414269722292281842ad46387cff978d5ed753ff82dff9210cbaf837c"
+        },
+        {
+          "path": "sim/por-brownout-slew/testbench-hold/tb_por_top_brownout_slew.spice",
+          "sha256": "sha256:a35770d98394fa0b789052575861fb4e00eca78d269256e56ec770ec1e6d3050"
+        },
         {
           "path": "sim/por-brownout-slew/testbench-postlayout/tb.json",
           "sha256": "sha256:f14ea0cbedd07234f7c8b537b5b9e6017a686d3ced019e2035d3a650f2d87361"
@@ -693,8 +702,8 @@
     "por-ramp-rate": {
       "testbench_dirs": [
         "testbench",
-        "testbench-postlayout",
-        "testbench-floor"
+        "testbench-floor",
+        "testbench-postlayout"
       ],
       "pvt": {
         "corners": [
@@ -715,7 +724,7 @@
         },
         {
           "path": "sim/por-ramp-rate/testbench-floor/tb.json",
-          "sha256": "sha256:d21fd3f9bbe0e27929acaa0c67f43bcad2b3ab3b1d38f73dc56d534bac6af5fe"
+          "sha256": "sha256:9404621cc2d1a19bd9add21c7a75bf6579973955b326ec37bca1336c8dc9ba0c"
         },
         {
           "path": "sim/por-ramp-rate/testbench-floor/tb_por_ramp_rate.spice",
@@ -868,7 +877,7 @@
         },
         {
           "path": "sim/por-top-brownout-slew/testbench/tb.json",
-          "sha256": "sha256:0fe73af07633d96eebe9a9f4ed0f80118c59bcc55aa20faf7c497fd605f23653"
+          "sha256": "sha256:e63f25e414269722292281842ad46387cff978d5ed753ff82dff9210cbaf837c"
         },
         {
           "path": "sim/por-top-brownout-slew/testbench/tb_por_top_brownout_slew.spice",
@@ -992,7 +1001,7 @@
         },
         {
           "path": "sim/por-top-ramp-rate/testbench/tb.json",
-          "sha256": "sha256:d21fd3f9bbe0e27929acaa0c67f43bcad2b3ab3b1d38f73dc56d534bac6af5fe"
+          "sha256": "sha256:9404621cc2d1a19bd9add21c7a75bf6579973955b326ec37bca1336c8dc9ba0c"
         },
         {
           "path": "sim/por-top-ramp-rate/testbench/tb_por_ramp_rate.spice",
@@ -1421,7 +1430,7 @@
         },
         {
           "path": "sim/temp-por-top-release/testbench/tb.json",
-          "sha256": "sha256:4485eabc4010a1b1b12b168a990aa9cdc3cba58942a3330ed5514ef73ec599e3"
+          "sha256": "sha256:508b61ae21f437859c22d2492a3447ba14fefe10720dddc8ebecbecccb869879"
         },
         {
           "path": "sim/temp-por-top-release/testbench/tb_temp_por_top.spice",

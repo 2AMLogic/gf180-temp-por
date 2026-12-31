@@ -19,13 +19,16 @@ import subprocess
 import tempfile
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
 from build_tb import FRAGMENTS  # noqa: E402
-from harness import montecarlo, runner, testbench  # noqa: E402
+import por_top_compare as compare  # noqa: E402
+from testutil import fake_pdk, published  # noqa: E402
+from harness import klt_batch, montecarlo, report, runner, testbench  # noqa: E402
 
 SIBLINGS = {
     "por-top-vth": "por-vth",
@@ -72,12 +75,6 @@ def expected_from_sibling(sibling: str) -> dict:
                             if a.split()[0] != "meas" or a.split()[2] not in SENSOR_CARDS]
         for name in SENSOR_MEASURES:
             del want["measure"][name], checks[name]
-        want["analyses"] += [
-            "let qual = (v(xdut.bias_ok)+v(xdut.por_raw)-abs(v(xdut.bias_ok)-v(xdut.por_raw))-v(vdd))/2",
-            "meas tran tqual when qual=0 rise=last",
-        ]
-        want["measure"]["hold_startup_ms"] = "(trel-tqual)*1e3"
-        checks["hold_startup_ms"] = {"min": 1.0}
         checks["iq_por_ua"] = {"max": 3.0, "exclusive_max": True}  # DR-018; the sibling holds the withdrawn 1.0
     if sibling == "por-ramp-rate":
         want["options"] += ["trtol=1", "chgtol=1e-18"]
@@ -95,7 +92,7 @@ def expected_from_sibling(sibling: str) -> dict:
             want["analyses"] += [
                 f"let cmd{n} = v(xr{n}.xpor.rstb)-0.5*{rail}",
                 f"meas tran swrail{n} find {rail} when cmd{n}=0 fall=last",
-                f"let before{n} = maximum(time*(({rail} lt 2.47) or (cmd{n} ge 0)))",
+                f"let before{n} = maximum(time*(({rail} lt 2.47) or (cmd{n} ge 0))) + 0*swrail{n}",
                 f"let after{n} = minimum(time+(time le before{n})*maximum(time))",
                 f"let held{n} = (time le after{n})",
             ]
@@ -132,6 +129,15 @@ class SiblingTests(unittest.TestCase):
             tb = testbench.load(path)
             self.assertEqual(tb.experiment, "por-ramp-rate")
             self.assertEqual(tb.netlist, (paired / paired_manifest["netlist"]).resolve())
+
+    def test_matched_recovery_manifest_drives_five_pad_rung(self):
+        tb = testbench.load(SIM_DIR / "por-brownout-slew/testbench-hold")
+        baseline = testbench.load(SIM_DIR / "por-brownout-slew")
+        variant = testbench.load(SIM_DIR / "por-top-brownout-slew")
+        self.assertEqual(tb.netlist.resolve(), baseline.netlist)
+        self.assertEqual(tb.experiment, baseline.experiment)
+        self.assertEqual(tb.manifest_sha256, variant.manifest_sha256)
+        self.assertEqual(tb.measure["hold_recovery_ms"], variant.measure["hold_recovery_ms"])
 
     def test_all_ramps_resolve_the_first_millivolt_without_changing_slope(self):
         for slug, directory in (("por-top-ramp-rate", "testbench"), ("por-ramp-rate", "testbench-floor")):
@@ -176,23 +182,68 @@ class SiblingTests(unittest.TestCase):
 class QualificationTests(unittest.TestCase):
     def test_missing_nand_switch_leaves_a_required_measurement_unresolved(self):
         tb = testbench.load(SIM_DIR / "por-top-ramp-rate")
-        name = "switch_rail_1vs_v"
-        cards = ["tran 10u 1m"]
-        cards.extend(a for a in tb.analyses if a.startswith(("let cmd1 ", "meas tran swrail1 ")))
-        cards.extend([f"let m_{name} = {tb.measure[name]}", f"print m_{name}"])
-        for rstb, crosses in (("PWL(0 3.3 0.5m 3.3 0.6m 0)", True), ("3.3", False)):
-            with self.subTest(rstb=rstb), tempfile.TemporaryDirectory() as tmp:
-                deck = Path(tmp) / "fixture.spice"
-                lines = ["Synthetic release NAND output", "vr vddr1 0 3.3",
+        peak, excess = "held_max_1vs_mv", "held_excess_1vs_v"
+        switch, step = "switch_rail_1vs_v", "edge_step_1vs_ns"
+        independent = "resetn_at_1v_1vs_mv"
+        measure = {k: tb.measure[k] for k in (peak, excess, switch, step, independent)}
+        tb = replace(tb, measure=measure, checks={k: tb.checks[k] for k in (peak, excess)})
+        cards = ["tran 10u 1m", "meas tran rst1_at1v find v(resetnr1) when v(vddr1)=1 rise=1"]
+        cards += [a for a in tb.analyses if a.startswith(
+            ("let cmd1 ", "meas tran swrail1 ", "let before1 ", "let after1 ", "let held1 "))]
+        for name, expression in tb.measure.items():
+            cards += [f"let m_{name} = {expression}", f"print m_{name}"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            known = {}
+            for rstb in ("PWL(0 0 0.4m 3.3 0.5m 3.3 0.6m 0)", "3.3", "0"):
+                deck = root / "fixture.spice"
+                lines = ["Synthetic release NAND output", "vr vddr1 0 PWL(0 0 0.4m 3.3)",
+                         "vp resetnr1 0 PWL(0 0 0.8m 0 0.81m 0.4 1m 0.4)",
                          "xr1 vddr1 wrapper", ".subckt wrapper rail", "xpor rail gate",
                          ".ends", ".subckt gate rail", f"vc rstb 0 {rstb}", ".ends"]
                 deck.write_text("\n".join(lines + runner.deck_control_block(cards) + [""]))
                 run = subprocess.run(["ngspice", "-b", deck.name], cwd=tmp, text=True,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
                 readings = runner.parse_measurements(run.stdout)
-                self.assertEqual(name in runner.missing_measurements(tb, readings), not crosses)
-                if crosses:
-                    self.assertAlmostEqual(readings[name], 3.3)
+                if rstb.startswith("PWL"):
+                    self.assertEqual(set(readings), set(measure))
+                    self.assertAlmostEqual(readings[switch], 3.3)
+                    self.assertEqual(readings[peak], 0)
+                    known = readings
+                else:
+                    self.assertEqual(readings, {independent: 0.0}, rstb)
+
+            # One verified measurement-error result among 80 completed points.
+            # Exercise the batch partial-reading path and the actual record renderer.
+            points = tb.required_grid()
+            unit = klt_batch.DeckUnit("fixture", "fixture", deck.read_text(), root / "fixture.log")
+            partial = klt_batch.UnitOutcome(unit, "error",
+                message="klt corner status 'error' [derived_input_unavailable, measurement]",
+                values={f"m_{k}": v for k, v in readings.items()},
+                report_path=root / "report.json", missing_measurements_only=True)
+            results = [runner.PointResult(p, "ok", known) for p in points]
+            results[-1] = runner._unit_result(tb, points[-1], partial, stepped=True)
+            pdk = fake_pdk(root / "pdk")
+            (pdk.path / "SOURCES").write_text("open_pdks " + "a"*40 + "\n")
+            rec = report.build_record(tb, pdk, points, results, "fixture", root,
+                                      "20260101-000000-aaaaaaa", "", 0)
+            path = root / "fixture.md"
+            path.write_text(report.render_record(published(rec, tb.experiment), tb.experiment))
+            parsed = compare.read_record(path)
+            for name in (peak, excess):
+                grades = {c: parsed.grade(c, name, tb.checks[name]) for c in parsed.points}
+                self.assertEqual(compare.side(parsed, name, grades), "80/81: 0 to 0")
+                self.assertNotIn(name, parsed.points[points[-1].corner_id])
+            self.assertEqual(parsed.points[points[-1].corner_id], {independent: 0.0})
+            # A record made with the earlier mask could retain spurious zeros
+            # beside its missing release crossing.
+            legacy = path.read_text().replace(
+                f"`{points[-1].corner_id}` | n/a | n/a | n/a | n/a |",
+                f"`{points[-1].corner_id}` | 0 | 0 | n/a | 12 |")
+            self.assertNotEqual(legacy, path.read_text())
+            path.write_text(legacy.replace(report.POINT_PRECISION_NOTE, ""))
+            self.assertEqual(compare.read_record(path).points[points[-1].corner_id],
+                             {independent: 0.0})
 
     def test_short_hold_and_floor_faults_before_release(self):
         # Both conditions become true, one drops out, then the other is last
@@ -220,7 +271,7 @@ class QualificationTests(unittest.TestCase):
                 cards = ["tran 10u 30m"]
                 cards += [a for a in ramp["analyses"] if a.startswith(
                     ("let qual1 ", "meas tran tqual1 ", "meas tran trel1 ",
-                     "let cmd1 ", "let before1 ", "let after1 ", "let held1 "))]
+                     "let cmd1 ", "meas tran swrail1 ", "let before1 ", "let after1 ", "let held1 "))]
                 cards += [a for a in recovery["analyses"] if a.startswith(
                     ("let qual ", "meas tran tqual_recovery ", "meas tran trel_recovery "))]
                 for name, expr in {

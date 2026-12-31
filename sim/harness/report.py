@@ -463,6 +463,9 @@ def _corner_matrix_lines(record: dict) -> list[str]:
     return lines
 
 
+POINT_PRECISION_NOTE = "  Per-corner measurements use round-trip decimal precision."
+
+
 def _result_lines(record: dict) -> list[str]:
     measure_names = list(record["measure"])
     failures_at: dict[str, list[str]] = {}
@@ -472,11 +475,12 @@ def _result_lines(record: dict) -> list[str]:
             f"(got {_fmt(failure['value'])})"
         )
 
-    lines = ["- **Result**:", ""]
+    lines = ["- **Result**:", "", POINT_PRECISION_NOTE, ""]
     lines.append("  | corner-id | " + " | ".join(measure_names) + " | pass/fail |")
     lines.append("  |---|" + "---|" * (len(measure_names) + 1))
     for point in record["points"]:
-        cells = [_fmt(point["measurements"].get(name)) for name in measure_names]
+        cells = [str(point["measurements"][name]) if name in point["measurements"] else "n/a"
+                 for name in measure_names]
         problems = failures_at.get(point["corner_id"], [])
         if point["status"] != "ok":
             verdict = f"ERROR — {point.get('message', point['status'])}"
