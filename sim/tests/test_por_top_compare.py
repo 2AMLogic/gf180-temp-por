@@ -137,7 +137,8 @@ class CompareTest(unittest.TestCase):
         self.assertIn(f"`{A}` (rounded temp_por_top value at limit, unresolved)", out)
 
     def test_partial_error_row_has_no_recorded_pass_at_a_rounded_limit(self):
-        self.write("old", self.legacy_record("old", {"min": 1}, "ERROR — missing another measurement"))
+        self.write("old", self.legacy_record(
+            "old", {"min": 1}, "ERROR — klt corner status 'error' [measurement]: no value"))
         self.write("new", self.legacy_record("new", {"min": 1}, "PASS"))
         code, out = self.run_main()
         self.assertEqual(code, 2)
@@ -239,6 +240,32 @@ class CompareTest(unittest.TestCase):
         code, out = self.run_main()
         self.assertEqual(code, 1)
         self.assertIn(f"`{B}` (90 → n/a)", out)
+
+    def test_error_rows_with_readings_need_the_completed_run_class(self):
+        # A truncated run keeps a passing minimum; that must not be graded.
+        self.write("old", record({}))
+        for message in (
+                "Error: measure  t_end  find(AT) : out of interval; tran simulation(s) aborted",
+                "the analysis aborted on the fleet (ngspice: 'simulation(s) aborted')",
+                "klt did not confirm engine completion (engine_exit_code=1) [measurement]: x",
+                "klt corner status 'error' [derived_input_unavailable]: x",
+                "klt corner status 'error' [measurement, timestep]: x"):
+            with self.subTest(message=message):
+                self.write("new", record({}).replace(
+                    f"`{B}` | 90 | PASS", f"`{B}` | 90 | ERROR — {message}"))
+                with self.assertRaisesRegex(SystemExit, f"unverified error row.*{B}"):
+                    self.run_main()
+
+    def test_completed_run_readings_beside_a_missing_crossing_are_graded(self):
+        self.write("old", record({}))
+        for codes in ("derived_input_unavailable, measurement", "measurement"):
+            with self.subTest(codes=codes):
+                self.write("new", record({}).replace(
+                    f"`{B}` | 90 | PASS",
+                    f"`{B}` | 90 | ERROR — klt corner status 'error' [{codes}]: no value"))
+                code, out = self.run_main()
+                self.assertEqual(code, 0)
+                self.assertIn("81/81: 90 to 90 | 81/81: 90 to 90", out)
 
     def test_strict_current_ceiling(self):
         check = {"max": 3.0, "exclusive_max": True}

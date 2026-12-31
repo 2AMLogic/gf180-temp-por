@@ -48,15 +48,25 @@ def fleet_corners(bench: str, record_id: str) -> dict[tuple, dict]:
     return found
 
 
+def checked_values(corner: dict) -> tuple[dict[str, float | None], list[str]]:
+    """The live grader's value checks, applied to a retained corner."""
+    try:
+        return klt_batch.checked_report_values(corner)
+    except klt_batch.BatchResultError as exc:
+        raise SystemExit(f"{corner['corner_id']}: {exc}") from exc
+
+
 def readings(corner: dict) -> dict[str, float]:
     """The finite named outputs of a corner that only lacks measurements."""
+    values, absent = checked_values(corner)
     errors = [d for d in corner["diagnostics"] if d.get("severity") == "error"]
     codes = {d.get("code", "?") for d in errors}
     if (corner["status"] != "error" or not klt_batch.only_missing_measurements(codes)
             or not klt_batch.corner_engine_completed(corner, errors)):
         raise SystemExit(f"{corner['corner_id']}: not a completed run with only missing measurements")
-    return {m["name"][2:]: float(m["value"]) for m in corner["measurements"]
-            if m["name"].startswith("m_") and m["value"] is not None}
+    if not absent or len(absent) == len(values):
+        raise SystemExit(f"{corner['corner_id']}: needs both a missing measurement and a reading")
+    return {n[2:]: v for n, v in values.items() if n.startswith("m_") and v is not None}
 
 
 def main(bench: str, record_id: str) -> int:
@@ -92,10 +102,10 @@ def main(bench: str, record_id: str) -> int:
             # A completed row must be what these reports say, or they are not its evidence.
             point = grid[cells[0].strip("`")]
             key = ("+".join(point.corner.sections), float(point.temp_c), float(point.vdd))
-            values = {m["name"][2:]: m["value"] for m in fleet[key]["measurements"]
-                      if m["name"].startswith("m_")}
+            values = {n[2:]: v for n, v in checked_values(fleet[key])[0].items()
+                      if n.startswith("m_")}
             for name, cell in zip(names, cells[1:]):
-                if cell != "n/a" and (values.get(name) is None or render(float(values[name])) != cell):
+                if cell != "n/a" and (values.get(name) is None or render(values[name]) != cell):
                     raise SystemExit(f"{cells[0]} {name}: record says {cell}, report {values.get(name)}")
         lines.append(line)
     if not recovered:

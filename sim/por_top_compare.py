@@ -41,7 +41,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from harness import corners, report
+from harness import corners, klt_batch, report
 from harness.cliutil import fmt
 from harness.testbench import inclusive_max
 
@@ -165,6 +165,12 @@ class Record:
         return None if uncertain else True
 
 
+def completed_with_missing(status: str) -> bool:
+    """Whether an ERROR cell carries the grader's missing-measurement class."""
+    codes = re.match(r"ERROR — klt corner status 'error' \[([\w, ]+)\]", status)
+    return bool(codes) and klt_batch.only_missing_measurements(codes[1].split(", "))
+
+
 def read_record(path: Path) -> Record:
     text = path.read_text()
     build = re.search(r"open_pdks `([0-9a-f]{40})`", text)
@@ -188,17 +194,12 @@ def read_record(path: Path) -> Record:
                     pass  # "n/a": the measurement did not resolve
             corner = cells[0].strip("`")
             status = cells[-1]
-            # The harness blanks the whole row when one .meas of a completed
-            # run does not resolve. That is a measurement miss (counted as not
-            # passing), not a lost submission.
-            unresolved = status.startswith(
-                "ERROR — klt corner status 'error' [derived_input_unavailable, measurement]")
-            if (status.startswith("ERROR") and not values and not unresolved) or status.startswith((
-                "ERROR — klt sim refused or failed", "ERROR — klt sim returned no JSON",
-                "ERROR — klt sim returned output that is not a JSON report",
-                "ERROR — batch run returned no outcome", "ERROR — not expressible as a klt sim request",
-            )):
-                raise SystemExit(f"{path}: fleet returned no measurement report for {corner}")
+            # An ERROR row is evidence only when the batch grader classified
+            # it as a completed run lacking measurements (whatever is still
+            # missing counts as not passing). Any other error, readings or
+            # not, may describe a truncated or lost run.
+            if status.startswith("ERROR") and not completed_with_missing(status):
+                raise SystemExit(f"{path}: unverified error row, no completed run for {corner}")
             if corner in points:
                 raise SystemExit(f"{path}: duplicate corner {corner}")
             # Older masks could emit a numeric floor without ever seeing

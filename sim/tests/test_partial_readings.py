@@ -68,6 +68,27 @@ class PartialReadingsTest(unittest.TestCase):
                 self.assertEqual(out.status, "error")
                 self.assertFalse(out.missing_measurements_only)
 
+    def test_live_and_recovery_reject_non_numeric_values_and_duplicates(self):
+        for bad in (False, True, "0.0", float("nan"), float("inf")):
+            with self.subTest(bad=bad):
+                corner = self.corner(values=(bad, None))
+                out = self.judge(corner)
+                self.assertFalse(out.missing_measurements_only)
+                self.assertIn("not a finite number", out.message)
+                with self.assertRaisesRegex(SystemExit, "not a finite number"):
+                    recover_partial_readings.readings(corner)
+        corner = self.corner()
+        corner["measurements"].append({"name": "m_dip", "value": 0.0})
+        self.assertIn("more than once", self.judge(corner).message)
+        with self.assertRaisesRegex(SystemExit, "more than once"):
+            recover_partial_readings.readings(corner)
+
+    def test_recovery_needs_both_a_missing_measurement_and_a_reading(self):
+        for values in ((2.97, 0.2), (None, None)):
+            with self.subTest(values=values):
+                with self.assertRaisesRegex(SystemExit, "needs both"):
+                    recover_partial_readings.readings(self.corner(values=values))
+
     def test_recovery_without_a_log_requires_solve_completion_in_the_report(self):
         corner = self.corner(message="measurement printed no value")
         with self.assertRaisesRegex(SystemExit, "not a completed run"):

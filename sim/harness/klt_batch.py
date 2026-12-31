@@ -2593,6 +2593,34 @@ def _corner_fields(c: dict) -> tuple[float, str | None, list[dict], list[dict], 
     return seconds, log or None, diags, meas, raw or None
 
 
+def measurement_values(
+    meas: Sequence[dict], wanted: Sequence[str],
+) -> tuple[dict[str, float | None], list[str], list[str]]:
+    """``(values, absent, malformed)`` of a corner's reported measurements.
+
+    A requested value must be ``null`` or a finite number; anything else is
+    listed in ``malformed`` as ``name=value``. ``meas`` must already have
+    unique string names (:func:`_corner_fields`).
+    """
+    raw = {m["name"]: m.get("value") for m in meas}
+    values = {n: (None if v is None else _finite(v)) for n, v in raw.items()}
+    malformed = [f"{n}={raw[n]!r}" for n in wanted
+                 if raw.get(n) is not None and values[n] is None]
+    return values, [n for n in wanted if values.get(n) is None], malformed
+
+
+def checked_report_values(corner: dict) -> tuple[dict[str, float | None], list[str]]:
+    """``(values, absent)`` of a corner read back from a retained report,
+    held to the same checks as a live one. Every reported measurement counts
+    as requested. Raises :class:`BatchResultError` on a malformed corner."""
+    meas = _corner_fields(corner)[3]
+    values, absent, malformed = measurement_values(meas, [m["name"] for m in meas])
+    if malformed:
+        raise BatchResultError("measurement value(s) not a finite number: "
+                               + ", ".join(malformed)[:600])
+    return values, absent
+
+
 def only_missing_measurements(codes: Collection[str]) -> bool:
     """Include follow-on expression errors only alongside a missing input."""
     return (bool(ABSENT_MEASUREMENT_CODES.intersection(codes))
@@ -2643,14 +2671,8 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
     errors = [d for d in diags if d.get("severity") == "error"]
     codes = sorted({str(d.get("code", "?")) for d in errors})
     detail = "; ".join(f"{d.get('code')}: {d.get('message', '')}".strip() for d in errors)[:600]
-    raw_values = {m["name"]: m.get("value") for m in meas}
     wanted = [n for n, _, _ in u.measurements]
-    malformed = [f"{n}={raw_values[n]!r}" for n in wanted
-                 if raw_values.get(n) is not None and _finite(raw_values[n]) is None]
-    values: dict[str, float | None] = {
-        n: (None if v is None else _finite(v)) for n, v in raw_values.items()
-    }
-    absent = [n for n in wanted if values.get(n) is None]
+    values, absent, malformed = measurement_values(meas, wanted)
     status = c.get("status")
 
     def fail(msg: str) -> UnitOutcome:
