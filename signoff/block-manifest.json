@@ -30,7 +30,7 @@
     },
     "9": {
       "file": "signoff/evidence/t1-item-9-testbenches.json",
-      "content_hash": "sha256:bcc2164c87f984acc971f438cbe018dce3e5c8bd0cf6b00ce9741dfde8f22512"
+      "content_hash": "sha256:d35dfcf90e0bdae709b513d4f5392ed2750940aa161a18661ab067b8d4a6b1dd"
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",

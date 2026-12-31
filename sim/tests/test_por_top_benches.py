@@ -78,6 +78,7 @@ def expected_from_sibling(sibling: str) -> dict:
         checks["iq_por_ua"] = {"max": 3.0, "exclusive_max": True}  # DR-018; the sibling holds the withdrawn 1.0
     if sibling == "por-ramp-rate":
         want["options"] += ["trtol=0.5", "chgtol=1e-19"]
+        want["analyses"][0] = "tran 2m 3.7 0 200u"
         for n, rate in enumerate(RATES, start=1):
             rail = f"v(vddr{n})"
             raw, bias = f"v(xr{n}.por_raw)", f"v(xr{n}.bias_ok)"

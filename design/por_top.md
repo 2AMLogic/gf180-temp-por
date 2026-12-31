@@ -83,10 +83,11 @@ when the solver steps over it. It records the rail at the crossing and the
 width of the bracketing timestep. Each endpoint expression includes
 `0*swrail`, so ngspice requires the crossing to exist while preserving the
 original accepted sample times. A missing crossing leaves the two floor
-readings and the timestep unresolved on that ramp. On the nominal three-pad 10 V/s ramp the original solver settings
-stepped across the edge in 87.3 µs. Both paired benches now use
-`trtol=0.5` and `chgtol=1e-19`. The two samples are 17.88 ns apart
-on that ramp. [Ramp manifest](../sim/por-top-ramp-rate/testbench/tb.json)
+readings and the timestep unresolved on that ramp. On the nominal three-pad
+10 V/s ramp the original solver settings stepped across the edge in 87.3 µs.
+A tighter control bracketed it in 17.88 ns. The paired benches use
+`trtol=0.5`, `chgtol=1e-19` and a 200 µs maximum timestep.
+[Ramp manifest](../sim/por-top-ramp-rate/testbench/tb.json)
 
 The earlier 0.3 × VDD gate on the NAND inputs ended before the output
 switched. On the nominal 1 V/s ramp, TRIP reached about 0.472 × VDD at
@@ -216,11 +217,20 @@ transient error controls. Both resolve RESETn low across the switch.
 | 0.25 | 1e-19 | 12.21 ns | 0.50185 → 0.49468 | 4.301 mV |
 
 On both finer runs the peak signed excess was zero to solver precision.
-The paired manifests now use the middle row's settings. At the same SF
-corner the five-pad repeat gave 15.81 ns, 4.256 mV and zero excess. Both
-assemblies passed all four holds and both floor limits at that corner and
-at TT / 27 °C / 3.30 V. The earlier full-grid failure stands in the table.
-Qualification awaits the recorded grids. To repeat the SF check locally:
+At the same SF corner the five-pad repeat with `trtol=0.5` and
+`chgtol=1e-19` gave 15.81 ns, 4.256 mV and zero excess. Both assemblies
+passed all four holds and both floor limits at that corner and at
+TT / 27 °C / 3.30 V.
+
+With `tran 2m 3.7`, the five-pad run stopped at a minimum timestep in the
+sensor isolation resistor model at **SF / 125 °C / 2.97 V and 3.30 V**. A
+200 µs maximum timestep lets the five-pad bench complete all four slopes at
+all three SF / 125 °C supplies, and every check passes there. Both assemblies
+also pass at SF / 27 °C / 3.63 V. On the 1 V/s ramp the five-pad and
+three-pad runs bracket release in 15.73 ns and 15.71 ns respectively, with
+peaks of 4.355 mV and 4.378 mV and zero signed excess. The earlier full-grid
+failure stands in the table. Qualification awaits the recorded grids. To
+repeat the SF / 27 °C check locally:
 
 ```sh
 for bench in por-ramp-rate/testbench-floor por-top-ramp-rate; do

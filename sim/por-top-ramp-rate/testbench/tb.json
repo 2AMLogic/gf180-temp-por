@@ -21,7 +21,7 @@
     "chgtol=1e-19"
   ],
   "analyses": [
-    "tran 2m 3.7",
+    "tran 2m 3.7 0 200u",
     "meas tran trel1 when v(resetnr1)=1.0 rise=1",
     "meas tran trel1_last when v(resetnr1)=1.0 rise=last",
     "meas tran vddrel1 find v(vddr1) when v(resetnr1)=1.0 rise=1",
