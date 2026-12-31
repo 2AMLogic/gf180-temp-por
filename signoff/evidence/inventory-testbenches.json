@@ -71,7 +71,11 @@
         "por-brownout-slew",
         "por-brownout-spurious",
         "por-glitch",
-        "por-output-chain-deglitch"
+        "por-output-chain-deglitch",
+        "por-top-brownout",
+        "por-top-brownout-slew",
+        "por-top-brownout-spurious",
+        "por-top-glitch"
       ]
     },
     "por-digital-min-vdd": {
@@ -95,7 +99,8 @@
       "kind": "derived",
       "experiments": [
         "temp-accuracy-vt",
-        "temp-por-top-release"
+        "temp-por-top-release",
+        "por-top-release"
       ],
       "derivation": "sim/por-iq/analyze_por_iq.py"
     },
@@ -106,21 +111,30 @@
     "por-ramp-rate": {
       "kind": "measured",
       "experiments": [
-        "por-ramp-rate"
+        "por-ramp-rate",
+        "por-top-ramp-rate"
       ]
     },
     "por-reset-pulse": {
       "kind": "measured",
       "experiments": [
         "por-brownout",
-        "por-output-chain-pulse"
+        "por-output-chain-pulse",
+        "por-brownout-slew",
+        "temp-por-top-release",
+        "por-top-brownout",
+        "por-top-brownout-slew",
+        "por-top-release"
       ]
     },
     "por-reset-valid-floor": {
       "kind": "measured",
       "experiments": [
         "por-brownout",
-        "por-output-chain-floor"
+        "por-output-chain-floor",
+        "por-ramp-rate",
+        "por-top-brownout",
+        "por-top-ramp-rate"
       ]
     },
     "por-vth-fall": {

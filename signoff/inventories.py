@@ -132,7 +132,7 @@ ROW_BASIS: dict[str, dict] = {
         "experiments": ["por-vth", "por-threshold-mc", "por-top-vth", "por-top-vth-mc"],
     },
     "por-digital-min-vdd": {"kind": "tbd", "basis": "integrator-supplied; no value claimed"},
-    "por-ramp-rate": {"kind": MEASURED, "experiments": ["por-ramp-rate"]},
+    "por-ramp-rate": {"kind": MEASURED, "experiments": ["por-ramp-rate", "por-top-ramp-rate"]},
     "por-brownout": {
         "kind": MEASURED,
         "experiments": [
@@ -141,21 +141,36 @@ ROW_BASIS: dict[str, dict] = {
             "por-brownout-spurious",
             "por-glitch",
             "por-output-chain-deglitch",
+            "por-top-brownout",
+            "por-top-brownout-slew",
+            "por-top-brownout-spurious",
+            "por-top-glitch",
         ],
     },
     "por-reset-pulse": {
         "kind": MEASURED,
-        "experiments": ["por-brownout", "por-output-chain-pulse"],
+        "experiments": [
+            "por-brownout",
+            "por-output-chain-pulse",
+            "por-brownout-slew",
+            "temp-por-top-release",
+            "por-top-brownout",
+            "por-top-brownout-slew",
+            "por-top-release",
+        ],
     },
     "por-polarity": {"kind": "decision", "basis": "DR-004"},
     "por-drive": {"kind": "decision", "basis": "DR-004"},
     "por-reset-valid-floor": {
         "kind": MEASURED,
-        "experiments": ["por-brownout", "por-output-chain-floor"],
+        "experiments": [
+            "por-brownout", "por-output-chain-floor", "por-ramp-rate",
+            "por-top-brownout", "por-top-ramp-rate",
+        ],
     },
     "por-iq": {
         "kind": DERIVED,
-        "experiments": ["temp-accuracy-vt", "temp-por-top-release"],
+        "experiments": ["temp-accuracy-vt", "temp-por-top-release", "por-top-release"],
         "derivation": "sim/por-iq/analyze_por_iq.py",
     },
     "iq-total": {
