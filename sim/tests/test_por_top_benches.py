@@ -72,8 +72,8 @@ def expected_from_sibling(sibling: str) -> dict:
     if sibling == "por-ramp-rate":
         for n, rate in enumerate(RATES, start=1):
             rail = f"v(vddr{n})"
-            held = (f"v(resetnr{n})*(({rail} lt 2.47) or (v(xr{n}.xpor.trip) lt 0.5*{rail})"
-                    f" or (v(xr{n}.xpor.pgdg) lt 0.5*{rail}))")
+            held = (f"v(resetnr{n})*(({rail} lt 2.47) or (v(xr{n}.xpor.trip) lt 0.3*{rail})"
+                    f" or (v(xr{n}.xpor.pgdg) lt 0.3*{rail}))")
             want["measure"][f"floor_ratio_{rate}"] = (
                 f"maximum({held}*(v(vddr{n}) gt 1e-3)/(v(vddr{n})+1e-9))")
             want["measure"][f"floor_mv_{rate}"] = f"maximum({held})*1e3"

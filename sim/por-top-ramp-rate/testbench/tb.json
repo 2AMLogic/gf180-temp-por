@@ -66,14 +66,14 @@
     "t_release_1mvs_ms": "trel4*1e3",
     "vref_at_rel_1mvs_v": "vref_rel4",
     "biasok_at_rel_1mvs_v": "biasok_rel4",
-    "floor_ratio_1vs": "maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.5*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.5*v(vddr1)))*(v(vddr1) gt 1e-3)/(v(vddr1)+1e-9))",
-    "floor_ratio_10vs": "maximum(v(resetnr2)*((v(vddr2) lt 2.47) or (v(xr2.xpor.trip) lt 0.5*v(vddr2)) or (v(xr2.xpor.pgdg) lt 0.5*v(vddr2)))*(v(vddr2) gt 1e-3)/(v(vddr2)+1e-9))",
-    "floor_ratio_100kvs": "maximum(v(resetnr3)*((v(vddr3) lt 2.47) or (v(xr3.xpor.trip) lt 0.5*v(vddr3)) or (v(xr3.xpor.pgdg) lt 0.5*v(vddr3)))*(v(vddr3) gt 1e-3)/(v(vddr3)+1e-9))",
-    "floor_ratio_1mvs": "maximum(v(resetnr4)*((v(vddr4) lt 2.47) or (v(xr4.xpor.trip) lt 0.5*v(vddr4)) or (v(xr4.xpor.pgdg) lt 0.5*v(vddr4)))*(v(vddr4) gt 1e-3)/(v(vddr4)+1e-9))",
-    "floor_mv_1vs": "maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.5*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.5*v(vddr1))))*1e3",
-    "floor_mv_10vs": "maximum(v(resetnr2)*((v(vddr2) lt 2.47) or (v(xr2.xpor.trip) lt 0.5*v(vddr2)) or (v(xr2.xpor.pgdg) lt 0.5*v(vddr2))))*1e3",
-    "floor_mv_100kvs": "maximum(v(resetnr3)*((v(vddr3) lt 2.47) or (v(xr3.xpor.trip) lt 0.5*v(vddr3)) or (v(xr3.xpor.pgdg) lt 0.5*v(vddr3))))*1e3",
-    "floor_mv_1mvs": "maximum(v(resetnr4)*((v(vddr4) lt 2.47) or (v(xr4.xpor.trip) lt 0.5*v(vddr4)) or (v(xr4.xpor.pgdg) lt 0.5*v(vddr4))))*1e3"
+    "floor_ratio_1vs": "maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.3*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.3*v(vddr1)))*(v(vddr1) gt 1e-3)/(v(vddr1)+1e-9))",
+    "floor_ratio_10vs": "maximum(v(resetnr2)*((v(vddr2) lt 2.47) or (v(xr2.xpor.trip) lt 0.3*v(vddr2)) or (v(xr2.xpor.pgdg) lt 0.3*v(vddr2)))*(v(vddr2) gt 1e-3)/(v(vddr2)+1e-9))",
+    "floor_ratio_100kvs": "maximum(v(resetnr3)*((v(vddr3) lt 2.47) or (v(xr3.xpor.trip) lt 0.3*v(vddr3)) or (v(xr3.xpor.pgdg) lt 0.3*v(vddr3)))*(v(vddr3) gt 1e-3)/(v(vddr3)+1e-9))",
+    "floor_ratio_1mvs": "maximum(v(resetnr4)*((v(vddr4) lt 2.47) or (v(xr4.xpor.trip) lt 0.3*v(vddr4)) or (v(xr4.xpor.pgdg) lt 0.3*v(vddr4)))*(v(vddr4) gt 1e-3)/(v(vddr4)+1e-9))",
+    "floor_mv_1vs": "maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.3*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.3*v(vddr1))))*1e3",
+    "floor_mv_10vs": "maximum(v(resetnr2)*((v(vddr2) lt 2.47) or (v(xr2.xpor.trip) lt 0.3*v(vddr2)) or (v(xr2.xpor.pgdg) lt 0.3*v(vddr2))))*1e3",
+    "floor_mv_100kvs": "maximum(v(resetnr3)*((v(vddr3) lt 2.47) or (v(xr3.xpor.trip) lt 0.3*v(vddr3)) or (v(xr3.xpor.pgdg) lt 0.3*v(vddr3))))*1e3",
+    "floor_mv_1mvs": "maximum(v(resetnr4)*((v(vddr4) lt 2.47) or (v(xr4.xpor.trip) lt 0.3*v(vddr4)) or (v(xr4.xpor.pgdg) lt 0.3*v(vddr4))))*1e3"
   },
   "checks": {
     "vddrel_1vs_v": {

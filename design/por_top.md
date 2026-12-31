@@ -71,7 +71,9 @@ five-pin ramp deck with the same measurements as the three-pin bench.
 Both sample the absolute floor from startup and the ratio above 1 mV.
 They include every sample below 2.47 V, the minimum allowed release voltage.
 Above that voltage, they check the floor while either input to the release
-NAND (`TRIP` or `PGDG`) is below half the rail.
+NAND (`TRIP` or `PGDG`) is below 0.3 of the rail, a clear logic low.
+A threshold of half the rail counts the release edge itself as a violation:
+the NAND starts to switch with `TRIP` near 0.48 of the rail.
 
 `python3 sim/por_top_compare.py` compares the newest schematic records on
 the same PDK build at all 81 coordinates. It reports each check separately
