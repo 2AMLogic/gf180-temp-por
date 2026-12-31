@@ -1,0 +1,143 @@
+--- a/design/bias_core.sch
++++ b/design/bias_core.sch
+@@ -131,6 +131,6 @@
+ C {devices/lab_pin.sym} -820 400 0 0 {name=l22 lab=VSS}
+ C {symbols/ppolyf_u_3k.sym} -740 400 0 0 {name=RT
+-W=2u
+-L=17.5u
++W=1u
++L=8.75u
+ model=ppolyf_u_3k
+ spiceprefix=X
+@@ -143,6 +143,6 @@
+ C {devices/lab_pin.sym} -580 400 0 0 {name=l25 lab=VSS}
+ C {symbols/ppolyf_u_3k.sym} -500 400 0 0 {name=R1
+-W=2u
+-L=350.0u
++W=1u
++L=175u
+ model=ppolyf_u_3k
+ spiceprefix=X
+@@ -235,6 +235,6 @@
+ C {devices/lab_pin.sym} -100 660 0 0 {name=l52 lab=VSS}
+ C {symbols/ppolyf_u_3k.sym} -20 660 0 0 {name=R2
+-W=2u
+-L=4104.0u
++W=1u
++L=2052u
+ model=ppolyf_u_3k
+ spiceprefix=X
+@@ -444,6 +444,6 @@
+ C {devices/lab_pin.sym} -820 1960 0 0 {name=l104 lab=VSS}
+ C {symbols/ppolyf_u_3k.sym} -740 1960 0 0 {name=RZ
+-W=2u
+-L=1016.0u
++W=1u
++L=508u
+ model=ppolyf_u_3k
+ spiceprefix=X
+--- a/layout/build_cells.py
++++ b/layout/build_cells.py
+@@ -737,5 +737,5 @@
+     )
+     bank_w = (len(segments) - 1) * (width + RES_SPACE_UM) + width
+-    return bank_w, segments[0] + width, segments
++    return bank_w, segments[0] + width + HRES_PPLUS_SAB_OVERLAP_UM, segments
+
+
+@@ -1296,11 +1296,15 @@
+         b.box(SAB, sab_x0, y0 - ov, sab_x1, y0 + leg + ov)
+
++    # After the end-overlap of each leg, leave a full width of Poly2
++    # across each turn (HRES.2). Extend away from the body so its SAB
++    # still clears the inside corners of the bridge (SB.12).
++    turn_extent = width + ov
+     for index in range(legs - 1):
+         x = leg_x[index]
+         if index % 2 == 0:
+-            strap_y0, strap_y1 = y0 + leg + ov, y0 + leg + width
++            strap_y0, strap_y1 = y0 + leg + ov, y0 + leg + turn_extent
+             pplus_y0, pplus_y1 = y0 + leg, strap_y1
+         else:
+-            strap_y0, strap_y1 = y0 - width, y0 - ov
++            strap_y0, strap_y1 = y0 - turn_extent, y0 - ov
+             pplus_y0, pplus_y1 = strap_y0, y0
+         b.box(POLY2, x, strap_y0, x + pitch + width, strap_y1)
+@@ -1329,5 +1333,5 @@
+             y0 - RES_HEAD_UM - HRES_RESISTOR_OVERLAP_UM,
+             leg_x[-1] + width + HRES_RESISTOR_OVERLAP_UM,
+-            y0 + leg + width + HRES_RESISTOR_OVERLAP_UM,
++            y0 + leg + turn_extent + HRES_RESISTOR_OVERLAP_UM,
+         )
+     return (heads[0] + width / 2.0, heads[1] + width / 2.0)
+@@ -2447,9 +2451,9 @@
+     beside = by_name[SETTLE_TAP_BESIDE]
+     # First head: as near the gate's own riser as it can be with its landing
+-    # clear of the source riser next to it, plus a quarter-micron to spare.
++    # clear of the source riser and the second head clear of the gate riser.
+     tap_x0 = _snap(
+         _terminal_x(beside, "s")
+         + METAL1_SPACE_UM + CAP_ROUTE_W_UM / 2.0 + RISER_W_UM / 2.0
+-        + 0.25
++        + 0.65
+         - tap_body_w / 2.0
+     )
+@@ -4731,7 +4735,7 @@
+ TOP_PLACEMENT = (
+     ("temp_core", "temp_por_top_temp_core", 0.0, 0.0),
+-    ("bias_core", "temp_por_top_bias_core", 0.0, -258.5),
+-    ("por_comparator", "temp_por_top_por_comparator", 486.0, -152.0),
+-    ("por_output_chain", "temp_por_top_por_output_chain", 558.7, -272.5),
++    ("bias_core", "temp_por_top_bias_core", 0.0, -253.5),
++    ("por_comparator", "temp_por_top_por_comparator", 418.0, -152.0),
++    ("por_output_chain", "temp_por_top_por_output_chain", 490.7, -272.5),
+ )
+
+@@ -4807,5 +4811,5 @@
+ #: from every escape column and clear of the Metal2/Metal3 the MiM escapes
+ #: draw in ``bias_core`` (x <= 295.65) and ``por_output_chain`` (x >= 663.95).
+-TOP_SEAM_TIE_X = (-34.0, 300.0, 474.0)
++TOP_SEAM_TIE_X = (-34.0, 300.0, 406.0)
+
+ TOP_WIRE_W = 0.44  # Metal2/Metal3 route width (>= metal2/3.width.1's 0.28)
+@@ -4826,6 +4830,6 @@
+ #: bottom edge sat 91 um below the last trunk for no reason any constant
+ #: records.
+-TOP_PERIM = (-44.0, -326.5, 799.0, 138.0)
+-TOP_RAIL_X0, TOP_RAIL_X1 = -38.0, 793.0
++TOP_PERIM = (-44.0, -326.5, 731.0, 138.0)
++TOP_RAIL_X0, TOP_RAIL_X1 = -38.0, 725.0
+ TOP_VDD_RAIL_Y = 124.0
+ TOP_VSS_RAIL_Y = -324.5
+@@ -4837,5 +4841,5 @@
+ #: has.
+ TOP_SEAM_Y = -47.0
+-TOP_SEAM_X0, TOP_SEAM_X1 = -38.0, 793.0
++TOP_SEAM_X0, TOP_SEAM_X1 = -38.0, 725.0
+
+ #: ``PTAT``/``CTAT`` leave ``temp_core`` westward on their own Metal2 tracks
+@@ -4844,5 +4848,5 @@
+ #: ``RESETn``'s pad, just inside the perimeter ring's right segment: the end
+ #: of its own trunk, 8 um inside the rail edge as before #755.
+-TOP_RIGHT_PAD_X = 785.0
++TOP_RIGHT_PAD_X = 717.0
+
+ #: The floorplan's whitespace leases (#755), in um: ``(what is measured,
+@@ -5316,6 +5320,6 @@
+     bodies = {
+         "temp_core": _temp_core_body,
+-        "bias_core": partial(bias_core, hres=False),
+-        "por_comparator": partial(por_comparator, hres=False),
++        "bias_core": bias_core,
++        "por_comparator": por_comparator,
+         "por_output_chain": por_output_chain,
+     }
+--- a/layout/lvs_reference.py
++++ b/layout/lvs_reference.py
+@@ -503,5 +503,5 @@
+         # than the 36 the default ceiling would force.
+         "resistor_fold": ResistorFold(
+-            style="string", max_um=200.0
++            style="string", max_um=182.0
+         ),
+         # The 2 MiM caps. Both plates of both are routed onto the nodes their

@@ -1,0 +1,34 @@
+--- a/layout/build_cells.py
++++ b/layout/build_cells.py
+@@ -4214,5 +4214,5 @@
+ #: derived below.
+ _FIELD_X0 = 300.0  # right of the device row (which ends at x = 288)
+-_FIELD_Y0 = 62.0  # above the PMOS row's Nwell (which tops out at 54.5)
++_FIELD_Y0 = 40.0  # passive bank is east of both MOS rows, above the routing channel
+ _VIA_PAD_HALF = 0.25  # half-size of a Metal1/Metal2 via landing pad
+ _M2_HALF = 0.22  # half-width of a Metal2 wire (0.44 >= metal2.width.1's 0.28)
+@@ -4283,5 +4283,5 @@
+ #: so drawing it lengthens neither.
+ _MIM_X0 = 200.0
+-_MIM_Y0 = _FIELD_Y0
++_MIM_Y0 = 62.0  # the MiM stays over the MOS row
+ #: How this cell's one MiM cap is drawn: name -> (columns, rows), the same
+ #: field ``por_output_chain``'s :data:`POC_MIM_ARRAYS` carries. ``XCC`` is
+@@ -4826,7 +4826,7 @@
+ #: bottom edge sat 91 um below the last trunk for no reason any constant
+ #: records.
+-TOP_PERIM = (-44.0, -394.0, 910.0, 208.0)
++TOP_PERIM = (-44.0, -394.0, 910.0, 138.0)
+ TOP_RAIL_X0, TOP_RAIL_X1 = -38.0, 904.0
+-TOP_VDD_RAIL_Y = 194.0
++TOP_VDD_RAIL_Y = 124.0
+ TOP_VSS_RAIL_Y = -392.0
+
+--- a/layout/lvs_reference.py
++++ b/layout/lvs_reference.py
+@@ -580,4 +580,5 @@
+     # limits".
+     "temp_core": {
++        "resistor_fold": ResistorFold(max_um=68.0),
+         "source": "temp_core.spice",
+         "subckt": "temp_core",

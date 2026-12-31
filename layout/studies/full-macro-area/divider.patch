@@ -1,0 +1,101 @@
+--- a/design/por_comparator.sch
++++ b/design/por_comparator.sch
+@@ -193,6 +193,6 @@
+ C {devices/lab_pin.sym} -1080 260 0 0 {name=l23 lab=VSS}
+ C {symbols/ppolyf_u_3k.sym} -1000 260 0 0 {name=RTOP
+-W=2u
+-L=7897.44u
++W=1u
++L=3948.72u
+ model=ppolyf_u_3k
+ spiceprefix=X
+@@ -205,6 +205,6 @@
+ C {devices/lab_pin.sym} -840 260 0 0 {name=l26 lab=VSS}
+ C {symbols/ppolyf_u_3k.sym} -760 260 0 0 {name=RBOT
+-W=2u
+-L=6769.23u
++W=1u
++L=3384.615u
+ model=ppolyf_u_3k
+ spiceprefix=X
+@@ -217,6 +217,6 @@
+ C {devices/lab_pin.sym} -600 260 0 0 {name=l93 lab=VSS}
+ C {symbols/ppolyf_u_3k.sym} -520 260 0 0 {name=RHYS
+-W=2u
+-L=775.0u
++W=1u
++L=387.5u
+ model=ppolyf_u_3k
+ spiceprefix=X
+--- a/layout/build_cells.py
++++ b/layout/build_cells.py
+@@ -4731,7 +4731,7 @@
+ TOP_PLACEMENT = (
+     ("temp_core", "temp_por_top_temp_core", 0.0, 0.0),
+-    ("bias_core", "temp_por_top_bias_core", 0.0, -340.0),
+-    ("por_comparator", "temp_por_top_por_comparator", 450.0, -219.5),
+-    ("por_output_chain", "temp_por_top_por_output_chain", 669.7, -340.0),
++    ("bias_core", "temp_por_top_bias_core", 0.0, -258.5),
++    ("por_comparator", "temp_por_top_por_comparator", 486.0, -152.0),
++    ("por_output_chain", "temp_por_top_por_output_chain", 558.7, -272.5),
+ )
+
+@@ -4770,10 +4770,10 @@
+ #: (``layout/floorplan.md`` -> "Pin placement").
+ TOP_TRUNK_Y = {
+-    "POR_RAW": -360.0,
+-    "BIAS_OK": -365.0,
+-    "RESETn": -370.0,
+-    "VREF": -375.0,
+-    "IBIAS": -380.0,
+-    "VDD": -385.0,
++    "POR_RAW": -292.5,
++    "BIAS_OK": -297.5,
++    "RESETn": -302.5,
++    "VREF": -307.5,
++    "IBIAS": -312.5,
++    "VDD": -317.5,
+ }
+
+@@ -4807,5 +4807,5 @@
+ #: from every escape column and clear of the Metal2/Metal3 the MiM escapes
+ #: draw in ``bias_core`` (x <= 295.65) and ``por_output_chain`` (x >= 663.95).
+-TOP_SEAM_TIE_X = (-34.0, 300.0, 620.0)
++TOP_SEAM_TIE_X = (-34.0, 300.0, 474.0)
+
+ TOP_WIRE_W = 0.44  # Metal2/Metal3 route width (>= metal2/3.width.1's 0.28)
+@@ -4826,8 +4826,8 @@
+ #: bottom edge sat 91 um below the last trunk for no reason any constant
+ #: records.
+-TOP_PERIM = (-44.0, -394.0, 910.0, 138.0)
+-TOP_RAIL_X0, TOP_RAIL_X1 = -38.0, 904.0
++TOP_PERIM = (-44.0, -326.5, 799.0, 138.0)
++TOP_RAIL_X0, TOP_RAIL_X1 = -38.0, 793.0
+ TOP_VDD_RAIL_Y = 124.0
+-TOP_VSS_RAIL_Y = -392.0
++TOP_VSS_RAIL_Y = -324.5
+
+ #: The domain-seam moat: one continuous VSS-tied p-substrate strip along the
+@@ -4837,5 +4837,5 @@
+ #: has.
+ TOP_SEAM_Y = -47.0
+-TOP_SEAM_X0, TOP_SEAM_X1 = -38.0, 904.0
++TOP_SEAM_X0, TOP_SEAM_X1 = -38.0, 793.0
+
+ #: ``PTAT``/``CTAT`` leave ``temp_core`` westward on their own Metal2 tracks
+@@ -4844,5 +4844,5 @@
+ #: ``RESETn``'s pad, just inside the perimeter ring's right segment: the end
+ #: of its own trunk, 8 um inside the rail edge as before #755.
+-TOP_RIGHT_PAD_X = 896.0
++TOP_RIGHT_PAD_X = 785.0
+
+ #: The floorplan's whitespace leases (#755), in um: ``(what is measured,
+--- a/layout/lvs_reference.py
++++ b/layout/lvs_reference.py
+@@ -503,5 +503,5 @@
+         # than the 36 the default ceiling would force.
+         "resistor_fold": ResistorFold(
+-            style="string", max_um=300.0, target_um=250.0
++            style="string", max_um=200.0
+         ),
+         # The 2 MiM caps. Both plates of both are routed onto the nodes their
