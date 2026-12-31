@@ -72,7 +72,7 @@ shipping. Changing the pinout means changing a decision record first.
 
 [`por_top`](por_top.md) is the same block without the temperature sensor, for
 an integrator that needs only the reset. It has three pads: `VDD`, `VSS` and
-`RESETn` ([DR-035](../spec/decision-records/DR-035-reset-only-top-cell.md)). It instances
+`RESETn` ([DR-038](../spec/decision-records/DR-038-reset-only-top-cell.md)). It instances
 `bias_core`, `por_comparator` and `por_output_chain` unmodified. There is no
 layout for it yet (#836). `--check` asserts its port list too.
 
@@ -174,7 +174,7 @@ and nothing else.
    staleness check and the reproducibility check.
 2. **Each top-level pinout matches its decision record.** The check covers
    port names and order for the ratified five-pad `temp_por_top` and the
-   proposed three-pad `por_top` (DR-035).
+   proposed three-pad `por_top` (DR-038).
 3. **Symbol pins match schematic ports**, per cell, in order. xschem takes the
    `.subckt` port list from the *symbol* when one exists, so a symbol that has
    drifted from its schematic silently drops or miswires a port on every

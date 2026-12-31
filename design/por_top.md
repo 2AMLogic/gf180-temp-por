@@ -20,7 +20,7 @@ It instances three cells of `temp_por_top` and changes none of them:
 `design/netlist.py --check` fails if the port list changes, if one of the three
 is missing or doubled, or if a primitive device or another subcircuit appears in the wrapper. The pads are
 proposed as [`pinout-por-top`](../spec/target-spec.md#pinout-por-top) by
-[DR-035](../spec/decision-records/DR-035-reset-only-top-cell.md).
+[DR-038](../spec/decision-records/DR-038-reset-only-top-cell.md).
 The downstream logic must operate down to 2.22 V or lower
 ([`por-digital-min-vdd`](../spec/target-spec.md#por-digital-min-vdd)).
 

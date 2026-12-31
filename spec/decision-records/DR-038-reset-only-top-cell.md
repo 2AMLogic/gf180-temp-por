@@ -1,4 +1,4 @@
-# DR-035: A reset-only top cell, `por_top`, with three pads
+# DR-038: A reset-only top cell, `por_top`, with three pads
 
 - **Status**: proposed
 - **Date**: 2026-12-23

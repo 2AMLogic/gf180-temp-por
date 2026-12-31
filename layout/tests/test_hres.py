@@ -30,6 +30,11 @@ sys.path.insert(0, str(LAYOUT_DIR))
 
 import build_cells as bc  # noqa: E402  (klayout is imported lazily, per-cell)
 
+try:
+    import klayout.db as kdb  # noqa: E402
+except ImportError:  # pragma: no cover - headless Python 3.9 leg
+    kdb = None
+
 Rect = tuple[float, float, float, float]
 
 
@@ -280,6 +285,45 @@ class HresTest(unittest.TestCase):
                               (body[0], body[3], body[2], body[3] + ov)):
                     self.assertTrue(covered(strip, r.poly), f"{name}: Poly2 does not run {ov} past {body}")
                     self.assertTrue(covered(strip, r.sab), f"{name}: SAB does not run {ov} past {body}")
+
+
+@unittest.skipUnless(kdb is not None, "klayout python module not available")
+class StandaloneBiasGeometryTest(unittest.TestCase):
+    def test_committed_bias_core_has_both_layout_redraws(self):
+        # The #849 standalone resistor layout and #856 PNP layout must
+        # coexist in the same GDS after merging the two branches.
+        layout = kdb.Layout()
+        layout.read(str(bc.CELLS_DIR / "bias_core.gds"))
+        cell = layout.top_cell()
+
+        def region(spec):
+            return kdb.Region(cell.begin_shapes_rec(layout.layer(*spec))).merged()
+
+        comp = region(bc.COMP)
+        nwell = region(bc.NWELL)
+        nplus = region(bc.NPLUS)
+        pplus = region(bc.PPLUS)
+        pnps = region(bc.DRC_BJT)
+        self.assertEqual(pnps.count(), 10)
+        for mark in pnps.each():
+            unit = kdb.Region(mark)
+            well = nwell & unit
+            base = comp & well & nplus
+            collector = ((comp & unit) - well) & pplus
+            with self.subTest(pnp=str(mark.bbox())):
+                for ring in (base, collector):
+                    self.assertEqual(ring.count(), 1)
+                    self.assertEqual(next(ring.each()).holes(), 1)
+
+        resistors = region(bc.RESISTOR_ID)
+        contacts = region(bc.CONTACT)
+        self.assertEqual(resistors.count(), 4)
+        enclosure = round(0.2 / layout.dbu)
+        for marker in resistors.each():
+            heads = contacts & kdb.Region(marker)
+            with self.subTest(resistor=str(marker.bbox())):
+                self.assertEqual(heads.count(), 2)
+                self.assertTrue((heads.sized(enclosure) - pplus).is_empty())
 
 
 if __name__ == "__main__":

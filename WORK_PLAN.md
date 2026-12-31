@@ -3,7 +3,7 @@
 Current workflow state, maintained by Guide.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T11:27:34Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T12:15:34Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -34,14 +34,16 @@ _None._
 
 `loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
 
-- **#861**: Re-run temp_por_top PEX grid: pex.json cites the pre-#856 GDS revision — open PR #912 (held)
+- **#861**: Re-run temp_por_top PEX grid: pex.json cites the pre-#856 GDS revision — #912 (held, references only)
+
+- **#849** — #927 (operator hold)
 
 ## In Progress
 
 Issues currently being built (`loom:building`).
 
 - **#452**: temp_core: implement amplifier chop/auto-zero, gain mirror fix and trim re-balance (#415 step 2/3)
-- **#849**: Draw the high-sheet-rho poly resistors to the DRM's HRES geometry (bias_core, por_comparator)
+- **#835**: Reset-only top cell: schematic, and re-check the reset rows without temp_core
 - **#850**: Space por_comparator's large RES_MK body 20 um from its neighbour (HRES.12b)
 - **#852**: temp_core: give Metal1 line ends 0.06 um overlap of contact (CO.6a)
 - **#853**: por_comparator_bias_okb_inv: keep diffusion contacts 0.15 um from Poly2 (CO.7)
@@ -65,35 +67,34 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 
 Issues carrying `loom:curated`.
 
-- **#386**: Track the gap to T1 sim-validated / bronze (klayout-tools design-evidence tiers), items 5–7 *(curated)*
-- **#452**: temp_core: implement amplifier chop/auto-zero, gain mirror fix and trim re-balance (#415 step 2/3) *(curated)*
-- **#835**: Reset-only top cell: schematic, and re-check the reset rows without temp_core *(curated)* *(held)*
-- **#849**: Draw the high-sheet-rho poly resistors to the DRM's HRES geometry (bias_core, por_comparator) *(curated)*
-- **#850**: Space por_comparator's large RES_MK body 20 um from its neighbour (HRES.12b) *(curated)*
-- **#852**: temp_core: give Metal1 line ends 0.06 um overlap of contact (CO.6a) *(curated)*
-- **#853**: por_comparator_bias_okb_inv: keep diffusion contacts 0.15 um from Poly2 (CO.7) *(curated)*
-- **#854**: Remove the Via3 landing on the MiM bottom plate under FuseTop (MIMTM.10) *(curated)*
-- **#855**: Widen the Metal5 necks to 0.44 um (MT.1) *(curated)*
-- **#856**: Draw the vertical PNPs like the PDK device: DRC_BJT over a p+ collector ring (BJT.2) *(curated)*
-- **#861**: Re-run temp_por_top PEX grid: pex.json cites the pre-#856 GDS revision *(curated)*
-- **#873**: Run the four-bench PEX grid for PR #867's MiM routing revision *(curated)* *(held)*
-- **#881**: Measure the four-bench PEX grid for PR #865’s CO.6a layout *(curated)* *(held)*
-- **#913**: Re-run the net-attribution control: its evidence predates the CO.6a extraction (#865) *(curated)* *(held)*
+- **#386**: Track the gap to T1 sim-validated / bronze (klayout-tools design-evidence tiers), items 5–7
+- **#452**: temp_core: implement amplifier chop/auto-zero, gain mirror fix and trim re-balance (#415 step 2/3)
+- **#835**: Reset-only top cell: schematic, and re-check the reset rows without temp_core
+- **#849**: Draw the high-sheet-rho poly resistors to the DRM's HRES geometry (bias_core, por_comparator)
+- **#850**: Space por_comparator's large RES_MK body 20 um from its neighbour (HRES.12b)
+- **#852**: temp_core: give Metal1 line ends 0.06 um overlap of contact (CO.6a)
+- **#853**: por_comparator_bias_okb_inv: keep diffusion contacts 0.15 um from Poly2 (CO.7)
+- **#854**: Remove the Via3 landing on the MiM bottom plate under FuseTop (MIMTM.10)
+- **#855**: Widen the Metal5 necks to 0.44 um (MT.1)
+- **#856**: Draw the vertical PNPs like the PDK device: DRC_BJT over a p+ collector ring (BJT.2)
+- **#861**: Re-run temp_por_top PEX grid: pex.json cites the pre-#856 GDS revision
+- **#873**: Run the four-bench PEX grid for PR #867's MiM routing revision *(held)*
+- **#881**: Measure the four-bench PEX grid for PR #865’s CO.6a layout *(held)*
+- **#913**: Re-run the net-attribution control: its evidence predates the CO.6a extraction (#865) *(held)*
+- **#936**: Verify por_top thresholds and hysteresis under mismatch at the five binding points *(held)*
 
 ## Proposed (Architect / Hermit)
 
-- **#884**: Render Monte Carlo deck paths once for local and fleet runs *(hermit)* *(held)*
-- **#892**: Remove the sim/devchar/run_devchar.sh wrapper and read NGSPICE in run_devchar.py *(hermit)* *(held)*
-- **#900**: Reuse the harness launcher for signoff's pinned klt *(hermit)* *(held)*
-- **#906**: Run layout test discovery once per CI matrix entry *(hermit)* *(held)*
-- **#914**: Remove the retired worktree:return npm script *(hermit)*
-- **#915**: Write each PEX request and deck once after validation *(hermit)*
-- **#916**: Use one spec-row anchor parser for signoff and simulation requests *(hermit)*
-- **#917**: Share the offline verifier for committed yield sample sets *(hermit)*
+- **#928**: Share DUT cell lists between schematic and post-layout testbenches
+- **#933**: Read the PEX extractor default from layout/toolchain.json
+- **#934**: Return GDS grid pitch directly from sweep_file and remove grid_out
 
 ## Epics
 
-_None._
+No labelled epics. Two parent issues still have open dependencies.
+
+- **#415** — #451 closed. #452 is in progress with #804 under operator review. #453 needs the revised netlist.
+- **#834** — #837 closed with the supply-monitor refusal. #835 has changes requested on #935. Layout #836 depends on #835.
 
 ## Backlog Balance
 
@@ -101,13 +102,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 1 |
 | Very important | 0 |
-| Important | 3 |
+| Important | 4 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 8 |
 | Held, no other bucket | 8 |
 | PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 1 |
 | Curated | 14 |
-| Architect / Hermit proposals | 8 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

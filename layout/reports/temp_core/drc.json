@@ -548,10 +548,10 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:8c68592bd00c67a9098b326d2497ea8bce53f350646b393c702d7f8d7bcca945",
+      "content_hash": "sha256:8422d01c6909f65097b112540eac0a2feb9470008eec78edeeb8eaaa1af9bff5",
       "role": "layout"
     },
     "klayout_version_mismatch": false,
-    "gds_sha256": "8c68592bd00c67a9098b326d2497ea8bce53f350646b393c702d7f8d7bcca945"
+    "gds_sha256": "8422d01c6909f65097b112540eac0a2feb9470008eec78edeeb8eaaa1af9bff5"
   }
 }

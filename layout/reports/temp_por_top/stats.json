@@ -12,18 +12,18 @@
     "height": 602.5
   },
   "total": {
-    "area_um2": 403027.6947,
-    "density": 0.7008126080218402,
-    "merged_area_um2": 402115.2862,
-    "merged_density": 0.6992260486144469,
-    "polygon_count": 18210,
-    "vertex_count": 72872,
-    "flattened_polygon_count": 18210,
-    "flattened_vertex_count": 72872
+    "area_um2": 398414.8135,
+    "density": 0.6927914091147197,
+    "merged_area_um2": 397550.6056,
+    "merged_density": 0.6912886642655776,
+    "polygon_count": 20916,
+    "vertex_count": 83692,
+    "flattened_polygon_count": 20916,
+    "flattened_vertex_count": 83692
   },
   "layers": null,
   "density_windows": null,
   "provenance": {
-    "gds_sha256": "7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a"
+    "gds_sha256": "029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2"
   }
 }
