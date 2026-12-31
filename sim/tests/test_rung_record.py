@@ -123,6 +123,8 @@ EXPECTED_SLEW = {
     "20261220-002606-69ac3e9": 2.5,
     # the ratified rung on the restored extraction (#777)
     "20261220-043415-d865fa6": 2.3,
+    # the schematic rung re-run as the por_top baseline on open_pdks f6eeac7d (#835)
+    "20261231-050536-179120c": 2.3,
 }
 
 #: The records each #251 re-run contests at 2.30 mV/us at its provenance: the
@@ -130,7 +132,7 @@ EXPECTED_SLEW = {
 #: re-runs (each of which supersedes the record before it in turn) and the #777
 #: restoration. A choice of the #251 record drops them all.
 CONTESTED_BY_RERUN = {
-    "schematic": ("20260802-113700-3c3e728",),
+    "schematic": ("20260802-113700-3c3e728", "20261231-050536-179120c"),
     "extracted": (
         "20260811-111437-88888f3",
         "20261205-124849-4f1c558",
