@@ -117,5 +117,49 @@ class StartupStoppedRingTest(unittest.TestCase):
                 self.assertLess(dead.measurements[name], floor)
 
 
+class TopReleaseStoppedRingTest(unittest.TestCase):
+    def test_stopped_ring_fails_the_top_release_bench(self):
+        try:
+            models = pdk.find_pdk()
+            runner.ngspice_version()
+        except (pdk.PdkNotFound, runner.NgspiceMissing) as exc:
+            raise unittest.SkipTest(str(exc)) from exc
+        bench = testbench.load(SIM_DIR / "temp-por-top-release")
+        point = corners.PvtPoint(corners.CORNERS["tt"], 27, 3.3)
+        # RESETn releases near 10 ms at this point, so move the 27-29 ms
+        # released window to 12.0-12.2 ms and keep the live run short.
+        analyses = tuple(
+            a.replace("tran 1u 30m", "tran 1u 12.2m")
+            .replace("from=27m to=29m", "from=12m to=12.2m")
+            .replace("from=28m to=30m", "from=12m to=12.2m")
+            .replace("at=28m", "at=12m")
+            for a in bench.analyses
+        )
+        bench = replace(bench, analyses=analyses)
+        stopped, count = re.subn(
+            r"^(xdut .* temp_por_top)$",
+            r"\1\nRstop xdut.xtemp.r0 0 1",
+            bench.netlist.read_text(),
+            flags=re.MULTILINE,
+        )
+        self.assertEqual(count, 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            live = runner.run_point(
+                bench, models, point, Path(tmp) / "live", timeout_s=900
+            )
+            variant = Path(tmp) / "stopped.spice"
+            variant.write_text(stopped)
+            dead = runner.run_point(
+                replace(bench, netlist=variant), models, point,
+                Path(tmp) / "dead", timeout_s=900,
+            )
+        self.assertEqual(live.status, "ok", live.message)
+        self.assertEqual(dead.status, "ok", dead.message)
+        for name in ("p1_swing_pct", "p2_swing_pct"):
+            floor = bench.checks[name]["min"]
+            self.assertGreaterEqual(live.measurements[name], floor)
+            self.assertLess(dead.measurements[name], floor)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -35,7 +35,12 @@
     "meas tran vctat_post avg v(ctat) from=27m to=29m",
     "meas tran vctat_post_max max v(ctat) from=27m to=29m",
     "meas tran vctat_post_min min v(ctat) from=27m to=29m",
-    "meas tran tk_post avg v(tk) from=27m to=29m"
+    "meas tran tk_post avg v(tk) from=27m to=29m",
+    "meas tran vdd_post avg v(vdd) from=27m to=29m",
+    "meas tran p1_post_max max v(xdut.xtemp.p1) from=27m to=29m",
+    "meas tran p1_post_min min v(xdut.xtemp.p1) from=27m to=29m",
+    "meas tran p2_post_max max v(xdut.xtemp.p2) from=27m to=29m",
+    "meas tran p2_post_min min v(xdut.xtemp.p2) from=27m to=29m"
   ],
   "measure": {
     "vibias_asserted_v": "vib_pre",
@@ -53,7 +58,9 @@
     "iq_por_ua": "-iq_pre*1e6",
     "temp_iq_ua": "(iq_pre-iq_post)*1e6",
     "iq_total_ua": "-iq_post*1e6",
-    "vptat_ripple_mv": "(vptat_post_max-vptat_post_min)*1e3"
+    "vptat_ripple_mv": "(vptat_post_max-vptat_post_min)*1e3",
+    "p1_swing_pct": "(p1_post_max-p1_post_min)/vdd_post*100",
+    "p2_swing_pct": "(p2_post_max-p2_post_min)/vdd_post*100"
   },
   "checks": {
     "vibias_asserted_v": {
@@ -120,6 +127,14 @@
     "vptat_ripple_mv": {
       "max": 1.0,
       "description": "DR-031 section 2 requirement: PTAT ripple <= 1 mV pk-pk after the on-chip filter, on the real four-cell assembly with RESETn released"
+    },
+    "p1_swing_pct": {
+      "min": 90.0,
+      "description": "DR-031 chopper liveness on the assembly: phase 1 swings at least 90% of VDD over the released 27-29 ms window. A stopped ring still regulates and passes the ripple ceiling, with no offset cancellation, so ripple cannot show this."
+    },
+    "p2_swing_pct": {
+      "min": 90.0,
+      "description": "same, phase 2 of temp_core's non-overlap clock."
     }
   }
 }

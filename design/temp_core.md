@@ -854,7 +854,10 @@ In the full designer deck at RES_SS/60 °C/3.63 V the settled CTAT mean
 was 62.84 °C and the endpoints were 62.78 and 62.94 °C. At
 SS/−40 °C/2.97 V the designer's 10 MΩ PTAT load error was −9.83%
 (floor −12%). At this cold corner the startup bench crossed 0.5 V
-after 66.143 µs versus 4.658 µs in the [unchopped startup record](../sim/temp-core-startup/records/20260819-170120-47d2f2a.md).
+after 66.143 µs. A replay of the unchopped schematic export (`356a2e7c`)
+with the current startup stimulus and the same PDK gave 7.046 µs
+(ngspice 47, a single-point diagnostic, not a record). Both pass the
+500 µs bound.
 The settled PTAT ripple was 0.045 mV. The PTAT restart error was 0 ppm
 and the CTAT restart error was −0.128 ppm (limits ±100 ppm).
 
@@ -878,10 +881,17 @@ Both exports released reset at 10.068 ms at TT and 6.384 ms at FF.
 The FF incremental increase fits the DR-031 guard band of 1.2 µA.
 The nominal assembled increase is below the estimated 0.4–0.6 µA.
 
-The corrected phase-1 bench still needs an 81-point fleet record
-superseding `20261230-193416-0655c9b`. Full-grid designer (216 points),
-startup (81) and top-release (81) records and their matched-corner
-comparisons are also outstanding.
+[Startup](../sim/temp-core-startup/records/20261231-025915-9450770.md)
+(81 points) and [phase-1 loop
+stability](../sim/temp-core-loop-stability/records/20261231-025924-9450770.md)
+(81 points) are recorded for this schematic: 162 of 459 points. The
+designer (216 points) and top-release (81) records are outstanding, as are
+their matched-corner and current comparisons.
+
+The top-release bench also requires both commutator phases to swing at
+least 90% of VDD after release. A stopped ring still regulates and passes
+the ripple ceiling, so without this check the assembled run cannot tell
+that the offset is no longer being chopped.
 
 ## Out of scope here, on purpose
 
