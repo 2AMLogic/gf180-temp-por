@@ -22,13 +22,14 @@ from __future__ import annotations
 import datetime as _dt
 import getpass
 import platform
+import re
 import socket
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from . import HARNESS_VERSION
+from . import HARNESS_VERSION, klt_batch
 from .cliutil import fmt as _fmt
 from .corners import PvtPoint
 from .pdk import Pdk
@@ -463,7 +464,14 @@ def _corner_matrix_lines(record: dict) -> list[str]:
     return lines
 
 
+VERIFIED_PARTIAL_STATUS = "ERROR (verified partial measurements, engine_exit_code=0)"
 POINT_PRECISION_NOTE = "  Per-corner measurements use round-trip decimal precision."
+
+
+def legacy_missing_measurement_error(status: str) -> bool:
+    """An old row eligible for rechecking its report; the text alone proves no exit code."""
+    codes = re.match(r"ERROR — klt corner status 'error' \[([\w, ]+)\]", status)
+    return bool(codes) and klt_batch.only_missing_measurements(codes[1].split(", "))
 
 
 def _result_lines(record: dict) -> list[str]:
@@ -483,7 +491,8 @@ def _result_lines(record: dict) -> list[str]:
                  for name in measure_names]
         problems = failures_at.get(point["corner_id"], [])
         if point["status"] != "ok":
-            verdict = f"ERROR — {point.get('message', point['status'])}"
+            status = VERIFIED_PARTIAL_STATUS if point.get("verified_partial") is True else "ERROR"
+            verdict = f"{status} — {point.get('message', point['status'])}"
         elif problems:
             verdict = "FAIL — " + "; ".join(problems)
         else:

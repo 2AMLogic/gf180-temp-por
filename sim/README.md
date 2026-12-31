@@ -185,7 +185,11 @@ fields:
   claims that are not a per-corner pass/fail (e.g. #15's untrimmed
   temperature-accuracy and POR-threshold spreads).
 - **Result** — per-corner pass/fail, plus an overall pass/fail against the
-  ratified spec value.
+  ratified spec value. A batch row marked
+  `ERROR (verified partial measurements, engine_exit_code=0)` retains the
+  finite bench outputs from a completed solve. At least one requested output
+  is missing. Older ERROR rows require verification against the retained
+  report before any of their readings can count toward a limit.
 - **Links** — paths to the testbench file(s), the frozen netlist snapshot,
   and the raw per-corner logs used to produce this record.
 - **Timestamp / author** — when the record was created and who (human or

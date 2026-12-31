@@ -1646,6 +1646,7 @@ class GridTests(TbFixture):
         results, _ = self.grid()
         for result in results:
             self.assertEqual(result.status, "error")
+            self.assertIs(result.as_dict().get("verified_partial"), True)
             self.assertEqual(len(result.measurements), 1)
             name, value = next(iter(result.measurements.items()))
             self.assertIn(name, self.tb.measure)
@@ -1657,6 +1658,7 @@ class GridTests(TbFixture):
         for result in results:
             self.assertEqual(result.status, "error")
             self.assertEqual(result.measurements, {})
+            self.assertNotIn("verified_partial", result.as_dict())
 
 
 class CliTests(TbFixture):

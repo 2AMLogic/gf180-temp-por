@@ -156,9 +156,9 @@ The two points diagnose the timing and leave the full grid pending.
 
 The fast-edge diagnostic measured the pad from the 0.3 V falling crossing
 to the 1 V rising crossing, 4.74–16.28 ms at 80 points on `por_top`.
-At `ss_-40c_2.97v` it found no 0.3 V falling crossing between the start
-of the dip at 20 ms and the end of the run at 55 ms. The pad-low width
-is unresolved in that window on both tops. The cold-release `t_release_ms`
+At `ss_-40c_2.97v` the record has no resolved 0.3 V falling crossing in
+the 20–55 ms measurement window. Engine completion at that corner awaits
+verification on both tops. The cold-release `t_release_ms`
 column likewise measures elapsed time from power-on.
 
 ### Qualified hold and floor checks
@@ -243,11 +243,19 @@ These fail on `temp_por_top` too, on the same build.
 | `por-glitch` | 81 FAIL | 81 FAIL | 0.2 V dip (DR-014, DR-017). |
 | `por-brownout-spurious` | 76 FAIL, 5 ERROR | 76 FAIL, 5 ERROR | The falling-slew band of DR-013. |
 
-The `por-brownout` and `por-brownout-spurious` ERROR points on both tops
-each have an unresolved crossing, and remain ERROR. Their other readings
-are recorded in superseding records, recovered without re-simulation from
-the pinned fleet reports by `sim/recover_partial_readings.py`. A missing
-reading still contributes no pass.
+The four superseding brownout records contain 19 ERROR rows with recovered
+readings. Their diagnostics identify missing crossings, but the records omit
+the engine exit codes. The comparison excludes these rows from the ranges and
+pass counts and names the affected corners below. For the fast-edge final
+RESETn check, the five-pad assembly has 73 verified passes and the three-pad
+assembly has 80.
+
+To verify an older row against the retained report, run
+`python3 sim/recover_partial_readings.py BENCH SOURCE_RECORD_ID` on a worker
+with artifact access. Use the original run ID from the correction's
+**Supersedes** field. The command writes a new record only after checking
+the report, including a zero engine exit and both a missing and a finite
+bench output for each partial row.
 
 
 ### `IBIAS` without the sensor
@@ -280,7 +288,8 @@ bench exercises the released filter with pulses.
 
 ### Every check
 
-"Passes there, not here" counts points, using the same limits on both sides.
+"Passes there, not here" counts lost passes at corners verified on both
+assemblies. Each assembly's denominator includes all 81 requested corners.
 
 | Bench | Check | Limit | `temp_por_top` | `por_top` | Passes there, not here |
 |---|---|---|---|---|---|
@@ -328,25 +337,25 @@ bench exercises the released filter with pulses.
 | `por-top-ramp-rate` | `held_excess_100kvs_v` | ≤ 1e-08 | 81/81: -0 to 2.24274e-18 | 81/81: -0 to 4.16777e-18 | 0 |
 | `por-top-ramp-rate` | `held_max_1mvs_mv` | ≤ 300 | 81/81: 3.01103 to 9.18992 | 81/81: 2.04502 to 9.18711 | 0 |
 | `por-top-ramp-rate` | `held_excess_1mvs_v` | ≤ 1e-08 | 81/81: -0 to 2.48135e-18 | 81/81: -0 to 1.05969e-17 | 0 |
-| `por-top-brownout` | `resetn_pre_dip_v` | ≥ 2.8 | 81/81: 2.96999 to 3.63 | 81/81: 2.96999 to 3.63 | 0 |
-| `por-top-brownout` | `vdd_dip_v` | ≤ 1.05 | 81/81: 1 to 1 | 81/81: 1 to 1 | 0 |
-| `por-top-brownout` | `t_reassert_us` | 0 to 50 | 0/81: 52.01 to 66.15 | 0/81: 52.01 to 61.09 | 0 |
-| `por-top-brownout` | `t_pulse_regen_ms` | ≥ 1 | 73/81: 4.7387 to 16.2392 | 80/81: 4.74187 to 16.2848 | 0 |
-| `por-top-brownout` | `resetn_floor_in_dip_mv` | ≤ 100 | 0/81: 999.96 to 1000 | 0/81: 999.96 to 1000 | 0 |
-| `por-top-brownout` | `release_chatter_us` | -0.01 to 0.01 | 73/81: 0 to 0 | 80/81: 0 to 0 | 0 |
-| `por-top-brownout` | `resetn_final_v` | ≥ 2.8 | 81/81: 2.96999 to 3.63 | 81/81: 2.96999 to 3.63 | 0 |
+| `por-top-brownout` | `resetn_pre_dip_v` | ≥ 2.8 | 73/81: 2.96999 to 3.63 (8 unverified) | 80/81: 2.96999 to 3.63 (1 unverified) | 0 (8 unverified) |
+| `por-top-brownout` | `vdd_dip_v` | ≤ 1.05 | 73/81: 1 to 1 (8 unverified) | 80/81: 1 to 1 (1 unverified) | 0 (8 unverified) |
+| `por-top-brownout` | `t_reassert_us` | 0 to 50 | 0/81: 52.01 to 66.15 (8 unverified) | 0/81: 52.01 to 61.09 (1 unverified) | 0 (8 unverified) |
+| `por-top-brownout` | `t_pulse_regen_ms` | ≥ 1 | 73/81: 4.7387 to 16.2392 (8 unverified) | 80/81: 4.74187 to 16.2848 (1 unverified) | 0 (8 unverified) |
+| `por-top-brownout` | `resetn_floor_in_dip_mv` | ≤ 100 | 0/81: 999.96 to 1000 (8 unverified) | 0/81: 999.96 to 1000 (1 unverified) | 0 (8 unverified) |
+| `por-top-brownout` | `release_chatter_us` | -0.01 to 0.01 | 73/81: 0 to 0 (8 unverified) | 80/81: 0 to 0 (1 unverified) | 0 (8 unverified) |
+| `por-top-brownout` | `resetn_final_v` | ≥ 2.8 | 73/81: 2.96999 to 3.63 (8 unverified) | 80/81: 2.96999 to 3.63 (1 unverified) | 0 (8 unverified) |
 | `por-top-brownout-slew` | `resetn_pre_dip_v` | ≥ 2.8 | 81/81: 2.96999 to 3.63 | 81/81: 2.96999 to 3.63 | 0 |
 | `por-top-brownout-slew` | `vdd_dip_v` | ≤ 1.05 | 81/81: 1 to 1 | 81/81: 1 to 1 | 0 |
 | `por-top-brownout-slew` | `bias_ok_ratio_min_in_dip` | ≤ 0.5 | 81/81: -2.73741e-05 to -2.97948e-07 | 81/81: -2.76998e-05 to -3.7309e-08 | 0 |
 | `por-top-brownout-slew` | `resetn_ratio_min_in_dip` | ≤ 0.1 | 81/81: -7.92278e-07 to -3.63062e-07 | 81/81: -8.86658e-07 to -4.94693e-07 | 0 |
 | `por-top-brownout-slew` | `resetn_ratio_min_overall` | ≤ 0.15 | 81/81: -7.92278e-07 to -3.63062e-07 | 81/81: -8.86658e-07 to -4.94693e-07 | 0 |
 | `por-top-brownout-slew` | `hold_recovery_ms` | ≥ 1 | 81/81: 4.69974 to 16.1412 | 81/81: 4.69902 to 16.1412 | 0 |
-| `por-top-brownout-spurious` | `vdd_at_praw_b1_v` | ≤ 2.73 | 3/81: 2.62212 to 3.44706; 29 no crossing during fall, 5 unmeasured | 3/81: 2.62067 to 3.44737; 29 no crossing during fall, 5 unmeasured | 0 |
-| `por-top-brownout-spurious` | `vdd_at_praw_b3_v` | ≤ 2.73 | 2/81: 2.34783 to 3.48184; 0 no crossing during fall, 0 unmeasured | 2/81: 2.35269 to 3.48164; 0 no crossing during fall, 0 unmeasured | 0 |
-| `por-top-brownout-spurious` | `vdd_at_praw_b6_v` | ≤ 2.73 | 61/81: 2.34907 to 3.49076; 0 no crossing during fall, 0 unmeasured | 61/81: 2.35317 to 3.49095; 0 no crossing during fall, 0 unmeasured | 0 |
-| `por-top-brownout-spurious` | `vdd_at_praw_b1_v` | ≤ 2.63 | 1/81: 2.62212 to 3.44706; 29 no crossing during fall, 5 unmeasured | 1/81: 2.62067 to 3.44737; 29 no crossing during fall, 5 unmeasured | 0 |
-| `por-top-brownout-spurious` | `vdd_at_praw_b3_v` | ≤ 2.63 | 2/81: 2.34783 to 3.48184; 0 no crossing during fall, 0 unmeasured | 2/81: 2.35269 to 3.48164; 0 no crossing during fall, 0 unmeasured | 0 |
-| `por-top-brownout-spurious` | `vdd_at_praw_b6_v` | ≤ 2.63 | 61/81: 2.34907 to 3.49076; 0 no crossing during fall, 0 unmeasured | 61/81: 2.35317 to 3.49095; 0 no crossing during fall, 0 unmeasured | 0 |
+| `por-top-brownout-spurious` | `vdd_at_praw_b1_v` | ≤ 2.73 | 3/81: 2.62212 to 3.44706; 29 no crossing during fall, 0 unmeasured (5 unverified) | 3/81: 2.62067 to 3.44737; 29 no crossing during fall, 0 unmeasured (5 unverified) | 0 (5 unverified) |
+| `por-top-brownout-spurious` | `vdd_at_praw_b3_v` | ≤ 2.73 | 2/81: 2.34783 to 3.48184; 0 no crossing during fall, 0 unmeasured (5 unverified) | 2/81: 2.35269 to 3.48164; 0 no crossing during fall, 0 unmeasured (5 unverified) | 0 (5 unverified) |
+| `por-top-brownout-spurious` | `vdd_at_praw_b6_v` | ≤ 2.73 | 61/81: 2.34907 to 3.43976; 0 no crossing during fall, 0 unmeasured (5 unverified) | 61/81: 2.35317 to 3.43981; 0 no crossing during fall, 0 unmeasured (5 unverified) | 0 (5 unverified) |
+| `por-top-brownout-spurious` | `vdd_at_praw_b1_v` | ≤ 2.63 | 1/81: 2.62212 to 3.44706; 29 no crossing during fall, 0 unmeasured (5 unverified) | 1/81: 2.62067 to 3.44737; 29 no crossing during fall, 0 unmeasured (5 unverified) | 0 (5 unverified) |
+| `por-top-brownout-spurious` | `vdd_at_praw_b3_v` | ≤ 2.63 | 2/81: 2.34783 to 3.48184; 0 no crossing during fall, 0 unmeasured (5 unverified) | 2/81: 2.35269 to 3.48164; 0 no crossing during fall, 0 unmeasured (5 unverified) | 0 (5 unverified) |
+| `por-top-brownout-spurious` | `vdd_at_praw_b6_v` | ≤ 2.63 | 61/81: 2.34907 to 3.43976; 0 no crossing during fall, 0 unmeasured (5 unverified) | 61/81: 2.35317 to 3.43981; 0 no crossing during fall, 0 unmeasured (5 unverified) | 0 (5 unverified) |
 | `por-top-glitch` | `resetn_pre_glitch_v` | ≥ 2.8 | 81/81: 2.96999 to 3.63 | 81/81: 2.96999 to 3.63 | 0 |
 | `por-top-glitch` | `vdd_glitch_v` | ≤ 1 | 81/81: 0.2 to 0.2 | 81/81: 0.2 to 0.2 | 0 |
 | `por-top-glitch` | `resetn_min_after_glitch_v` | ≥ 2.5 | 0/81: -2.56932e-05 to 1.56212e-09 | 0/81: -5.33528e-06 to 1.57726e-09 | 0 |
@@ -378,6 +387,11 @@ In the five-pad IBIAS bench, `asserted` and `released` denote sensor disabled an
 - `por-top-glitch` `20261231-043723-179120c` against `por-glitch` `20261231-050536-179120c`, open_pdks `f6eeac7d`
 - `por-top-release` `20261231-112146-6a5e7f9` against `temp-por-top-release` `20261231-112146-6a5e7f9`, open_pdks `f6eeac7d`
 - `por-top-ibias-sharing` `20261231-053254-6387f91` against `por-output-chain-ibias-sharing` `20261231-061026-9f9a898`, open_pdks `f6eeac7d`
+
+- `por-top-brownout` has unverified engine completion at `ss_-40c_2.97v`.
+- `por-brownout` has unverified engine completion at `bjt_ff_-40c_2.97v`, `bjt_ss_-40c_2.97v`, `res_ff_-40c_2.97v`, `res_ss_-40c_2.97v`, `ss_-40c_2.97v`, `ss_-40c_3.30v`, `ss_27c_2.97v`, `tt_-40c_2.97v`.
+- `por-top-brownout-spurious` has unverified engine completion at `res_ss_-40c_3.30v`, `res_ss_-40c_3.63v`, `ss_-40c_2.97v`, `ss_-40c_3.30v`, `ss_-40c_3.63v`.
+- `por-brownout-spurious` has unverified engine completion at `res_ss_-40c_3.30v`, `res_ss_-40c_3.63v`, `ss_-40c_2.97v`, `ss_-40c_3.30v`, `ss_-40c_3.63v`.
 
 The `por-top-brownout-spurious` rows count only crossings during the falling
 edge (0.3, 1.0 and 3.0 ms). A later crossing does not pass and is counted

@@ -137,8 +137,10 @@ class CompareTest(unittest.TestCase):
         self.assertIn(f"`{A}` (rounded temp_por_top value at limit, unresolved)", out)
 
     def test_partial_error_row_has_no_recorded_pass_at_a_rounded_limit(self):
-        self.write("old", self.legacy_record(
-            "old", {"min": 1}, "ERROR — klt corner status 'error' [measurement]: no value"))
+        partial = self.legacy_record(
+            "old", {"min": 1}, f"{report.VERIFIED_PARTIAL_STATUS} — missing crossing")
+        self.write("old", partial.replace("v_mv | checks", "v_mv | time | checks")
+                   .replace("| 90 | PASS", "| 90 | 1 | PASS").replace("| 1 | ERROR", "| 1 | n/a | ERROR"))
         self.write("new", self.legacy_record("new", {"min": 1}, "PASS"))
         code, out = self.run_main()
         self.assertEqual(code, 2)
@@ -234,9 +236,10 @@ class CompareTest(unittest.TestCase):
 
     def test_unresolved_measurement_row_is_not_a_lost_submission(self):
         self.write("old", record({}))
-        self.write("new", record({}).replace(
-            f"`{B}` | 90 | PASS", f"`{B}` | n/a | ERROR — klt corner status 'error' "
-            "[derived_input_unavailable, measurement]: no value"))
+        new = record({}).replace("v_mv | checks", "v_mv | rail | checks").replace(
+            "| 90 | PASS", "| 90 | 2.97 | PASS")
+        self.write("new", new.replace(f"`{B}` | 90 | 2.97 | PASS",
+                                     f"`{B}` | n/a | 2.97 | {report.VERIFIED_PARTIAL_STATUS} — no crossing"))
         code, out = self.run_main()
         self.assertEqual(code, 1)
         self.assertIn(f"`{B}` (90 → n/a)", out)
@@ -248,6 +251,7 @@ class CompareTest(unittest.TestCase):
                 "Error: measure  t_end  find(AT) : out of interval; tran simulation(s) aborted",
                 "the analysis aborted on the fleet (ngspice: 'simulation(s) aborted')",
                 "klt did not confirm engine completion (engine_exit_code=1) [measurement]: x",
+                f"worker diagnostic: {report.VERIFIED_PARTIAL_STATUS}",
                 "klt corner status 'error' [derived_input_unavailable]: x",
                 "klt corner status 'error' [measurement, timestep]: x"):
             with self.subTest(message=message):
@@ -256,16 +260,51 @@ class CompareTest(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, f"unverified error row.*{B}"):
                     self.run_main()
 
+    def test_historical_failed_exit_with_the_missing_crossing_diagnostic_is_unverified(self):
+        # At 2b7ab6c0 a failed engine exit produced the same text as exit 0.
+        # Even the missing-card diagnostic says the step completed.
+        status = ("ERROR — klt corner status 'error' [derived_input_unavailable, measurement]: "
+                  "measurement: step 's1' completed, but its .meas card printed no value "
+                  "(measurement(s) without a value: m_time)")
+        base = record({}).replace("v_mv | checks", "v_mv | time | checks").replace(
+            "90 | PASS", "90 | 1.0 | PASS")
+        self.write("old", base)
+        legacy = base.replace(f"`{B}` | 90 | 1.0 | PASS", f"`{B}` | 5 | n/a | {status}")
+        self.write("new", legacy)
+        code, out = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn("80/81: 90 to 90", out)
+        self.assertIn("unverified", out)
+        self.assertIn(B, out)
+        self.write("new", legacy.replace(f"`{A}` | 90", f"`{A}` | 101"))
+        code, out = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn(f"`{A}` (90 → 101)", out)
+
     def test_completed_run_readings_beside_a_missing_crossing_are_graded(self):
         self.write("old", record({}))
         for codes in ("derived_input_unavailable, measurement", "measurement"):
             with self.subTest(codes=codes):
-                self.write("new", record({}).replace(
-                    f"`{B}` | 90 | PASS",
-                    f"`{B}` | 90 | ERROR — klt corner status 'error' [{codes}]: no value"))
+                new = record({}).replace("v_mv | checks", "v_mv | time | checks").replace(
+                    "| 90 | PASS", "| 90 | 1 | PASS")
+                self.write("new", new.replace(
+                    f"`{B}` | 90 | 1 | PASS",
+                    f"`{B}` | 90 | n/a | {report.VERIFIED_PARTIAL_STATUS} — "
+                    f"klt corner status 'error' [{codes}]: no value"))
                 code, out = self.run_main()
                 self.assertEqual(code, 0)
                 self.assertIn("81/81: 90 to 90 | 81/81: 90 to 90", out)
+
+    def test_verified_partial_status_requires_finite_and_missing_record_columns(self):
+        self.write("old", record({}))
+        for cells in ("90 | 1.0", "n/a | n/a", "90 | nan", "invalid | n/a"):
+            with self.subTest(cells=cells):
+                base = record({}).replace("v_mv | checks", "v_mv | time | checks").replace(
+                    "| 90 | PASS", "| 90 | 1.0 | PASS")
+                self.write("new", base.replace(
+                    f"`{B}` | 90 | 1.0 | PASS", f"`{B}` | {cells} | {report.VERIFIED_PARTIAL_STATUS} — x"))
+                with self.assertRaisesRegex(SystemExit, f"invalid verified partial measurements for {B}"):
+                    self.run_main()
 
     def test_strict_current_ceiling(self):
         check = {"max": 3.0, "exclusive_max": True}

@@ -317,6 +317,7 @@ class PointResult:
     deck: str = ""
     log: str = ""
     message: str = ""
+    verified_partial: bool = False
 
     def as_dict(self) -> dict:
         record = self.point.as_dict()
@@ -329,6 +330,8 @@ class PointResult:
                 "log": self.log,
             }
         )
+        if self.verified_partial:
+            record["verified_partial"] = True
         if self.missing:
             record["missing_measurements"] = self.missing
         if self.message:
@@ -1637,16 +1640,17 @@ def _unit_result(tb: Testbench, point, out: klt_batch.UnitOutcome, *, stepped: b
     """
     deck_name = f"{point.corner_id}.spice"
     if not out.ok:
-        measurements = {}
+        result = PointResult(point=point, status="error", seconds=out.seconds,
+                             deck=deck_name, message=out.message)
         if out.missing_measurements_only and out.report_path is not None:
-            # A missing crossing can coexist with valid readings on the same
-            # transient. Only take named outputs from the verified report.
-            for name in tb.measure:
-                value = out.values.get(f"m_{name}")
-                if value is not None:
-                    measurements[name] = value
-        return PointResult(point=point, status="error", measurements=measurements, seconds=out.seconds,
-                           deck=deck_name, message=out.message)
+            # The unit can include auxiliary probes. Publish only a verified
+            # partial set of the bench's own outputs.
+            readings = {name: out.values[f"m_{name}"] for name in tb.measure
+                        if out.values.get(f"m_{name}") is not None}
+            if 0 < len(readings) < len(tb.measure):
+                result.verified_partial = True
+                result.measurements = readings
+        return result
     output = out.text()
     measurements = parse_measurements(output)
     if stepped:

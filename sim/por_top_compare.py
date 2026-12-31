@@ -27,6 +27,10 @@ A POR_RAW crossing after the edge ends is reported separately and does not
 pass, whatever rail voltage it was read at. Each is shown against both the
 rising ceiling in the manifest and the falling-threshold ceiling.
 
+A partial ERROR row contributes readings only when its record explicitly
+confirms engine completion. Older missing-measurement diagnostics alone leave
+that corner unverified and the comparison incomplete.
+
 It reads only committed files and measures nothing itself.
 """
 
@@ -41,7 +45,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from harness import corners, klt_batch, report
+from harness import corners, report
 from harness.cliutil import fmt
 from harness.testbench import inclusive_max
 
@@ -125,12 +129,17 @@ class Record:
     # Only completed rows were graded by the harness. An ERROR row can still
     # have individual values, but has no recorded per-check decisions.
     failures: dict[str, set[tuple[str, str]]]
+    # Legacy measurement-error rows have no verified engine exit. Their point
+    # remains in the grid, with no usable readings or per-check decisions.
+    unverified_rows: set[str]
     # False for a batch record whose runner models were not shown to match.
     verified: bool = True
     models: str | None = None
 
     def falling(self, corner: str, name: str) -> str:
-        """``during``, ``after`` (or never, with a time) or ``unmeasured``."""
+        """Classify the crossing time, or report missing or unverified evidence."""
+        if corner in self.unverified_rows:
+            return "unverified"
         time, end = FALL_WINDOWS[name]
         point = self.points[corner]
         if name not in point or time not in point:
@@ -138,6 +147,8 @@ class Record:
         return "during" if point[time] <= end else "after"
 
     def grade(self, corner: str, name: str, check: dict) -> bool | None:
+        if corner in self.unverified_rows:
+            return None
         value = self.points[corner].get(name)
         if name in FALL_WINDOWS and self.falling(corner, name) != "during":
             return False
@@ -165,12 +176,6 @@ class Record:
         return None if uncertain else True
 
 
-def completed_with_missing(status: str) -> bool:
-    """Whether an ERROR cell carries the grader's missing-measurement class."""
-    codes = re.match(r"ERROR — klt corner status 'error' \[([\w, ]+)\]", status)
-    return bool(codes) and klt_batch.only_missing_measurements(codes[1].split(", "))
-
-
 def read_record(path: Path) -> Record:
     text = path.read_text()
     build = re.search(r"open_pdks `([0-9a-f]{40})`", text)
@@ -179,37 +184,45 @@ def read_record(path: Path) -> Record:
     names: list[str] = []
     points: dict[str, dict[str, float]] = {}
     failures = {}
+    unverified_rows = set()
     for line in text.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if cells[0] == "corner-id":
             names = cells[1:-1]
+            if len(names) != len(set(names)):
+                raise SystemExit(f"{path}: duplicate measurement column")
         elif names and re.fullmatch(r"`\w+_-?\d+c_[\d.]+v`", cells[0]):
+            corner = cells[0].strip("`")
+            if corner in points:
+                raise SystemExit(f"{path}: duplicate corner {corner}")
+            if len(cells) != len(names) + 2:
+                raise SystemExit(f"{path}: malformed measurement row for {corner}")
             values = {}
-            for name, cell in zip(names, cells[1:]):
+            for name, cell in zip(names, cells[1:-1]):
                 try:
                     value = float(cell)
                     if math.isfinite(value):
                         values[name] = value
                 except ValueError:
                     pass  # "n/a": the measurement did not resolve
-            corner = cells[0].strip("`")
             status = cells[-1]
-            # An ERROR row is evidence only when the batch grader classified
-            # it as a completed run lacking measurements (whatever is still
-            # missing counts as not passing). Any other error, readings or
-            # not, may describe a truncated or lost run.
-            if status.startswith("ERROR") and not completed_with_missing(status):
+            if status == "PASS" or status.startswith("FAIL — "):
+                failures[corner] = set(re.findall(r"(\w+) (min|max|exclusive_max)=", status))
+            elif status.startswith(report.VERIFIED_PARTIAL_STATUS + " — "):
+                missing = cells[1:-1].count("n/a")
+                if not values or not missing or len(values) + missing != len(names):
+                    raise SystemExit(f"{path}: invalid verified partial measurements for {corner}")
+            elif report.legacy_missing_measurement_error(status):
+                unverified_rows.add(corner)
+                values.clear()
+            else:
                 raise SystemExit(f"{path}: unverified error row, no completed run for {corner}")
-            if corner in points:
-                raise SystemExit(f"{path}: duplicate corner {corner}")
             # Older masks could emit a numeric floor without ever seeing
             # the switch. Neither that bound nor its timestep is evidence.
             for rate in ("1vs", "10vs", "100kvs", "1mvs"):
                 if f"switch_rail_{rate}_v" not in values:
                     for key in (f"held_max_{rate}_mv", f"held_excess_{rate}_v", f"edge_step_{rate}_ns"):
                         values.pop(key, None)
-            if status == "PASS" or status.startswith("FAIL — "):
-                failures[corner] = set(re.findall(r"(\w+) (min|max|exclusive_max)=", status))
             points[corner] = values
         elif names and points:
             break
@@ -225,7 +238,7 @@ def read_record(path: Path) -> Record:
     matched = re.search(r"^- PDK the fleet runner read: match \(", text, re.M)
     models = re.search(r"^- PDK model library sha256 \(this host\): `([0-9a-f]{64})`", text, re.M)
     return Record(build[1], points, exact, {} if exact else recorded_checks(text), failures,
-                  not batch or bool(matched), models and models[1])
+                  unverified_rows, not batch or bool(matched), models and models[1])
 
 
 def passes(value: float | None, check: dict) -> bool:
@@ -245,13 +258,17 @@ def side(record: Record, name: str, grades: dict | None) -> str:
         after = sum(v == "after" for v in fall.values())
         unmeasured = sum(v == "unmeasured" for v in fall.values())
         absent = f"; {after} no crossing during fall, {unmeasured} unmeasured"
+    if record.unverified_rows:
+        absent += f" ({len(record.unverified_rows)} unverified)"
     if not values:
-        return f"0/{len(record.points)}{absent}" if grades is not None and fall else "not measured"
+        if grades is not None and fall:
+            return f"0/{len(record.points)}{absent}"
+        return "not measured" + absent
     span = f"{min(values):g} to {max(values):g}"
     if grades is None:
-        return f"{len(values)}/{len(record.points)} measured: {span}"
+        return f"{len(values)}/{len(record.points)} measured: {span}{absent}"
     good = sum(v is True for v in grades.values())
-    uncertain = sum(v is None for v in grades.values())
+    uncertain = sum(v is None and c not in record.unverified_rows for c, v in grades.items())
     note = f" ({uncertain} unresolved at limit)" if uncertain else ""
     return f"{good}/{len(grades)}: {span}{note}{absent}"
 
@@ -269,6 +286,7 @@ def main() -> int:
     print("| Bench | Check | Limit | `temp_por_top` | `por_top` | Passes there, not here |")
     print("|---|---|---|---|---|---|")
     sources = []
+    unverified_sources = []
     for bench, sibling in PAIRS.items():
         new_path, old_path = newest_schematic_record(bench), newest_schematic_record(sibling)
         new, old = read_record(new_path), read_record(old_path)
@@ -279,6 +297,13 @@ def main() -> int:
             raise SystemExit(f"{new_path.name} and {old_path.name} used different model "
                              "libraries: not comparable (DR-032)")
         sources.append((bench, new_path, sibling, old_path, new.build))
+        excluded = new.unverified_rows | old.unverified_rows
+        if excluded:
+            incomplete = True
+            for slug, record in ((bench, new), (sibling, old)):
+                if record.unverified_rows:
+                    names = ", ".join(f"`{c}`" for c in sorted(record.unverified_rows))
+                    unverified_sources.append(f"- `{slug}` has unverified engine completion at {names}.")
         unverified = [top for top, record in (("temp_por_top", old), ("por_top", new))
                       if not record.verified]
         checks = json.loads((SIM / bench / "testbench" / "tb.json").read_text())["checks"]
@@ -308,6 +333,8 @@ def main() -> int:
             before = {c: old.grade(c, name, check) for c in old.points}
             notes = []
             for corner in before:
+                if corner in excluded:
+                    continue
                 if before[corner] is None or after[corner] is None:
                     which = [top for top, grades in (("temp_por_top", before), ("por_top", after))
                              if grades[corner] is None]
@@ -328,6 +355,8 @@ def main() -> int:
             if not measured:
                 incomplete = True
             verdict = ", ".join(notes) or ("0" if measured else "n/a")
+            if excluded:
+                verdict += f" ({len(excluded)} unverified)"
             print(f"| `{bench}` | `{name}` | {limit(check)} | {side(old, name, before)} "
                   f"| {side(new, name, after)} | {verdict} |")
         if bench == "por-top-ibias-sharing":
@@ -343,6 +372,9 @@ def main() -> int:
     for bench, new_path, sibling, old_path, build in sources:
         print(f"- `{bench}` `{new_path.stem}` against `{sibling}` `{old_path.stem}`, "
               f"open_pdks `{build[:8]}`")
+    if unverified_sources:
+        print()
+        print("\n".join(unverified_sources))
     return 1 if failed else (2 if incomplete else 0)
 
 

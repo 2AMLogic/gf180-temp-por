@@ -2609,18 +2609,6 @@ def measurement_values(
     return values, [n for n in wanted if values.get(n) is None], malformed
 
 
-def checked_report_values(corner: dict) -> tuple[dict[str, float | None], list[str]]:
-    """``(values, absent)`` of a corner read back from a retained report,
-    held to the same checks as a live one. Every reported measurement counts
-    as requested. Raises :class:`BatchResultError` on a malformed corner."""
-    meas = _corner_fields(corner)[3]
-    values, absent, malformed = measurement_values(meas, [m["name"] for m in meas])
-    if malformed:
-        raise BatchResultError("measurement value(s) not a finite number: "
-                               + ", ".join(malformed)[:600])
-    return values, absent
-
-
 def only_missing_measurements(codes: Collection[str]) -> bool:
     """Include follow-on expression errors only alongside a missing input."""
     return (bool(ABSENT_MEASUREMENT_CODES.intersection(codes))
@@ -2644,6 +2632,36 @@ def corner_engine_completed(
     return bool(missing) and all(
         re.search(r"\bstep '[^']+' completed\b", str(d.get("message", ""))) for d in missing
     )
+
+
+def verify_partial_measurements(
+    corner: dict, errors: Sequence[dict], wanted: Sequence[str], absent: Sequence[str],
+    *, log_text: str | None = None,
+) -> None:
+    """Require a missing and a finite *requested* output from a completed solve."""
+    if not absent:
+        raise BatchResultError("no requested measurement is absent")
+    if len(absent) == len(wanted):
+        raise BatchResultError("no requested measurement produced a value")
+    if not corner_engine_completed(corner, errors, log_text=log_text):
+        raise BatchResultError("not a completed run "
+                               f"(engine_exit_code={corner.get('engine_exit_code')!r})")
+
+
+def retained_readings(corner: dict, wanted: Sequence[str], *, partial: bool) -> dict[str, float]:
+    """Read the named bench outputs from a retained report, as the live grader does."""
+    _, _, diags, meas, _ = _corner_fields(corner)
+    values, absent, malformed = measurement_values(meas, wanted)
+    if malformed:
+        raise BatchResultError("requested measurement value(s) not a finite number: "
+                               + ", ".join(malformed)[:600])
+    if partial:
+        errors = [d for d in diags if d.get("severity") == "error"]
+        if corner.get("status") != "error" or not only_missing_measurements(
+                {d.get("code", "?") for d in errors}):
+            raise BatchResultError("not a completed run with only missing measurements")
+        verify_partial_measurements(corner, errors, wanted, absent)
+    return {name: values[name] for name in wanted if values.get(name) is not None}
 
 
 def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOutcome:
@@ -2685,9 +2703,6 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
         return fail(f"klt corner status 'pass' contradicts its error diagnostic(s) "
                     f"[{', '.join(codes)}]: {detail}")
     missing_measurements_only = status == "error" and only_missing_measurements(codes)
-    if missing_measurements_only and not absent:
-        return fail(f"klt corner status 'error' with only absent-measurement diagnostic(s) "
-                    f"[{', '.join(codes)}], but no requested measurement is absent: {detail}")
 
     if not log or not Path(log).is_file():
         return fail(f"klt returned no raw log for this unit (status={status!r}"
@@ -2700,17 +2715,16 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
     if _ABORTED in log_text:
         return fail(f"the analysis aborted on the fleet (ngspice: '{_ABORTED}'); "
                     f"see {log}" + (f" [{', '.join(codes)}]" if codes else ""))
-    if wanted and len(absent) == len(wanted):
-        # An absent measurement means "never happened" only when the run
-        # produced *some* result; a corner with no value at all did not run.
+    if missing_measurements_only or (status == "pass" and tolerate_absent and absent):
+        try:
+            verify_partial_measurements(c, errors, wanted, absent, log_text=log_text)
+        except BatchResultError as exc:
+            return fail(f"{exc}" + (f" [{', '.join(codes)}]: {detail}" if codes else ""))
+    elif wanted and len(absent) == len(wanted):
         return fail(f"no requested measurement produced a value (status={status!r}"
                     + (f" [{', '.join(codes)}]" if codes else "")
                     + f"); the analysis most likely did not run -- see {log}")
 
-    may_keep_partial = missing_measurements_only or (status == "pass" and tolerate_absent and bool(absent))
-    if may_keep_partial and not corner_engine_completed(c, errors, log_text=log_text):
-        return fail(f"klt did not confirm engine completion (engine_exit_code={c.get('engine_exit_code')!r})"
-                    + (f" [{', '.join(codes)}]: {detail}" if codes else ""))
     tolerated = tolerate_absent and missing_measurements_only and _DERIVED_ABSENT not in codes
     if status != "pass" and not tolerated:
         outcome = fail(f"klt corner status {status!r}" + (f" [{', '.join(codes)}]" if codes else "")
