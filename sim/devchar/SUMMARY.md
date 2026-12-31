@@ -36,8 +36,8 @@ things this evidence is meant to confirm or correct.
 
 ```
 cd sim/devchar
-./run_devchar.sh --quick      # -40/27/125 C only, ~1 min
-./run_devchar.sh              # full 7-point grid, ~3 min
+python3 run_devchar.py --quick      # -40/27/125 C only, ~1 min
+python3 run_devchar.py              # full 7-point grid, ~3 min
 ```
 
 `PDK_ROOT` (default `~/.volare`) and `NGSPICE` env vars override the tool

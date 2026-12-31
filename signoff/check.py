@@ -96,7 +96,6 @@ Pure stdlib; no PDK, no xschem, no ngspice. Only `klt` on PATH
 from __future__ import annotations
 
 import argparse
-import atexit
 import difflib
 import hashlib
 import json
@@ -1431,35 +1430,14 @@ def regen_anchored_evidence(
     return True
 
 
-# A plain klayout-tools version, e.g. 0.9.1. Copied from
-# sim/harness/klt_batch.py (_PIN_RE) rather than imported: that module lives
-# in a package whose relative imports pull in PDK discovery, which would break
-# this file's "Pure stdlib; no PDK" contract. Only the harness's pure
-# coordinate and testbench readers are needed here.
-_PIN_RE = re.compile(r"^[0-9]+(\.[0-9]+)*([.+-]?[0-9A-Za-z.]+)?$")
-
-
 def pinned_klt(version: str) -> str:
-    """Path of a wrapper that runs ``klt`` at exactly ``version``.
-
-    The wrapper is ``uvx --from klayout-tools==<version> klt``: a throwaway
-    environment resolved by uv's cache, so the host's installed ``klt`` is
-    neither read nor modified. Deliberate, commented duplicate of
-    ``pinned_klt`` in ``sim/harness/klt_batch.py`` (the original) -- see the
-    ``_PIN_RE`` note above for why it is not imported.
-    """
-    if not _PIN_RE.match(version):
+    """:func:`klt_batch.pinned_klt`, with this file's error type and wording."""
+    try:
+        return klt_batch.pinned_klt(version)
+    except klt_batch.BatchError:
         raise ValueError(
             f"{version!r} is not a plain klayout-tools version (e.g. 0.9.1)"
-        )
-    base = Path(tempfile.mkdtemp(prefix="klt-pin-"))
-    atexit.register(shutil.rmtree, base, ignore_errors=True)
-    wrapper = base / "klt"
-    wrapper.write_text(
-        f'#!/bin/sh\nexec uvx --from "klayout-tools=={version}" klt "$@"\n'
-    )
-    wrapper.chmod(0o755)
-    return str(wrapper)
+        ) from None
 
 
 def toolchain_pin_version() -> str:

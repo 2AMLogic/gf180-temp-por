@@ -9,16 +9,22 @@ same surface sees the same geometry (same contract as test_grid.py, whose
 docstring explains why ``klayout`` must stay lazily imported).
 
 What these tests pin is #517's actual invariant: in both constructions that
-draw a widened SAB -- ``_poly_resistor`` (the temp/bias core resistor banks)
-and ``_resistor_string`` (the sense divider) -- every marker-layer rectangle
-(``RES_MK``, ``PPLUS``, ``RESISTOR_ID``/``DIVIDER_RESISTOR_MK``) is strictly
-contained in ``x`` by some SAB rectangle. That strict containment is what
-makes SAB the wider layer at each leg's lateral boundary, so SB.10 has no
-coincident Poly2 edge to report; if a future edit moves SAB back into the
-coincident marker loop, these tests fail before any DRC run. The ``y``
-direction is deliberately *not* asserted strict: the row-line crossings snap
-outward on the manufacturing grid (#515), so SAB may equal or exceed the
-markers vertically, never fall short.
+draw a widened SAB -- ``_poly_resistor`` (the bias core's ``ppolyf_u_3k``
+strings) and ``_resistor_string`` (the sense divider) -- the recognised
+body's marker, ``RES_MK``, is strictly contained in ``x`` by its SAB
+rectangle. That strict containment is what makes SAB the wider layer at
+each leg's lateral boundary, so SB.10 has no coincident Poly2 edge to
+report; if a future edit moves SAB back onto the body's edge, these tests
+fail before any DRC run. The ``y`` direction is deliberately *not* asserted
+strict: the row-line crossings snap outward on the manufacturing grid
+(#515), so SAB may equal or exceed the marker vertically, never fall short.
+
+Until #849 the other markers were held to the same containment. They no
+longer are, because the DRM draws them differently: ``PPLUS`` is the p+
+head, which runs *under* the SAB by 0.1 um and past it, and
+``RESISTOR_ID`` covers the whole Poly2 island, 0.4 um beyond it. What those
+two layers must hold is measured against the DRM's own ``HRES`` numbers in
+``test_hres.py``.
 """
 
 from __future__ import annotations
@@ -59,7 +65,7 @@ def contained_in_x(marker, sab) -> bool:
 
 
 class SabContainmentTest(unittest.TestCase):
-    """SAB strictly contains every marker rectangle in x, in both constructions."""
+    """SAB strictly contains every RES_MK rectangle in x, in both constructions."""
 
     def assert_contained(self, b: RecordingBuilder, layers, context: str) -> None:
         self.assertTrue(b.boxes.get(bc.SAB), f"{context}: no SAB boxes recorded")
@@ -73,22 +79,14 @@ class SabContainmentTest(unittest.TestCase):
                     "in x by any SAB rectangle",
                 )
 
-    def test_poly_resistor_markers_strictly_inside_sab(self):
-        # Same shape of call as bias_core's resistor banks draw: an even leg
+    def test_poly_resistor_bodies_strictly_inside_sab(self):
+        # Same shape of call as bias_core's resistor strings draw: an even leg
         # count, off-grid origin (exercising the snap), 6 legs of 1.0 um.
         b = RecordingBuilder()
         bc._poly_resistor(b, 3.217, -2.213, 1.0, 12.0, 6)
-        self.assert_contained(
-            b,
-            [
-                (bc.RES_MK, "RES_MK"),
-                (bc.PPLUS, "PPLUS"),
-                (bc.RESISTOR_ID, "RESISTOR_ID"),
-            ],
-            "_poly_resistor",
-        )
+        self.assert_contained(b, [(bc.RES_MK, "RES_MK")], "_poly_resistor")
 
-    def test_resistor_string_markers_strictly_inside_sab(self):
+    def test_resistor_string_bodies_strictly_inside_sab(self):
         # The real sense divider: every segment's own plan off the golden
         # netlist, drawn exactly as por_comparator draws it.
         leg_w, lengths = bc._divider_resistor_lengths()
@@ -104,14 +102,7 @@ class SabContainmentTest(unittest.TestCase):
                 leg_len=leg_len,
                 tail_extra=tail_extra,
             )
-            self.assert_contained(
-                b,
-                [
-                    (bc.RES_MK, "RES_MK"),
-                    (bc.DIVIDER_RESISTOR_MK, "DIVIDER_RESISTOR_MK"),
-                ],
-                f"_resistor_string({name})",
-            )
+            self.assert_contained(b, [(bc.RES_MK, "RES_MK")], f"_resistor_string({name})")
 
 
 if __name__ == "__main__":

@@ -9,8 +9,17 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-30
+
+- **PR #908**: signoff: classify temp-trim-strategy as a design definition (DR-036)
+- **Issue #879** (closed): T1 item 5: temp-trim-strategy has no pass/fail limit for a klt sim envelope to grade
+
 ### 2026-12-29
 
+- **PR #864**: layout: draw temp_core's ppolyf_u ladder to the PRES overlap and marker rules
+- **PR #911**: signoff: grade temp-accuracy-trimmed on the shipped code-32 strap (DR-037)
+- **Issue #851** (closed): Draw temp_core's ppolyf_u resistors to the PRES overlap and marker rules
+- **Issue #910** (closed): temp-accuracy-trimmed: corner model assumes a trim code and step bound the ladder sweep does not establish
 - **PR #893**: pex: measure temp_por_top on #864's resistor redraw (sha256:7e5ca12d)
 - **Issue #869** (closed): Obtain the batch PEX measurements for PR #864’s resistor redraw
 - **Issue #416** (closed): POR threshold rows: N=500 cannot demonstrate the 99.73 % [3σ] yield; need a larger campaign
