@@ -122,15 +122,15 @@
   ],
   "environment": {
     "engine": "klayout",
-    "engine_version": "0.30.12",
+    "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "942e85d7e9acbb954cf449611d3b32b7c4d42008d7e27a0c34ffdb0acf4a69d7",
-    "reference_sha256": "e0208f8b3e422579160889ccb6358e74761e1e1d4bb2771a49a83595c279d318",
+    "layout_sha256": "a75a584a13a5e16980defb5d192bfe32577415ea9f882b7c96e3a577e338ffd0",
+    "reference_sha256": "adaade51a9050320f3635041b0f437b0492aa3b3e7115b8fc1939ed515d066c5",
     "extracted_netlist": null
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.12",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -149,10 +149,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:942e85d7e9acbb954cf449611d3b32b7c4d42008d7e27a0c34ffdb0acf4a69d7",
+      "content_hash": "sha256:a75a584a13a5e16980defb5d192bfe32577415ea9f882b7c96e3a577e338ffd0",
       "role": "layout"
     },
-    "klayout_version_mismatch": false
+    "klayout_version_mismatch": true
   },
   "mismatches": [
     {

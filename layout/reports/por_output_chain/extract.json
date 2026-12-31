@@ -8,8 +8,8 @@
   "top": "por_output_chain",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/por_output_chain/extracted.spice",
-  "netlist_sha256": "b42d5e1e49e31f2bdbf16b19cdf01870d83baa89a3065e33edf71c84387be2e0",
-  "netlist_normalized_sha256": "3699af64c74f83243dbd10438f0560e581d99bfcef9e8984b76b8dbaa7870613",
+  "netlist_sha256": "b26f508115ae22d60b52c39b62ff5e1363b1e1ec7ae3363f47698c9ba072afe6",
+  "netlist_normalized_sha256": "91e3ca7cb91fb6d3412417a0d9a77e7c1ebb7d8f0b25e3ebacf5abbc95f1d33c",
   "status": "extracted",
   "device_count": 33,
   "net_count": 18,
@@ -467,9 +467,9 @@
         "b": "VSS"
       },
       "params": {
-        "c_f": 2.512752e-13,
-        "area_um2": 121.0,
-        "perimeter_um": 44.0
+        "c_f": 2.979984e-13,
+        "area_um2": 144.0,
+        "perimeter_um": 48.0
       },
       "instance_path": []
     },
@@ -1010,7 +1010,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.12",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -1029,10 +1029,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:942e85d7e9acbb954cf449611d3b32b7c4d42008d7e27a0c34ffdb0acf4a69d7",
+      "content_hash": "sha256:a75a584a13a5e16980defb5d192bfe32577415ea9f882b7c96e3a577e338ffd0",
       "role": "layout"
     },
-    "gds_sha256": "942e85d7e9acbb954cf449611d3b32b7c4d42008d7e27a0c34ffdb0acf4a69d7"
+    "gds_sha256": "a75a584a13a5e16980defb5d192bfe32577415ea9f882b7c96e3a577e338ffd0"
   },
   "parasitics": null,
   "spef_path": null,
@@ -1045,13 +1045,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.114,
+      "device_extraction": 0.028,
       "diagnostics": 0.0,
-      "netlist_write": 0.008,
+      "netlist_write": 0.001,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.001
     },
-    "total_seconds": 0.367,
-    "unattributed_seconds": 0.243
+    "total_seconds": 0.12,
+    "unattributed_seconds": 0.09
   }
 }

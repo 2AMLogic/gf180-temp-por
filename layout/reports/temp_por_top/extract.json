@@ -8,8 +8,8 @@
   "top": "temp_por_top",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/temp_por_top/extracted.spice",
-  "netlist_sha256": "378fdf4a98caf63b3bb8b75cdb447a3f56ef4c7deb1831036724d963bf709dbc",
-  "netlist_normalized_sha256": "d8f6bd4451f59ddcdab0c561276915c3e86392b7ffb83f170c103caf5e2ac3bf",
+  "netlist_sha256": "27b37edd04951e138233b8a2c1ed7ac72f2404610e62739b0c8c86337091934b",
+  "netlist_normalized_sha256": "85cb1f37a980d6dc0d91721cf04aa46f69a7583844941e2cc3502b5a88f75bcb",
   "status": "extracted",
   "device_count": 239,
   "net_count": 136,
@@ -1431,9 +1431,9 @@
         "b": "VSS"
       },
       "params": {
-        "c_f": 2.512752e-13,
-        "area_um2": 121.0,
-        "perimeter_um": 44.0
+        "c_f": 2.979984e-13,
+        "area_um2": 144.0,
+        "perimeter_um": 48.0
       },
       "instance_path": [
         {
@@ -8612,7 +8612,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.12",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "gf180mcu",
@@ -8631,10 +8631,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2",
+      "content_hash": "sha256:904499af188f4c77f3cf428cc0a419c66731424e5fd78f7d411f2258ecc89a10",
       "role": "layout"
     },
-    "gds_sha256": "029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2"
+    "gds_sha256": "904499af188f4c77f3cf428cc0a419c66731424e5fd78f7d411f2258ecc89a10"
   },
   "parasitics": null,
   "spef_path": null,
@@ -8646,14 +8646,14 @@
   },
   "timing": {
     "stages": {
-      "read_layout": 0.007,
-      "device_extraction": 4.206,
+      "read_layout": 0.003,
+      "device_extraction": 0.912,
       "diagnostics": 0.0,
-      "netlist_write": 0.012,
+      "netlist_write": 0.003,
       "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.011
+      "netlist_normalized_hash": 0.003
     },
-    "total_seconds": 5.126,
-    "unattributed_seconds": 0.888
+    "total_seconds": 1.169,
+    "unattributed_seconds": 0.247
   }
 }

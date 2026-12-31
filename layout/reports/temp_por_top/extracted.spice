@@ -325,8 +325,8 @@ Q$152 VSS VSS NC bjt AE=100P PE=40U AB=139.24P PB=47.2U AC=139.24P PC=47.2U NE=1
 Q$153 VSS VSS NC bjt AE=100P PE=40U AB=139.24P PB=47.2U AC=139.24P PC=47.2U NE=1
 * device instance $154 r0 *1 533,109 bjt
 Q$154 VSS VSS NC bjt AE=100P PE=40U AB=139.24P PB=47.2U AC=139.24P PC=47.2U NE=1
-* device instance $155 r0 *1 738.5,-302.3 cap_mim_2f0_m4m5_noshield
-C$155 \$29 VSS 2.512752e-13
+* device instance $155 r0 *1 739,-301.8 cap_mim_2f0_m4m5_noshield
+C$155 \$29 VSS 2.979984e-13
 * device instance $156 r0 *1 685.4,-293.8 cap_mim_2f0_m4m5_noshield
 C$156 \$32 VSS 1.5868496e-12
 * device instance $157 r0 *1 716.2,-293.8 cap_mim_2f0_m4m5_noshield
