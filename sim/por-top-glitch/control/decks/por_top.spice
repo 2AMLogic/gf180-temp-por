@@ -1,0 +1,38 @@
+* por-top-glitch recovery, ff / -40 C / 2.97 V, gf180mcuD@f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7
+.param vdd_val=2.97
+.include "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/design.ngspice"
+.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" ff
+.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" res_ff
+.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" bjt_ff
+.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" diode_ff
+.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" moscap_ff
+.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" mimcap_ff
+
+.temp -40.0
+.options reltol=1e-5
+.options abstol=1e-15
+.options vntol=1e-9
+.include "../../testbench/tb_por_top_glitch.spice"
+.control
+set numdgt=10
+set noaskquit
+tran 20u 45m
+meas tran pre find v(resetn) at=19.9m
+meas tran bias_pre find v(xdut.ibias) at=19.9m
+meas tran tim_pre find v(xdut.xpor.tim) at=19.9m
+meas tran depth find v(vdd) at=20.00015m
+meas tran pgdg_min min v(xdut.xpor.pgdg) from=20m to=20.0003m
+meas tran dis_peak max v(xdut.xpor.pgdgb) from=20m to=20.01m
+meas tran tim_min min v(xdut.xpor.tim) from=20m to=20.01m
+meas tran raw_min min v(xdut.por_raw) from=20.1m to=26m
+meas tran tim_sample find v(xdut.xpor.tim) at=25.5m
+meas tran trip_sample find v(xdut.xpor.trip) at=25.5m
+meas tran post find v(resetn) at=25.5m
+meas tran trip_time when v(xdut.xpor.trip)=1.485 rise=1 td=20.1m
+meas tran recovery when v(resetn)=2.8 rise=1 td=20.1m
+meas tran last_rise when v(resetn)=2.8 rise=last td=20.1m
+let delay_ms = (recovery-20.0003m)*1e3
+print delay_ms
+meas tran final_v find v(resetn) at=45m
+.endc
+.end

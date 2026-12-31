@@ -1,0 +1,571 @@
+
+Note: No compatibility mode selected!
+
+
+Circuit: * por-ramp-rate/testbench-floor floor gate, tt / 27 c / 3.30 v, gf180mcud@f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7
+
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vddr1                                        0
+ptatr1                            -2.53119e-47
+ctatr1                             -1.2129e-30
+resetnr1                          -9.86884e-20
+xr1.xbias.na                      -2.90169e-71
+xr1.xbias.pg                      -5.23792e-38
+xr1.xbias.nbtop                    1.33161e-62
+xr1.vref                           3.25144e-69
+xr1.xbias.nbg                      6.83932e-47
+xr1.xbias.xrt.11                   1.33161e-62
+xr1.xbias.xrt.21                   1.33161e-62
+xr1.xbias.nb                       1.33161e-62
+xr1.xbias.xr1.11                   1.33161e-62
+xr1.xbias.xr1.21                   1.33161e-62
+xr1.xbias.ec                       1.33161e-62
+xr1.xbias.xr2.11                   3.25144e-69
+xr1.xbias.xr2.21                   3.25146e-69
+xr1.xbias.er                       3.25146e-69
+xr1.xbias.pb                      -3.10065e-48
+xr1.ibias                          -5.5809e-22
+xr1.xbias.nt                       1.89313e-42
+xr1.xbias.n1                      -2.72316e-43
+xr1.xbias.n2                      -5.93404e-41
+xr1.xbias.nz                      -5.93404e-41
+xr1.xbias.xrz.11                  -5.93404e-41
+xr1.xbias.xrz.21                  -5.93404e-41
+xr1.xbias.ks1                      4.39098e-37
+xr1.xbias.ks2                     -5.46983e-36
+xr1.xbias.ks3                      6.76978e-35
+xr1.xbias.ks4                     -8.37862e-34
+xr1.xbias.nkg                      1.03695e-32
+xr1.xbias.nkm                      2.73399e-50
+xr1.xbias.tok                      3.53323e-41
+xr1.xbias.noko                     8.39316e-43
+xr1.xbias.nokl                     2.64614e-39
+xr1.xbias.nokx                     7.55825e-34
+xr1.bias_ok                        7.20617e-27
+xr1.xtemp.nbg                     -1.18134e-22
+xr1.xtemp.enb                    -1.75876e-143
+xr1.xtemp.pb                       8.47136e-22
+xr1.xtemp.pcas                    -3.65141e-53
+xr1.xtemp.nt                       -6.1544e-22
+xr1.xtemp.n1                      -2.33442e-21
+xr1.xtemp.na                       -1.2129e-30
+xr1.xtemp.n2                      -7.21502e-22
+xr1.xtemp.nb                       3.01392e-32
+xr1.xtemp.pg                      -4.03861e-21
+xr1.xtemp.nz                      -7.21502e-22
+xr1.xtemp.xrz.11                  -7.21502e-22
+xr1.xtemp.xrz.21                  -7.21502e-22
+xr1.xtemp.m1d                      4.69246e-31
+xr1.xtemp.m2d                     -7.79695e-32
+xr1.xtemp.m3d                      2.28984e-41
+xr1.xtemp.nd                       1.44391e-23
+xr1.xtemp.nr                       2.86244e-40
+xr1.xtemp.nc                       3.01392e-32
+xr1.xtemp.xr1.11                   3.01392e-32
+xr1.xtemp.xr1.21                   3.01392e-32
+xr1.xtemp.xr2f.11                 -2.53105e-47
+xr1.xtemp.xr2f.21                 -3.69268e-48
+xr1.xtemp.t5                      -3.69128e-48
+xr1.xtemp.xr2t5.11                -3.68989e-48
+xr1.xtemp.xr2t5.21                 -1.8178e-48
+xr1.xtemp.t4                       -1.8164e-48
+xr1.xtemp.xr2t4.11                -1.81501e-48
+xr1.xtemp.xr2t4.21                -8.80318e-49
+xr1.xtemp.t3                      -8.78925e-49
+xr1.xtemp.xr2t3.11                -8.77531e-49
+xr1.xtemp.xr2t3.21                -4.11531e-49
+xr1.xtemp.t2                      -4.10138e-49
+xr1.xtemp.xr2t2.11                -4.08745e-49
+xr1.xtemp.xr2t2.21                -1.77131e-49
+xr1.xtemp.t1                      -1.75738e-49
+xr1.xtemp.xr2t1.11                -1.74344e-49
+xr1.xtemp.xr2t1.21                -6.00047e-50
+xr1.xtemp.t0                      -5.86114e-50
+xr1.xtemp.xr2t0.11                -5.72182e-50
+xr1.xtemp.xr2t0.21                -1.39323e-51
+xr1.xtemp.xriso.11                 -1.2129e-30
+xr1.xtemp.xriso.21                 -1.2129e-30
+xr1.xcmp.bias_okb                 -3.57915e-35
+xr1.xcmp.nbg                      -1.19632e-22
+xr1.xcmp.sns                                 0
+xr1.xcmp.xrtop.11                            0
+xr1.xcmp.xrtop.21                            0
+xr1.xcmp.snsb                                0
+xr1.xcmp.xrbot.11                            0
+xr1.xcmp.xrbot.21                            0
+xr1.xcmp.xrhys.11                            0
+xr1.xcmp.xrhys.21                            0
+xr1.xcmp.n1                        5.39412e-30
+xr1.xcmp.tn                        5.82388e-29
+xr1.xcmp.na                       -3.41324e-29
+xr1.xcmp.cmpo                     -3.34696e-29
+xr1.xcmp.vdda                     -9.64779e-30
+xr1.por_raw                       -1.11159e-32
+xr1.xpor.pdn                      1.54597e-125
+xr1.xpor.ndl                      -8.77869e-35
+xr1.xpor.ndgp                      2.29582e-28
+xr1.xpor.ndg                      -6.35803e-27
+xr1.xpor.ndgn                      4.13507e-27
+xr1.xpor.pgdg                     -2.94754e-33
+xr1.xpor.pgdgb                    -1.85957e-31
+xr1.xpor.nts                       2.99988e-32
+xr1.xpor.tim                      -5.22134e-31
+xr1.xpor.nd1                      -1.75574e-38
+xr1.xpor.trip                      3.57379e-27
+xr1.xpor.rstb                     -1.63168e-19
+xr1.xpor.nnand                     5.59932e-19
+vddr2                                        0
+ptatr2                             8.70633e-50
+ctatr2                             1.12831e-30
+resetnr2                          -3.20103e-19
+xr2.xbias.na                      -2.34188e-71
+xr2.xbias.pg                      -3.84943e-38
+xr2.xbias.nbtop                    9.17567e-63
+xr2.vref                           4.43354e-69
+xr2.xbias.nbg                     -5.35812e-48
+xr2.xbias.xrt.11                   9.17567e-63
+xr2.xbias.xrt.21                   9.17567e-63
+xr2.xbias.nb                       9.17567e-63
+xr2.xbias.xr1.11                   9.17567e-63
+xr2.xbias.xr1.21                   9.17567e-63
+xr2.xbias.ec                       9.17567e-63
+xr2.xbias.xr2.11                   4.43354e-69
+xr2.xbias.xr2.21                   4.43357e-69
+xr2.xbias.er                       4.43357e-69
+xr2.xbias.pb                      -5.92858e-48
+xr2.ibias                          2.11499e-22
+xr2.xbias.nt                       1.37646e-42
+xr2.xbias.n1                      -1.93988e-43
+xr2.xbias.n2                      -4.33156e-41
+xr2.xbias.nz                      -4.33156e-41
+xr2.xbias.xrz.11                  -4.33156e-41
+xr2.xbias.xrz.21                  -4.33156e-41
+xr2.xbias.ks1                     -2.66649e-35
+xr2.xbias.ks2                      3.32164e-34
+xr2.xbias.ks3                     -4.11105e-33
+xr2.xbias.ks4                      5.08805e-32
+xr2.xbias.nkg                     -6.29705e-31
+xr2.xbias.nkm                      3.13077e-50
+xr2.xbias.tok                       1.7337e-41
+xr2.xbias.noko                     4.10691e-43
+xr2.xbias.nokl                     1.29844e-39
+xr2.xbias.nokx                    -2.63963e-34
+xr2.bias_ok                       -3.44216e-27
+xr2.xtemp.nbg                      4.04103e-23
+xr2.xtemp.enb                     -2.4238e-127
+xr2.xtemp.pb                       2.29997e-23
+xr2.xtemp.pcas                    -5.45236e-24
+xr2.xtemp.nt                      -1.30356e-20
+xr2.xtemp.n1                       -5.0313e-20
+xr2.xtemp.na                       1.12831e-30
+xr2.xtemp.n2                      -1.40048e-20
+xr2.xtemp.nb                       4.47419e-30
+xr2.xtemp.pg                       1.22921e-21
+xr2.xtemp.nz                      -1.40048e-20
+xr2.xtemp.xrz.11                  -1.40048e-20
+xr2.xtemp.xrz.21                  -1.40048e-20
+xr2.xtemp.m1d                      -4.3672e-31
+xr2.xtemp.m2d                     -1.15803e-29
+xr2.xtemp.m3d                      7.53952e-44
+xr2.xtemp.nd                       1.20078e-22
+xr2.xtemp.nr                       1.61516e-39
+xr2.xtemp.nc                       4.47419e-30
+xr2.xtemp.xr1.11                   4.47419e-30
+xr2.xtemp.xr1.21                   4.47419e-30
+xr2.xtemp.xr2f.11                  8.70585e-50
+xr2.xtemp.xr2f.21                   1.2693e-50
+xr2.xtemp.t5                       1.26882e-50
+xr2.xtemp.xr2t5.11                 1.26834e-50
+xr2.xtemp.xr2t5.21                 6.25078e-51
+xr2.xtemp.t4                       6.24599e-51
+xr2.xtemp.xr2t4.11                  6.2412e-51
+xr2.xtemp.xr2t4.21                 3.02768e-51
+xr2.xtemp.t3                       3.02289e-51
+xr2.xtemp.xr2t3.11                  3.0181e-51
+xr2.xtemp.xr2t3.21                 1.41552e-51
+xr2.xtemp.t2                       1.41073e-51
+xr2.xtemp.xr2t2.11                 1.40593e-51
+xr2.xtemp.xr2t2.21                 6.09295e-52
+xr2.xtemp.t1                       6.04503e-52
+xr2.xtemp.xr2t1.11                  5.9971e-52
+xr2.xtemp.xr2t1.21                 2.06409e-52
+xr2.xtemp.t0                       2.01617e-52
+xr2.xtemp.xr2t0.11                 1.96824e-52
+xr2.xtemp.xr2t0.21                 4.79256e-54
+xr2.xtemp.xriso.11                 1.12831e-30
+xr2.xtemp.xriso.21                 1.12831e-30
+xr2.xcmp.bias_okb                 -1.73765e-35
+xr2.xcmp.nbg                       3.48929e-23
+xr2.xcmp.sns                                 0
+xr2.xcmp.xrtop.11                            0
+xr2.xcmp.xrtop.21                            0
+xr2.xcmp.snsb                                0
+xr2.xcmp.xrbot.11                            0
+xr2.xcmp.xrbot.21                            0
+xr2.xcmp.xrhys.11                            0
+xr2.xcmp.xrhys.21                            0
+xr2.xcmp.n1                        8.87893e-30
+xr2.xcmp.tn                       -3.23808e-28
+xr2.xcmp.na                        1.97779e-28
+xr2.xcmp.cmpo                      1.87752e-28
+xr2.xcmp.vdda                       3.4555e-29
+xr2.por_raw                        8.71766e-33
+xr2.xpor.pdn                      3.23879e-125
+xr2.xpor.ndl                      -5.92354e-35
+xr2.xpor.ndgp                      2.92829e-28
+xr2.xpor.ndg                      -8.10957e-27
+xr2.xpor.ndgn                      5.27422e-27
+xr2.xpor.pgdg                      1.86825e-34
+xr2.xpor.pgdgb                     -9.3052e-32
+xr2.xpor.nts                      -2.42024e-32
+xr2.xpor.tim                       4.21246e-31
+xr2.xpor.nd1                       4.66292e-39
+xr2.xpor.trip                     -1.58316e-27
+xr2.xpor.rstb                      2.08267e-19
+xr2.xpor.nnand                    -9.35771e-19
+vddr3                                        0
+ptatr3                             6.54989e-50
+ctatr3                            -8.67244e-31
+resetnr3                           6.20892e-21
+xr3.xbias.na                      -3.21967e-71
+xr3.xbias.pg                        -5.145e-38
+xr3.xbias.nbtop                    7.78237e-63
+xr3.vref                          -8.44324e-69
+xr3.xbias.nbg                     -4.19705e-47
+xr3.xbias.xrt.11                   7.78237e-63
+xr3.xbias.xrt.21                   7.78237e-63
+xr3.xbias.nb                       7.78237e-63
+xr3.xbias.xr1.11                   7.78237e-63
+xr3.xbias.xr1.21                   7.78238e-63
+xr3.xbias.ec                       7.78238e-63
+xr3.xbias.xr2.11                  -8.44324e-69
+xr3.xbias.xr2.21                  -8.44329e-69
+xr3.xbias.er                      -8.44329e-69
+xr3.xbias.pb                      -8.37645e-48
+xr3.ibias                          5.47818e-22
+xr3.xbias.nt                       1.83397e-42
+xr3.xbias.n1                      -2.40629e-43
+xr3.xbias.n2                      -5.77961e-41
+xr3.xbias.nz                      -5.77962e-41
+xr3.xbias.xrz.11                  -5.77962e-41
+xr3.xbias.xrz.21                  -5.77961e-41
+xr3.xbias.ks1                      1.63389e-35
+xr3.xbias.ks2                     -2.03533e-34
+xr3.xbias.ks3                      2.51904e-33
+xr3.xbias.ks4                      -3.1177e-32
+xr3.xbias.nkg                      3.85851e-31
+xr3.xbias.nkm                      -1.1054e-50
+xr3.xbias.tok                      1.95964e-41
+xr3.xbias.noko                     4.65028e-43
+xr3.xbias.nokl                     1.46766e-39
+xr3.xbias.nokx                    -6.07605e-34
+xr3.bias_ok                        2.53293e-26
+xr3.xtemp.nbg                      1.05986e-22
+xr3.xtemp.enb                     1.75948e-143
+xr3.xtemp.pb                      -7.87853e-22
+xr3.xtemp.pcas                     1.06091e-24
+xr3.xtemp.nt                      -1.85567e-21
+xr3.xtemp.n1                      -8.38209e-21
+xr3.xtemp.na                      -8.67244e-31
+xr3.xtemp.n2                      -6.69962e-22
+xr3.xtemp.nb                      -3.00452e-32
+xr3.xtemp.pg                       1.36547e-21
+xr3.xtemp.nz                      -6.69962e-22
+xr3.xtemp.xrz.11                  -6.69962e-22
+xr3.xtemp.xrz.21                  -6.69962e-22
+xr3.xtemp.m1d                       3.3551e-31
+xr3.xtemp.m2d                      7.77376e-32
+xr3.xtemp.m3d                      5.67206e-44
+xr3.xtemp.nd                      -1.38295e-22
+xr3.xtemp.nr                        1.9566e-39
+xr3.xtemp.nc                      -3.00452e-32
+xr3.xtemp.xr1.11                  -3.00452e-32
+xr3.xtemp.xr1.21                  -3.00452e-32
+xr3.xtemp.xr2f.11                  6.54953e-50
+xr3.xtemp.xr2f.21                  9.54916e-51
+xr3.xtemp.t5                       9.54555e-51
+xr3.xtemp.xr2t5.11                 9.54195e-51
+xr3.xtemp.xr2t5.21                 4.70255e-51
+xr3.xtemp.t4                       4.69895e-51
+xr3.xtemp.xr2t4.11                 4.69535e-51
+xr3.xtemp.xr2t4.21                 2.27777e-51
+xr3.xtemp.t3                       2.27416e-51
+xr3.xtemp.xr2t3.11                 2.27056e-51
+xr3.xtemp.xr2t3.21                 1.06491e-51
+xr3.xtemp.t2                       1.06131e-51
+xr3.xtemp.xr2t2.11                  1.0577e-51
+xr3.xtemp.xr2t2.21                  4.5838e-52
+xr3.xtemp.t1                       4.54775e-52
+xr3.xtemp.xr2t1.11                  4.5117e-52
+xr3.xtemp.xr2t1.21                 1.55284e-52
+xr3.xtemp.t0                       1.51679e-52
+xr3.xtemp.xr2t0.11                 1.48073e-52
+xr3.xtemp.xr2t0.21                  3.6055e-54
+xr3.xtemp.xriso.11                -8.67244e-31
+xr3.xtemp.xriso.21                -8.67244e-31
+xr3.xcmp.bias_okb                 -2.67832e-35
+xr3.xcmp.nbg                       1.04242e-22
+xr3.xcmp.sns                                 0
+xr3.xcmp.xrtop.11                            0
+xr3.xcmp.xrtop.21                            0
+xr3.xcmp.snsb                                0
+xr3.xcmp.xrbot.11                            0
+xr3.xcmp.xrbot.21                            0
+xr3.xcmp.xrhys.11                            0
+xr3.xcmp.xrhys.21                            0
+xr3.xcmp.n1                        9.44336e-30
+xr3.xcmp.tn                       -3.18086e-29
+xr3.xcmp.na                        2.04429e-29
+xr3.xcmp.cmpo                      1.90321e-29
+xr3.xcmp.vdda                      5.65423e-31
+xr3.por_raw                        8.67329e-33
+xr3.xpor.pdn                     -6.89546e-125
+xr3.xpor.ndl                      -1.48797e-34
+xr3.xpor.ndgp                     -6.29835e-29
+xr3.xpor.ndg                       1.74426e-27
+xr3.xpor.ndgn                     -1.13441e-27
+xr3.xpor.pgdg                     -4.69255e-33
+xr3.xpor.pgdgb                    -8.21527e-32
+xr3.xpor.nts                      -9.83223e-32
+xr3.xpor.tim                       1.71136e-30
+xr3.xpor.nd1                       2.27671e-40
+xr3.xpor.trip                     -2.77244e-27
+xr3.xpor.rstb                      6.53506e-19
+xr3.xpor.nnand                     -2.0742e-18
+vddr4                                        0
+ptatr4                            -5.45211e-50
+ctatr4                            -4.58449e-31
+resetnr4                          -1.71663e-19
+xr4.xbias.na                      -3.60209e-71
+xr4.xbias.pg                      -3.93726e-38
+xr4.xbias.nbtop                   -1.98808e-63
+xr4.vref                           -3.5644e-69
+xr4.xbias.nbg                      1.12475e-46
+xr4.xbias.xrt.11                  -1.98808e-63
+xr4.xbias.xrt.21                  -1.98808e-63
+xr4.xbias.nb                      -1.98808e-63
+xr4.xbias.xr1.11                  -1.98808e-63
+xr4.xbias.xr1.21                  -1.98808e-63
+xr4.xbias.ec                      -1.98808e-63
+xr4.xbias.xr2.11                   -3.5644e-69
+xr4.xbias.xr2.21                  -3.56442e-69
+xr4.xbias.er                      -3.56442e-69
+xr4.xbias.pb                       3.65188e-49
+xr4.ibias                          6.07762e-22
+xr4.xbias.nt                       1.44452e-42
+xr4.xbias.n1                      -2.37064e-43
+xr4.xbias.n2                      -4.50084e-41
+xr4.xbias.nz                      -4.50084e-41
+xr4.xbias.xrz.11                  -4.50084e-41
+xr4.xbias.xrz.21                  -4.50084e-41
+xr4.xbias.ks1                     -1.19659e-35
+xr4.xbias.ks2                      1.49059e-34
+xr4.xbias.ks3                     -1.84484e-33
+xr4.xbias.ks4                      2.28326e-32
+xr4.xbias.nkg                      -2.8258e-31
+xr4.xbias.nkm                      2.92168e-50
+xr4.xbias.tok                        4.153e-41
+xr4.xbias.noko                     9.89544e-43
+xr4.xbias.nokl                     3.11035e-39
+xr4.xbias.nokx                      3.5569e-34
+xr4.bias_ok                        5.65752e-27
+xr4.xtemp.nbg                      1.25845e-22
+xr4.xtemp.enb                    -2.41324e-127
+xr4.xtemp.pb                       3.03262e-22
+xr4.xtemp.pcas                     1.07582e-24
+xr4.xtemp.nt                       4.67273e-23
+xr4.xtemp.n1                       2.09912e-22
+xr4.xtemp.na                      -4.58449e-31
+xr4.xtemp.n2                       1.82451e-23
+xr4.xtemp.nb                      -5.34358e-32
+xr4.xtemp.pg                      -2.94244e-21
+xr4.xtemp.nz                       1.82451e-23
+xr4.xtemp.xrz.11                   1.82451e-23
+xr4.xtemp.xrz.21                   1.82451e-23
+xr4.xtemp.m1d                      1.77427e-31
+xr4.xtemp.m2d                      1.38271e-31
+xr4.xtemp.m3d                     -4.72142e-44
+xr4.xtemp.nd                       2.73631e-22
+xr4.xtemp.nr                       5.21417e-40
+xr4.xtemp.nc                      -5.34358e-32
+xr4.xtemp.xr1.11                  -5.34358e-32
+xr4.xtemp.xr1.21                  -5.34358e-32
+xr4.xtemp.xr2f.11                 -5.45181e-50
+xr4.xtemp.xr2f.21                 -7.94868e-51
+xr4.xtemp.t5                      -7.94568e-51
+xr4.xtemp.xr2t5.11                -7.94268e-51
+xr4.xtemp.xr2t5.21                -3.91439e-51
+xr4.xtemp.t4                      -3.91139e-51
+xr4.xtemp.xr2t4.11                -3.90839e-51
+xr4.xtemp.xr2t4.21                -1.89601e-51
+xr4.xtemp.t3                      -1.89301e-51
+xr4.xtemp.xr2t3.11                -1.89001e-51
+xr4.xtemp.xr2t3.21                -8.86431e-52
+xr4.xtemp.t2                       -8.8343e-52
+xr4.xtemp.xr2t2.11                 -8.8043e-52
+xr4.xtemp.xr2t2.21                -3.81555e-52
+xr4.xtemp.t1                      -3.78554e-52
+xr4.xtemp.xr2t1.11                -3.75553e-52
+xr4.xtemp.xr2t1.21                -1.29258e-52
+xr4.xtemp.t0                      -1.26257e-52
+xr4.xtemp.xr2t0.11                -1.23256e-52
+xr4.xtemp.xr2t0.21                -3.00121e-54
+xr4.xtemp.xriso.11                -4.58449e-31
+xr4.xtemp.xriso.21                -4.58449e-31
+xr4.xcmp.bias_okb                 -2.75689e-35
+xr4.xcmp.nbg                       1.31329e-22
+xr4.xcmp.sns                                 0
+xr4.xcmp.xrtop.11                            0
+xr4.xcmp.xrtop.21                            0
+xr4.xcmp.snsb                                0
+xr4.xcmp.xrbot.11                            0
+xr4.xcmp.xrbot.21                            0
+xr4.xcmp.xrhys.11                            0
+xr4.xcmp.xrhys.21                            0
+xr4.xcmp.n1                         9.7509e-30
+xr4.xcmp.tn                        1.23844e-28
+xr4.xcmp.na                       -7.52308e-29
+xr4.xcmp.cmpo                     -7.07872e-29
+xr4.xcmp.vdda                      -1.5213e-29
+xr4.por_raw                        8.42972e-33
+xr4.xpor.pdn                      -7.7023e-125
+xr4.xpor.ndl                      -1.66924e-34
+xr4.xpor.ndgp                     -2.10676e-28
+xr4.xpor.ndg                       5.83444e-27
+xr4.xpor.ndgn                     -3.79454e-27
+xr4.xpor.pgdg                     -2.58421e-34
+xr4.xpor.pgdgb                    -4.87482e-32
+xr4.xpor.nts                       -1.0644e-31
+xr4.xpor.tim                       1.85264e-30
+xr4.xpor.nd1                      -4.55739e-39
+xr4.xpor.trip                     -2.25851e-27
+xr4.xpor.rstb                      5.10879e-19
+xr4.xpor.nnand                    -1.30297e-18
+vr4#branch                         1.14548e-30
+vr3#branch                         1.66389e-30
+vr2#branch                         2.79616e-31
+vr1#branch                        -5.54977e-31
+
+ Reference value :  0.00000e+00
+ Reference value :  8.07076e-07
+ Reference value :  2.12426e-06
+ Reference value :  2.34338e-06
+ Reference value :  4.34505e-06
+ Reference value :  5.37700e-06
+ Reference value :  7.10510e-06
+ Reference value :  1.33586e-05
+ Reference value :  1.47002e-05
+ Reference value :  1.72090e-05
+ Reference value :  2.41232e-05
+ Reference value :  2.88112e-05
+ Reference value :  3.90601e-05
+ Reference value :  3.92900e-05
+ Reference value :  5.53746e-05
+ Reference value :  5.89930e-05
+ Reference value :  2.30519e-04
+ Reference value :  6.65617e-04
+ Reference value :  6.82592e-04
+ Reference value :  6.82603e-04
+ Reference value :  6.83019e-04
+ Reference value :  7.79505e-04
+ Reference value :  8.14524e-04
+ Reference value :  8.15313e-04
+ Reference value :  8.15323e-04
+ Reference value :  8.16197e-04
+ Reference value :  8.33172e-04
+ Reference value :  5.42708e-03
+ Reference value :  8.92708e-03
+ Reference value :  9.18913e-03
+ Reference value :  9.27493e-03
+ Reference value :  9.27591e-03
+ Reference value :  9.27751e-03
+ Reference value :  9.27858e-03
+ Reference value :  9.27994e-03
+ Reference value :  9.28241e-03
+ Reference value :  9.95966e-03
+ Reference value :  1.00248e-02
+ Reference value :  1.00278e-02
+ Reference value :  1.00287e-02
+ Reference value :  1.00296e-02
+ Reference value :  1.00308e-02
+ Reference value :  1.00315e-02
+ Reference value :  1.00327e-02
+ Reference value :  1.89731e-02
+ Reference value :  4.02231e-02
+ Reference value :  8.37231e-02
+ Reference value :  1.00181e-01
+ Reference value :  1.00242e-01
+ Reference value :  1.00255e-01
+ Reference value :  1.00261e-01
+ Reference value :  1.30095e-01
+ Reference value :  1.65345e-01
+ Reference value :  1.72595e-01
+ Reference value :  1.99845e-01
+ Reference value :  2.33095e-01
+ Reference value :  2.59172e-01
+ Reference value :  2.59176e-01
+ Reference value :  2.59189e-01
+ Reference value :  2.59196e-01
+ Reference value :  2.65804e-01
+ Reference value :  2.66497e-01
+ Reference value :  2.66520e-01
+ Reference value :  2.66521e-01
+ Reference value :  2.66522e-01
+ Reference value :  2.66523e-01
+ Reference value :  2.66525e-01
+ Reference value :  2.66539e-01
+ Reference value :  2.71196e-01
+ Reference value :  3.06420e-01
+ Reference value :  3.27441e-01
+ Reference value :  4.31965e-01
+ Reference value :  5.89965e-01
+ Reference value :  7.49965e-01
+ Reference value :  9.59965e-01
+ Reference value :  9.94131e-01
+ Reference value :  9.94906e-01
+ Reference value :  9.94930e-01
+ Reference value :  9.94964e-01
+ Reference value :  9.95278e-01
+ Reference value :  1.03402e+00
+ Reference value :  1.18977e+00
+ Reference value :  1.37977e+00
+ Reference value :  1.53402e+00
+ Reference value :  1.77952e+00
+ Reference value :  2.02152e+00
+ Reference value :  2.26752e+00
+ Reference value :  2.46952e+00
+ Reference value :  2.59082e+00
+ Reference value :  2.59092e+00
+ Reference value :  2.59094e+00
+ Reference value :  2.59095e+00
+ Reference value :  2.59772e+00
+ Reference value :  2.59798e+00
+ Reference value :  2.59805e+00
+ Reference value :  2.59805e+00
+ Reference value :  2.59805e+00
+ Reference value :  2.59805e+00
+ Reference value :  2.59805e+00
+ Reference value :  2.59806e+00
+ Reference value :  2.70395e+00
+ Reference value :  2.95995e+00
+ Reference value :  3.21995e+00
+ Reference value :  3.46900e+00
+No. of Data Rows : 5079
+trip_at_switch      =  4.72042e-01
+rail_at_switch      =  2.59805e+00
+ratio_3 = 1.5248579472e-02
+mv_3 = 2.7144180468e+00
+ratio_4 = 1.5248579472e-02
+mv_4 = 2.7144180468e+00
+ratio_5 = 9.9473558955e-01
+mv_5 = 2.5843736602e+03
+Note: Simulation executed from .control section 
+

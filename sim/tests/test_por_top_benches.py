@@ -21,7 +21,7 @@ SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
 from build_tb import FRAGMENTS  # noqa: E402
-from harness import testbench  # noqa: E402
+from harness import montecarlo, runner, testbench  # noqa: E402
 
 SIBLINGS = {
     "por-top-vth": "por-vth",
@@ -121,6 +121,58 @@ class SiblingTests(unittest.TestCase):
                     self.assertEqual(got.get(key), want.get(key))
             with self.subTest(slug=slug, key="checks"):
                 self.assertEqual(limits(got["checks"]), want["checks"])
+
+
+class ThresholdMismatchTests(unittest.TestCase):
+    """Keep the mismatch campaign on the same assembled DUT and spec windows."""
+
+    def test_mismatch_uses_the_reset_only_threshold_deck(self):
+        grid = testbench.load(SIM_DIR / "por-top-vth")
+        mc = testbench.load(SIM_DIR / "por-top-vth-mc")
+        self.assertEqual(mc.netlist.resolve(), grid.netlist.resolve())
+        self.assertEqual(mc.params, grid.params)
+        self.assertEqual(mc.options, grid.options)
+        self.assertEqual(mc.analyses, grid.analyses)
+        self.assertEqual(mc.measure, grid.measure)
+        self.assertEqual(mc.checks, grid.checks)
+        self.assertEqual(mc.checks["rise_chatter_guard_ms"]["min"], 16.0)
+        self.assertEqual(mc.checks["fall_chatter_guard_ms"]["min"], 16.0)
+
+    def test_mismatch_covers_all_five_binding_points(self):
+        mc = testbench.load(SIM_DIR / "por-top-vth-mc")
+        reference = testbench.load(SIM_DIR / "por-threshold-mc")
+        points = montecarlo.load_binding_points(mc)
+        self.assertEqual(len(points), 5)
+        self.assertEqual(points, montecarlo.load_binding_points(reference))
+        self.assertGreaterEqual(mc.mc["n"], 500)
+
+
+class PairedControlTests(unittest.TestCase):
+    """Check the diagnoses against the raw logs, without rerunning ngspice."""
+
+    def test_floor_cutoff_excludes_release_on_both_tops(self):
+        logs = runner.read_bare_logs(SIM_DIR / "por-top-ramp-rate" / "control")
+        self.assertEqual(set(logs), {"por_top", "temp_por_top"})
+        for top, m in logs.items():
+            with self.subTest(top=top):
+                self.assertLess(0.4, m["trip_at_switch"])
+                self.assertLess(m["trip_at_switch"], 0.5)
+                self.assertEqual(m["ratio_3"], m["ratio_4"])
+                self.assertEqual(m["mv_3"], m["mv_4"])
+                self.assertLess(m["ratio_3"], 0.1)
+                self.assertGreater(m["ratio_5"], 0.1)
+
+    def test_glitch_recovery_straddles_the_sample(self):
+        logs = runner.read_bare_logs(SIM_DIR / "por-top-glitch" / "control")
+        original, reset_only = logs["temp_por_top"], logs["por_top"]
+        self.assertEqual(original["depth"], reset_only["depth"])
+        self.assertEqual(original["pre"], reset_only["pre"])
+        self.assertLess(reset_only["tim_min"], original["tim_min"])
+        self.assertLess(original["recovery"], 0.0255)
+        self.assertGreater(reset_only["recovery"], 0.0255)
+        for m in logs.values():
+            self.assertEqual(m["recovery"], m["last_rise"])
+            self.assertGreaterEqual(m["final_v"], 2.8)
 
 
 class IbiasBenchTests(unittest.TestCase):

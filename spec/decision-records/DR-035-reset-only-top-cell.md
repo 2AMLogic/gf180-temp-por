@@ -24,9 +24,13 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
 2. **The cell is `por_top`.** It instances `bias_core`, `por_comparator` and
    `por_output_chain`, one each, unmodified, and nothing else.
    `design/netlist.py --check` fails if that or the port list changes.
-3. **The reset rows apply to it at the ratified limits.** No limit is added,
-   relaxed or tightened. The temperature rows and `temp-iq` do not apply. The
-   whole supply current of `por_top` is `por-iq`.
+3. **Apply §4 at the ratified limits and statistical bases.** The three
+   threshold rows are targets pending [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
+   for [3σ] evidence on `por_top`. The integrator must supply a digital
+   minimum operating voltage at or below 2.22 V (`por-digital-min-vdd`).
+   Under §5 rule 1, `por-iq` covers the whole supply current **with RESETn
+   asserted**. The temperature rows, `temp-iq` and `iq-total` require the
+   sensor. §5 sets no released-state current limit for `por_top`.
 4. **The variant keeps DR-010's rule** that one always-on device holds the
    shared `IBIAS` net. That device is `XMBD` inside `por_output_chain`.
 
@@ -44,13 +48,27 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
 
 ## Consequences
 
-- The reset rows are measured on `por_top` itself, not argued across from
-  `temp_por_top`. [`design/por_top.md`](../../design/por_top.md) has the
-  results and the comparison.
+- [`design/por_top.md`](../../design/por_top.md) compares the two assemblies
+  at 81 deterministic corners. `por-top-vth` runs with mismatch off. The
+  [#15 comparator experiment](../../sim/por-threshold-mc/testbench/tb.json)
+  isolates input offset and divider mismatch with ideal VREF and IBIAS.
+  It leaves out variation in the bias core and the change in released IBIAS
+  loading when the sensor is removed. The falling threshold already shifts
+  between the two assemblies on the deterministic grid. [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
+  owns the [`por-top-vth-mc`](../../sim/por-top-vth-mc/testbench/tb.json)
+  campaign, at least 500 draws at each of §2's five binding points. Until
+  then, the three [3σ] targets lack assembly-level mismatch evidence.
 - Removing the sensor load is expected to increase the output chain’s
   released-state bias current and shorten its deglitch dwell. The paired
   benches measure the current and test rejection of 1 µs `POR_RAW` pulses.
   No ratified row sets a minimum rejected pulse width.
+- A supply dip acts directly on the output chain (DR-014). At FF / −40 °C /
+  2.97 V the 300 ns excursion to 0.2 V drives `PGDGB` high on `por_top`,
+  turning on `XMDIS` and discharging the timer almost completely. The
+  [paired recovery control](../../sim/por-top-glitch/control/results.md)
+  shows `RESETn` returning to 2.8 V after 6.88 ms, beyond the 5.50 ms
+  observation delay. The five-pad timer retains charge and recovers in
+  3.94 ms. Both tops fail the glitch rejection check at this depth (DR-017).
 - A change to any of the three shared cells now has to be re-checked on two
   assemblies.
 - `por_top` has no layout, so it has no area figure and no post-layout

@@ -21,6 +21,8 @@ It instances three cells of `temp_por_top` and changes none of them:
 is missing or doubled, or if the cell instances anything else. The pads are
 proposed as [`pinout-por-top`](../spec/target-spec.md#pinout-por-top) by
 [DR-035](../spec/decision-records/DR-035-reset-only-top-cell.md).
+The downstream logic must operate down to 2.22 V or lower
+([`por-digital-min-vdd`](../spec/target-spec.md#por-digital-min-vdd)).
 
 ```spice
 .include "design/netlist/por_top.spice"
@@ -72,27 +74,37 @@ Both sample the absolute floor from startup and the ratio above 1 mV.
 They include every sample below 2.47 V, the minimum allowed release voltage.
 Above that voltage, they check the floor while either input to the release
 NAND (`TRIP` or `PGDG`) is below 0.3 of the rail, a clear logic low.
-A threshold of half the rail counts the release edge itself as a violation:
-the NAND starts to switch with `TRIP` near 0.48 of the rail.
+The [measurement expressions](../sim/por-top-ramp-rate/testbench/tb.json)
+use 0.3. The stimulus comment still describes the first run's 0.5 cutoff.
+The [floor gate control](../sim/por-top-ramp-rate/control/results.md) at
+TT / 27 °C / 3.30 V on the 1 V/s ramp puts `TRIP` at 0.472 of VDD when
+the NAND output crosses half the rail on both tops. A 0.5 cutoff includes
+the release edge. At this point the 0.3 and 0.4 cutoffs give the same
+absolute and ratio maxima on each top.
 
 `python3 sim/por_top_compare.py` compares the newest schematic records on
 the same PDK build at all 81 coordinates. It reports each check separately
 and lists both measurements at every corner that loses a pass. The
 `por-iq` comparison uses the strict DR-018 ceiling of 3.0 µA for both tops.
+The release bench averages the whole supply current from 1.5 to 1.9 ms
+with `RESETn` asserted. The released-state `IBIAS` measurement below is
+one branch current. The sensor-enabled `iq-total` row does not apply to
+`por_top`, and §5 gives it no released-state ceiling.
 
 ## Results
 
 <!-- results:begin -->
 Measured on the fleet on 2026-12-31: schematic netlists, open_pdks `f6eeac7d`
-on both tops, 81 PVT points per bench, deterministic corners. **One point
+on both tops, 81 PVT points per bench, deterministic corners. `RESETn`
+has a 5 pF load and no DC load. **One point
 passes a check on `temp_por_top` and fails it on `por_top`** (`por-glitch`,
 below).
 
-| Spec row | `por_top` result, 81 points | `temp_por_top`, same build | Status |
+| Spec row | `por_top` result, 81 points | `temp_por_top`, same build | `por_top` status |
 |---|---|---|---|
-| `por-vth-rise` (2.47 to 2.73 V) | 2.584 to 2.630 V, 81/81 | 2.584 to 2.630 V, 81/81 | met |
-| `por-vth-fall` (2.22 to 2.63 V) | 2.407 to 2.453 V, 81/81 | 2.405 to 2.451 V, 81/81 | met |
-| `por-hysteresis` (100 to 250 mV) | 163 to 205 mV, 81/81 | 165 to 207 mV, 81/81 | met |
+| `por-vth-rise` (2.47 to 2.73 V) | 2.584 to 2.630 V, 81/81 | 2.584 to 2.630 V, 81/81 | grid passes, [3σ] pending #936 |
+| `por-vth-fall` (2.22 to 2.63 V) | 2.407 to 2.453 V, 81/81 | 2.405 to 2.451 V, 81/81 | grid passes, [3σ] pending #936 |
+| `por-hysteresis` (100 to 250 mV) | 163 to 205 mV, 81/81 | 165 to 207 mV, 81/81 | grid passes, [3σ] pending #936 |
 | `por-ramp-rate` | releases at all four slopes, no chatter, 81/81 | same, 81/81 | met |
 | `por-reset-valid-floor` (ratio ≤ 0.1, ≤ 300 mV) | worst ratio 5.99 %, worst 23.0 mV, 81/81 | 6.05 %, 23.5 mV, 81/81 | met |
 | `por-brownout`, judged on the 2.30 mV/µs rung | 81/81 | 81/81 | met |
@@ -111,11 +123,17 @@ the cell-level bench, on both tops. Its worst case is on the 1 V/s ramp.
 
 `por-glitch`, `ff_-40c_2.97v`, check `resetn_post_glitch_v` (≥ 2.8 V):
 `temp_por_top` reads 2.97 V and `por_top` reads 5.5e-10 V when sampled.
-`POR_RAW`'s minimum after the glitch is 2.97 V on both, and both fail this
-corner on `resetn_min_after_glitch_v`, so `RESETn` asserted on both. On
-`por_top` it had not released again by the sample. Why was not investigated.
-The bench applies a 0.2 V dip, below the depth boundary of DR-014 and DR-017,
-and fails at 81/81 points on both tops. Across the grid the post-glitch check
+`POR_RAW` stays at 2.97 V from 20.1 to 26 ms, and `RESETn` asserted on
+both. The [paired recovery control](../sim/por-top-glitch/control/results.md)
+extends the same 300 ns excursion to 0.2 V through a 45 ms observation
+window. On `por_top`, `PGDGB` rises to 2.97 V and `XMDIS` discharges
+`TIM` to nearly zero. On `temp_por_top`, `PGDGB` peaks at 27 mV and
+`TIM` retains 1.03 V. The timer on `por_top` takes longer to recharge.
+`RESETn` reaches 2.8 V 3.94 ms after VDD returns on `temp_por_top` and
+6.88 ms after on `por_top`. The bench samples 5.50 ms after the return.
+
+The dip is below the depth boundary of DR-014 and DR-017. The bench fails
+at 81/81 points on both tops. Across the grid the post-glitch check
 passes at 21 points on `temp_por_top` and 20 on `por_top`.
 
 ### Existing misses
@@ -253,5 +271,11 @@ superseded by the record above.
 
 - **Layout.** There is none, so there is no area, LVS or post-layout result
   (#836).
-- **Mismatch.** The grids are corner sweeps. The Monte Carlo results for
-  `temp_por_top` have not been repeated here.
+- **Mismatch.** `por-top-vth` has `sw_stat_mismatch=0`. The
+  [comparator campaign](../sim/por-threshold-mc/testbench/tb.json) uses
+  ideal bias sources. [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
+  owns the [assembled Monte Carlo bench](../sim/por-top-vth-mc/testbench/tb.json)
+  at the five §2 binding points. It uses one `por_top` per draw and the
+  same ramp, crossing guards and limits as `por-top-vth`. The local
+  two-draw debug run identified a missing crossing and an extra transition
+  on separate draws. The [3σ] verdict awaits the full campaign.

@@ -1,0 +1,38 @@
+* por-top-ramp-rate floor gate, tt / 27 C / 3.30 V, gf180mcuD@f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7
+.param vdd_val=3.30
+.include "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/design.ngspice"
+.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" typical
+.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" res_typical
+.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" bjt_typical
+.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" diode_typical
+.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" moscap_typical
+.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" mimcap_typical
+
+.temp 27.0
+.options reltol=1e-4
+.options abstol=1e-13
+.options vntol=1e-8
+.options method=gear
+.include "../../testbench/tb_por_ramp_rate.spice"
+.control
+set numdgt=10
+set noaskquit
+tran 2m 3.7
+let trip_r = v(xr1.xpor.trip)/(v(vddr1)+1e-9)
+let rstb_r = v(xr1.xpor.rstb)/(v(vddr1)+1e-9)
+meas tran trip_at_switch find trip_r when rstb_r=0.5 fall=last
+meas tran rail_at_switch find v(vddr1) when rstb_r=0.5 fall=last
+let ratio_3 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.3*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.3*v(vddr1)))*(v(vddr1) gt 1e-3)/(v(vddr1)+1e-9))
+print ratio_3
+let mv_3 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.3*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.3*v(vddr1))))*1e3
+print mv_3
+let ratio_4 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.4*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.4*v(vddr1)))*(v(vddr1) gt 1e-3)/(v(vddr1)+1e-9))
+print ratio_4
+let mv_4 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.4*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.4*v(vddr1))))*1e3
+print mv_4
+let ratio_5 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.5*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.5*v(vddr1)))*(v(vddr1) gt 1e-3)/(v(vddr1)+1e-9))
+print ratio_5
+let mv_5 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.5*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.5*v(vddr1))))*1e3
+print mv_5
+.endc
+.end

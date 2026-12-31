@@ -86,7 +86,9 @@
       "kind": "measured",
       "experiments": [
         "por-vth",
-        "por-threshold-mc"
+        "por-threshold-mc",
+        "por-top-vth",
+        "por-top-vth-mc"
       ]
     },
     "por-iq": {
@@ -125,14 +127,18 @@
       "kind": "measured",
       "experiments": [
         "por-vth",
-        "por-threshold-mc"
+        "por-threshold-mc",
+        "por-top-vth",
+        "por-top-vth-mc"
       ]
     },
     "por-vth-rise": {
       "kind": "measured",
       "experiments": [
         "por-vth",
-        "por-threshold-mc"
+        "por-threshold-mc",
+        "por-top-vth",
+        "por-top-vth-mc"
       ]
     },
     "self-heating": {
@@ -1048,6 +1054,33 @@
         },
         {
           "path": "sim/por-top-vth/testbench/tb_por_top_vth.spice",
+          "sha256": "sha256:e9c4ed2d4492a3d3d8ae730cb7b1a57150f659463b0ea43d4568909843d76db0"
+        }
+      ]
+    },
+    "por-top-vth-mc": {
+      "testbench_dirs": [
+        "testbench"
+      ],
+      "pvt": {
+        "corners": [
+          "full"
+        ],
+        "temperatures_c": [
+          -40,
+          27,
+          125
+        ],
+        "nominal_supply_v": 3.3,
+        "supply_tolerance": 0.1
+      },
+      "files": [
+        {
+          "path": "sim/por-top-vth-mc/testbench/tb.json",
+          "sha256": "sha256:2f84da7ee400f82d957a7a3e7c4ab6a19c40f21e367422004366420e754b9465"
+        },
+        {
+          "path": "sim/por-top-vth-mc/testbench/tb_por_top_vth.spice",
           "sha256": "sha256:e9c4ed2d4492a3d3d8ae730cb7b1a57150f659463b0ea43d4568909843d76db0"
         }
       ]

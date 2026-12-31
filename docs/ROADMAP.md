@@ -33,7 +33,7 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 | 6 | Monte Carlo | unmet, `check_failed` | Temperature rows miss yield (#415). The N=1400 POR campaign meets the sample requirement (#416). |
 | 7 | Post-layout | unmet, `check_failed` | The committed top-level PEX run (`7e5ca12d…`, #869) has the same 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
 | 8 | Characterization report | met | `spec/target-spec.md`, 30 rows; two temperature rows recorded not met (DR-029) |
-| 9 | Testbenches shipped | met | 32 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
+| 9 | Testbenches shipped | met | 33 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
 | 11 | Power delivery | met | `erc_supply.json`, zero findings |
 
@@ -87,6 +87,8 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
   campaign is recorded as `por-threshold-mc` `20261228-190838-71e6e28`
   (7000/7000 draws usable, no sample outside a ratified window). The cited
   `klt yield` report grades every POR measurement's sample size `sufficient`.
+  That campaign used the comparator with ideal bias. [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
+  tracks the separate `por_top` mismatch campaign.
   Item 6 stays open on the temperature rows (#415); the post-layout POR
   campaign still runs N=500 and belongs to item 7.
 - **Negative control (#417).** Done when sampled known-bad variants make
