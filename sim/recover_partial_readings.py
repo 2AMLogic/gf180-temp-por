@@ -51,12 +51,9 @@ def fleet_corners(bench: str, record_id: str) -> dict[tuple, dict]:
 def readings(corner: dict) -> dict[str, float]:
     """The finite named outputs of a corner that only lacks measurements."""
     errors = [d for d in corner["diagnostics"] if d.get("severity") == "error"]
-    codes = {d.get("code") for d in errors}
-    # No raw log is retained for an error corner, so completion is taken from
-    # klt's own statement on each missing measurement.
-    if (corner["status"] != "error" or corner.get("engine_exit_code") != 0
-            or not klt_batch.only_missing_measurements(codes)
-            or not all("completed" in d["message"] for d in errors if d["code"] == "measurement")):
+    codes = {d.get("code", "?") for d in errors}
+    if (corner["status"] != "error" or not klt_batch.only_missing_measurements(codes)
+            or not klt_batch.corner_engine_completed(corner, errors)):
         raise SystemExit(f"{corner['corner_id']}: not a completed run with only missing measurements")
     return {m["name"][2:]: float(m["value"]) for m in corner["measurements"]
             if m["name"].startswith("m_") and m["value"] is not None}
@@ -105,7 +102,7 @@ def main(bench: str, record_id: str) -> int:
         raise SystemExit(f"{record_id}: no affected row")
 
     out = "\n".join(lines) + "\n"
-    note = (f"- **Correction**: no new simulation. The readings of {len(recovered)} ERROR row(s) "
+    note = (f"{evidence_store.NO_NEW_SIMULATION} The readings of {len(recovered)} ERROR row(s) "
             f"({', '.join(recovered)}) were recovered by `sim/recover_partial_readings.py` from the "
             f"fleet reports in the manifest of record {record_id}. The environment, timestamps and "
             "spread table below are that run's; the spread covers completed points only.")

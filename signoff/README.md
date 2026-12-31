@@ -44,7 +44,7 @@ artifact, and there is no partition boundary to declare.
 | 2 | Layout | **`met`** | `evidence/t1-item-2-layout.json`, a generic envelope bound directly to `layout/cells/temp_por_top.gds` (`sha256:7e5ca12d…`, the hash items 3, 4, 7 and 11 pin). Its summary names the other 5 GDS under `layout/cells/` and the gate `layout/build_cells.py --check`. **Binding limits below.** |
 | 3 | DRC clean | **`met`** | `layout/reports/temp_por_top/drc.json` — `status: clean`, deck `gf180mcu`, pinned to `sha256:7e5ca12d…` which is the sha256 of the committed `layout/cells/temp_por_top.gds`. **Coverage gaps disclosed below, together with the Nwell tap distance (`DF.13_LV`) measured in the same GDS — passing since [#733](https://github.com/2AMLogic/gf180-temp-por/issues/733).** |
 | 4 | LVS clean | **`met`** | `layout/reports/temp_por_top/lvs.json` — `status: match`, engine `klayout` 0.30.12, 136/136 nets, 239/239 devices, 5/5 pins, no mismatch in any category (`mismatch_count: 3` counts three `device.geometry_not_compared` warnings, disclosed below), `body_verification.status: verified`. **A freshness caveat is disclosed below.** |
-| 5 | Full corner verification vs a ratified spec | **`met`** | Six `klt sim` envelopes and two `model-run` envelopes cover all 14 measured or derived rows. The DR-037 fixed-strap check covers the systematic share of `temp-accuracy-trimmed` at 108 corners. See the Item 5 table below for the citations. |
+| 5 | Full corner verification vs a ratified spec | **`met`** | Six `klt sim` envelopes and two `model-run` envelopes cover all 14 measured or derived rows on the cited five-pad assembly and constituent-cell configurations. The DR-037 fixed-strap check covers the systematic share of `temp-accuracy-trimmed` at 108 corners. Item 8 reports the three-pad characterization and open qualifications. |
 | 6 | Statistical claims carry Monte Carlo evidence | **`unmet` / `check_failed`** | Two committed `klt yield` reports, one per row set, declared under `spec_rows."6"` with one citation each: `evidence/yield/temp-accuracy-mc.yield.json` (`temp-accuracy-untrimmed`, `temp-accuracy-trimmed`) and `evidence/yield/por-threshold-mc.yield.json` (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`). No row is `uncovered`. The POR citation grades `met` since the N=1400 re-run ([#416](https://github.com/2AMLogic/gf180-temp-por/issues/416)); the fixed code-32 PTAT samples miss both temperature windows (33.4–40.4 % within ±3 °C and 16.2–18.8 % within ±1.5 °C). See "Item 6" below. |
 | 7 | Post-layout verification | **`unmet` / `check_failed`** | `layout/reports/temp_por_top/pex.json`, a `klt pex` report (`--measure-command` mode) on the #864 resistor redraw, `layout/cells/temp_por_top.gds` (`sha256:7e5ca12d…`) against `design/netlist/temp_por_top.spice`: four `temp_por_top` experiments (`por-vth`, `por-brownout`, `por-ramp-rate`, `temp-accuracy-vt`) over 351 corner decks, 13959 `delta[]` rows, **72 errored** (all `por-brownout`: the schematic leg yields no value for the `s1.treassert`, `s1.trel2` and `s1.trel2_last` cards and for every row derived from them, at 8 corners, which the extracted leg does measure). Covers 11 spec rows (`por-vth-rise`, `por-vth-fall`, `por-hysteresis`, `por-brownout`, `por-ramp-rate`, `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-supply-sensitivity`, `temp-vt-transfer`). The separate `layout/reports/por_output_chain/pex.json` covers `por-reset-pulse` and `por-reset-valid-floor` (162 decks, 1944 delta rows, 0 errored). Item 7 accepts a single PEX citation. The top-level report has no separate result for the ±1.5 °C code-32 stretch, the declared `temp-accuracy-trimmed` gap ([#391](https://github.com/2AMLogic/gf180-temp-por/issues/391)). The extracted trim ladder's step and span are unmeasured. **`body_bias.status` is `biased`** (0 unbiased devices: the well taps are drawn); see the item 7 section below. |
 | 8 | Characterization report | **`met`** | The [characterization envelope](evidence/characterization-report.json) records the SHA-256 of [the target spec](../spec/target-spec.md). **Disclosed exceptions below.** |
@@ -227,13 +227,12 @@ The spec also records performance misses and pending decisions.
 - The `por_top` brownout grid reached valid low on the 1 V dip. The
   30 µs guarantee below 2.22 V remains open. The two-point control
   shows early assertion above 2.63 V at both points. [Shallow dip](../sim/por-top-brownout-slew/control/results.md)
-- Pulse, ramp and floor qualification for `por_top` awaits recorded grids
-  measuring the hold after joint bias/comparator qualification and the
-  valid-low margin from zero supply through the release NAND switch. The
-  earlier pad-width and input-gated floor records use different timing
-  references. The earlier local four-ramp grid exceeds its conservative
-  floor bound at SF / 27 °C / 3.63 V, 1 V/s, where one step spans release.
-  The tighter settings resolve that edge in a repeat at the same corner. [Bench results](../design/por_top.md#qualified-hold-and-floor-checks)
+- Both assemblies pass all 14 matched schematic hold and floor checks at
+  81/81 corners. The hold is measured after joint bias/comparator
+  qualification at startup, at four ramp rates and after recovery from
+  a 1 V dip with 2.30 mV/µs falling slew. The ramp grids cover both
+  valid-low bounds from zero supply through the release NAND switch with
+  a 5 pF RESETn load. [Six fleet records](../design/por_top.md#qualified-hold-and-floor-checks)
 - `temp-accuracy-untrimmed` / `temp-accuracy-trimmed` are recorded
   **measured-and-not-met**. Monte Carlo mean ±3σ spans −19.23…+19.63 °C
   at code 32 at the worst binding point, exceeding both the ±3 °C untrimmed
@@ -677,6 +676,11 @@ of record. If it changes a `met` row to `unmet`, the claim genuinely got
 weaker and the table above has to be corrected in the same commit.
 
 ## Item 5 — `klt sim` envelopes per ratified row
+
+Item 5 grades the cited five-pad assembly and constituent-cell
+configurations. Its row coverage applies to those citations. The
+three-pad minimum qualifying brownout and grid-wide 300 ns dip-immunity
+boundary are open in the variant characterization under item 8.
 
 `spec_rows."5"` declares the fourteen rows that
 `evidence/inventory-testbenches.json` classifies `measured` or `derived`.

@@ -361,8 +361,8 @@ class RawLogs(NamedTuple):
     logs: the tracked ``sim/<experiment-slug>/corners/<record-id>/`` directory
     (trailing slash included) of a record committed before DR-030, or the
     ``manifests/artifacts/<experiment-slug>-<record-id>.manifest.json`` that
-    names a stored record's logs in the artifact store. ``stored`` is True for
-    the latter.
+    names a stored record's logs in the artifact store. A correction cites
+    the source run's manifest. ``stored`` is True for manifests.
     """
 
     citation: str
@@ -380,8 +380,8 @@ def raw_logs_for(corners_dir: Path, record_id: str) -> RawLogs:
     :func:`log_dir_for`. Touches nothing -- no fetch, no scratch -- so a
     renderer can ask it freely.
 
-    Raises ``FileNotFoundError`` when the record has neither a log directory
-    nor a manifest.
+    Raises ``FileNotFoundError`` for a record with neither a log directory
+    nor a manifest, or ``EvidenceStoreError`` for an invalid source reference.
     """
     log_dir = corners_dir / record_id
     if log_dir.is_dir():
@@ -391,8 +391,11 @@ def raw_logs_for(corners_dir: Path, record_id: str) -> RawLogs:
             f"/{record_id}/",
             stored=False,
         )
-    manifest = evidence_store.manifest_relpath(corners_dir.parent.name, record_id)
-    manifest_path = corners_dir.parent.parent.parent / manifest
+    experiment_dir = corners_dir.parent
+    repo_root = experiment_dir.parent.parent
+    source = evidence_store.source_record_id(repo_root, experiment_dir.name, record_id)
+    manifest = evidence_store.manifest_relpath(experiment_dir.name, source)
+    manifest_path = repo_root / manifest
     if not manifest_path.is_file():
         raise FileNotFoundError(
             f"no raw logs at {log_dir} and no artifact manifest at {manifest_path}"
@@ -417,8 +420,8 @@ def log_dir_for(corners_dir: Path, record_id: str) -> Path:
 
     Raises ``FileNotFoundError`` when the record has neither a log directory
     nor a manifest, and ``evidence_store.EvidenceStoreError`` when the store
-    cannot be used (no broker, no ``klt artifact get``, a failed or unverifiable
-    fetch).
+    cannot be used (an invalid source reference, no broker, no
+    ``klt artifact get``, a failed or unverifiable fetch).
     """
     if not raw_logs_for(corners_dir, record_id).stored:
         return corners_dir / record_id

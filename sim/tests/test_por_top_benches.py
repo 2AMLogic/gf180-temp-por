@@ -28,7 +28,7 @@ sys.path.insert(0, str(SIM_DIR))
 from build_tb import FRAGMENTS, MATCHED_BENCHES  # noqa: E402
 import por_top_compare as compare  # noqa: E402
 from testutil import fake_pdk, published  # noqa: E402
-from harness import corners, klt_batch, montecarlo, report, runner, testbench  # noqa: E402
+from harness import corners, evidence_store, klt_batch, montecarlo, report, runner, testbench  # noqa: E402
 
 SIBLINGS = {
     "por-top-vth": "por-vth",
@@ -203,6 +203,53 @@ class SiblingTests(unittest.TestCase):
                     self.assertEqual(got.get(key), want.get(key))
             with self.subTest(slug=slug, key="checks"):
                 self.assertEqual(limits(got["checks"]), want["checks"])
+
+
+class QualificationRecordTests(unittest.TestCase):
+    def test_all_cited_hold_and_floor_bounds_pass_over_both_grids(self):
+        ramp_limits = {}
+        for rate in RATES:
+            ramp_limits[f"hold_{rate}_ms"] = {"min": 1}
+            ramp_limits[f"held_max_{rate}_mv"] = {"max": 300}
+            ramp_limits[f"held_excess_{rate}_v"] = {"max": 1e-8}
+        startup_limit = {"hold_startup_ms": {"min": 1}}
+        recovery_limit = {"hold_recovery_ms": {"min": 1}}
+        matched = "20261231-112146-6a5e7f9"
+        for slug, record_id, bounds in (
+            ("por-top-ramp-rate", matched, ramp_limits),
+            ("por-ramp-rate", "20261231-115956-5b825b4", ramp_limits),
+            ("por-top-release", matched, startup_limit),
+            ("temp-por-top-release", matched, startup_limit),
+            ("por-top-brownout-slew", matched, recovery_limit),
+            ("por-brownout-slew", matched, recovery_limit),
+        ):
+            with self.subTest(slug=slug):
+                path = SIM_DIR / slug / "records" / f"{record_id}.md"
+                record = compare.read_record(path)
+                recorded = limits(compare.recorded_checks(path.read_text()))
+                self.assertTrue(record.verified)
+                self.assertEqual(len(record.points), 81)
+                for name, check in bounds.items():
+                    self.assertEqual(recorded[name], check)
+                    misses = [c for c in record.points if record.grade(c, name, check) is not True]
+                    self.assertEqual(misses, [], name)
+
+    def test_published_corrections_cite_and_resolve_to_their_source_artifacts(self):
+        for slug, correction, source in (
+            ("por-brownout", "124239", "050537"),
+            ("por-brownout-spurious", "124252", "050538"),
+            ("por-top-brownout", "124224", "043722"),
+            ("por-top-brownout-spurious", "124245", "043722"),
+        ):
+            with self.subTest(slug=slug):
+                corrected_id = f"20261231-{correction}-2b7ab6c"
+                source_id = f"20261231-{source}-179120c"
+                root = SIM_DIR.parent
+                manifest = evidence_store.manifest_relpath(slug, source_id).as_posix()
+                self.assertEqual(runner.raw_logs_for(SIM_DIR / slug / "corners", corrected_id),
+                                 runner.RawLogs(manifest, stored=True))
+                self.assertEqual(evidence_store.corner_log_manifest(root, slug, corrected_id),
+                                 evidence_store.corner_log_manifest(root, slug, source_id))
 
 
 @unittest.skipUnless(shutil.which("ngspice"), "requires ngspice, no PDK")

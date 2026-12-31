@@ -129,10 +129,11 @@ one passing corner on `por_top`.
 | `por-reset-pulse` (≥ 1 ms after qualification) | existing fast-edge record measures pad-low width | same timing reference | recorded startup and 2.30 mV/µs recovery holds pass 81/81 on both tops |
 | `por-iq` (< 3.0 µA, DR-018) | 0.657 to 2.384 µA, 81/81 | 0.657 to 2.385 µA, 81/81 | met |
 
-The falling-threshold row measures a quasi-static crossing. On the falling
-2.30 mV/µs edge at TT / 25 °C / 3.30 V, the reset pin asserted at **3.101 V**,
-471 mV above the 2.63 V upper target. The spurious-assertion bench in the
-table above observes the internal comparator decision (`POR_RAW`).
+The falling-threshold row measures a quasi-static crossing. An off-grid
+diagnostic at TT / 25 °C / 3.30 V on a 2.30 mV/µs falling edge measured
+reset-pin assertion at **3.101 V**, 471 mV above the 2.63 V upper target.
+The grid's spurious-assertion bench observes the internal comparator
+decision (`POR_RAW`).
 [Matched reset-pin waveform](../ratification/market-key/comps/por-top-dips.md)
 
 ### Minimum qualifying brownout
@@ -169,13 +170,14 @@ For regeneration both crossings are searched after the dip starts at
 20 ms. The supply falls at 2.30 mV/µs to 1 V, dwells 50 µs and recovers
 at the same slew. Extending the transient to 55 ms captures the release.
 
-The fleet records give the 81-point result for every hold and floor check
-on both assemblies. The matched ramp pair is `por-top-ramp-rate`
-`20261231-112146-6a5e7f9` and `por-ramp-rate`
-`20261231-115956-5b825b4`; both ran the same manifest and solver settings.
-The startup and recovery pairs are `20261231-112146-6a5e7f9`. All 14
-`hold_*`, `held_max_*` and `held_excess_*` checks pass 81/81 on both tops.
-Their ranges are in [Every check](#every-check).
+All 14 `hold_*`, `held_max_*` and `held_excess_*` checks pass 81/81
+on each assembly. Their ranges are in [Every check](#every-check).
+
+| Qualification | `por_top` record | `temp_por_top` record |
+|---|---|---|
+| Ramp hold and valid-low floor at four rates, 5 pF on RESETn | [por-top-ramp-rate](../sim/por-top-ramp-rate/records/20261231-112146-6a5e7f9.md) | [por-ramp-rate](../sim/por-ramp-rate/records/20261231-115956-5b825b4.md) |
+| Cold-start hold | [por-top-release](../sim/por-top-release/records/20261231-112146-6a5e7f9.md) | [temp-por-top-release](../sim/temp-por-top-release/records/20261231-112146-6a5e7f9.md) |
+| Recovery hold after the 1 V dip | [por-top-brownout-slew](../sim/por-top-brownout-slew/records/20261231-112146-6a5e7f9.md) | [por-brownout-slew](../sim/por-brownout-slew/records/20261231-112146-6a5e7f9.md) |
 
 Both ramp assemblies use a 200 µs maximum timestep, `trtol=0.5` and
 `chgtol=1e-19`, so the floor interval is bracketed closely at the release

@@ -286,7 +286,8 @@ for p in procs:
                 status, diags = "error", [{"severity": "error", "code": "batch_poll_timeout", "message": "t"}]
             corner = {"corner_id": cid, "process": p, "supply_v": {}, "temperature_c": t,
                        **({"params": row} if row else {}),
-                       "status": status, "runtime_s": 1.5, "measurements": meas, "diagnostics": diags,
+                       "status": status, "engine_exit_code": 0, "runtime_s": 1.5,
+                       "measurements": meas, "diagnostics": diags,
                        "artifacts": {"log": None if mode == "no_log" else str(log),
                                       "raw": None if raw is None else str(raw),
                                       "waveform": None, "deck": None}}
@@ -2551,6 +2552,18 @@ class ResultValidationTests(BatchTestCase):
         self.assertTrue(out.ok, out.message)
         self.assertEqual(out.absent, ["vsg_min"])
         self.assertIsNone(out.values["vsg_min"])
+
+    def test_tolerated_absence_requires_a_clean_engine_exit(self):
+        self.patch(mode="missing_meas", corner={"engine_exit_code": 1})
+        self.assertRejected("engine_exit_code=1")
+
+    def test_lenient_pass_with_an_absent_value_still_requires_a_clean_exit(self):
+        self.patch(mode="missing_meas", corner={
+            "status": "pass", "diagnostics": [], "engine_exit_code": 1,
+        })
+        (out,) = klt_batch.run_units([self.unit()], self.cfg(), tolerate_absent=True)
+        self.assertFalse(out.ok)
+        self.assertIn("engine_exit_code=1", out.message)
 
     def test_malformed_value_is_not_hidden_by_tolerated_absence(self):
         self.patch(mode="missing_meas", first_value='"oops"')

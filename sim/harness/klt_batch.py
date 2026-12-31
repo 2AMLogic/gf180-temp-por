@@ -2594,11 +2594,28 @@ def _corner_fields(c: dict) -> tuple[float, str | None, list[dict], list[dict], 
 
 
 def only_missing_measurements(codes: Collection[str]) -> bool:
-    """Whether a corner's error diagnostic codes report nothing but unresolved
-    measurements and the expressions that depend on them. A dependent-expression
-    code with no missing measurement behind it does not qualify."""
+    """Include follow-on expression errors only alongside a missing input."""
     return (bool(ABSENT_MEASUREMENT_CODES.intersection(codes))
             and set(codes) <= ABSENT_MEASUREMENT_CODES | {_DERIVED_ABSENT})
+
+
+def corner_engine_completed(
+    corner: dict, errors: Sequence[dict], *, log_text: str | None = None,
+) -> bool:
+    """Require a clean engine exit for a corner with missing measurements.
+
+    A live run has a readable raw log. For recovery from a retained report
+    alone, require klt to say the solve completed for each missing measurement.
+    """
+    code = corner.get("engine_exit_code")
+    if type(code) is not int or code != 0:
+        return False
+    if log_text is not None:
+        return _ABORTED not in log_text
+    missing = [d for d in errors if d.get("code") in ABSENT_MEASUREMENT_CODES]
+    return bool(missing) and all(
+        re.search(r"\bstep '[^']+' completed\b", str(d.get("message", ""))) for d in missing
+    )
 
 
 def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOutcome:
@@ -2609,8 +2626,9 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
     number (not a string, boolean, NaN or infinity); an error-level
     diagnostic is never accepted under a ``pass`` label; and the
     absent-measurement exception (``tolerate_absent``) applies only to a corner
-    klt itself labelled ``error`` whose error diagnostics are all absence
-    codes *and* that actually has an absent requested measurement.
+    klt itself labelled ``error`` whose engine completed, whose error
+    diagnostics are all absence codes and that has an absent requested
+    measurement.
 
     For a trace unit (:attr:`BatchUnit.trace`, #721) the corner's rawfile is
     the measurement: it must exist, account for its own declared shape and
@@ -2644,8 +2662,8 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
     if status == "pass" and errors:
         return fail(f"klt corner status 'pass' contradicts its error diagnostic(s) "
                     f"[{', '.join(codes)}]: {detail}")
-    absence_only = bool(errors) and all(d.get("code") in ABSENT_MEASUREMENT_CODES for d in errors)
-    if status == "error" and absence_only and not absent:
+    missing_measurements_only = status == "error" and only_missing_measurements(codes)
+    if missing_measurements_only and not absent:
         return fail(f"klt corner status 'error' with only absent-measurement diagnostic(s) "
                     f"[{', '.join(codes)}], but no requested measurement is absent: {detail}")
 
@@ -2667,14 +2685,17 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
                     + (f" [{', '.join(codes)}]" if codes else "")
                     + f"); the analysis most likely did not run -- see {log}")
 
-    missing_measurements_only = status == "error" and absence_only and bool(absent)
-    if status != "pass" and not (tolerate_absent and missing_measurements_only):
+    may_keep_partial = missing_measurements_only or (status == "pass" and tolerate_absent and bool(absent))
+    if may_keep_partial and not corner_engine_completed(c, errors, log_text=log_text):
+        return fail(f"klt did not confirm engine completion (engine_exit_code={c.get('engine_exit_code')!r})"
+                    + (f" [{', '.join(codes)}]: {detail}" if codes else ""))
+    tolerated = tolerate_absent and missing_measurements_only and _DERIVED_ABSENT not in codes
+    if status != "pass" and not tolerated:
         outcome = fail(f"klt corner status {status!r}" + (f" [{', '.join(codes)}]" if codes else "")
                        + (f": {detail}" if detail else "")
                        + (f" (measurement(s) without a value: {', '.join(absent)})" if absent else ""))
         # The unit stays an error; this only lets a caller keep its finite readings.
-        outcome.missing_measurements_only = (status == "error" and bool(absent) and u.trace is None
-                                             and only_missing_measurements(codes))
+        outcome.missing_measurements_only = missing_measurements_only and u.trace is None
         return outcome
     if absent and not tolerate_absent:
         return fail(f"requested measurement(s) missing from the result: {', '.join(absent)}")

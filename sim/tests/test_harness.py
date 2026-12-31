@@ -24,7 +24,7 @@ from harness import (  # noqa: E402
 )
 from harness.pdk import PdkNotFound  # noqa: E402
 from testutil import (  # noqa: E402
-    fake_klt_get, fake_pdk, fetch_logs_through, published, stored_manifest,
+    FAKE_BROKER_ENV, fake_klt_get, fake_pdk, fetch_logs_through, published, stored_manifest,
 )
 
 import run_mc  # noqa: E402
@@ -818,6 +818,7 @@ class ManifestOnlyRecordTests(unittest.TestCase):
     record cites that manifest rather than the ``corners/`` it never had."""
 
     RECORD_ID = "20261205-100529-2de05f7"
+    CORRECTION_ID = "20261205-100530-3de05f7"
     EXPERIMENT = "an-experiment"
     LOGS = {"tt_27c_3.30v.log": "m_vout = 1.5\n", "ss_-40c_2.97v.log": "m_vout = 1.4\n"}
     POINTS = {"tt_27c_3.30v": {"vout": 1.5}, "ss_-40c_2.97v": {"vout": 1.4}}
@@ -855,6 +856,51 @@ class ManifestOnlyRecordTests(unittest.TestCase):
             evidence_store, "fetch_logs", fetch_logs_through(run, env=env)
         ):
             return runner.load_points(self.corners, self.RECORD_ID, **kwargs)
+
+    def write_superseding_record(self, *, correction=True, citation=None):
+        records = self.corners.parent / "records"
+        records.mkdir(exist_ok=True)
+        citation = citation or self.manifest.relative_to(self.root).as_posix()
+        note = f"{evidence_store.NO_NEW_SIMULATION}\n" if correction else ""
+        (records / f"{self.CORRECTION_ID}.md").write_text(
+            f"# Record {self.CORRECTION_ID}\n\n"
+            f"{note}- **Links**:\n"
+            f"  - Artifact manifest (netlist snapshot + raw logs, stored in the artifact store "
+            f"by sha256): `{citation}`\n"
+            f"- **Supersedes**: {self.RECORD_ID}\n"
+        )
+
+    def test_correction_reads_logs_and_snapshot_under_the_source_object_names(self):
+        self.write_superseding_record()
+        citation = self.manifest.relative_to(self.root).as_posix()
+        self.assertEqual(runner.raw_logs_for(self.corners, self.CORRECTION_ID),
+                         runner.RawLogs(citation, stored=True))
+        run = self.store()
+        with mock.patch.object(evidence_store, "fetch_logs", fetch_logs_through(run)):
+            self.assertEqual(runner.log_dir_for(self.corners, self.CORRECTION_ID), self.scratch)
+            self.assertEqual(runner.load_points(self.corners, self.CORRECTION_ID), self.POINTS)
+        self.assertEqual(
+            {cmd[3] for cmd in run.calls if cmd[-1] != "--help"},
+            {f"{self.manifest}#{self.EXPERIMENT}/{self.RECORD_ID}/corners/{name}"
+             for name in self.LOGS},
+        )
+        snapshot_name = (f"{self.EXPERIMENT}/{self.RECORD_ID}/netlist-snapshots/"
+                         f"{self.RECORD_ID}.spice")
+        snapshot = evidence_store.fetch_snapshot(
+            self.root, self.root / "sim" / ".work", self.EXPERIMENT, self.CORRECTION_ID,
+            klt=sys.executable, env=FAKE_BROKER_ENV, run=fake_klt_get({snapshot_name: "* frozen\n"}),
+        )
+        self.assertEqual(snapshot, b"* frozen\n")
+
+    def test_supersedes_alone_does_not_redirect_a_simulation(self):
+        self.write_superseding_record(correction=False)
+        with self.assertRaisesRegex(FileNotFoundError, self.CORRECTION_ID):
+            runner.raw_logs_for(self.corners, self.CORRECTION_ID)
+
+    def test_correction_refuses_a_manifest_citation_for_a_different_run(self):
+        self.write_superseding_record(citation="manifests/artifacts/another-run.manifest.json")
+        with self.assertRaisesRegex(evidence_store.EvidenceStoreError, "expected the artifact manifest"):
+            runner.raw_logs_for(self.corners, self.CORRECTION_ID)
 
     def test_the_logs_are_fetched_into_scratch_and_read_from_there(self):
         self.assertEqual(self.load(self.store()), self.POINTS)

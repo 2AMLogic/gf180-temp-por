@@ -26,8 +26,8 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
    `design/netlist.py --check` checks the port list, instance types and
    counts, connection widths and absence of primitive devices in the wrapper.
    The netlist regression test compares the shared cell bodies on both tops.
-3. **Apply §4 at the ratified limits and statistical bases.** The three
-   threshold rows are targets pending [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
+3. **Use the §4 limits and statistical bases as targets.** The three
+   threshold rows are pending [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
    for [3σ] evidence on `por_top`. The integrator must supply a digital
    minimum operating voltage at or below 2.22 V (`por-digital-min-vdd`).
    Under §5 rule 1, `por-iq` covers the whole supply current **with RESETn
@@ -37,8 +37,8 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
    0.50–0.65 V bracket for a 300 ns supply dip on the five-pad assembly
    at TT / 27 °C / 3.30 V and SS / 125 °C / 2.97 V. The three-pad
    circuit regenerated reset at 0.50 V and rode through 0.65 V in an
-   independent control at those two points. The grid-wide boundary
-   remains open. Only 0.20 V has a full three-pad record.
+   independent control at those two points. The three-pad grid covers a
+   0.20 V valley. Its grid-wide boundary remains open.
    [Three-pad depth control](../../sim/por-top-glitch/control/depth_results.md)
 4. **The variant keeps DR-010's rule** that one always-on device holds the
    shared `IBIAS` net. That device is `XMBD` inside `por_output_chain`.
@@ -67,15 +67,12 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
   owns the [`por-top-vth-mc`](../../sim/por-top-vth-mc/testbench/tb.json)
   campaign, at least 500 draws at each of §2's five binding points. Until
   then, the three [3σ] targets lack assembly-level mismatch evidence.
-- Qualification of the variant's reset pulse, ramp envelope and valid-low
-  floor awaits recorded grids with the DR-005 joint-decision clock and
-  both valid-low limits checked from zero supply through the release
-  NAND output switching. The
-  [local checks](../../design/por_top.md#qualified-hold-and-floor-checks)
-  cover cold startup, recovery after a 2.30 mV/µs dip, and four ramp rates.
-  At SF / 27 °C / 3.63 V the earlier 1 V/s grid step spans the release
-  edge and its conservative floor bound exceeds both limits. A repeat
-  with the tighter settings now used on both benches resolves the edge.
+- The [matched schematic grids](../../design/por_top.md#qualified-hold-and-floor-checks)
+  pass all 14 hold and floor checks at 81/81 points on both assemblies.
+  Hold is measured from the DR-005 joint decision at cold startup, at
+  four ramp rates and on recovery from a 1 V dip at 2.30 mV/µs. The
+  four ramps check both valid-low limits from zero supply through the
+  release NAND switching point with a 5 pF load on RESETn.
 - **Brownout qualification remains open on `por_top`.** The 81-point
   grid reaches 1 V for 50 µs. The
   [shallow-dip control](../../sim/por-top-brownout-slew/control/results.md)
@@ -89,8 +86,9 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
   bench applies three 1 µs `POR_RAW` pulses after actual release. RESETn
   stayed high at all 81 points. [Bias and pulse measurements](../../design/por_top.md#ibias-without-the-sensor)
   No ratified row sets a minimum rejected pulse width.
-- A supply dip acts directly on the output chain (DR-014). At FF / −40 °C /
-  2.97 V the 300 ns excursion to 0.2 V drives `PGDGB` high on `por_top`,
+- A supply dip acts directly on the output chain (DR-014). The recovery
+  mechanism was traced at one corner, FF / −40 °C / 2.97 V. There the
+  300 ns excursion to 0.2 V drives `PGDGB` high on `por_top`,
   turning on `XMDIS` and discharging the timer almost completely. The
   [paired recovery control](../../sim/por-top-glitch/control/results.md)
   shows `RESETn` returning to 2.8 V after 6.88 ms, beyond the 5.50 ms
