@@ -36,7 +36,7 @@ class TempCoreResistorBankTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        golden = (REPO_ROOT / "design" / "netlist" / "temp_core.spice").read_text()
+        golden = lr.golden_text("temp_core.spice")
         devices = lr.parse_passives(lr.subckt_body(golden, "temp_core"))
         widths = {
             lr.to_um(d["params"]["r_width"])

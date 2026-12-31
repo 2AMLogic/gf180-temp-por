@@ -28,16 +28,21 @@
 *                     step 6). Nothing here may draw current.
 *   1.4 ms            sample: pre-enable PTAT level and supply current
 *   1.5 ms            EN released -- models RESETn deasserting
-*   2.4 ms            sample 1: PTAT/CTAT after a cold start from 0 V
+*   2.3-2.45 ms       sample 1: PTAT/CTAT after a cold start from 0 V
 *   2.5 ms            EN pulled low, then VDD collapses to 0 by 2.6 ms
 *                     (brownout: POR re-asserts before the rail goes)
 *   3.0 -> 3.5 ms     VDD ramps back up
 *   4.0 ms            EN released again
-*   4.9 ms            sample 2: PTAT/CTAT after the restart
+*   4.8-4.95 ms       sample 2: PTAT/CTAT after the restart
 *
 * sample 2 == sample 1 is the load-bearing check: if the loop can latch into
 * its dead state, the restart is where it does it, and the two samples
 * diverge instead of agreeing to a few hundred ppm.
+*
+* DR-031 CONVERSION (chopper): the samples are 150 us time averages, not
+* single instants. PTAT now carries the chop ripple (XCF filters it to under
+* a millivolt), so a single instant would sample an arbitrary ripple phase
+* and put tens of ppm of phase noise into the restart comparison.
 
 vsup vdd 0 PWL(0 0 1m {vdd_val} 2.5m {vdd_val} 2.6m 0 3.0m 0 3.5m {vdd_val} 5m {vdd_val})
 ven  en  0 PWL(0 0 1.5m 0 1.501m {vdd_val} 2.5m {vdd_val} 2.501m 0 4.0m 0 4.001m {vdd_val} 5m {vdd_val})

@@ -270,7 +270,14 @@
         },
         "gds_sha256": "8c68592bd00c67a9098b326d2497ea8bce53f350646b393c702d7f8d7bcca945"
       },
-      "lvs_status": "match"
+      "lvs_status": "match",
+      "layout_source_revisions": [
+        {
+          "path": "layout/netlist/pre-dr031/temp_core.spice",
+          "commit": "ed6f00b887610c21eaaeb8aacffbd121cea361cb",
+          "sha256": "c017e15399812a21ff04ac037d785e3c6b1fa77b5b0c45080fcacf6b9a5e64d4"
+        }
+      ]
     },
     {
       "cell": "temp_por_top",
@@ -351,7 +358,14 @@
         },
         "gds_sha256": "7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a"
       },
-      "lvs_status": "match"
+      "lvs_status": "match",
+      "layout_source_revisions": [
+        {
+          "path": "layout/netlist/pre-dr031/temp_core.spice",
+          "commit": "ed6f00b887610c21eaaeb8aacffbd121cea361cb",
+          "sha256": "c017e15399812a21ff04ac037d785e3c6b1fa77b5b0c45080fcacf6b9a5e64d4"
+        }
+      ]
     }
   ]
 }

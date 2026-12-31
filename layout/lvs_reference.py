@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Derive ``klt lvs`` reference netlists from the golden ``design/netlist/*.spice``.
+"""Derive ``klt lvs`` reference netlists from the layout's golden schematic exports.
 
     python3 layout/lvs_reference.py            # regenerate layout/cells/*.reference.spice
     python3 layout/lvs_reference.py --check    # verify committed references are current
@@ -107,6 +107,53 @@ REPO_ROOT = LAYOUT_DIR.parent
 NETLIST_DIR = REPO_ROOT / "design" / "netlist"
 CELLS_DIR = LAYOUT_DIR / "cells"
 REPORTS_DIR = LAYOUT_DIR / "reports"
+
+# DR-031 changes the electrical design before the physical redraw (#458).
+# Pin the exact export that the existing temp_core GDS was generated from.
+# The assembly uses this same leaf source, with its own current port mapping.
+# Remove this entry when #458 updates the manifest and redraws the cell.
+LAYOUT_SOURCE_REVISIONS = {
+    "temp_core.spice": {
+        "path": "layout/netlist/pre-dr031/temp_core.spice",
+        "commit": "ed6f00b887610c21eaaeb8aacffbd121cea361cb",
+        "sha256": "c017e15399812a21ff04ac037d785e3c6b1fa77b5b0c45080fcacf6b9a5e64d4",
+    },
+}
+
+
+def golden_path(source: str) -> Path:
+    revision = LAYOUT_SOURCE_REVISIONS.get(source)
+    return REPO_ROOT / revision["path"] if revision else NETLIST_DIR / source
+
+
+def golden_text(source: str) -> str:
+    """Read the schematic export corresponding to the layout being checked."""
+    path = golden_path(source)
+    revision = LAYOUT_SOURCE_REVISIONS.get(source)
+    if revision:
+        data = path.read_bytes()
+        if sha256_bytes(data) != revision["sha256"]:
+            raise ReferenceError(f"{path}: pinned layout source digest differs")
+        return data.decode()
+    return path.read_text()
+
+
+def reference_sources(cell: str) -> list[str]:
+    """Schematic exports read when building this cell's LVS reference."""
+    spec = CELLS[cell]
+    sources = [spec["source"]] + [
+        CELLS[sub]["source"] for _inst, sub in spec.get("assembly", [])
+    ]
+    return list(dict.fromkeys(sources))
+
+
+def layout_source_revisions(cell: str) -> list[dict]:
+    """Pinned schematic exports used by the cell, including assembly leaves."""
+    return [
+        LAYOUT_SOURCE_REVISIONS[source]
+        for source in reference_sources(cell)
+        if source in LAYOUT_SOURCE_REVISIONS
+    ]
 
 #: The pinned toolchain: which ``klt`` build (and therefore which ``gf180mcu``
 #: deck revision) every report under ``layout/reports/`` is evidence for. See
@@ -1243,8 +1290,7 @@ def build_cards(cell: str, rename=None) -> list[Card]:
     own devices touch -- assembling it cannot launder an undeclared net.
     """
     spec = CELLS[cell]
-    source = NETLIST_DIR / spec["source"]
-    devices = parse_devices(subckt_body(source.read_text(), spec["subckt"]))
+    devices = parse_devices(subckt_body(golden_text(spec["source"]), spec["subckt"]))
 
     # The net each drawn well's tie reaches, for dummy fingers (below) --
     # a source-following well like temp_core's NW2 rides its devices' own
@@ -1403,7 +1449,7 @@ def build_passive_cards(cell: str, known_nets: set[str], out) -> list[Card]:
     """
     spec = CELLS[cell]
     passives = parse_passives(
-        subckt_body((NETLIST_DIR / spec["source"]).read_text(), spec["subckt"])
+        subckt_body(golden_text(spec["source"]), spec["subckt"])
     )
     cards: list[Card] = []
 
@@ -1663,8 +1709,7 @@ def build_cap_cards(
         return []
     if known_nets is None:
         known_nets = declared_nets(spec)
-    source = NETLIST_DIR / spec["source"]
-    caps = parse_capacitors(subckt_body(source.read_text(), spec["subckt"]))
+    caps = parse_capacitors(subckt_body(golden_text(spec["source"]), spec["subckt"]))
 
     cards: list[Card] = []
     for name in names:
@@ -1727,7 +1772,7 @@ def instance_renames(cell: str) -> list[tuple[str, str, Callable[[str], str]]]:
     twice would let the two answers drift.
     """
     spec = CELLS[cell]
-    text = (NETLIST_DIR / spec["source"]).read_text()
+    text = golden_text(spec["source"])
 
     ratified = subckt_ports(text, spec["subckt"])
     declared = list(spec["ports"])
@@ -1758,6 +1803,14 @@ def instance_renames(cell: str) -> list[tuple[str, str, Callable[[str], str]]]:
                 f"{cell}: instance {inst} is a {model}, manifest says {sub_cell}"
             )
         formal = subckt_ports(text, sub_cell)
+        source = CELLS[sub_cell]["source"]
+        if source in LAYOUT_SOURCE_REVISIONS:
+            layout_ports = subckt_ports(golden_text(source), sub_cell)
+            if formal != layout_ports:
+                raise ReferenceError(
+                    f"{cell}: {inst} pinout {formal} differs from the pinned "
+                    f"layout pinout {layout_ports}"
+                )
         if len(formal) != len(actual):
             raise ReferenceError(
                 f"{cell}: {inst} passes {len(actual)} nets to {sub_cell}'s "
@@ -1843,6 +1896,9 @@ def build(cell: str, corrupt: str | None = None) -> str:
     lines = [
         f"* {cell} -- klt lvs reference netlist"
         + (f" [NEGATIVE CONTROL: {corrupt}]" if corrupt else ""),
+        # Preserve the original export path in this header so a pinned
+        # reference retains the exact digest recorded in the LVS evidence.
+        # The layout's source revision is disclosed in the post-layout audit.
         f"* generated by layout/lvs_reference.py from design/netlist/{spec['source']}",
         "* Do not edit: edit the schematic, re-run design/netlist.py, re-run this.",
         f".SUBCKT {cell} {' '.join(ports)}",

@@ -227,7 +227,7 @@ class DrawnSegmentGridTest(unittest.TestCase):
     def test_temp_core_segment_lengths_on_grid(self):
         devices = lr.parse_passives(
             lr.subckt_body(
-                (REPO_ROOT / "design" / "netlist" / "temp_core.spice").read_text(),
+                lr.golden_text("temp_core.spice"),
                 "temp_core",
             )
         )

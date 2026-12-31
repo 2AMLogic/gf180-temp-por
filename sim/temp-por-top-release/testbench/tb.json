@@ -1,16 +1,27 @@
 {
   "name": "temp-por-top-release",
   "description": "Full four-cell assembly liveness check on design/netlist/temp_por_top.spice: cold start from 0 V with bias_core, temp_core, por_comparator and por_output_chain in the real top-level wiring, asking whether the shared IBIAS node survives the reset-asserted state and whether RESETn therefore releases and enables the sensor. This is the witness that the bias-vs-POR lockup DR-010 fixed is absent from the assembled block, not just from the two-cell integration testbench that found it.",
-  "claim": "spec/decision-records/DR-010-shared-ibias-disabled-consumer-contract.md -- the disabled-consumer high-impedance contract on the shared IBIAS net, measured on the full assembly. Also substantiates DR-005 startup ordering steps 4-6 end to end (bias core up, POR decides, sensor enabled only afterwards) and records the assembled block against spec/target-spec.md#por-iq in the state that row is defined in. Liveness and ordering only: the threshold itself is sim/por-comparator-designer-check/'s, the >=1 ms pulse width is sim/por-output-chain-pulse/'s, and the ramp-rate / brownout envelope is #14's. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0), so it makes no distribution claim -- mismatch is #15's Monte Carlo job.",
+  "claim": "spec/decision-records/DR-010-shared-ibias-disabled-consumer-contract.md -- the disabled-consumer high-impedance contract on the shared IBIAS net, measured on the full assembly. Also substantiates DR-005 startup ordering steps 4-6 end to end (bias core up, POR decides, sensor enabled only afterwards) and records the assembled block against spec/target-spec.md#por-iq in the state that row is defined in. The released 28-30 ms supply current also grades #iq-total and its same-run increase over the asserted window grades #temp-iq. The threshold itself is sim/por-comparator-designer-check/'s, the >=1 ms pulse width is sim/por-output-chain-pulse/'s, and the ramp-rate / brownout envelope is #14's. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0), so it makes no distribution claim -- mismatch is #15's Monte Carlo job.",
   "netlist": "tb_temp_por_top.spice",
   "nominal_supply_v": 3.3,
   "supply_tolerance": 0.1,
-  "temperatures_c": [-40, 27, 125],
-  "corners": ["full"],
-  "options": ["reltol=1e-5", "abstol=1e-15", "vntol=1e-9"],
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-5",
+    "abstol=1e-15",
+    "vntol=1e-9"
+  ],
   "analyses": [
-    "tran 10u 30m",
+    "tran 1u 30m",
     "meas tran iq_pre avg i(vsup) from=1.5m to=1.9m",
+    "meas tran iq_post avg i(vsup) from=28m to=30m",
     "meas tran vrst_pre find v(resetn) at=1.9m",
     "meas tran vib_pre find v(xdut.ibias) at=1.9m",
     "meas tran vref_pre find v(xdut.vref) at=1.9m",
@@ -18,8 +29,18 @@
     "meas tran trel when v(resetn)=1.0 rise=1",
     "meas tran vrst_post find v(resetn) at=28m",
     "meas tran vib_post find v(xdut.ibias) at=28m",
-    "meas tran vptat_post find v(ptat) at=28m",
-    "meas tran vctat_post find v(ctat) at=28m"
+    "meas tran vptat_post avg v(ptat) from=27m to=29m",
+    "meas tran vptat_post_max max v(ptat) from=27m to=29m",
+    "meas tran vptat_post_min min v(ptat) from=27m to=29m",
+    "meas tran vctat_post avg v(ctat) from=27m to=29m",
+    "meas tran vctat_post_max max v(ctat) from=27m to=29m",
+    "meas tran vctat_post_min min v(ctat) from=27m to=29m",
+    "meas tran tk_post avg v(tk) from=27m to=29m",
+    "meas tran vdd_post avg v(vdd) from=27m to=29m",
+    "meas tran p1_post_max max v(xdut.xtemp.p1) from=27m to=29m",
+    "meas tran p1_post_min min v(xdut.xtemp.p1) from=27m to=29m",
+    "meas tran p2_post_max max v(xdut.xtemp.p2) from=27m to=29m",
+    "meas tran p2_post_min min v(xdut.xtemp.p2) from=27m to=29m"
   ],
   "measure": {
     "vibias_asserted_v": "vib_pre",
@@ -31,7 +52,15 @@
     "vptat_asserted_mv": "vptat_pre*1e3",
     "vptat_released_v": "vptat_post",
     "vctat_released_v": "vctat_post",
-    "iq_por_ua": "-iq_pre*1e6"
+    "ctat_error_avg_c": "300.15 + (0.6533-vctat_post)/1.86e-3 - tk_post",
+    "ctat_error_min_c": "300.15 + (0.6533-vctat_post_max)/1.86e-3 - tk_post",
+    "ctat_error_max_c": "300.15 + (0.6533-vctat_post_min)/1.86e-3 - tk_post",
+    "iq_por_ua": "-iq_pre*1e6",
+    "temp_iq_ua": "(iq_pre-iq_post)*1e6",
+    "iq_total_ua": "-iq_post*1e6",
+    "vptat_ripple_mv": "(vptat_post_max-vptat_post_min)*1e3",
+    "p1_swing_pct": "(p1_post_max-p1_post_min)/vdd_post*100",
+    "p2_swing_pct": "(p2_post_max-p2_post_min)/vdd_post*100"
   },
   "checks": {
     "vibias_asserted_v": {
@@ -62,20 +91,50 @@
       "description": "DR-005 startup ordering step 6, second half, and the end-to-end proof the lockup is gone: releasing RESETn really does enable temp_core and the PTAT output comes alive. That arrow is the one the old lockup closed on itself. The spread floor is a harness-integrity check -- a PTAT output that does not move with temperature means .temp or a .lib section failed to apply."
     },
     "vctat_released_v": {
-      "min": 0.40,
+      "min": 0.4,
       "max": 0.85,
       "min_spread_pct": 30.0,
       "description": "same, on the CTAT pad (VEB of temp_core's 1x PNP)."
+    },
+    "ctat_error_min_c": {
+      "min": -3.0,
+      "description": "Deterministic check of spec/target-spec.md#temp-accuracy-untrimmed. The highest settled pad voltage on the released assembly gives the lowest asynchronous reading, using the published CTAT transfer (0.6533 V at 27 C and -1.86 mV/C)."
+    },
+    "ctat_error_max_c": {
+      "max": 3.0,
+      "description": "Deterministic check of spec/target-spec.md#temp-accuracy-untrimmed. The lowest settled pad voltage on the released assembly gives the highest asynchronous CTAT reading."
     },
     "vref_asserted_v": {
       "min": 1.14,
       "max": 1.26,
       "description": "bias_core's reference in the reset-asserted state. It was never the thing at fault -- the reference loop is self-biased and does not depend on the IBIAS leg's compliance -- and carrying it here keeps that separation visible on the assembled block too."
     },
+    "temp_iq_ua": {
+      "max": 20.0,
+      "exclusive_max": true,
+      "description": "spec/target-spec.md#temp-iq. Incremental sensor current with shared bias: released supply draw at 28-30 ms minus the same assembly's reset-asserted draw at 1.5-1.9 ms."
+    },
+    "iq_total_ua": {
+      "max": 21.0,
+      "exclusive_max": true,
+      "description": "spec/target-spec.md#iq-total. Total released supply draw at 28-30 ms."
+    },
     "iq_por_ua": {
       "max": 3.0,
       "exclusive_max": true,
       "description": "spec/target-spec.md#por-iq (<3.0 uA), the assembled block, in the state the row is defined in (section 5 rule 1: RESETn asserted, rail settled, sensor disabled). The bound is the row's current target: DR-018 (spec/decision-records/DR-018-por-iq-recost.md, #189) re-costed the ceiling from <1 uA to <3.0 uA against the apportionment overrun design/bias_core.md 'Iq apportionment' records at 2.37x from the per-cell numbers -- the overrun this deck was the first to measure on the real assembly instead of summed across records. DR-010 does not address it and did not pretend to: DR-010 fixed a liveness defect, and the magnitude got its own re-cost decision record, which edited the spec table. The pre-DR-018 1.0 uA this check used to carry was therefore a withdrawn limit, not the ratified one."
+    },
+    "vptat_ripple_mv": {
+      "max": 1.0,
+      "description": "DR-031 section 2 requirement: PTAT ripple <= 1 mV pk-pk after the on-chip filter, on the real four-cell assembly with RESETn released"
+    },
+    "p1_swing_pct": {
+      "min": 90.0,
+      "description": "DR-031 chopper liveness on the assembly: phase 1 swings at least 90% of VDD over the released 27-29 ms window. A stopped ring still regulates and passes the ripple ceiling, with no offset cancellation, so ripple cannot show this."
+    },
+    "p2_swing_pct": {
+      "min": 90.0,
+      "description": "same, phase 2 of temp_core's non-overlap clock."
     }
   }
 }

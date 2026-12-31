@@ -63,6 +63,8 @@ import hashlib
 import json
 import math
 import re
+import statistics
+import subprocess
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -85,6 +87,9 @@ TARGET_YIELD = 0.9973
 CAMPAIGNS = {
     "temp-accuracy-mc": {
         "record_id": "20260802-082345-989ce7a",
+        # Predates DR-031, like its control below: audited against the exact
+        # committed deck it ran, and barred from citation until #453.
+        "archived_deck_commit": "f757119f3a3a2b1d523781629c4b93e169fd2688",
         # Direct measurements. The wave-1 strap also faces the tighter trim limit.
         "rows": {
             "terr_untrim_c": "temp-accuracy-untrimmed",
@@ -105,6 +110,9 @@ CAMPAIGNS = {
 CONTROLS = {
     "temp-accuracy-mc": {
         "experiment": "temp-accuracy-mc-defect", "record_id": "20261227-201633-19f87ee",
+        # This control predates DR-031. Keep auditing the exact committed
+        # deck for its record until #453 supplies a current campaign.
+        "archived_deck_commit": "f757119f3a3a2b1d523781629c4b93e169fd2688",
         "defect": "NB leak to VSS (Rdef xdut.nb 0 {rdef})",
     },
     "por-threshold-mc": {
@@ -227,6 +235,52 @@ def _stored(repo_root: Path, slug: str, record_id: str) -> bool:
     return f"`{evidence_store.manifest_relpath(slug, record_id).as_posix()}`" in record.read_text()
 
 
+def _netlist_digest(tb, slug: str, record_id: str, repo_root: Path) -> str:
+    """The deck digest ``record_id`` must cite: the live deck, or an archived one.
+
+    A record marked with ``archived_deck_commit`` may be reproduced for audit,
+    but it must never supply a current yield citation.
+    """
+    experiment, cfg = next(
+        ((name, cfg)
+         for table in (CAMPAIGNS, CONTROLS)
+         for name, cfg in table.items()
+         if cfg.get("experiment", name) == slug and cfg["record_id"] == record_id),
+        (slug, {}),
+    )
+    if "archived_deck_commit" not in cfg:
+        return tb.netlist_sha256
+    signoff = json.loads((repo_root / "signoff/block-manifest.json").read_text())
+    for section in ("spec_rows", "evidence"):
+        for key in signoff[section]:
+            try:
+                item = int(key.partition(".")[0])
+            except ValueError:
+                continue
+            if item == 6 and key != "6":
+                raise ValueError(f"{experiment}: item 6 must use the canonical manifest key")
+    rows = set(CAMPAIGNS[experiment]["rows"].values())
+    gaps = {entry["id"] for entry in signoff["spec_rows"]["6"] if entry.get("gap")}
+    citations = signoff["evidence"].get("6", [])
+    archived_report = (repo_root / "signoff/evidence/yield" / f"{experiment}.yield.json").resolve()
+    if not rows <= gaps or any(
+        not isinstance(entry, dict) or
+        rows.intersection(entry.get("rows", [])) or
+        (repo_root / entry.get("file", "")).resolve() == archived_report
+        for entry in citations
+    ):
+        raise ValueError(f"{experiment}: archived record requires declared yield gaps")
+    relative = tb.netlist.relative_to(repo_root.resolve()).as_posix()
+    try:
+        archived = subprocess.check_output(
+            ["git", "show", f"{cfg['archived_deck_commit']}:{relative}"],
+            cwd=repo_root, stderr=subprocess.PIPE,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(f"{slug}: archived deck unavailable") from exc
+    return hashlib.sha256(archived).hexdigest()
+
+
 def _read_campaign(slug: str, record_id: str, repo_root: Path) -> CampaignRun:
     """Read ``sim/<slug>/records/<record_id>.md`` as the campaign it records.
 
@@ -241,7 +295,9 @@ def _read_campaign(slug: str, record_id: str, repo_root: Path) -> CampaignRun:
     record_bytes = (repo_root / record).read_bytes()
     text = record_bytes.decode("utf-8")
     tb = testbench.load(repo_root / "sim" / slug)
-    for field, digest in (("Testbench netlist", tb.netlist_sha256), ("Manifest", tb.manifest_sha256)):
+    netlist_digest = _netlist_digest(tb, slug, record_id, repo_root)
+
+    for field, digest in (("Testbench netlist", netlist_digest), ("Manifest", tb.manifest_sha256)):
         if _record_field(text, rf"^- {field} sha256: `([0-9a-f]{{64}})`$", field) != digest:
             raise ValueError(f"{tb.directory}: {field} sha256 differs from {record}")
 

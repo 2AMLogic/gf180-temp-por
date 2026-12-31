@@ -12,25 +12,24 @@ ladder, eleven of eleven checklist items `met` in
 [`spec/target-spec.md`](../spec/target-spec.md), with no ratified row relaxed
 to get there (#386).
 
-Status as of 2026-12-30, with #908 and the standalone #849 resistor redraw. The verdict of record is
+Status as of 2026-12-30, with the DR-031 schematic and the pre-DR-031 physical layout. The verdict of record is
 [`signoff/tier-report.json`](../signoff/tier-report.json), the claim is
 [`signoff/block-manifest.json`](../signoff/block-manifest.json), and the
 generated queue snapshot is [`WORK_PLAN.md`](../WORK_PLAN.md).
 
 ## Where it stands
 
-Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
-[`signoff/toolchain.json`](../signoff/toolchain.json)): **`tier: null`,
-`t1_met_count: 9` of 11.** PR #908 brought item 5 to `met`.
+The pinned grader reports `tier: null`. The schematic and layout revisions
+are identified separately in the [signoff evidence](../signoff/README.md).
 
 | # | Item | Verdict | Evidence or gap |
 |---|---|---|---|
 | 1 | Design sources | met | 5 schematics + 5 netlists under `design/`, hash-bound (`signoff/evidence/`) |
 | 2 | Layout | met | `layout/cells/temp_por_top.gds`, 5 sub-cells + top |
 | 3 | DRC clean | met | `layout/reports/temp_por_top/drc.json`; coverage gaps disclosed in [`signoff/README.md`](../signoff/README.md) |
-| 4 | LVS clean | met | `layout/reports/temp_por_top/lvs.json`, `status: match`; three `device.geometry_not_compared` warnings disclosed in `signoff/README.md` |
-| 5 | Corner verification | met | Six `klt sim` and two `model-run` envelopes cover all 14 measured or derived rows, including the 108-corner fixed-strap check (DR-037) |
-| 6 | Monte Carlo | unmet, `check_failed` | Temperature rows miss yield (#415). The N=1400 POR campaign meets the sample requirement (#416). |
+| 4 | LVS clean | unmet, `no_evidence` | The top-level LVS report compares the GDS to the pre-DR-031 schematic. The new schematic needs a matched layout and report under #458. |
+| 5 | Corner verification | unmet, `partial_coverage` | The two POR output-chain envelopes remain current. Twelve rows need evidence for the revised assembly. |
+| 6 | Monte Carlo | unmet, `partial_coverage` | The N=1400 POR campaign covers three statistical rows (#416). The two temperature rows need a campaign on the revised schematic (#453). |
 | 7 | Post-layout | unmet, `check_failed` | The committed top-level PEX run (`7e5ca12d…`, #869) has the same 72 errored `por-brownout` rows at 8 corners; cause measured in `sim/por-brownout/control/schematic-nonreassert.md` (#405, closed) |
 | 8 | Characterization report | met | `spec/target-spec.md`, 29 rows; two temperature rows recorded not met (DR-029) |
 | 9 | Testbenches shipped | met | 24 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |

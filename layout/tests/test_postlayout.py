@@ -413,6 +413,27 @@ class CommittedArtifactTest(unittest.TestCase):
         self.assertIn("extracted-parasitics.json", lr.GDS_HASH_FIELDS)
         self.assertEqual(lr.check_gds_hash(), [])
 
+    def test_generated_reference_matches_the_lvs_report_digest(self):
+        for cell in pl.CELLS:
+            report = json.loads((pl.REPORTS_DIR / cell / "lvs.json").read_text())
+            committed_reference = (lr.CELLS_DIR / f"{cell}.reference.spice").read_bytes()
+            with self.subTest(cell=cell):
+                self.assertEqual(lr.build(cell).encode(), committed_reference)
+                self.assertEqual(
+                    lr.sha256_bytes(committed_reference),
+                    report["environment"]["reference_sha256"],
+                )
+
+    def test_pinned_layout_source_revision_is_in_the_export_and_audit(self):
+        for cell in pl.CELLS:
+            text, audit = pl.build_netlist(cell)
+            revisions = lr.layout_source_revisions(cell)
+            with self.subTest(cell=cell):
+                self.assertEqual(audit.get("layout_source_revisions", []), revisions)
+                for revision in revisions:
+                    self.assertIn(revision["path"], text)
+                    self.assertIn(revision["commit"], text)
+
     def test_every_cell_records_an_lvs_match(self):
         for cell in pl.CELLS:
             _spice, record = committed(cell)

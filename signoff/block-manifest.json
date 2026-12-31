@@ -6,9 +6,6 @@
       "file": "layout/reports/temp_por_top/drc.json",
       "content_hash": "sha256:7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a"
     },
-    "4": {
-      "file": "layout/reports/temp_por_top/lvs.json"
-    },
     "11": [
       {
         "file": "layout/reports/temp_por_top/erc_supply.json",
@@ -22,7 +19,7 @@
     },
     "1": {
       "file": "signoff/evidence/t1-item-1-design-sources.json",
-      "content_hash": "sha256:ab0fdeb3edc95c6c884a23f7af8aae6e5c5504ef55f4bb7a692e58ce78aa9436"
+      "content_hash": "sha256:68c771e519525ed698fd550376933cf73a3d1a1cd38b83465412d216856d4e6b"
     },
     "2": {
       "file": "signoff/evidence/t1-item-2-layout.json",
@@ -30,7 +27,7 @@
     },
     "9": {
       "file": "signoff/evidence/t1-item-9-testbenches.json",
-      "content_hash": "sha256:92fb8a5c69bc3cfebbbcb3f424600a1de4f0fbbd24f7360c94268e79151a332b"
+      "content_hash": "sha256:cd81049c3b226fa5983d468a1b41cbb5b970a88045f5c3f0bdd670122f0a9c3f"
     },
     "10": {
       "file": "signoff/evidence/t1-item-10-repo-hygiene.json",
@@ -42,13 +39,6 @@
     },
     "6": [
       {
-        "file": "signoff/evidence/yield/temp-accuracy-mc.yield.json",
-        "rows": [
-          "temp-accuracy-untrimmed",
-          "temp-accuracy-trimmed"
-        ]
-      },
-      {
         "file": "signoff/evidence/yield/por-threshold-mc.yield.json",
         "rows": [
           "por-vth-rise",
@@ -59,49 +49,11 @@
     ],
     "5": [
       {
-        "file": "sim/por-vth/records/20261225-132634-9a4235b-envelope/report.json",
-        "content_hash": "sha256:5be46944dcf00951766a5554a3cf475ea207d344596bda21e67be99c9439966e",
-        "request_content_hash": "sha256:69aa8956823139a37beabb2332ab92f3b4470ebe5bce2ebee011ec9cdff24e4a",
-        "rows": [
-          "por-hysteresis",
-          "por-vth-fall",
-          "por-vth-rise"
-        ]
-      },
-      {
-        "file": "sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/report.json",
-        "content_hash": "sha256:bdeb98b40daa2d58404123f3db36b25e70c882bc55927edb0223ce44b1b7d22c",
-        "request_content_hash": "sha256:5351d581e9d9673c2acd62bbd9d6cc157ea68d85ffeafce40f47e091b89a0f83",
-        "rows": [
-          "por-ramp-rate"
-        ]
-      },
-      {
         "file": "sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/report.json",
         "content_hash": "sha256:8e77d5723c963332cb51336cd159c6151203a881a9896705bdcf0872489f8dce",
         "request_content_hash": "sha256:b91aca37f60885978c7c9d25e25ba767c5ec1e0792492fb62c47f9e77f9ccca5",
         "rows": [
           "por-reset-pulse"
-        ]
-      },
-      {
-        "file": "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json",
-        "content_hash": "sha256:aadcc69857396c3e82bf6833e1b5a9daaaee41c253057ba58c68aff54b858e91",
-        "request_content_hash": "sha256:5bafe7380d449aced51aa1f3eabdac969274cbd0bcd022b9f943ad3ff0e54552",
-        "rows": [
-          "iq-total",
-          "por-iq",
-          "temp-accuracy-untrimmed",
-          "temp-iq",
-          "temp-vt-transfer"
-        ]
-      },
-      {
-        "file": "sim/por-brownout-slew/records/20261226-202544-db74b2c-envelope/report.json",
-        "content_hash": "sha256:605073218ae288e01e21804a2c109015241700b01375e5ff40cf8c800b9d0d73",
-        "request_content_hash": "sha256:0961262de24a408226ba7b5aaf84c09daac4dc285ea07faf1453f7ff6e5a68ee",
-        "rows": [
-          "por-brownout"
         ]
       },
       {
@@ -111,39 +63,30 @@
         "rows": [
           "por-reset-valid-floor"
         ]
-      },
-      {
-        "file": "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
-        "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
-        "rows": [
-          "temp-accuracy-trimmed"
-        ]
-      },
-      {
-        "file": "signoff/evidence/model-run/temp-supply-sensitivity.model-run.json",
-        "content_hash": "sha256:f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
-        "rows": [
-          "temp-supply-sensitivity"
-        ]
       }
     ]
   },
   "spec_rows": {
     "5": [
       {
-        "id": "iq-total"
+        "id": "iq-total",
+        "gap": "The pre-DR-031 assembly envelope or its derived model uses the former temp_core. Re-run the current schematic and re-bind the passing evidence after #452."
       },
       {
-        "id": "por-brownout"
+        "id": "por-brownout",
+        "gap": "The pre-DR-031 assembly envelope or its derived model uses the former temp_core. Re-run the current schematic and re-bind the passing evidence after #452."
       },
       {
-        "id": "por-hysteresis"
+        "id": "por-hysteresis",
+        "gap": "The pre-DR-031 assembly envelope or its derived model uses the former temp_core. Re-run the current schematic and re-bind the passing evidence after #452."
       },
       {
-        "id": "por-iq"
+        "id": "por-iq",
+        "gap": "The pre-DR-031 assembly envelope or its derived model uses the former temp_core. Re-run the current schematic and re-bind the passing evidence after #452."
       },
       {
-        "id": "por-ramp-rate"
+        "id": "por-ramp-rate",
+        "gap": "The pre-DR-031 assembly envelope or its derived model uses the former temp_core. Re-run the current schematic and re-bind the passing evidence after #452."
       },
       {
         "id": "por-reset-pulse"
@@ -152,25 +95,32 @@
         "id": "por-reset-valid-floor"
       },
       {
-        "id": "por-vth-fall"
+        "id": "por-vth-fall",
+        "gap": "The pre-DR-031 assembly envelope or its derived model uses the former temp_core. Re-run the current schematic and re-bind the passing evidence after #452."
       },
       {
-        "id": "por-vth-rise"
+        "id": "por-vth-rise",
+        "gap": "The pre-DR-031 assembly envelope or its derived model uses the former temp_core. Re-run the current schematic and re-bind the passing evidence after #452."
       },
       {
-        "id": "temp-accuracy-trimmed"
+        "id": "temp-accuracy-trimmed",
+        "gap": "The pre-DR-031 assembly envelope or its derived model uses the former temp_core. Re-run the current schematic and re-bind the passing evidence after #452."
       },
       {
-        "id": "temp-accuracy-untrimmed"
+        "id": "temp-accuracy-untrimmed",
+        "gap": "The pre-DR-031 assembly envelope or its derived model uses the former temp_core. Re-run the current schematic and re-bind the passing evidence after #452."
       },
       {
-        "id": "temp-iq"
+        "id": "temp-iq",
+        "gap": "The pre-DR-031 assembly envelope or its derived model uses the former temp_core. Re-run the current schematic and re-bind the passing evidence after #452."
       },
       {
-        "id": "temp-supply-sensitivity"
+        "id": "temp-supply-sensitivity",
+        "gap": "The pre-DR-031 assembly envelope or its derived model uses the former temp_core. Re-run the current schematic and re-bind the passing evidence after #452."
       },
       {
-        "id": "temp-vt-transfer"
+        "id": "temp-vt-transfer",
+        "gap": "The pre-DR-031 assembly envelope or its derived model uses the former temp_core. Re-run the current schematic and re-bind the passing evidence after #452."
       }
     ],
     "6": [
@@ -184,10 +134,12 @@
         "id": "por-vth-rise"
       },
       {
-        "id": "temp-accuracy-trimmed"
+        "id": "temp-accuracy-trimmed",
+        "gap": "The pre-DR-031 temperature mismatch campaign and negative control measure the former circuit. Re-run on the chopped schematic in #453."
       },
       {
-        "id": "temp-accuracy-untrimmed"
+        "id": "temp-accuracy-untrimmed",
+        "gap": "The pre-DR-031 temperature mismatch campaign and negative control measure the former circuit. Re-run on the chopped schematic in #453."
       }
     ],
     "7": [

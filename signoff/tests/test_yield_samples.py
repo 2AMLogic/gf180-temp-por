@@ -286,6 +286,35 @@ class NegativeControlTest(unittest.TestCase):
             self.assertRegex(prov["fleet_jobs"][0], r"^klt-sim-[0-9a-f]+$")
             self.assertEqual(hashlib.sha256((REPO_ROOT / prov["manifest"]).read_bytes()).hexdigest(), prov["manifest_sha256"])
 
+    def test_archived_temperature_control_uses_the_recorded_deck(self):
+        experiment = "temp-accuracy-mc"
+        cfg = ys.CONTROLS[experiment]
+        self.assertIn("archived_deck_commit", cfg)
+        # Current schematic includes the chopper. The archived control must
+        # still be audited against the recorded pre-DR-031 deck digest.
+        doc = ys.load_control_set(experiment)
+        self.assertEqual(doc["provenance"]["record_id"], cfg["record_id"])
+        with mock.patch.object(ys.subprocess, "check_output", return_value=b"wrong deck"):
+            with self.assertRaisesRegex(ValueError, "Testbench netlist sha256 differs"):
+                ys.load_control_set(experiment)
+
+    def test_archived_temperature_control_cannot_be_current_evidence(self):
+        experiment = "temp-accuracy-mc"
+        manifest = REPO_ROOT / "signoff/block-manifest.json"
+        data = json.loads(manifest.read_text())
+        data["evidence"]["6"].append({
+            "file": "signoff/evidence/yield/temp-accuracy-mc.yield.json",
+            "rows": ["temp-accuracy-untrimmed", "temp-accuracy-trimmed"],
+        })
+        read_text = Path.read_text
+
+        def read_with_citation(path, *args, **kwargs):
+            return json.dumps(data) if path == manifest else read_text(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "read_text", read_with_citation):
+            with self.assertRaisesRegex(ValueError, "archived record requires declared yield gaps"):
+                ys.load_control_set(experiment)
+
     def test_a_drifted_control_document_is_refused(self):
         doc = ys.load_control_set("por-threshold-mc")
         with tempfile.TemporaryDirectory() as tmp:
@@ -385,7 +414,9 @@ class ControlExtractionTest(unittest.TestCase):
         nominal_record = Path("sim") / self.experiment / "records" / f"{ys.CAMPAIGNS[self.experiment]['record_id']}.md"
         (self.root / nominal_record).parent.mkdir()
         shutil.copyfile(REPO_ROOT / nominal_record, self.root / nominal_record)
-        self.enter_patch(mock.patch.dict(ys.CONTROLS[self.experiment], {"record_id": self.RECORD}))
+        control = dict(ys.CONTROLS[self.experiment], record_id=self.RECORD)
+        control.pop("archived_deck_commit", None)  # the fixture records its own deck
+        self.enter_patch(mock.patch.dict(ys.CONTROLS[self.experiment], control, clear=True))
 
         tb = ys.testbench.load(self.root / "sim" / self.control)
         self.corners = tb.experiment_dir / "corners" / self.RECORD

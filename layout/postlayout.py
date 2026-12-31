@@ -356,7 +356,7 @@ def parse_extracted(
 def golden(cell: str) -> tuple[str, list[str]]:
     """``(text, body)`` of the golden netlist subcircuit one cell is drawn from."""
     spec = ref.CELLS[cell]
-    text = (ref.NETLIST_DIR / spec["source"]).read_text()
+    text = ref.golden_text(spec["source"])
     return text, ref.subckt_body(text, spec["subckt"])
 
 
@@ -990,6 +990,10 @@ def build_netlist(cell: str) -> tuple[str, dict]:
         "lvs_status": record["lvs"]["status"],
     }
 
+    revisions = ref.layout_source_revisions(cell)
+    if revisions:
+        audit["layout_source_revisions"] = revisions
+
     stats = record["coverage"]
     lines = [
         f"* {cell} -- post-layout netlist",
@@ -1008,6 +1012,10 @@ def build_netlist(cell: str) -> tuple[str, dict]:
         ),
         f"*   klt {record['provenance']['klt_version']}, deck {DECK},",
         f"*   GDS sha256 {record['provenance']['gds_sha256'][:16]}...",
+        *[
+            f"* Layout schematic source: {revision['path']} (commit {revision['commit']})"
+            for revision in revisions
+        ],
         "* Net names are the schematic's, restored through klt lvs's own net",
         f"*   correspondence -- {record['lvs']['status']}, "
         f"{record['lvs']['nets_matched']}/{record['lvs']['nets_layout']} nets,"
@@ -1206,6 +1214,18 @@ def audit_markdown(audits: list[dict]) -> str:
         "docstring for how, and `layout/README.md` → \"Post-layout netlists\"",
         "for where this sits in the flow.",
         "",
+    ]
+    for audit in audits:
+        for revision in audit.get("layout_source_revisions", []):
+            lines.append(
+                f"* **{audit['cell']}** uses the layout schematic source "
+                f"`{revision['path']}` from commit `{revision['commit']}` "
+                f"(SHA-256 `{revision['sha256']}`)."
+            )
+    if any(audit.get("layout_source_revisions") for audit in audits):
+        lines += ["", "These exports describe the physical schematic revision "
+                  "recorded above.", ""]
+    lines += [
         "## Devices and parasitic coverage",
         "",
         "| cell | drawn devices | ideal (not drawn) | parasitic R/C cards | "

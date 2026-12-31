@@ -593,6 +593,7 @@ def main(argv: list[str] | None = None) -> int:
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args(argv)
     if not args.report_only:
+        # Both fresh backends validate the netlists they just ran.
         return run_campaign(args, {})
     if not any(log_dir().glob("na-*.log")):
         print("no na-* logs to report from -- run without --report-only first", file=sys.stderr)
@@ -1285,7 +1286,7 @@ def previous_run_facts(commit: str, reports: int, *, anchors=None) -> dict:
         "|---|---|---|",
         "| `sch` netlist | "
         + (
-            f"`{sch_sha}…`, the same file as now"
+            f"`{sch_sha}…`, the same file in both runs"
             if sch_same
             else (f"`{sch_sha}…`" if sch_sha else "not named by that run's results file")
         )
@@ -1681,6 +1682,11 @@ def write_results(
         "`layout/postlayout/AUDIT.md`'s `temp_por_top` caveats — "
         + netlist_inventory_note(extracted.read_text())
         + f", {len(parasitics)} nets carrying parasitics."
+    )
+    lines.append(
+        "- The anchor paths and digests identify the netlists used by these decks. "
+        "Replay retrieves superseded anchors from Git and verifies them against "
+        "the retained execution evidence."
     )
     lines.append(
         f"- `PASS`/`FAIL` is `{band.RESETN_RATIO_KEY} ≤ {rst_bound:g}`, the grid's "

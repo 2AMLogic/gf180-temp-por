@@ -59,7 +59,7 @@ def _load_control():
 rna = _load_control()
 
 from harness import cliutil, klt_batch, runner  # noqa: E402
-from harness.pdk import PdkNotFound  # noqa: E402
+from harness.pdk import Pdk, PdkNotFound  # noqa: E402
 
 
 # --------------------------------------------------------------------------
@@ -507,7 +507,8 @@ class PreviousRunFactsTests(unittest.TestCase):
              "sim/por-brownout-slew/control/net_attribution_results.md"],
             cwd=REPO_ROOT, capture_output=True, text=True, check=False,
         ).stdout.split()[-1]
-        facts = rna.previous_run_facts(commit, 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            facts = rna.previous_run_facts(commit, 0, anchors=rna.replay_anchors(Path(tmp)))
         self.assertTrue(facts["sch_same"])
         self.assertEqual(facts["model_was"], "dangling leg")
         self.assertEqual(facts["model_now"], "star")
@@ -631,6 +632,54 @@ class ReportReplayTests(unittest.TestCase):
                 self.assert_refused("missing from Git history")
         self.assertEqual(self.report.read_bytes(), before)
         self.assertEqual(rna.EXTRACTED.read_bytes(), successor)
+
+    def test_replay_can_regenerate_a_missing_publication_from_retained_fleet_reports(self):
+        before = self.report.read_bytes()
+        revision = rna.comparison_revision()
+        self.report.unlink()
+        self.assertEqual(rna.main(["--report-only", "--previous", revision]), 0)
+        self.assertEqual(self.report.read_bytes(), before)
+
+    def test_fresh_batch_validates_live_anchors_even_with_an_archived_publication(self):
+        before = self.report.read_bytes()
+        rna.SCHEMATIC.write_bytes(rna.SCHEMATIC.read_bytes() + b"\n* fresh schematic\n")
+        points = rna.deck_points(rna.build_variants(rna.parasitics_by_net(rna.EXTRACTED)))
+        pdk_path = rna.REPO_ROOT / "gf180mcuD"
+        pdk_path.mkdir()
+        pdk = Pdk(pdk_path, pdk_path.name, "test")
+        (pdk_path / "SOURCES").write_text("open_pdks test-models\n")
+
+        def simulate_batch(jobs, control_dir, _workers, *, backend, batch):
+            self.assertEqual(backend, klt_batch.BACKEND_BATCH)
+            self.assertIsNotNone(batch)
+            self.assertEqual(self.report.read_bytes(), before)
+            deck_dir = control_dir / "decks"
+            self.assertEqual(len(jobs), len(points))
+            for name, deck in jobs:
+                variant, _, _ = points[name]
+                (deck_dir / f"{name}.spice").write_text(deck)
+                report = self.logs / f"klt-{name}.report.json"
+                data = json.loads(report.read_bytes())
+                env = data["environment"]
+                rel = variant.netlist.relative_to(rna.REPO_ROOT).as_posix()
+                entry = next(item for item in env["netlist_closure"] if item["path"] == rel)
+                old_digest = entry["sha256"]
+                entry["sha256"] = runner.sha256_file(variant.netlist)
+                worker = env["remote"]["runner_netlist_closure"]
+                next(item for item in worker if item["sha256"] == old_digest)["sha256"] = entry["sha256"]
+                data["provenance"]["pdk"]["version"] = pdk.version
+                self.save_rebound_report(report, data)
+
+        revision = rna.comparison_revision()
+        toolchain = (klt_batch.BACKEND_BATCH, pdk, None)
+        with mock.patch.object(cliutil, "locate_backend_toolchain", return_value=toolchain), \
+                mock.patch.object(rna.band, "ASSEMBLY_NETLIST", rna.SCHEMATIC), \
+                mock.patch.object(rna.band, "CONTROL_DIR", self.control), \
+                mock.patch.object(runner, "run_decks", side_effect=simulate_batch):
+            self.assertEqual(rna.main(["--backend", "batch", "--previous", revision]), 0)
+        publication = self.report.read_text()
+        self.assertIn(f"sha256 `{runner.sha256_file(rna.SCHEMATIC)[:12]}…`", publication)
+        self.assertIn(f"sha256 `{runner.sha256_file(rna.EXTRACTED)[:12]}…`", publication)
 
     def test_changed_dut_or_stimulus_preserves_report(self):
         for path in (rna.EXTRACTED, rna.SCHEMATIC, rna.NETLIST_DIR / "na-pg.spice",

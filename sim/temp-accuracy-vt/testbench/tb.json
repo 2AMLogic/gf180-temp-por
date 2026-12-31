@@ -15,12 +15,12 @@
     "meas tran trel when v(resetn)=1.0 rise=1",
     "meas tran vrst_post find v(resetn) at=30m",
     "meas tran vdd_post find v(vdd) at=30m",
-    "meas tran vptat_post find v(ptat) at=30m",
-    "meas tran vctat_post find v(ctat) at=30m",
+    "meas tran vptat_post avg v(ptat) from=28m to=30m",
+    "meas tran vctat_post avg v(ctat) from=28m to=30m",
     "meas tran vtk_post find v(tk) at=30m",
     "meas tran vrstr_post find v(resetnr) at=30m",
-    "meas tran vptatr_post find v(ptatr) at=30m",
-    "meas tran vctatr_post find v(ctatr) at=30m"
+    "meas tran vptatr_post avg v(ptatr) from=28m to=30m",
+    "meas tran vctatr_post avg v(ctatr) from=28m to=30m"
   ],
   "measure": {
     "vptat_v": "vptat_post",

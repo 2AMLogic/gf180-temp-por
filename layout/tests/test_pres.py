@@ -33,7 +33,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 LAYOUT_DIR = Path(__file__).resolve().parents[1]
-REPO_ROOT = LAYOUT_DIR.parent
 sys.path.insert(0, str(LAYOUT_DIR))
 
 import build_cells as bc  # noqa: E402  (klayout is imported lazily, per-cell)
@@ -121,7 +120,7 @@ def contact_square(centre: tuple[float, float]) -> Box:
 
 def golden_width() -> float:
     """The bank's drawn body width, read the way the bank reads it."""
-    golden = (REPO_ROOT / "design" / "netlist" / "temp_core.spice").read_text()
+    golden = lr.golden_text("temp_core.spice")
     devices = lr.parse_passives(lr.subckt_body(golden, "temp_core"))
     widths = {
         lr.to_um(d["params"]["r_width"]) for d in devices.values()
@@ -133,7 +132,7 @@ def golden_width() -> float:
 
 def golden_lengths() -> list[float]:
     """Every segment length the bank draws, off the golden netlist."""
-    golden = (REPO_ROOT / "design" / "netlist" / "temp_core.spice").read_text()
+    golden = lr.golden_text("temp_core.spice")
     devices = lr.parse_passives(lr.subckt_body(golden, "temp_core"))
     lengths = []
     for name in lr.CELLS["temp_core"]["resistors"]:

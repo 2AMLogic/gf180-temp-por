@@ -7,6 +7,18 @@ gain margin at the frequency the loop phase crosses zero. See
 for the topology this loop implements, and → "Loop stability" for the full
 account of what each record here establishes.
 
+The DR-031 schematic bench fixes P1 at VDD and P2 at VSS during the AC
+sweep. A `.nodeset` starts the DC solve with `PG` 1.2 V below the rail, in the
+region where the PMOS mirror supplies current. The solver releases that
+guess before convergence. The bench checks the unloaded PTAT operating
+range (0.9–2.1 V, as in the designer bench) and requires at least unity
+loop gain at the low-frequency end of the AC sweep. At FS/27 °C/3.30 V the
+saturated solution puts PTAT near the rail and has negative gain in dB.
+
+The measured margins apply to phase 1. Stability with the chopper running
+requires a separate measurement. The extracted bench still targets the
+unchopped physical revision.
+
 ## Break construction
 
 The amplifier's own output node `PG` drives a cascoded PMOS mirror. Two of
@@ -23,26 +35,25 @@ back. Both fragments below break the loop the same way:
 - A new port `PG_FB` carries only the two connections that close the loop —
   `XMP1`/`XMP2`'s gates. The testbench injects an AC test signal onto it and
   bridges it to `PG` with a `DC 0 / AC 1` voltage source, so the closed-loop
-  DC operating point is unchanged (`dc_bias_delta_mv` in every record's
-  `checks` is the self-test for that: it must read 0 at every corner) while
-  the small-signal ratio `T(jw) = V(PG)/V(PG_FB)` is the closed-loop-equivalent
+  DC equations still enforce equal voltages on the two gates and `PG`.
+  Both the regulating and saturated DC solutions satisfy that equality.
+  The small-signal ratio `T(jw) = V(PG)/V(PG_FB)` is the closed-loop-equivalent
   open-loop gain around the whole loop, independent of the injection source's
   polarity or amplitude.
 
 ## Which fragment is which
 
-| Directory | Netlist provenance | Source | Why hand-maintained |
+| Directory | Netlist provenance | Source | How the break is wired |
 | --- | --- | --- | --- |
-| [`testbench/`](testbench/) | schematic | `design/netlist/temp_core.spice` | The break edits three lines *inside* the subcircuit body (rename + new port + two gate rewires). `sim/build_tb.py` only ever appends a cell **verbatim** after the stimulus, so it cannot produce this fragment — see the fragment's own header for the exact edits and provenance. |
+| [`testbench/`](testbench/) | schematic | `design/netlist/temp_core.spice` | `sim/build_tb.py` derives the fork from the current export. It renames the subcircuit, adds the `PG_FB` port and moves the two feedback mirror gates (`XMP1` and `XMP2`) to that port. |
 | [`testbench-postlayout/`](testbench-postlayout/) | extracted | `layout/postlayout/temp_core.spice` | Same reason, applied to the extracted netlist (issue #298): in the layout, the schematic's `XMP1`/`XMP2`/`XMP3` are each split into two parallel unit devices (`X36`+`X47`, `X38`+`X45`, `X40`+`X43`); the first two pairs move to `PG_FB`, the third stays on `PG`. `PG`'s own extracted interconnect (`RPG`/`CPG`) stays on the `PG` side — that is where the amplifier's output metal physically is. |
 
-Neither fragment is registered in `sim/build_tb.py`'s `FRAGMENTS` /
-`POSTLAYOUT_FRAGMENTS` dicts, and `python3 sim/build_tb.py --check` does not
-(and cannot) verify either one — both are deliberately outside that
-mechanism. If the source netlist changes (a schematic edit re-exported, or a
-new layout re-extracted), re-diff the affected fragment against its source
-and re-apply the same edits by hand; each fragment's header documents
-exactly what to do.
+`python3 sim/build_tb.py --check` compares the schematic fork and its source
+digest to a fresh derivation. If a new export moves the loop break, update
+the gate and port anchors in the generator and regenerate the fragment.
+The extracted fork's header records its manual edits and source digest.
+Re-apply those edits after re-extraction and verify the digest with
+`sim/tests/test_postlayout_forks.py`.
 
 ## Cold start
 

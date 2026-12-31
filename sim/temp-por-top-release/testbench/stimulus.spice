@@ -73,6 +73,8 @@ vsup vdd 0 PWL(0 0 1m {vdd_val} 30m {vdd_val})
 * #por-drive is quoted into.
 Cpp ptat 0 1p
 Cpc ctat 0 1p
+* The harness exposes die temperature in kelvin for the CTAT transfer check.
+Btk tk 0 v='temper + 273.15'
 Rlp ptat 0 1T
 Rlc ctat 0 1T
 Crn resetn 0 5p

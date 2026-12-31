@@ -16,6 +16,7 @@ import io
 import json
 import math
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -32,6 +33,43 @@ GDS = "layout/cells/temp_por_top.gds"
 SPEC = "layout/cells/temp_por_top.erc-supply-spec.json"
 REPORT = "layout/reports/temp_por_top/erc_supply.json"
 MANIFEST = "signoff/block-manifest.json"
+
+
+class LvsSchematicFreshnessTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.manifest = self.root / "block-manifest.json"
+        self.report = self.root / "lvs.json"
+        self.manifest.write_text(json.dumps({"evidence": {"4": {"file": "lvs.json"}}}))
+        shutil.copyfile(REPO_ROOT / "layout/reports/temp_por_top/lvs.json", self.report)
+        # Model an item 1 inventory from the very same design that LVS
+        # compared. Only the leaf changes in the negative control.
+        self.netlists = self.root / "design/netlist"
+        self.netlists.mkdir(parents=True)
+        for name in check.lvs_reference.reference_sources("temp_por_top"):
+            shutil.copyfile(check.lvs_reference.golden_path(name), self.netlists / name)
+
+    def test_matching_reference_and_sources(self):
+        self.assertTrue(check.check_item4_evidence(self.manifest, self.root))
+
+    def test_historical_leaf_disqualifies_current_citation(self):
+        with (self.netlists / "temp_core.spice").open("a") as leaf:
+            leaf.write("* changed schematic export\n")
+        for key in ("4", "4.analog"):
+            with self.subTest(key=key), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.manifest.write_text(json.dumps({"evidence": {key: "lvs.json"}}))
+                self.assertFalse(check.check_item4_evidence(self.manifest, self.root))
+                self.assertIn("temp_core.spice", err.getvalue())
+
+    def test_old_report_disqualified_after_reference_changes(self):
+        report = json.loads(self.report.read_text())
+        report["environment"]["reference_sha256"] = "0" * 64
+        self.report.write_text(json.dumps(report))
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertFalse(check.check_item4_evidence(self.manifest, self.root))
+        self.assertIn("current temp_por_top LVS reference", err.getvalue())
 
 
 class ErcFreshnessTest(unittest.TestCase):
@@ -335,6 +373,15 @@ class AnchoredEvidenceTest(unittest.TestCase):
         with tb.open("a") as f:
             f.write("* edit\n")
         self.assert_fails("changed since it was inventoried")
+
+    def test_changed_startup_checks_need_item_9_regeneration(self):
+        rel = "sim/temp-core-startup/testbench/tb.json"
+        self.edit_json(rel, lambda bench: bench["checks"].pop("p1_swing_run1_pct"))
+        self.assert_fails("T1 item 9", rel, "changed since it was inventoried")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(check.regen_anchored_evidence(self.tmp))
+        ok, err = self.run_check()
+        self.assertTrue(ok, err)
 
     def test_testbench_delete_fails(self):
         next((self.tmp / "sim/por-vth/testbench").glob("*.spice")).unlink()
@@ -695,14 +742,14 @@ class Item5CoverageTest(unittest.TestCase):
         rows = {row["id"]: row for row in manifest["spec_rows"]["5"]}
         self.assertEqual(check.inventories.ROW_BASIS["temp-trim-strategy"]["kind"], "decision")
         self.assertNotIn("temp-trim-strategy", rows)
-        self.assertNotIn("gap", rows["temp-accuracy-trimmed"])
+        # DR-031 changed temp_core: the strap row stays a declared gap, and the
+        # pre-DR-031 model run must not be cited for it.
+        self.assertIn("DR-031", rows["temp-accuracy-trimmed"]["gap"])
         strap_citations = [
             entry["file"] for entry in manifest["evidence"]["5"]
             if "temp-accuracy-trimmed" in entry["rows"]
         ]
-        self.assertEqual(strap_citations, [
-            "signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json",
-        ])
+        self.assertEqual(strap_citations, [])
 
     def test_missing_declarations_cannot_be_replaced_by_duplicates_or_other_rows(self):
         manifest = json.loads(check.MANIFEST.read_bytes())
@@ -740,7 +787,7 @@ class Item5CoverageTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("klt"), "requires the signoff grader")
     def test_removing_a_sole_citation_fails_drift(self):
-        for row in ("por-ramp-rate", "temp-supply-sensitivity", "temp-accuracy-trimmed"):
+        for row in ("por-reset-pulse", "por-reset-valid-floor"):
             with self.subTest(row=row):
                 manifest = json.loads(check.MANIFEST.read_bytes())
                 entries = manifest["evidence"]["5"]
@@ -762,7 +809,25 @@ class Item5CoverageTest(unittest.TestCase):
 
 
 class SimInputFreshnessTest(unittest.TestCase):
-    """Exercise the same cited closure and byte mutations as the signoff gate."""
+    """Exercise the same cited closure and byte mutations as the signoff gate.
+
+    These regression cases use the reviewed pre-DR-031 envelopes and their
+    matching inputs. Active signoff citations can change as designs evolve.
+    Full history is already required by CI for append-only evidence.
+    """
+
+    FIXTURE_REVISION = "2870a5bdefaf8361776448fbd4684b8c20ecafe0"
+
+    @classmethod
+    def fixture_bytes(cls, path):
+        return subprocess.check_output(
+            ["git", "show", f"{cls.FIXTURE_REVISION}:{path}"], cwd=REPO_ROOT,
+        )
+
+    @classmethod
+    def fixture_manifest(cls):
+        return json.loads(cls.fixture_bytes(MANIFEST))
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -770,28 +835,28 @@ class SimInputFreshnessTest(unittest.TestCase):
         (self.root / MANIFEST).parent.mkdir()
         spec = Path(check.inventories.SPEC)
         (self.root / spec).parent.mkdir()
-        shutil.copy(REPO_ROOT / spec, self.root / spec)
+        (self.root / spec).write_bytes(self.fixture_bytes(spec))
         self.cite("por-ramp-rate")
 
     def cite(self, row):
-        manifest = json.loads(check.MANIFEST.read_bytes())
+        manifest = self.fixture_manifest()
         entry = next(e for e in manifest["evidence"]["5"] if row in e["rows"])
         (self.root / MANIFEST).write_text(json.dumps({"evidence": {"5": [entry]}}))
         self.report_path = self.root / entry["file"]
         self.report_path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(REPO_ROOT / entry["file"], self.report_path)
+        self.report_path.write_bytes(self.fixture_bytes(entry["file"]))
         self.report = json.loads(self.report_path.read_bytes())
         self.request_path = self.report_path.with_name("request.json")
-        shutil.copy((REPO_ROOT / entry["file"]).with_name("request.json"), self.request_path)
+        self.request_path.write_bytes(self.fixture_bytes(Path(entry["file"]).with_name("request.json")))
         self.closure = self.report["environment"]["netlist_closure"]
         for member in self.closure:
-            src = REPO_ROOT / member["path"]
-            path = self.root / member["path"]
+            relative = Path(member["path"])
+            path = self.root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(src, path)
-            if (src.parent / "tb.json").exists():
+            path.write_bytes(self.fixture_bytes(relative))
+            if relative.parent.name == "testbench":
                 self.tb_path = path.parent / "tb.json"
-                shutil.copy(src.parent / "tb.json", self.tb_path)
+                self.tb_path.write_bytes(self.fixture_bytes(relative.with_name("tb.json")))
 
     def run_check(self):
         manifest = json.loads((self.root / MANIFEST).read_bytes())
@@ -799,6 +864,14 @@ class SimInputFreshnessTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             ok = check.check_sim_input_freshness(self.root, manifest["evidence"]["5"])
         return ok, err.getvalue()
+
+    def test_pre_dr031_assembly_report_is_stale_on_the_revised_schematic(self):
+        entry = next(e for e in self.fixture_manifest()["evidence"]["5"]
+                     if "temp-iq" in e["rows"])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertFalse(check.check_sim_input_freshness(REPO_ROOT, [entry]))
+        self.assertIn("changed since the simulation", err.getvalue())
 
     def test_each_recorded_input_is_bound(self):
         self.assertEqual(self.run_check(), (True, ""))
@@ -1214,7 +1287,7 @@ class SimInputFreshnessTest(unittest.TestCase):
 
     def test_models_require_the_live_source_bench_without_a_direct_citation(self):
         self.cite("temp-iq")
-        manifest = json.loads(check.MANIFEST.read_bytes())
+        manifest = self.fixture_manifest()
         entries = [entry for entry in manifest["evidence"]["5"]
                    if entry["file"].startswith("signoff/evidence/model-run/")]
         self.assertCountEqual(
@@ -1224,7 +1297,7 @@ class SimInputFreshnessTest(unittest.TestCase):
         for entry in entries:
             path = self.root / entry["file"]
             path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(REPO_ROOT / entry["file"], path)
+            path.write_bytes(self.fixture_bytes(entry["file"]))
         manifest_path = self.root / MANIFEST
         direct = json.loads(manifest_path.read_bytes())["evidence"]["5"]
         for citations in (entries, [*entries, *direct]):

@@ -30,6 +30,8 @@ committed evidence and verdict against the current tree (see signoff/README.md, 
    against the 0.6.0 one it replaced). Every other committed report -- the
    other cells', and `extract.json`, `stats.json`,
    `extracted-parasitics.json` for any cell -- is gated only here.
+   An item 4 citation also requires the reference generator's source exports
+   to match item 1 and the report to pin the resulting reference digest.
 3. **The grader itself runs clean.** Exit 0 (`tier: "T1"`) or 3 (`tier:
    null`, at least one item unmet) are both fine -- an all-`unmet` report is
    a correct result. Exit 1/2 mean the manifest or the tiers doc is
@@ -111,8 +113,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "signoff"))
 sys.path.insert(0, str(REPO_ROOT / "sim"))
+sys.path.insert(0, str(REPO_ROOT / "layout"))
 
 import inventories  # noqa: E402
+import lvs_reference  # noqa: E402
 from harness import corners, klt_batch, report as sim_report, runner, testbench  # noqa: E402
 from harness.pdk import Pdk  # noqa: E402
 
@@ -297,6 +301,42 @@ def check_committed_report_hashes() -> bool:
             "layout/lvs_reference.py --check-gds-hash: a committed report no "
             "longer describes its committed .gds"
         )
+        return False
+    return True
+
+
+def check_item4_evidence(manifest_path: Path, root: Path = REPO_ROOT) -> bool:
+    """Bind an item 4 citation to a reference built from the item 1 exports."""
+    cell = "temp_por_top"
+    try:
+        evidence = json.loads(manifest_path.read_text())["evidence"]
+        citations = []
+        for key in ("4", "4.analog", "4.digital"):
+            if key in evidence:
+                entry = evidence[key]
+                citations.extend(entry if isinstance(entry, list) else [entry])
+        if not citations:
+            return True
+        # The reference builder can use a pinned leaf for the existing GDS.
+        # Item 1 inventories the live exports, including each assembly leaf.
+        for source in lvs_reference.reference_sources(cell):
+            golden = lvs_reference.golden_path(source)
+            current = root / "design" / "netlist" / source
+            if golden.read_bytes() != current.read_bytes():
+                fail(f"T1 item 4: LVS uses {golden.name} from {golden.parent}, "
+                     f"which differs from the item 1 export {current}")
+                return False
+        reference = lvs_reference.build(cell).encode()
+        expected = hashlib.sha256(reference).hexdigest()
+        for entry in citations:
+            path = root / (entry["file"] if isinstance(entry, dict) else entry)
+            report = json.loads(path.read_text())
+            if report["environment"]["reference_sha256"] != expected:
+                fail(f"T1 item 4: {path} does not compare the current "
+                     f"{cell} LVS reference ({expected})")
+                return False
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, lvs_reference.ReferenceError) as exc:
+        fail(f"T1 item 4: cannot verify the LVS reference ({exc})")
         return False
     return True
 
@@ -1797,7 +1837,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.regen and not check_regen_grader(klt, observed):
         return 1
 
-    if not check_item5_evidence(MANIFEST):
+    if not check_item4_evidence(MANIFEST) or not check_item5_evidence(MANIFEST):
         return 1
     if args.regen and not regen_anchored_evidence():
         return 1

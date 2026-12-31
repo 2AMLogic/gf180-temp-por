@@ -8,6 +8,11 @@ built by `layout/postlayout.py` from `klt extract --parasitics` plus
 docstring for how, and `layout/README.md` → "Post-layout netlists"
 for where this sits in the flow.
 
+* **temp_core** uses the layout schematic source `layout/netlist/pre-dr031/temp_core.spice` from commit `ed6f00b887610c21eaaeb8aacffbd121cea361cb` (SHA-256 `c017e15399812a21ff04ac037d785e3c6b1fa77b5b0c45080fcacf6b9a5e64d4`).
+* **temp_por_top** uses the layout schematic source `layout/netlist/pre-dr031/temp_core.spice` from commit `ed6f00b887610c21eaaeb8aacffbd121cea361cb` (SHA-256 `c017e15399812a21ff04ac037d785e3c6b1fa77b5b0c45080fcacf6b9a5e64d4`).
+
+These exports describe the physical schematic revision recorded above.
+
 ## Devices and parasitic coverage
 
 | cell | drawn devices | ideal (not drawn) | parasitic R/C cards | nets with parasitics | ΣR | ΣC | of which coupling |

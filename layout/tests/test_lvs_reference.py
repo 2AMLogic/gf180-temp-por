@@ -312,7 +312,7 @@ class GoldenNetlistTests:
     so each such assertion stopped asserting its own cell."""
 
     def golden_text(self):
-        return (REPO_ROOT / "design" / "netlist" / f"{self.CELL}.spice").read_text()
+        return lr.golden_text(f"{self.CELL}.spice")
 
     def golden(self):
         return lr.parse_devices(lr.subckt_body(self.golden_text(), self.CELL))
@@ -1103,7 +1103,7 @@ class VerbatimBodyNetsTest(unittest.TestCase):
             if "assembly" in spec:
                 continue  # composed from its sub-cells; checked per sub-cell
             with self.subTest(cell=cell):
-                text = (REPO_ROOT / "design" / "netlist" / spec["source"]).read_text()
+                text = lr.golden_text(spec["source"])
                 body = lr.subckt_body(text, spec["subckt"])
                 devices = lr.parse_devices(body)
                 passives = lr.parse_passives(body)
@@ -1150,6 +1150,33 @@ class VerbatimBodyNetsTest(unittest.TestCase):
                     self.assertEqual(chain[-1].nodes[1], tail, name)
                     self.assertEqual({card.nodes[2] for card in chain}, {bulk}, name)
                 self.assertEqual(index, len(chains))
+
+
+class LayoutSourceRevisionTest(unittest.TestCase):
+    def test_dr031_reports_added_mim_plate_area(self):
+        def plate_area_um2(path):
+            body = lr.subckt_body(path.read_text(), "temp_core")
+            return sum(
+                lr.to_um(cap["params"]["c_width"])
+                * lr.to_um(cap["params"]["c_length"])
+                * lr.cap_units(cap)
+                for cap in lr.parse_capacitors(body).values()
+            )
+
+        before = plate_area_um2(LAYOUT_DIR / "netlist/pre-dr031/temp_core.spice")
+        after = plate_area_um2(REPO_ROOT / "design/netlist/temp_core.spice")
+        record = REPO_ROOT / "spec/decision-records/DR-031-temp-core-chopped-amplifier-and-gain-fix.md"
+        self.assertIn(f"{after - before:+,.0f} µm²", record.read_text())
+
+    def test_pinned_sources_reject_a_modified_export(self):
+        for source in lr.LAYOUT_SOURCE_REVISIONS:
+            golden = lr.golden_text(source)
+            with tempfile.TemporaryDirectory() as tmp, self.subTest(source=source):
+                path = Path(tmp) / source
+                path.write_text(golden + "* changed\n")
+                with unittest.mock.patch.object(lr, "golden_path", return_value=path):
+                    with self.assertRaisesRegex(lr.ReferenceError, "digest differs"):
+                        lr.golden_text(source)
 
 
 class TempCoreTest(
