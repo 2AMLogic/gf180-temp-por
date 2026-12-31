@@ -13,8 +13,8 @@
 .options abstol=1e-13
 .options vntol=1e-8
 .options method=gear
-.options trtol=1
-.options chgtol=1e-18
+.options trtol=0.5
+.options chgtol=1e-19
 .include "../../testbench/tb_por_ramp_rate.spice"
 .control
 set numdgt=10

@@ -70,8 +70,16 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
   NAND output switching. The
   [local checks](../../design/por_top.md#qualified-hold-and-floor-checks)
   cover cold startup, recovery after a 2.30 mV/µs dip, and four ramp rates.
-  At SF / 27 °C / 3.63 V the 1 V/s grid step spans the release edge and
-  its conservative floor bound exceeds both limits.
+  At SF / 27 °C / 3.63 V the earlier 1 V/s grid step spans the release
+  edge and its conservative floor bound exceeds both limits. A repeat
+  with the tighter settings now used on both benches resolves the edge.
+- **Brownout qualification remains open on `por_top`.** The 81-point
+  grid reaches 1 V for 50 µs. The
+  [shallow-dip control](../../sim/por-top-brownout-slew/control/results.md)
+  measures 30 µs below 2.22 V on the assembled circuit at two corners.
+  RESETn reaches valid low at both, with early assertion above 2.63 V.
+  The minimum qualifying dip still needs a full grid. The early assertions
+  carry the DR-013 failure into the operator's disposition.
 - Removing the sensor load is expected to increase the output chain’s
   released-state bias current and shorten its deglitch dwell. The paired
   benches measure the current and test rejection of 1 µs `POR_RAW` pulses.

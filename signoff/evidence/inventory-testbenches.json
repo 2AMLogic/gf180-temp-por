@@ -383,12 +383,16 @@
       },
       "files": [
         {
+          "path": "sim/por-brownout-slew/testbench-hold/stimulus.spice",
+          "sha256": "sha256:16f3099554b33ce7b2e61e8d275c7107ca0ce29852bd02aa62b23f0ef06d8680"
+        },
+        {
           "path": "sim/por-brownout-slew/testbench-hold/tb.json",
           "sha256": "sha256:e63f25e414269722292281842ad46387cff978d5ed753ff82dff9210cbaf837c"
         },
         {
           "path": "sim/por-brownout-slew/testbench-hold/tb_por_top_brownout_slew.spice",
-          "sha256": "sha256:a35770d98394fa0b789052575861fb4e00eca78d269256e56ec770ec1e6d3050"
+          "sha256": "sha256:88106e0b6f6dc91c868f96a0f03090a1fbe70d10c8b0149c84d1232516ed54a5"
         },
         {
           "path": "sim/por-brownout-slew/testbench-postlayout/tb.json",
@@ -724,7 +728,7 @@
         },
         {
           "path": "sim/por-ramp-rate/testbench-floor/tb.json",
-          "sha256": "sha256:9404621cc2d1a19bd9add21c7a75bf6579973955b326ec37bca1336c8dc9ba0c"
+          "sha256": "sha256:1d8cf35a6c43df02bb9d2dc7108ae062ed785c43159693daa676a1ea1afb012d"
         },
         {
           "path": "sim/por-ramp-rate/testbench-floor/tb_por_ramp_rate.spice",
@@ -1001,7 +1005,7 @@
         },
         {
           "path": "sim/por-top-ramp-rate/testbench/tb.json",
-          "sha256": "sha256:9404621cc2d1a19bd9add21c7a75bf6579973955b326ec37bca1336c8dc9ba0c"
+          "sha256": "sha256:1d8cf35a6c43df02bb9d2dc7108ae062ed785c43159693daa676a1ea1afb012d"
         },
         {
           "path": "sim/por-top-ramp-rate/testbench/tb_por_ramp_rate.spice",

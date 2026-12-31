@@ -222,12 +222,16 @@ The spec also records performance misses and pending decisions.
 - DR-017's 0.50–0.65 V immunity bracket for a 300 ns supply excursion comes
   from two five-pad corners. The reset-only grid covers the 0.20 V valley
   at 81 corners. Its immunity boundary remains open. [DR-035](../spec/decision-records/DR-035-reset-only-top-cell.md)
+- The `por_top` brownout grid reached valid low on the 1 V dip. The
+  30 µs guarantee below 2.22 V remains open. The two-point control
+  shows early assertion above 2.63 V at both points. [Shallow dip](../sim/por-top-brownout-slew/control/results.md)
 - Pulse, ramp and floor qualification for `por_top` awaits recorded grids
   measuring the hold after joint bias/comparator qualification and the
   valid-low margin from zero supply through the release NAND switch. The
   earlier pad-width and input-gated floor records use different timing
-  references. The local four-ramp grid exceeds its conservative floor
-  bound at SF / 27 °C / 3.63 V, 1 V/s, where one step spans release. [Bench results](../design/por_top.md#qualified-hold-and-floor-checks)
+  references. The earlier local four-ramp grid exceeds its conservative
+  floor bound at SF / 27 °C / 3.63 V, 1 V/s, where one step spans release.
+  The tighter settings resolve that edge in a repeat at the same corner. [Bench results](../design/por_top.md#qualified-hold-and-floor-checks)
 - `temp-accuracy-untrimmed` / `temp-accuracy-trimmed` are recorded
   **measured-and-not-met**. Monte Carlo mean ±3σ spans −19.23…+19.63 °C
   at code 32 at the worst binding point, exceeding both the ±3 °C untrimmed

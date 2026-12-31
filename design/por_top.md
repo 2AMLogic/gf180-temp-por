@@ -83,8 +83,9 @@ width of the bracketing timestep. Each endpoint expression includes
 `0*swrail`, so ngspice requires the crossing to exist while preserving the
 original accepted sample times. A missing crossing leaves the two floor
 readings and the timestep unresolved on that ramp. On the nominal three-pad 10 V/s ramp the original solver settings
-stepped across the edge in 87.3 µs. With `trtol=1` and `chgtol=1e-18`, the
-two samples are 23.1 ns apart. [Ramp manifest](../sim/por-top-ramp-rate/testbench/tb.json)
+stepped across the edge in 87.3 µs. Both paired benches now use
+`trtol=0.5` and `chgtol=1e-19`. The two samples are 17.88 ns apart
+on that ramp. [Ramp manifest](../sim/por-top-ramp-rate/testbench/tb.json)
 
 The earlier 0.3 × VDD gate on the NAND inputs ended before the output
 switched. On the nominal 1 V/s ramp, TRIP reached about 0.472 × VDD at
@@ -99,7 +100,8 @@ preserve the full precision of the harness readings. At a rounded boundary
 in an older record, the comparator uses the per-check decision if it can
 verify the original bound against the pinned manifest. A changed or
 unverifiable bound that the printed value cannot resolve is marked
-unresolved and gives a nonzero exit. The
+unresolved and gives a nonzero exit. A check missing on either assembly
+also gives a nonzero exit. The
 `por-iq` comparison uses the strict DR-018 ceiling of 3.0 µA for both tops.
 The release bench averages the whole supply current from 1.5 to 1.9 ms
 with `RESETn` asserted. The released-state `IBIAS` measurement below is
@@ -122,7 +124,7 @@ floor pass on the revised 1 V/s ramp.
 | `por-hysteresis` (100 to 250 mV) | 163 to 205 mV, 81/81 | 165 to 207 mV, 81/81 | grid passes, [3σ] pending #936 |
 | `por-ramp-rate` | single release at all four slopes, 81/81 | same, 81/81 | qualified hold and floor pending recorded grids |
 | `por-reset-valid-floor` | earlier input gate: worst ratio above 1 mV 5.99%, peak 23.0 mV | same gate: 6.05%, 23.5 mV | full held-low interval pending recorded grids, one coarse release step on the local grid below |
-| `por-brownout`, re-assertion during dip at 2.30 mV/µs | valid-low reached, 81/81 | valid-low reached, 81/81 | re-assertion during dip passes. DR-013 early decision persists on this slew (3.15112 V on `por_top` at TT / −40 °C / 3.30 V) |
+| `por-brownout`, 1 V dip at 2.30 mV/µs | valid-low reached, 81/81 | valid-low reached, 81/81 | deep dip only. Minimum qualifying dip pending. DR-013 early decision persists on this slew (3.15112 V on `por_top` at TT / −40 °C / 3.30 V) |
 | `por-reset-pulse` (≥ 1 ms after qualification) | existing fast-edge record measures pad-low width | same timing reference | pending recorded startup and in-envelope recovery holds |
 | `por-iq` (< 3.0 µA, DR-018) | 0.657 to 2.384 µA, 81/81 | 0.657 to 2.385 µA, 81/81 | met |
 
@@ -131,6 +133,24 @@ The falling-threshold row measures a quasi-static crossing. On the falling
 471 mV above the 2.63 V upper target. The spurious-assertion bench in the
 table above observes the internal comparator decision (`POR_RAW`).
 [Matched reset-pin waveform](../ratification/market-key/comps/por-top-dips.md)
+
+### Minimum qualifying brownout
+
+The deep-dip grid spends about 1,111 µs below 2.22 V, including the
+50 µs dwell at 1 V. The separate filter measurement drives `POR_RAW`
+directly at steady supply. Qualification of the **30 µs brownout
+guarantee on `por_top` remains open**.
+
+The [shallow-dip control](../sim/por-top-brownout-slew/control/results.md)
+drives the complete assembly to 2.219 V with 2.30 mV/µs edges. It measures
+30 µs below 2.22 V, including both edges, at TT / 27 °C / 3.30 V and
+res_ss / 125 °C / 2.97 V (the lowest quasi-static falling threshold).
+At both points RESETn reaches valid low before VDD crosses 2.22 V and
+stays low throughout the interval. It reaches valid low at 3.09344 V
+and 2.79793 V respectively. Both early assertions are above 2.63 V.
+The two points diagnose the timing and leave the full grid pending.
+
+### Fast-edge diagnostic
 
 The fast-edge diagnostic measured the pad from the 0.3 V falling crossing
 to the 1 V rising crossing, 4.74–16.28 ms at 80 points on `por_top`.
@@ -148,11 +168,12 @@ For regeneration both crossings are searched after the dip starts at
 20 ms. The supply falls at 2.30 mV/µs to 1 V, dwells 50 µs and recovers
 at the same slew. Extending the transient to 55 ms captures the release.
 
-Local ngspice 47 runs used both schematic assemblies at all 81 PVT
+The earlier local ngspice 47 runs used both schematic assemblies at all 81 PVT
 coordinates on open_pdks `f6eeac7d`, with a 5 pF pad load and no DC
 load. The table gives the pass count and measured range for each revised
 check. Hold is in ms, peak RESETn is in mV, and excess over 0.1 × VDD is
-in V. Fleet records for these six grids remain pending.
+in V. These ramp runs used `trtol=1` and `chgtol=1e-18`. Fleet records
+for all six grids remain pending.
 
 | Measurement | Limit | `temp_por_top` passes and range | `por_top` passes and range |
 |---|---:|---:|---:|
@@ -194,31 +215,41 @@ transient error controls. Both resolve RESETn low across the switch.
 | 0.25 | 1e-19 | 12.21 ns | 0.50185 → 0.49468 | 4.301 mV |
 
 On both finer runs the peak signed excess was zero to solver precision.
-The table explains the failed bound in the full grid. Formal qualification
-awaits an artifact-backed grid with the release edges resolved. To repeat
-the tighter solves, run the grid command below and, in its
-`sim/.work/por-top-ramp-rate/<record-id>/` directory, run:
+The paired manifests now use the middle row's settings. At the same SF
+corner the five-pad repeat gave 15.81 ns, 4.256 mV and zero excess. Both
+assemblies passed all four holds and both floor limits at that corner and
+at TT / 27 °C / 3.30 V. The earlier full-grid failure stands in the table.
+Qualification awaits the recorded grids. To repeat the SF check locally:
 
 ```sh
-for tolerance in 0.5 0.25; do
-  sed -e "s/^\.options trtol=1$/.options trtol=$tolerance/" \
-      -e 's/^\.options chgtol=1e-18$/.options chgtol=1e-19/' \
-      sf_27c_3.63v.spice > "sf-refined-$tolerance.spice"
-  ngspice -b "sf-refined-$tolerance.spice"
+for bench in por-ramp-rate/testbench-floor por-top-ramp-rate; do
+  python3 sim/run_corners.py "$bench" --backend local --no-write \
+    --corners sf --temps 27 --supply 3.63 --supply-tol 0
 done
 ```
 
 Each ramp has a breakpoint every 100 µV through the first millivolt.
-At TT / 27 °C / 3.30 V the three-pad traces contain 66–5,415 samples
-through that first millivolt, with a largest rail step of 51.18 µV.
+At TT / 27 °C / 3.30 V the three-pad traces contain 85–7,129 samples
+through that first millivolt, with a largest rail step of 47.70 µV.
 The paired control gives the two RSTB levels bracketing each release and
 recomputes the floor maxima from the traces. [Control results](../sim/por-top-ramp-rate/control/results.md)
 
-Reproduce the local check with `python3 sim/run_corners.py <bench> --backend local --no-write`
-for both benches in each of the ramp, cold-start and recovery pairs above.
-The six fleet records use the same bench arguments with `--backend batch`
-and the artifact broker. The five-pad recovery bench uses the 2.30 mV/µs
-rung's circuit and extends its transient to 55 ms to capture release.
+The five-pad recovery bench has its own fixed 2.30 mV/µs stimulus.
+Rebuilding the slew ladder leaves the paired dip and its measurement
+windows together. To complete the six pending fleet records on a worker
+with the submit profile and artifact broker, run:
+
+```sh
+for bench in por-ramp-rate/testbench-floor por-top-ramp-rate \
+             temp-por-top-release por-top-release \
+             por-brownout-slew/testbench-hold por-top-brownout-slew; do
+  python3 sim/run_corners.py "$bench" --backend batch -j 1 --batch-launch-timeout 1800
+done
+python3 sim/por_top_compare.py
+```
+
+Check each run for 81 returned points and its artifact manifest. The
+comparison names any lost passes, including the existing glitch miss.
 
 ### The point that got worse
 
@@ -265,8 +296,8 @@ transient, so a missing crossing affects only the checks that require it.
 | `temp_por_top` (DR-024, re-measured here) | 172 to 577 nA | 91 to 304 nA |
 
 Without `temp_core` the released state keeps the asserted current, as expected.
-The filter dwell after release is 1.7 to 12.3 µs, inside the 30 µs of
-`por-brownout`. Three 1 µs `POR_RAW` lows are still rejected at all 81 points:
+With `POR_RAW` driven low at steady supply, filter dwell after release is
+1.7 to 12.3 µs. Three 1 µs `POR_RAW` lows are still rejected at all 81 points:
 the filter output never falls below 2.92 V (it trips at 1.0 V) and `RESETn`
 stays at the rail. The faster filter leaves less rejection margin, and no
 bench here searches for the widest rejected pulse. No ratified row sets one.

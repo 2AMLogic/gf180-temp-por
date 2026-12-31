@@ -10,7 +10,9 @@ points pass and the range measured on each top, and how many points pass on
 ``temp_por_top`` but not on ``por_top``. Exits 1 if there is any such point.
 
 Both sides use the por_top manifest's limits. A missing measurement does not
-pass. At a rounded boundary in an older record, use the recorded decision if
+pass. If an entire check lacks measurements on either top, the comparison
+is incomplete and exits 2 unless a lost pass already requires exit 1.
+At a rounded boundary in an older record, use the recorded decision if
 the original bound matches. Report uncertain regradings and exit nonzero.
 The two records must name the same open_pdks build (DR-032); the script stops
 if they do not. It reads only committed files and measures nothing itself.
@@ -211,7 +213,7 @@ def limit(check: dict) -> str:
 
 def main() -> int:
     lost = 0
-    uncertain = False
+    incomplete = False
     print("| Bench | Check | Limit | `temp_por_top` | `por_top` | Passes there, not here |")
     print("|---|---|---|---|---|---|")
     sources = []
@@ -232,7 +234,7 @@ def main() -> int:
                     which = [top for top, grades in (("temp_por_top", before), ("por_top", after))
                              if grades[corner] is None]
                     notes.append(f"`{corner}` (rounded {' and '.join(which)} value at limit, unresolved)")
-                    uncertain = True
+                    incomplete = True
                 elif before[corner] and not after[corner]:
                     v1, v2 = old.points[corner][name], new.points[corner].get(name)
                     pair = f"{v1:g} → " + ("n/a" if v2 is None else f"{v2:g}")
@@ -240,8 +242,10 @@ def main() -> int:
                         pair = f"{v1} (pass) → {v2} (fail)"
                     notes.append(f"`{corner}` ({pair})")
                     lost += 1
-            compared = any(name in p for p in old.points.values())
-            verdict = ", ".join(notes) or ("0" if compared else "n/a")
+            measured = all(any(name in p for p in record.points.values()) for record in (old, new))
+            if not measured:
+                incomplete = True
+            verdict = ", ".join(notes) or ("0" if measured else "n/a")
             print(f"| `{bench}` | `{name}` | {limit(check)} | {side(old, name, before)} "
                   f"| {side(new, name, after)} | {verdict} |")
         if bench == "por-top-ibias-sharing":
@@ -252,7 +256,7 @@ def main() -> int:
     for bench, new_path, sibling, old_path, build in sources:
         print(f"- `{bench}` `{new_path.stem}` against `{sibling}` `{old_path.stem}`, "
               f"open_pdks `{build[:8]}`")
-    return 1 if lost else (2 if uncertain else 0)
+    return 1 if lost else (2 if incomplete else 0)
 
 
 if __name__ == "__main__":

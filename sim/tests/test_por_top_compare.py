@@ -84,6 +84,13 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("| 80/81: 90 to 101 | 80/81: 90 to 102 | 0 |", out)
 
+    def test_older_records_cannot_satisfy_a_new_check(self):
+        for slug in ("old", "new"):
+            self.write(slug, record({}).replace("v_mv", "old_interval_mv"))
+        code, out = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn("| not measured | not measured | n/a |", out)
+
     def legacy_record(self, slug: str, checks: dict, row_status: str) -> str:
         manifest = self.sim / slug / "testbench" / "tb.json"
         manifest.parent.mkdir(parents=True, exist_ok=True)

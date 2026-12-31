@@ -25,10 +25,10 @@ from pathlib import Path
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
-from build_tb import FRAGMENTS  # noqa: E402
+from build_tb import FRAGMENTS, MATCHED_BENCHES  # noqa: E402
 import por_top_compare as compare  # noqa: E402
 from testutil import fake_pdk, published  # noqa: E402
-from harness import klt_batch, montecarlo, report, runner, testbench  # noqa: E402
+from harness import corners, klt_batch, montecarlo, report, runner, testbench  # noqa: E402
 
 SIBLINGS = {
     "por-top-vth": "por-vth",
@@ -77,7 +77,7 @@ def expected_from_sibling(sibling: str) -> dict:
             del want["measure"][name], checks[name]
         checks["iq_por_ua"] = {"max": 3.0, "exclusive_max": True}  # DR-018; the sibling holds the withdrawn 1.0
     if sibling == "por-ramp-rate":
-        want["options"] += ["trtol=1", "chgtol=1e-18"]
+        want["options"] += ["trtol=0.5", "chgtol=1e-19"]
         for n, rate in enumerate(RATES, start=1):
             rail = f"v(vddr{n})"
             raw, bias = f"v(xr{n}.por_raw)", f"v(xr{n}.bias_ok)"
@@ -130,14 +130,40 @@ class SiblingTests(unittest.TestCase):
             self.assertEqual(tb.experiment, "por-ramp-rate")
             self.assertEqual(tb.netlist, (paired / paired_manifest["netlist"]).resolve())
 
-    def test_matched_recovery_manifest_drives_five_pad_rung(self):
-        tb = testbench.load(SIM_DIR / "por-brownout-slew/testbench-hold")
-        baseline = testbench.load(SIM_DIR / "por-brownout-slew")
-        variant = testbench.load(SIM_DIR / "por-top-brownout-slew")
-        self.assertEqual(tb.netlist.resolve(), baseline.netlist)
-        self.assertEqual(tb.experiment, baseline.experiment)
-        self.assertEqual(tb.manifest_sha256, variant.manifest_sha256)
-        self.assertEqual(tb.measure["hold_recovery_ms"], variant.measure["hold_recovery_ms"])
+    def test_matched_recovery_stays_at_230_after_ladder_rebuild(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sim = root / "sim"
+            slug = "por-brownout-slew"
+            for bench in (slug, "por-top-brownout-slew"):
+                shutil.copytree(SIM_DIR / bench, sim / bench, symlinks=True,
+                                ignore=shutil.ignore_patterns("records", "control", "__pycache__"))
+            shutil.copy(SIM_DIR / "build_tb.py", sim)
+            for source in ("design/netlist", "layout/postlayout"):
+                (root / source).mkdir(parents=True)
+                shutil.copy(SIM_DIR.parent / source / "temp_por_top.spice", root / source)
+
+            subprocess.run([sys.executable, sim / slug / "testbench/gen_rung.py",
+                            "--slew-mvus", "2.31", "--label", "probe"], check=True, capture_output=True)
+            subprocess.run([sys.executable, sim / "build_tb.py", slug], check=True, capture_output=True)
+            baseline = testbench.load(sim / slug)
+            self.assertIn(".param slew_mvus = 2.31\n", baseline.netlist.read_text())
+            tb = testbench.load(sim / slug / "testbench-hold")
+            variant = testbench.load(sim / "por-top-brownout-slew")
+            self.assertEqual(tb.experiment, slug)
+            self.assertEqual(tb.manifest_sha256, variant.manifest_sha256)
+            self.assertIn("2.30 mV/us", tb.claim)
+            pdk = fake_pdk(root / "pdk")
+            points = corners.build_grid([corners.CORNERS["tt"]], [27], [3.3])
+            batch = klt_batch.BatchConfig(pdk, root / "requests")
+            request, = runner.stage_batch_grid(tb, pdk, points, root / "decks", batch)
+            body = request.path.with_name(request.request["netlist"]).read_text()
+            include, = re.findall(r'^\.include "([^"]+)"', body, re.M)
+            fragment = (request.path.parent / include).resolve()
+            self.assertEqual(fragment, tb.netlist)
+            deck = fragment.read_text()
+            self.assertEqual(re.findall(r"^\.param slew_mvus = (\S+)", deck, re.M), ["2.3"])
+            self.assertIn("xdut vdd 0 ptat ctat resetn temp_por_top", deck)
 
     def test_all_ramps_resolve_the_first_millivolt_without_changing_slope(self):
         for slug, directory in (("por-top-ramp-rate", "testbench"), ("por-ramp-rate", "testbench-floor")):
@@ -162,7 +188,7 @@ class SiblingTests(unittest.TestCase):
     def test_the_deck_is_the_siblings_without_the_sensor_pads(self):
         for slug, sibling in SIBLINGS.items():
             with self.subTest(slug=slug):
-                directory = "testbench-floor" if sibling == "por-ramp-rate" else "testbench"
+                directory = MATCHED_BENCHES[sibling][0] if sibling in MATCHED_BENCHES else "testbench"
                 want = [_DUT.sub(r"\1 \2 por_top", line) for line in deck_lines(sibling, directory)
                         if not _PAD_LOAD.fullmatch(line)]
                 self.assertEqual(deck_lines(slug), want)
@@ -318,6 +344,18 @@ class ThresholdMismatchTests(unittest.TestCase):
 
 class PairedControlTests(unittest.TestCase):
     """Check the diagnoses against the raw logs, without rerunning ngspice."""
+
+    def test_shallow_dip_reaches_valid_low_before_the_threshold(self):
+        logs = runner.read_bare_logs(SIM_DIR / "por-top-brownout-slew" / "control")
+        self.assertEqual(set(logs), {"tt_27c_3.30v", "res_ss_125c_2.97v"})
+        for corner, m in logs.items():
+            with self.subTest(corner=corner):
+                self.assertGreaterEqual(m["pre"], 2.8)
+                self.assertAlmostEqual(m["valley"], 2.219)
+                self.assertAlmostEqual(m["below_us"], 30.0)
+                self.assertLess(m["valid_low"], m["entry"])
+                self.assertLessEqual(m["max_margin"], 0)
+                self.assertGreaterEqual(m["final_v"], 2.8)
 
     def test_floor_control_resolves_all_four_release_edges_on_both_tops(self):
         logs = runner.read_bare_logs(SIM_DIR / "por-top-ramp-rate" / "control")
