@@ -2660,7 +2660,7 @@ POR_OUTPUT_CHAIN_PIN_ON = {
 
 #: How the cell's 2 MiM caps are drawn: name -> (columns, rows). ``XCTIM``'s
 #: ``m=4`` becomes a 2x2 array of its own 28x28 um plate, kept contiguous
-#: because it is one schematic device; ``XCDG`` is a single 11x11 um plate in
+#: because it is one schematic device; ``XCDG`` is a single 12x12 um plate in
 #: the column beside it. ``_mim_block`` asserts each array against the golden
 #: netlist's own ``m=``, and takes the plate sizes from the same card, so
 #: nothing about the caps is retyped here.
@@ -2681,7 +2681,7 @@ def por_output_chain(b: CellBuilder) -> None:
     MOS devices and, since #92, both MiM caps, routed since #264.
 
     **What is drawn.** The cell has 30 devices: 28 single-finger MOS (14
-    pfet, 14 nfet) and 2 MiM caps (``XCDG`` 11x11 um, ``XCTIM`` 4 x 28x28 um).
+    pfet, 14 nfet) and 2 MiM caps (``XCDG`` 12x12 um, ``XCTIM`` 4 x 28x28 um).
     All 30 are drawn and all 30 are extracted and compared -- 33 extracted
     devices, because ``XCTIM``'s ``m=4`` draws as four units and the deck
     models no multiplier. The 28th MOS, ``XMRLK``, is the release latch issue

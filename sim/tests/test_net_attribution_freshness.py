@@ -12,7 +12,7 @@ LOGS = ROOT / "sim/por-brownout-slew/control/logs"
 # (measured, current). Retire this pair when #913 publishes the new campaign.
 DEFERRED = (
     "289152546834414f364c03c59f05e7f2e9e5750b8db8b9398c11b279b550d09c",
-    "13a7639d4f041fd20c7f243cca24c85a0b64d148cc0a925dea4c8e4bec1872fe",
+    "80ec028e9e06e0e4dc6b5bd86da390eff16a806778114d6bb6bbceee7177e3db",
 )
 
 

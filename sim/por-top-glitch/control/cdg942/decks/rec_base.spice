@@ -1,0 +1,28 @@
+* #942 control, ff / -40 C / 2.97 V, gf180mcuD@f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7
+.param vdd_val=2.97
+.include "$GF180_PDK_PATH/libs.tech/ngspice/design.ngspice"
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" res_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" bjt_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" diode_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" moscap_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" mimcap_ff
+
+.temp -40.0
+.options reltol=1e-5
+.options abstol=1e-15
+.options vntol=1e-9
+.include "tb_base.spice"
+.control
+set numdgt=10
+set noaskquit
+tran 20u 45m
+meas tran ndg_pk max v(xdut.xpor.ndg) from=20.0004m to=20.05m
+meas tran dis_peak max v(xdut.xpor.pgdgb) from=20m to=20.01m
+meas tran tim_min min v(xdut.xpor.tim) from=20m to=20.01m
+meas tran post find v(resetn) at=25.5m
+meas tran recovery when v(resetn)=2.8 rise=1 td=20.1m
+let delay_ms = (recovery-20.0003m)*1e3
+print delay_ms
+.endc
+.end

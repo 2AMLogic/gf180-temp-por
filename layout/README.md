@@ -1040,7 +1040,7 @@ shares.
 
 **What a clean run here covers, and what it does not.** The cell has 30
 schematic devices and all 30 are drawn: 28 MOS (14 pfet, 14 nfet), plus `XCDG`
-(11 × 11 µm) and `XCTIM` (4 × 28 × 28 µm). The extraction sees **33** devices,
+(12 × 12 µm) and `XCTIM` (4 × 28 × 28 µm). The extraction sees **33** devices,
 because `XCTIM`'s `m=4` draws as four units and the curated deck models no
 multiplier — the same treatment `temp_core`'s multi-finger MOS get.
 
@@ -1050,7 +1050,7 @@ class. What each half of the compare now answers for:
 | Device | Drawn as | What LVS proves | What it does not |
 | --- | --- | --- | --- |
 | 28 MOS | Comp/Poly2/Contact/Metal1 | count, sizing, signal-net topology | body ties (see below) |
-| 5 MiM units | `FuseTop` + `CAP_MK` + `MIM_L_MK` over `Metal4`, plates routed to `NDG`/`TIM`/`VSS` (#264) | count, **plate area → capacitance** (242 fF and 4 × 1.568 pF, from the golden `c_width`/`c_length`), **and connectivity** — each plate lands on the schematic node its golden card names | — |
+| 5 MiM units | `FuseTop` + `CAP_MK` + `MIM_L_MK` over `Metal4`, plates routed to `NDG`/`TIM`/`VSS` (#264) | count, **plate area → capacitance** (288 fF and 4 × 1.568 pF, from the golden `c_width`/`c_length`), **and connectivity** — each plate lands on the schematic node its golden card names | — |
 
 The connectivity gap was the deck's, not the drawing's: at the `klt` revision
 these plates were first drawn against, `klt` registered a recognised

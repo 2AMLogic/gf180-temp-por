@@ -1,0 +1,22 @@
+* #942 control, ss / 125 C / 2.97 V, gf180mcuD@f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7
+.param vdd_val=2.97
+.include "$GF180_PDK_PATH/libs.tech/ngspice/design.ngspice"
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" ss
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" res_ss
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" bjt_ss
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" diode_ss
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" moscap_ss
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" mimcap_ss
+
+.temp 125.0
+.options reltol=1e-5
+.options abstol=1e-15
+.options vntol=1e-9
+.include "tb_cdg12_ss_0.5.spice"
+.control
+set numdgt=10
+set noaskquit
+tran 20u 30m
+meas tran low min v(resetn) from=20.1003m to=30m
+.endc
+.end
