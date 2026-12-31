@@ -1,0 +1,26 @@
+* depth_tt_27c_3.30v_0.65v
+.param vdd_val=3.3 valley=0.65
+.include "$GF180_PDK_PATH/libs.tech/ngspice/design.ngspice"
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" res_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" bjt_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" diode_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" moscap_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" mimcap_typical
+
+.temp 27
+.options reltol=1e-5
+.options abstol=1e-15
+.options vntol=1e-9
+.include "../depth.spice"
+.include "../../../../design/netlist/por_top.spice"
+.control
+set numdgt=10
+set noaskquit
+tran 20u 30m
+meas tran pre find v(resetn) at=19.9m
+meas tran valley_v find v(vdd) at=20.00015m
+meas tran post_min min v(resetn) from=20.1003m to=30m
+meas tran final_rail find v(vdd) at=30m
+.endc
+.end

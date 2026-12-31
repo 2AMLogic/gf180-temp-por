@@ -203,7 +203,9 @@ def probe_num_threads(home_spiceinit: Path | None = None) -> int:
     return int(match.group(1))
 
 
-def deck_preamble(pdk: Pdk, corner: Corner, temp_c: float, options: list[str]) -> list[str]:
+def deck_preamble(
+    pdk: Pdk, corner: Corner, temp_c: float, options: list[str], *, portable: bool = False,
+) -> list[str]:
     """The pdk-include + corner ``.lib`` + ``.temp`` + ``.options`` ngspice
     deck fragment shared by every call site that composes a corner-swept
     deck: the design's own ``compose_deck()`` below, plus the three
@@ -215,8 +217,14 @@ def deck_preamble(pdk: Pdk, corner: Corner, temp_c: float, options: list[str]) -
     switching a caller over to this helper does not change any generated
     deck's text.
     """
-    lines: list[str] = [f'.include "{pdk.design_include}"']
-    lines += [f'.lib "{pdk.model_lib}" {section}' for section in corner.sections]
+    # ngspice expands $NAME in model cards. Published control decks can use
+    # the same GF180_PDK_PATH override as the harness's PDK discovery.
+    design, model = pdk.design_include, pdk.model_lib
+    if portable:
+        root = Path("$GF180_PDK_PATH")
+        design, model = root / design.relative_to(pdk.path), root / model.relative_to(pdk.path)
+    lines: list[str] = [f'.include "{design}"']
+    lines += [f'.lib "{model}" {section}' for section in corner.sections]
     lines += ["", f".temp {temp_c!r}"]
     lines += [f".options {option}" for option in options]
     return lines
@@ -309,6 +317,7 @@ class PointResult:
     deck: str = ""
     log: str = ""
     message: str = ""
+    verified_partial: bool = False
 
     def as_dict(self) -> dict:
         record = self.point.as_dict()
@@ -321,6 +330,8 @@ class PointResult:
                 "log": self.log,
             }
         )
+        if self.verified_partial:
+            record["verified_partial"] = True
         if self.missing:
             record["missing_measurements"] = self.missing
         if self.message:
@@ -353,8 +364,8 @@ class RawLogs(NamedTuple):
     logs: the tracked ``sim/<experiment-slug>/corners/<record-id>/`` directory
     (trailing slash included) of a record committed before DR-030, or the
     ``manifests/artifacts/<experiment-slug>-<record-id>.manifest.json`` that
-    names a stored record's logs in the artifact store. ``stored`` is True for
-    the latter.
+    names a stored record's logs in the artifact store. A correction cites
+    the source run's manifest. ``stored`` is True for manifests.
     """
 
     citation: str
@@ -372,8 +383,8 @@ def raw_logs_for(corners_dir: Path, record_id: str) -> RawLogs:
     :func:`log_dir_for`. Touches nothing -- no fetch, no scratch -- so a
     renderer can ask it freely.
 
-    Raises ``FileNotFoundError`` when the record has neither a log directory
-    nor a manifest.
+    Raises ``FileNotFoundError`` for a record with neither a log directory
+    nor a manifest, or ``EvidenceStoreError`` for an invalid source reference.
     """
     log_dir = corners_dir / record_id
     if log_dir.is_dir():
@@ -383,8 +394,11 @@ def raw_logs_for(corners_dir: Path, record_id: str) -> RawLogs:
             f"/{record_id}/",
             stored=False,
         )
-    manifest = evidence_store.manifest_relpath(corners_dir.parent.name, record_id)
-    manifest_path = corners_dir.parent.parent.parent / manifest
+    experiment_dir = corners_dir.parent
+    repo_root = experiment_dir.parent.parent
+    source = evidence_store.source_record_id(repo_root, experiment_dir.name, record_id)
+    manifest = evidence_store.manifest_relpath(experiment_dir.name, source)
+    manifest_path = repo_root / manifest
     if not manifest_path.is_file():
         raise FileNotFoundError(
             f"no raw logs at {log_dir} and no artifact manifest at {manifest_path}"
@@ -409,8 +423,8 @@ def log_dir_for(corners_dir: Path, record_id: str) -> Path:
 
     Raises ``FileNotFoundError`` when the record has neither a log directory
     nor a manifest, and ``evidence_store.EvidenceStoreError`` when the store
-    cannot be used (no broker, no ``klt artifact get``, a failed or unverifiable
-    fetch).
+    cannot be used (an invalid source reference, no broker, no
+    ``klt artifact get``, a failed or unverifiable fetch).
     """
     if not raw_logs_for(corners_dir, record_id).stored:
         return corners_dir / record_id
@@ -1626,8 +1640,17 @@ def _unit_result(tb: Testbench, point, out: klt_batch.UnitOutcome, *, stepped: b
     """
     deck_name = f"{point.corner_id}.spice"
     if not out.ok:
-        return PointResult(point=point, status="error", seconds=out.seconds,
-                           deck=deck_name, message=out.message)
+        result = PointResult(point=point, status="error", seconds=out.seconds,
+                             deck=deck_name, message=out.message)
+        if out.missing_measurements_only and out.report_path is not None:
+            # The unit can include auxiliary probes. Publish only a verified
+            # partial set of the bench's own outputs.
+            readings = {name: out.values[f"m_{name}"] for name in tb.measure
+                        if out.values.get(f"m_{name}") is not None}
+            if 0 < len(readings) < len(tb.measure):
+                result.verified_partial = True
+                result.measurements = readings
+        return result
     output = out.text()
     measurements = parse_measurements(output)
     if stepped:

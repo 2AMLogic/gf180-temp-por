@@ -25,15 +25,15 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 
 | # | Item | Verdict | Evidence or gap |
 |---|---|---|---|
-| 1 | Design sources | met | 5 schematics + 5 netlists under `design/`, hash-bound (`signoff/evidence/`) |
+| 1 | Design sources | met | 6 schematics + 6 netlists under `design/`, hash-bound (`signoff/evidence/`) |
 | 2 | Layout | met | `layout/cells/temp_por_top.gds`, 5 sub-cells + top |
 | 3 | DRC clean | met | `layout/reports/temp_por_top/drc.json`; coverage gaps disclosed in [`signoff/README.md`](../signoff/README.md) |
 | 4 | LVS clean | met | `layout/reports/temp_por_top/lvs.json`, `status: match`; three `device.geometry_not_compared` warnings disclosed in `signoff/README.md` |
 | 5 | Corner verification | met | Six `klt sim` and two `model-run` envelopes cover all 14 measured or derived rows, including the 108-corner fixed-strap check (DR-037) |
 | 6 | Monte Carlo | unmet, `check_failed` | Temperature rows miss yield (#415). The N=1400 POR campaign meets the sample requirement (#416). |
 | 7 | Post-layout | unmet, `check_failed` | The retained top-level PEX run (`7e5ca12d…`, #869) had 72 errored `por-brownout` rows at 8 corners. It predates the PNP redraw (`029d3c25…`); the re-run is declared owed under #861. |
-| 8 | Characterization report | met | `spec/target-spec.md`, 29 rows; two temperature rows recorded not met (DR-029) |
-| 9 | Testbenches shipped | met | 24 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
+| 8 | Characterization report | met | `spec/target-spec.md`, 30 rows; two temperature rows recorded not met (DR-029) |
+| 9 | Testbenches shipped | met | 33 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
 | 11 | Power delivery | met | `erc_supply.json`, zero findings |
 
@@ -89,6 +89,8 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
   campaign is recorded as `por-threshold-mc` `20261228-190838-71e6e28`
   (7000/7000 draws usable, no sample outside a ratified window). The cited
   `klt yield` report grades every POR measurement's sample size `sufficient`.
+  That campaign used the comparator with ideal bias. [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
+  tracks the separate `por_top` mismatch campaign.
   Item 6 stays open on the temperature rows (#415); the post-layout POR
   campaign still runs N=500 and belongs to item 7.
 - **Negative control (#417).** Done when sampled known-bad variants make

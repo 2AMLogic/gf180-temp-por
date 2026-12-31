@@ -1,0 +1,34 @@
+* por-top-brownout-slew -- stimulus half of the testbench fragment.
+*
+* The other half is design/netlist/por_top.spice, appended by
+* sim/build_tb.py. That file carries all three cells of the reset-only
+* assembly (bias_core, por_comparator, por_output_chain). Edit THIS file
+* (or the schematics), never the generated fragment.
+*
+* Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
+* harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c.
+*
+* Same supply waveform and RESETn load as the five-pin por-brownout-slew
+* bench. The three-pin run continues to 55 ms to measure the hold from
+* final bias/comparator qualification to the first 1 V rising pad crossing.
+*
+* Judges spec/target-spec.md#por-brownout on por_top at the row's own falling
+* slew limit: the 2.30 mV/us rung of sim/por-brownout-slew/, held constant
+* across the supply axis. Only this rung is run; the slew ladder belongs to
+* that experiment and its generator, gen_rung.py.
+
+.param dip_v = 1.0
+.param t_dip = 0.02
+.param t_dwell = 5e-05
+.param slew_mvus = 2.3
+vsup vdd 0 PWL(
++ 0                                                                 0
++ 1e-3                                                              {vdd_val}
++ {t_dip}                                                          {vdd_val}
++ {t_dip+(vdd_val-dip_v)/slew_mvus*1e-3}                           {dip_v}
++ {t_dip+(vdd_val-dip_v)/slew_mvus*1e-3+t_dwell}                   {dip_v}
++ {t_dip+2*(vdd_val-dip_v)/slew_mvus*1e-3+t_dwell}                 {vdd_val}
++ {t_dip+2*(vdd_val-dip_v)/slew_mvus*1e-3+t_dwell+6e-05} {vdd_val}
++ )
+Crn resetn 0 5p
+xdut vdd 0 resetn por_top

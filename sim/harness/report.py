@@ -22,13 +22,14 @@ from __future__ import annotations
 import datetime as _dt
 import getpass
 import platform
+import re
 import socket
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from . import HARNESS_VERSION
+from . import HARNESS_VERSION, klt_batch
 from .cliutil import fmt as _fmt
 from .corners import PvtPoint
 from .pdk import Pdk
@@ -463,6 +464,16 @@ def _corner_matrix_lines(record: dict) -> list[str]:
     return lines
 
 
+VERIFIED_PARTIAL_STATUS = "ERROR (verified partial measurements, engine_exit_code=0)"
+POINT_PRECISION_NOTE = "  Per-corner measurements use round-trip decimal precision."
+
+
+def legacy_missing_measurement_error(status: str) -> bool:
+    """An old row eligible for rechecking its report; the text alone proves no exit code."""
+    codes = re.match(r"ERROR — klt corner status 'error' \[([\w, ]+)\]", status)
+    return bool(codes) and klt_batch.only_missing_measurements(codes[1].split(", "))
+
+
 def _result_lines(record: dict) -> list[str]:
     measure_names = list(record["measure"])
     failures_at: dict[str, list[str]] = {}
@@ -472,14 +483,16 @@ def _result_lines(record: dict) -> list[str]:
             f"(got {_fmt(failure['value'])})"
         )
 
-    lines = ["- **Result**:", ""]
+    lines = ["- **Result**:", "", POINT_PRECISION_NOTE, ""]
     lines.append("  | corner-id | " + " | ".join(measure_names) + " | pass/fail |")
     lines.append("  |---|" + "---|" * (len(measure_names) + 1))
     for point in record["points"]:
-        cells = [_fmt(point["measurements"].get(name)) for name in measure_names]
+        cells = [str(point["measurements"][name]) if name in point["measurements"] else "n/a"
+                 for name in measure_names]
         problems = failures_at.get(point["corner_id"], [])
         if point["status"] != "ok":
-            verdict = f"ERROR — {point.get('message', point['status'])}"
+            status = VERIFIED_PARTIAL_STATUS if point.get("verified_partial") is True else "ERROR"
+            verdict = f"{status} — {point.get('message', point['status'])}"
         elif problems:
             verdict = "FAIL — " + "; ".join(problems)
         else:
@@ -645,8 +658,7 @@ def render_record_document(
         "",
         "Everything needed to re-run this record:",
         "",
-        f"- PDK: {pdk.get('variant')} @ open_pdks `{pdk.get('open_pdks_version')}`"
-        f" ({pdk.get('path')}, found via {pdk.get('discovered_via')})",
+        f"- PDK: {pdk.get('variant')} @ open_pdks `{pdk.get('open_pdks_version')}`",
         *_batch_pdk_lines(env),
         f"- ngspice: {env['ngspice']}",
         f"- Harness: sim/harness {env['harness_version']}, python {env['python']}",

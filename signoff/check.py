@@ -711,6 +711,7 @@ def _replay_sim_request(
         pdk.design_include.write_text(klt_batch.archived_design_include(body))
         cfg = klt_batch.BatchConfig(
             pdk, scratch, poll_timeout_s=request.get("batch", {}).get("poll_timeout_s"),
+            launch_timeout_s=request.get("batch", {}).get("launch_timeout_s"),
         )
         staged = runner.stage_batch_envelope(
             tb, pdk, grid, scratch / "decks", cfg, "envelope",

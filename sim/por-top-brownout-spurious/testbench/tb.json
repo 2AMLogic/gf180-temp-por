@@ -1,0 +1,70 @@
+{
+  "name": "por-top-brownout-spurious",
+  "description": "The rail at which POR_RAW asserts on dips falling in 0.3, 1.0 and 3.0 ms on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid.",
+  "claim": "spec/target-spec.md#por-vth-fall on a dip rather than a slow ramp -- the existing miss DR-013 records, re-read on the reset-only assembly. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
+  "netlist": "tb_por_top_brownout_spurious.spice",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-4",
+    "abstol=1e-13",
+    "vntol=1e-8",
+    "method=gear"
+  ],
+  "analyses": [
+    "tran 20u 55m",
+    "let praw_r_b1 = v(xb1.por_raw)/(v(vddb1)+0.001)",
+    "let praw_r_b3 = v(xb3.por_raw)/(v(vddb3)+0.001)",
+    "let praw_r_b6 = v(xb6.por_raw)/(v(vddb6)+0.001)",
+    "meas tran t_praw_b1 when praw_r_b1=0.5 fall=1 td=20m",
+    "meas tran vdd_praw_b1 find v(vddb1) when praw_r_b1=0.5 fall=1 td=20m",
+    "meas tran vref_praw_b1 find v(xb1.vref) when praw_r_b1=0.5 fall=1 td=20m",
+    "meas tran t_praw_b3 when praw_r_b3=0.5 fall=1 td=20m",
+    "meas tran vdd_praw_b3 find v(vddb3) when praw_r_b3=0.5 fall=1 td=20m",
+    "meas tran vref_praw_b3 find v(xb3.vref) when praw_r_b3=0.5 fall=1 td=20m",
+    "meas tran t_praw_b6 when praw_r_b6=0.5 fall=1 td=20m",
+    "meas tran vdd_praw_b6 find v(vddb6) when praw_r_b6=0.5 fall=1 td=20m",
+    "meas tran vref_praw_b6 find v(xb6.vref) when praw_r_b6=0.5 fall=1 td=20m"
+  ],
+  "measure": {
+    "t_praw_b1_us": "(t_praw_b1-20m)*1e6",
+    "vdd_at_praw_b1_v": "vdd_praw_b1",
+    "vref_at_praw_b1_v": "vref_praw_b1",
+    "t_praw_b3_us": "(t_praw_b3-20m)*1e6",
+    "vdd_at_praw_b3_v": "vdd_praw_b3",
+    "vref_at_praw_b3_v": "vref_praw_b3",
+    "t_praw_b6_us": "(t_praw_b6-20m)*1e6",
+    "vdd_at_praw_b6_v": "vdd_praw_b6",
+    "vref_at_praw_b6_v": "vref_praw_b6"
+  },
+  "checks": {
+    "vdd_at_praw_b1_v": {
+      "max": 2.73,
+      "description": "The rail when POR_RAW asserts on the 0.3 ms edge must not be above VPOR-uparrow,max. EXISTING MISS on temp_por_top (DR-013)."
+    },
+    "vdd_at_praw_b3_v": {
+      "max": 2.73,
+      "description": "The rail when POR_RAW asserts on the 1.0 ms edge must not be above VPOR-uparrow,max. EXISTING MISS on temp_por_top (DR-013)."
+    },
+    "vdd_at_praw_b6_v": {
+      "max": 2.73,
+      "description": "The rail when POR_RAW asserts on the 3.0 ms edge must not be above VPOR-uparrow,max."
+    }
+  },
+  "unchecked_measurement_notes": {
+    "t_praw_b1_us": "When POR_RAW asserts on the 0.3 ms edge, measured from the start of the dip.",
+    "vref_at_praw_b1_v": "VREF at that instant on the 0.3 ms edge.",
+    "t_praw_b3_us": "When POR_RAW asserts on the 1.0 ms edge, measured from the start of the dip.",
+    "vref_at_praw_b3_v": "VREF at that instant on the 1.0 ms edge.",
+    "t_praw_b6_us": "When POR_RAW asserts on the 3.0 ms edge, measured from the start of the dip.",
+    "vref_at_praw_b6_v": "VREF at that instant on the 3.0 ms edge."
+  }
+}

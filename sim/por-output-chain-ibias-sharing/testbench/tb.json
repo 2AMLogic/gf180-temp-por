@@ -1,6 +1,6 @@
 {
   "name": "por-output-chain-ibias-sharing",
-  "description": "The IBIAS current por_output_chain actually receives from the shared bias node once bias_core, a (disabled or enabled) temp_core and por_comparator all hang their own mirror-input diode off the same net -- the measurement design/por_output_chain.md's 'Hand-off to #11' section asks for and no committed testbench (including sim/bias-core-ibias-sharing/, which never instantiates por_output_chain) has ever taken. Two branches on the same rail: A = RESETn asserted (temp_core disabled, high-Z per DR-010), B = RESETn released (temp_core enabled, its own mirror diode rejoins the node). Each of bias_core's and every consumer's IBIAS pin carries its own zero-volt ammeter so the split is measured leg-by-leg, not inferred from the shared node's voltage alone.",
+  "description": "The IBIAS current por_output_chain actually receives from the shared bias node once bias_core, a (disabled or enabled) temp_core and por_comparator all hang their own mirror-input diode off the same net -- the measurement design/por_output_chain.md's 'Hand-off to #11' section asks for and no committed testbench (including sim/bias-core-ibias-sharing/, which never instantiates por_output_chain) has ever taken. Two branches on the same rail: A has temp_core disabled (EN = VSS, high-Z per DR-010). B has temp_core enabled (EN = VDD, its own mirror diode rejoins the node). Both branches sample RESETn independently at 590 us. The legacy asserted/released measurement names refer to the two sensor loads. Each of bias_core's and every consumer's IBIAS pin carries its own zero-volt ammeter so the split is measured leg-by-leg, not inferred from the shared node's voltage alone.",
   "claim": "design/por_output_chain.md#hand-off-to-11-the-ibias-envelope-is-the-real-constraint (IBIAS must not fall below ~0.44x nominal at por_output_chain's own pin) and spec/decision-records/DR-010-shared-ibias-disabled-consumer-contract.md's high-impedance-when-disabled contract. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); mismatch on the mirror ratios is #15's job. This record makes no por-brownout pass/fail claim of its own -- sim/por-output-chain-deglitch/ is re-cut against the current this record measures, per issue #221.",
   "netlist": "tb_por_ibias_sharing.spice",
   "nominal_supply_v": 3.3,
@@ -48,11 +48,11 @@
   "checks": {
     "ibias_por_asserted_na": {
       "min": 220.0,
-      "description": "por_output_chain's own IBIAS pin current, RESETn asserted. design/por_output_chain.md's stated floor for its deglitch dwell ceiling to hold: IBIAS must not fall below ~0.44x nominal (500 nA nominal -> 220 nA) at the SS/-40C corner. THIS IS THE CORRECTNESS REQUIREMENT, NOT AN ASSERTED OBSERVATION -- it may fail before a lever from issue #221 lands, exactly as sim/bias-core-ibias-sharing/'s original checks were written before DR-010 landed."
+      "description": "por_output_chain's own IBIAS pin current with the sensor disabled. design/por_output_chain.md's stated floor for its deglitch dwell ceiling to hold: IBIAS must not fall below ~0.44x nominal (500 nA nominal -> 220 nA) at the SS/-40C corner. THIS IS THE CORRECTNESS REQUIREMENT, NOT AN ASSERTED OBSERVATION -- it may fail before a lever from issue #221 lands, exactly as sim/bias-core-ibias-sharing/'s original checks were written before DR-010 landed."
     },
     "ibias_por_released_na": {
       "min": 220.0,
-      "description": "Same floor, RESETn released -- temp_core's own mirror diode has rejoined the shared node here, so this branch is expected to be the tighter of the two per design/bias_core.md's 'The shared IBIAS net' (the node steps down at release)."
+      "description": "Same floor with the sensor enabled -- temp_core's own mirror diode has rejoined the shared node here, so this branch is expected to be the tighter of the two per design/bias_core.md's 'The shared IBIAS net' (the node steps down at release)."
     },
     "por_raw_asserted_droop_mv": {
       "max": 20.0,
@@ -60,7 +60,7 @@
     },
     "por_raw_released_droop_mv": {
       "max": 20.0,
-      "description": "Same liveness guard, RESETn-released branch."
+      "description": "Same liveness guard with the sensor enabled."
     },
     "vibias_asserted_v": {
       "min": 0.3,
@@ -68,7 +68,7 @@
     },
     "vibias_released_v": {
       "min": 0.3,
-      "description": "Same, RESETn-released branch."
+      "description": "Same with the sensor enabled."
     }
   }
 }

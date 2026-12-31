@@ -1,7 +1,7 @@
 {
   "name": "temp-por-top-release",
   "description": "Full four-cell assembly liveness check on design/netlist/temp_por_top.spice: cold start from 0 V with bias_core, temp_core, por_comparator and por_output_chain in the real top-level wiring, asking whether the shared IBIAS node survives the reset-asserted state and whether RESETn therefore releases and enables the sensor. This is the witness that the bias-vs-POR lockup DR-010 fixed is absent from the assembled block, not just from the two-cell integration testbench that found it.",
-  "claim": "spec/decision-records/DR-010-shared-ibias-disabled-consumer-contract.md -- the disabled-consumer high-impedance contract on the shared IBIAS net, measured on the full assembly. Also substantiates DR-005 startup ordering steps 4-6 end to end (bias core up, POR decides, sensor enabled only afterwards) and records the assembled block against spec/target-spec.md#por-iq in the state that row is defined in. Liveness and ordering only: the threshold itself is sim/por-comparator-designer-check/'s, the >=1 ms pulse width is sim/por-output-chain-pulse/'s, and the ramp-rate / brownout envelope is #14's. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0), so it makes no distribution claim -- mismatch is #15's Monte Carlo job.",
+  "claim": "spec/decision-records/DR-010-shared-ibias-disabled-consumer-contract.md -- the disabled-consumer high-impedance contract on the shared IBIAS net, measured on the full assembly. Also substantiates DR-005 startup ordering steps 4-6 end to end (bias core up, POR decides, sensor enabled only afterwards) and records the assembled block against spec/target-spec.md#por-iq in the state that row is defined in. Measure the >=1 ms cold-start hold from the final joint BIAS_OK and POR_RAW qualification to the first 1 V RESETn rise. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0), so it makes no distribution claim -- mismatch is #15's Monte Carlo job.",
   "netlist": "tb_temp_por_top.spice",
   "nominal_supply_v": 3.3,
   "supply_tolerance": 0.1,
@@ -19,7 +19,9 @@
     "meas tran vrst_post find v(resetn) at=28m",
     "meas tran vib_post find v(xdut.ibias) at=28m",
     "meas tran vptat_post find v(ptat) at=28m",
-    "meas tran vctat_post find v(ctat) at=28m"
+    "meas tran vctat_post find v(ctat) at=28m",
+    "let qual = (v(xdut.bias_ok)+v(xdut.por_raw)-abs(v(xdut.bias_ok)-v(xdut.por_raw))-v(vdd))/2",
+    "meas tran tqual when qual=0 rise=last"
   ],
   "measure": {
     "vibias_asserted_v": "vib_pre",
@@ -31,9 +33,14 @@
     "vptat_asserted_mv": "vptat_pre*1e3",
     "vptat_released_v": "vptat_post",
     "vctat_released_v": "vctat_post",
-    "iq_por_ua": "-iq_pre*1e6"
+    "iq_por_ua": "-iq_pre*1e6",
+    "hold_startup_ms": "(trel-tqual)*1e3"
   },
   "checks": {
+    "hold_startup_ms": {
+      "min": 1.0,
+      "description": "spec/target-spec.md#por-reset-pulse from final joint BIAS_OK/POR_RAW qualification to the first 1 V RESETn rise on the 1 ms supply ramp."
+    },
     "vibias_asserted_v": {
       "min": 0.3,
       "description": "THE DR-010 CHECK, on the full assembly. The shared IBIAS node with the real disabled temp_core hanging on it, in the reset-asserted state. It used to sit at 1.0-6.6 mV at every one of the 81 points (sim/bias-core-ibias-sharing/records/20260801-054722-6cf5898.md) because temp_core's ENB-gated XMDIB shorted it to VSS; bounding it at a diode drop says the shared node must be ALIVE in exactly the state POR has to work in."

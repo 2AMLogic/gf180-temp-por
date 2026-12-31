@@ -327,9 +327,9 @@ def populate(tmp: Path) -> None:
         if not sim_dir.is_dir():
             continue
         (tmp / "sim" / sim_dir.name).mkdir(parents=True, exist_ok=True)
-        for sub in ("testbench", "testbench-postlayout"):
-            if (sim_dir / sub).is_dir():
-                shutil.copytree(sim_dir / sub, tmp / "sim" / sim_dir.name / sub)
+        for sub in sim_dir.glob("testbench*"):
+            if sub.is_dir():
+                shutil.copytree(sub, tmp / "sim" / sim_dir.name / sub.name)
 
 
 class AnchoredEvidenceTest(unittest.TestCase):
@@ -418,6 +418,30 @@ class AnchoredEvidenceTest(unittest.TestCase):
     def test_measured_row_without_testbench_fails(self):
         shutil.rmtree(self.tmp / "sim/por-ramp-rate")
         self.assert_fails("por-ramp-rate", "committed testbench")
+
+    def test_por_rows_list_evidence_for_both_assemblies(self):
+        rows = inventories.build_testbench_inventory(self.tmp)["rows"]
+        expected = {
+            "por-ramp-rate": {"por-ramp-rate", "por-top-ramp-rate"},
+            "por-brownout": {
+                "por-brownout", "por-brownout-slew", "por-brownout-spurious",
+                "por-glitch", "por-output-chain-deglitch", "por-top-brownout",
+                "por-top-brownout-slew", "por-top-brownout-spurious", "por-top-glitch",
+            },
+            "por-reset-pulse": {
+                "por-brownout", "por-brownout-slew", "por-output-chain-pulse",
+                "temp-por-top-release", "por-top-brownout", "por-top-brownout-slew",
+                "por-top-release",
+            },
+            "por-reset-valid-floor": {
+                "por-brownout", "por-output-chain-floor", "por-ramp-rate",
+                "por-top-brownout", "por-top-ramp-rate",
+            },
+            "por-iq": {"temp-accuracy-vt", "temp-por-top-release", "por-top-release"},
+        }
+        for row, experiments in expected.items():
+            with self.subTest(row=row):
+                self.assertEqual(experiments.difference(rows[row]["experiments"]), set())
 
     def test_unclassified_spec_row_fails(self):
         spec = self.tmp / "spec/target-spec.md"

@@ -92,6 +92,10 @@ ROW_BASIS: dict[str, dict] = {
         "kind": "design-gate",
         "gate": "python3 design/netlist.py --check",
     },
+    "pinout-por-top": {
+        "kind": "design-gate",
+        "gate": "python3 design/netlist.py --check",
+    },
     "temp-accuracy-untrimmed": {
         "kind": MEASURED,
         "experiments": ["temp-accuracy-vt", "temp-accuracy-mc"],
@@ -117,18 +121,18 @@ ROW_BASIS: dict[str, dict] = {
     "self-heating": {"kind": "analytic", "basis": "alias of temp-self-heating"},
     "por-vth-rise": {
         "kind": MEASURED,
-        "experiments": ["por-vth", "por-threshold-mc"],
+        "experiments": ["por-vth", "por-threshold-mc", "por-top-vth", "por-top-vth-mc"],
     },
     "por-vth-fall": {
         "kind": MEASURED,
-        "experiments": ["por-vth", "por-threshold-mc"],
+        "experiments": ["por-vth", "por-threshold-mc", "por-top-vth", "por-top-vth-mc"],
     },
     "por-hysteresis": {
         "kind": MEASURED,
-        "experiments": ["por-vth", "por-threshold-mc"],
+        "experiments": ["por-vth", "por-threshold-mc", "por-top-vth", "por-top-vth-mc"],
     },
     "por-digital-min-vdd": {"kind": "tbd", "basis": "integrator-supplied; no value claimed"},
-    "por-ramp-rate": {"kind": MEASURED, "experiments": ["por-ramp-rate"]},
+    "por-ramp-rate": {"kind": MEASURED, "experiments": ["por-ramp-rate", "por-top-ramp-rate"]},
     "por-brownout": {
         "kind": MEASURED,
         "experiments": [
@@ -137,21 +141,36 @@ ROW_BASIS: dict[str, dict] = {
             "por-brownout-spurious",
             "por-glitch",
             "por-output-chain-deglitch",
+            "por-top-brownout",
+            "por-top-brownout-slew",
+            "por-top-brownout-spurious",
+            "por-top-glitch",
         ],
     },
     "por-reset-pulse": {
         "kind": MEASURED,
-        "experiments": ["por-brownout", "por-output-chain-pulse"],
+        "experiments": [
+            "por-brownout",
+            "por-output-chain-pulse",
+            "por-brownout-slew",
+            "temp-por-top-release",
+            "por-top-brownout",
+            "por-top-brownout-slew",
+            "por-top-release",
+        ],
     },
     "por-polarity": {"kind": "decision", "basis": "DR-004"},
     "por-drive": {"kind": "decision", "basis": "DR-004"},
     "por-reset-valid-floor": {
         "kind": MEASURED,
-        "experiments": ["por-brownout", "por-output-chain-floor"],
+        "experiments": [
+            "por-brownout", "por-output-chain-floor", "por-ramp-rate",
+            "por-top-brownout", "por-top-ramp-rate",
+        ],
     },
     "por-iq": {
         "kind": DERIVED,
-        "experiments": ["temp-accuracy-vt", "temp-por-top-release"],
+        "experiments": ["temp-accuracy-vt", "temp-por-top-release", "por-top-release"],
         "derivation": "sim/por-iq/analyze_por_iq.py",
     },
     "iq-total": {
@@ -357,7 +376,7 @@ def build_testbench_inventory(root: Path = REPO_ROOT) -> dict:
         slug = sim_dir.name
         if slug.startswith((".", "__")):
             continue
-        tb_dirs = [d for d in ("testbench", "testbench-postlayout") if (sim_dir / d).is_dir()]
+        tb_dirs = sorted(p.name for p in sim_dir.glob("testbench*") if p.is_dir())
         files = [
             f"sim/{slug}/{d}/{f.relative_to(sim_dir / d).as_posix()}"
             for d in tb_dirs

@@ -59,6 +59,8 @@ STAGE_SNAPSHOTS = "netlist-snapshots"
 URI_PREFIX = "artifact:"
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 FORBIDDEN_RE = re.compile(r"s3://|arn:aws:")
+NO_NEW_SIMULATION = "- **Correction**: no new simulation."
+_RECORD_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 
 class EvidenceStoreError(RuntimeError):
@@ -81,6 +83,38 @@ def fetch_dir_for(work_dir: Path, experiment: str, record_id: str) -> Path:
 
 def manifest_relpath(experiment: str, record_id: str) -> Path:
     return MANIFEST_DIR / f"{experiment}-{record_id}.manifest.json"
+
+
+def source_record_id(repo_root: Path, experiment: str, record_id: str) -> str:
+    """Find the run owning the artifacts for a record.
+
+    A no-new-simulation correction reuses its source run's manifest and object
+    names. Require its Supersedes field and manifest citation to name the same
+    run in this experiment. A new simulation can supersede a record too, so
+    Supersedes by itself is never an artifact reference.
+    """
+    if ((repo_root / manifest_relpath(experiment, record_id)).is_file()
+            or not _RECORD_ID.fullmatch(record_id)):
+        return record_id
+    record = repo_root / "sim" / experiment / "records" / f"{record_id}.md"
+    try:
+        lines = record.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return record_id
+    if not any(line.startswith(NO_NEW_SIMULATION) for line in lines):
+        return record_id
+    supersedes = [line.removeprefix("- **Supersedes**: ").strip() for line in lines
+                  if line.startswith("- **Supersedes**: ")]
+    if len(supersedes) != 1 or not _RECORD_ID.fullmatch(supersedes[0]) or supersedes[0] == record_id:
+        raise EvidenceStoreError(f"{record}: expected one source run in the Supersedes field")
+    source = supersedes[0]
+    manifest = manifest_relpath(experiment, source)
+    links = [line for line in lines if line.startswith("  - Artifact manifest (")]
+    if len(links) != 1 or not links[0].endswith(f": `{manifest.as_posix()}`"):
+        raise EvidenceStoreError(f"{record}: expected the artifact manifest citation for {source}")
+    if not (repo_root / manifest).is_file():
+        raise EvidenceStoreError(f"{record}: source artifact manifest {manifest} does not exist")
+    return source
 
 
 def validate_manifest(
@@ -319,6 +353,7 @@ def fetch_snapshot(
     run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
 ) -> bytes:
     """Read only this run's frozen snapshot, verifying the complete stored object."""
+    record_id = source_record_id(repo_root, experiment, record_id)
     manifest_rel = manifest_relpath(experiment, record_id)
     rel = Path(STAGE_SNAPSHOTS) / f"{record_id}.spice"
     name = f"{experiment}/{record_id}/{rel.as_posix()}"
@@ -349,6 +384,7 @@ def fetch_snapshot(
 
 def corner_log_manifest(repo_root: Path, experiment: str, record_id: str) -> tuple[str, dict[str, dict]]:
     """Return the manifest digest and its top-level corner logs keyed by filename."""
+    record_id = source_record_id(repo_root, experiment, record_id)
     rel = manifest_relpath(experiment, record_id)
     prefix = f"{experiment}/{record_id}/{STAGE_CORNERS}/"
     digest, entries = _read_manifest(repo_root, rel)
@@ -379,6 +415,7 @@ def verified_log_bytes(
     only objects without a matching local copy. Failure to retrieve a listed
     object invalidates the read of the record.
     """
+    record_id = source_record_id(repo_root, experiment, record_id)
     work_dir = repo_root / "sim" / ".work"
     cache = fetch_dir_for(work_dir, experiment, record_id) / STAGE_CORNERS
     stage = stage_dir_for(work_dir, experiment, record_id) / STAGE_CORNERS
@@ -435,6 +472,7 @@ def fetch_logs(
     an ``EvidenceStoreError`` naming the manifest, raised before or without
     writing anything under the tracked tree.
     """
+    record_id = source_record_id(repo_root, experiment, record_id)
     rel = manifest_relpath(experiment, record_id)
     manifest = repo_root / rel
     _, logs = corner_log_manifest(repo_root, experiment, record_id)

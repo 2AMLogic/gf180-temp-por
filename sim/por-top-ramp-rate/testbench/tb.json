@@ -1,0 +1,274 @@
+{
+  "description": "Four supply ramps on the schematic assembly named by this record. The reset-only and five-pin benches use this same manifest with their own DUT and pad loads.",
+  "claim": "spec/target-spec.md#por-ramp-rate, #por-reset-pulse and #por-reset-valid-floor. Four monotonic ramps on the assembled DUT. Time the hold from the last joint BIAS_OK/POR_RAW qualification and check both valid-low limits from zero through the release NAND switch.",
+  "netlist": "tb_por_ramp_rate.spice",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-4",
+    "abstol=1e-13",
+    "vntol=1e-8",
+    "method=gear",
+    "trtol=0.5",
+    "chgtol=1e-19"
+  ],
+  "analyses": [
+    "tran 2m 3.7 0 200u",
+    "meas tran trel1 when v(resetnr1)=1.0 rise=1",
+    "meas tran trel1_last when v(resetnr1)=1.0 rise=last",
+    "meas tran vddrel1 find v(vddr1) when v(resetnr1)=1.0 rise=1",
+    "meas tran rst1_at1v find v(resetnr1) at=1.0",
+    "meas tran rst1_at2v find v(resetnr1) at=2.0",
+    "meas tran trel2 when v(resetnr2)=1.0 rise=1",
+    "meas tran trel2_last when v(resetnr2)=1.0 rise=last",
+    "meas tran vddrel2 find v(vddr2) when v(resetnr2)=1.0 rise=1",
+    "meas tran rst2_at1v find v(resetnr2) at=0.1",
+    "meas tran rst2_at2v find v(resetnr2) at=0.2",
+    "meas tran trel3 when v(resetnr3)=1.0 rise=1",
+    "meas tran trel3_last when v(resetnr3)=1.0 rise=last",
+    "meas tran vddrel3 find v(vddr3) when v(resetnr3)=1.0 rise=1",
+    "meas tran rst3_at1v find v(resetnr3) at=10u",
+    "meas tran rst3_at2v find v(resetnr3) at=20u",
+    "meas tran trel4 when v(resetnr4)=1.0 rise=1",
+    "meas tran trel4_last when v(resetnr4)=1.0 rise=last",
+    "meas tran vddrel4 find v(vddr4) when v(resetnr4)=1.0 rise=1",
+    "meas tran rst4_at1v find v(resetnr4) at=1u",
+    "meas tran rst4_at2v find v(resetnr4) at=2u",
+    "meas tran vref_rel4 find v(xr4.vref) when v(resetnr4)=1.0 rise=1",
+    "meas tran biasok_rel4 find v(xr4.bias_ok) when v(resetnr4)=1.0 rise=1",
+    "let qual1 = (v(xr1.bias_ok)+v(xr1.por_raw)-abs(v(xr1.bias_ok)-v(xr1.por_raw))-v(vddr1))/2",
+    "meas tran tqual1 when qual1=0 rise=last",
+    "let qual2 = (v(xr2.bias_ok)+v(xr2.por_raw)-abs(v(xr2.bias_ok)-v(xr2.por_raw))-v(vddr2))/2",
+    "meas tran tqual2 when qual2=0 rise=last",
+    "let qual3 = (v(xr3.bias_ok)+v(xr3.por_raw)-abs(v(xr3.bias_ok)-v(xr3.por_raw))-v(vddr3))/2",
+    "meas tran tqual3 when qual3=0 rise=last",
+    "let qual4 = (v(xr4.bias_ok)+v(xr4.por_raw)-abs(v(xr4.bias_ok)-v(xr4.por_raw))-v(vddr4))/2",
+    "meas tran tqual4 when qual4=0 rise=last",
+    "let cmd1 = v(xr1.xpor.rstb)-0.5*v(vddr1)",
+    "meas tran swrail1 find v(vddr1) when cmd1=0 fall=last",
+    "let before1 = maximum(time*((v(vddr1) lt 2.47) or (cmd1 ge 0))) + 0*swrail1",
+    "let after1 = minimum(time+(time le before1)*maximum(time))",
+    "let held1 = (time le after1)",
+    "let cmd2 = v(xr2.xpor.rstb)-0.5*v(vddr2)",
+    "meas tran swrail2 find v(vddr2) when cmd2=0 fall=last",
+    "let before2 = maximum(time*((v(vddr2) lt 2.47) or (cmd2 ge 0))) + 0*swrail2",
+    "let after2 = minimum(time+(time le before2)*maximum(time))",
+    "let held2 = (time le after2)",
+    "let cmd3 = v(xr3.xpor.rstb)-0.5*v(vddr3)",
+    "meas tran swrail3 find v(vddr3) when cmd3=0 fall=last",
+    "let before3 = maximum(time*((v(vddr3) lt 2.47) or (cmd3 ge 0))) + 0*swrail3",
+    "let after3 = minimum(time+(time le before3)*maximum(time))",
+    "let held3 = (time le after3)",
+    "let cmd4 = v(xr4.xpor.rstb)-0.5*v(vddr4)",
+    "meas tran swrail4 find v(vddr4) when cmd4=0 fall=last",
+    "let before4 = maximum(time*((v(vddr4) lt 2.47) or (cmd4 ge 0))) + 0*swrail4",
+    "let after4 = minimum(time+(time le before4)*maximum(time))",
+    "let held4 = (time le after4)"
+  ],
+  "measure": {
+    "vddrel_1vs_v": "vddrel1",
+    "vddrel_10vs_v": "vddrel2",
+    "vddrel_100kvs_v": "vddrel3",
+    "vddrel_1mvs_v": "vddrel4",
+    "chatter_1vs_us": "(trel1_last-trel1)*1e6",
+    "chatter_10vs_us": "(trel2_last-trel2)*1e6",
+    "chatter_100kvs_us": "(trel3_last-trel3)*1e6",
+    "chatter_1mvs_us": "(trel4_last-trel4)*1e6",
+    "resetn_at_1v_1vs_mv": "rst1_at1v*1e3",
+    "resetn_at_2v_1vs_mv": "rst1_at2v*1e3",
+    "resetn_at_1v_10vs_mv": "rst2_at1v*1e3",
+    "resetn_at_2v_10vs_mv": "rst2_at2v*1e3",
+    "resetn_at_1v_100kvs_mv": "rst3_at1v*1e3",
+    "resetn_at_2v_100kvs_mv": "rst3_at2v*1e3",
+    "resetn_at_1v_1mvs_mv": "rst4_at1v*1e3",
+    "resetn_at_2v_1mvs_mv": "rst4_at2v*1e3",
+    "t_release_1vs_ms": "trel1*1e3",
+    "t_release_10vs_ms": "trel2*1e3",
+    "t_release_100kvs_ms": "trel3*1e3",
+    "t_release_1mvs_ms": "trel4*1e3",
+    "vref_at_rel_1mvs_v": "vref_rel4",
+    "biasok_at_rel_1mvs_v": "biasok_rel4",
+    "hold_1vs_ms": "(trel1-tqual1)*1e3",
+    "hold_10vs_ms": "(trel2-tqual2)*1e3",
+    "hold_100kvs_ms": "(trel3-tqual3)*1e3",
+    "hold_1mvs_ms": "(trel4-tqual4)*1e3",
+    "held_max_1vs_mv": "maximum(v(resetnr1)*held1)*1e3",
+    "held_excess_1vs_v": "maximum((v(resetnr1)-0.1*v(vddr1))*held1)",
+    "edge_step_1vs_ns": "(after1-before1)*1e9",
+    "held_max_10vs_mv": "maximum(v(resetnr2)*held2)*1e3",
+    "held_excess_10vs_v": "maximum((v(resetnr2)-0.1*v(vddr2))*held2)",
+    "edge_step_10vs_ns": "(after2-before2)*1e9",
+    "held_max_100kvs_mv": "maximum(v(resetnr3)*held3)*1e3",
+    "held_excess_100kvs_v": "maximum((v(resetnr3)-0.1*v(vddr3))*held3)",
+    "edge_step_100kvs_ns": "(after3-before3)*1e9",
+    "held_max_1mvs_mv": "maximum(v(resetnr4)*held4)*1e3",
+    "held_excess_1mvs_v": "maximum((v(resetnr4)-0.1*v(vddr4))*held4)",
+    "edge_step_1mvs_ns": "(after4-before4)*1e9",
+    "switch_rail_1vs_v": "swrail1",
+    "switch_rail_10vs_v": "swrail2",
+    "switch_rail_100kvs_v": "swrail3",
+    "switch_rail_1mvs_v": "swrail4"
+  },
+  "checks": {
+    "vddrel_1vs_v": {
+      "min": 2.47,
+      "max": 3.7,
+      "description": "spec/target-spec.md#por-ramp-rate at 1 V/s (slow limit), no early release: the rail when RESETn releases is at or above the ratified minimum release threshold."
+    },
+    "vddrel_10vs_v": {
+      "min": 2.47,
+      "max": 3.7,
+      "description": "spec/target-spec.md#por-ramp-rate at 10 V/s, no early release: the rail when RESETn releases is at or above the ratified minimum release threshold."
+    },
+    "vddrel_100kvs_v": {
+      "min": 2.47,
+      "max": 3.7,
+      "description": "spec/target-spec.md#por-ramp-rate at 0.1 V/us, no early release: the rail when RESETn releases is at or above the ratified minimum release threshold."
+    },
+    "vddrel_1mvs_v": {
+      "min": 2.47,
+      "max": 3.7,
+      "description": "spec/target-spec.md#por-ramp-rate at 1 V/us (fast limit), no early release: the rail when RESETn releases is at or above the ratified minimum release threshold."
+    },
+    "chatter_1vs_us": {
+      "min": -0.001,
+      "max": 0.001,
+      "description": "No double pulse at 1 V/s (slow limit): the first and last rising crossings of RESETn coincide."
+    },
+    "chatter_10vs_us": {
+      "min": -0.001,
+      "max": 0.001,
+      "description": "No double pulse at 10 V/s: the first and last rising crossings of RESETn coincide."
+    },
+    "chatter_100kvs_us": {
+      "min": -0.001,
+      "max": 0.001,
+      "description": "No double pulse at 0.1 V/us: the first and last rising crossings of RESETn coincide."
+    },
+    "chatter_1mvs_us": {
+      "min": -0.001,
+      "max": 0.001,
+      "description": "No double pulse at 1 V/us (fast limit): the first and last rising crossings of RESETn coincide."
+    },
+    "resetn_at_1v_1vs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 1 V, at 1 V/s (slow limit)."
+    },
+    "resetn_at_2v_1vs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 2 V, at 1 V/s (slow limit)."
+    },
+    "resetn_at_1v_10vs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 1 V, at 10 V/s."
+    },
+    "resetn_at_2v_10vs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 2 V, at 10 V/s."
+    },
+    "resetn_at_1v_100kvs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 1 V, at 0.1 V/us."
+    },
+    "resetn_at_2v_100kvs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 2 V, at 0.1 V/us."
+    },
+    "resetn_at_1v_1mvs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 1 V, at 1 V/us (fast limit)."
+    },
+    "resetn_at_2v_1mvs_mv": {
+      "max": 300.0,
+      "description": "RESETn still low with the rail at 2 V, at 1 V/us (fast limit)."
+    },
+    "t_release_1vs_ms": {
+      "min": 1.0,
+      "max": 3600.0,
+      "description": "Liveness at 1 V/s (slow limit): RESETn does release inside the run."
+    },
+    "t_release_10vs_ms": {
+      "min": 1.0,
+      "max": 3600.0,
+      "description": "Liveness at 10 V/s: RESETn does release inside the run."
+    },
+    "t_release_100kvs_ms": {
+      "min": 1.0,
+      "max": 3600.0,
+      "description": "Liveness at 0.1 V/us: RESETn does release inside the run."
+    },
+    "t_release_1mvs_ms": {
+      "min": 1.0,
+      "max": 3600.0,
+      "description": "Liveness at 1 V/us (fast limit): RESETn does release inside the run."
+    },
+    "hold_1vs_ms": {
+      "min": 1.0,
+      "description": "spec/target-spec.md#por-reset-pulse from final joint bias-valid and comparator release decision to the first RESETn rising crossing of 1 V."
+    },
+    "hold_10vs_ms": {
+      "min": 1.0,
+      "description": "spec/target-spec.md#por-reset-pulse from final joint bias-valid and comparator release decision to the first RESETn rising crossing of 1 V."
+    },
+    "hold_100kvs_ms": {
+      "min": 1.0,
+      "description": "spec/target-spec.md#por-reset-pulse from final joint bias-valid and comparator release decision to the first RESETn rising crossing of 1 V."
+    },
+    "hold_1mvs_ms": {
+      "min": 1.0,
+      "description": "spec/target-spec.md#por-reset-pulse from final joint bias-valid and comparator release decision to the first RESETn rising crossing of 1 V."
+    },
+    "held_max_1vs_mv": {
+      "max": 300.0,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Absolute valid-low ceiling through the first sample beyond the release NAND switch and the minimum release rail."
+    },
+    "held_excess_1vs_v": {
+      "max": 1e-08,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Proportional valid-low limit on the same interval from zero supply. Numerical tolerance is one solver vntol."
+    },
+    "held_max_10vs_mv": {
+      "max": 300.0,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Absolute valid-low ceiling through the first sample beyond the release NAND switch and the minimum release rail."
+    },
+    "held_excess_10vs_v": {
+      "max": 1e-08,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Proportional valid-low limit on the same interval from zero supply. Numerical tolerance is one solver vntol."
+    },
+    "held_max_100kvs_mv": {
+      "max": 300.0,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Absolute valid-low ceiling through the first sample beyond the release NAND switch and the minimum release rail."
+    },
+    "held_excess_100kvs_v": {
+      "max": 1e-08,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Proportional valid-low limit on the same interval from zero supply. Numerical tolerance is one solver vntol."
+    },
+    "held_max_1mvs_mv": {
+      "max": 300.0,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Absolute valid-low ceiling through the first sample beyond the release NAND switch and the minimum release rail."
+    },
+    "held_excess_1mvs_v": {
+      "max": 1e-08,
+      "description": "spec/target-spec.md#por-reset-valid-floor. Proportional valid-low limit on the same interval from zero supply. Numerical tolerance is one solver vntol."
+    }
+  },
+  "unchecked_measurement_notes": {
+    "vref_at_rel_1mvs_v": "VREF at the fast-limit release, context for vddrel_1mvs_v.",
+    "biasok_at_rel_1mvs_v": "BIAS_OK at the fast-limit release, context for vddrel_1mvs_v.",
+    "edge_step_1vs_ns": "Width of the final accepted timestep included at the held-low boundary.",
+    "edge_step_10vs_ns": "Width of the final accepted timestep included at the held-low boundary.",
+    "edge_step_100kvs_ns": "Width of the final accepted timestep included at the held-low boundary.",
+    "edge_step_1mvs_ns": "Width of the final accepted timestep included at the held-low boundary.",
+    "switch_rail_1vs_v": "Rail at the final falling RSTB crossing of half VDD. A missing crossing leaves the run unresolved.",
+    "switch_rail_10vs_v": "Rail at the final falling RSTB crossing of half VDD. A missing crossing leaves the run unresolved.",
+    "switch_rail_100kvs_v": "Rail at the final falling RSTB crossing of half VDD. A missing crossing leaves the run unresolved.",
+    "switch_rail_1mvs_v": "Rail at the final falling RSTB crossing of half VDD. A missing crossing leaves the run unresolved."
+  }
+}

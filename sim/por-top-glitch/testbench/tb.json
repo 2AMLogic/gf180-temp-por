@@ -1,0 +1,60 @@
+{
+  "name": "por-top-glitch",
+  "description": "A 300 ns supply glitch to 0.2 V on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid.",
+  "claim": "Glitch behaviour of the reset-only assembly at a depth temp_por_top already fails (DR-014, DR-017). Not a spec row of its own. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
+  "netlist": "tb_por_top_glitch.spice",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-5",
+    "abstol=1e-15",
+    "vntol=1e-9"
+  ],
+  "analyses": [
+    "tran 20u 26m",
+    "meas tran vrst_pre find v(resetn) at=19.9m",
+    "meas tran vdd_glitch find v(vdd) at=20.00015m",
+    "meas tran vrst_droop min v(resetn) from=20m to=20.0005m",
+    "meas tran vrst_min min v(resetn) from=20.1m to=26m",
+    "meas tran vrst_post find v(resetn) at=25.5m",
+    "meas tran vpor_min min v(xdut.por_raw) from=20.1m to=26m"
+  ],
+  "measure": {
+    "resetn_pre_glitch_v": "vrst_pre",
+    "vdd_glitch_v": "vdd_glitch",
+    "resetn_droop_during_glitch_v": "vrst_droop",
+    "resetn_min_after_glitch_v": "vrst_min",
+    "resetn_post_glitch_v": "vrst_post",
+    "por_raw_min_after_glitch_v": "vpor_min"
+  },
+  "checks": {
+    "resetn_pre_glitch_v": {
+      "min": 2.8,
+      "description": "Sanity: RESETn is released before the glitch."
+    },
+    "vdd_glitch_v": {
+      "max": 1.0,
+      "description": "Sanity: the glitch reached its depth."
+    },
+    "resetn_min_after_glitch_v": {
+      "min": 2.5,
+      "description": "RESETn stays released from 100 us after the glitch. EXISTING MISS on temp_por_top at every point (DR-014, DR-017)."
+    },
+    "resetn_post_glitch_v": {
+      "min": 2.8,
+      "description": "RESETn is still released 5.5 ms after the glitch. EXISTING MISS, as above."
+    }
+  },
+  "unchecked_measurement_notes": {
+    "resetn_droop_during_glitch_v": "RESETn follows its own supply during the glitch; that is not a deglitch result.",
+    "por_raw_min_after_glitch_v": "Whether the comparator itself re-asserted after the glitch."
+  }
+}

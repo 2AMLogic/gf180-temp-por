@@ -1,0 +1,38 @@
+* por_top shallow dip, tt_27c_3.30v, gf180mcuD@f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7
+.include "$GF180_PDK_PATH/libs.tech/ngspice/design.ngspice"
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" res_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" bjt_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" diode_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" moscap_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" mimcap_typical
+
+.temp 27
+.options reltol=1e-4
+.options abstol=1e-13
+.options vntol=1e-8
+.options method=gear
+.include "../../../../design/netlist/por_top.spice"
+xdut vdd 0 resetn por_top
+Crn resetn 0 5p
+vsup vdd 0 PWL(0 0 1m 3.3 20m 3.3
++ 0.02047 2.219 0.0204991304347826 2.219
++ 0.0209691304347826 3.3)
+.control
+set numdgt=10
+set noaskquit
+tran 20u 55m
+meas tran pre find v(resetn) at=19.9m
+meas tran valley min v(vdd) from=20m to=22m
+meas tran entry when v(vdd)=2.22 fall=1 td=20m
+meas tran exit_time when v(vdd)=2.22 rise=1 td=20m
+let below_us = (exit_time-entry)*1e6
+print below_us
+let limit = (0.1*v(vdd)+0.3-abs(0.1*v(vdd)-0.3))/2
+let margin = v(resetn)-limit
+meas tran valid_low when margin=0 fall=1 td=20m
+meas tran rail_at_low find v(vdd) when margin=0 fall=1 td=20m
+meas tran max_margin max margin from=$&entry to=$&exit_time
+meas tran final_v find v(resetn) at=55m
+.endc
+.end
