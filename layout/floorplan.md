@@ -423,6 +423,11 @@ is laid out.
   chosen for area efficiency (serpentine, minimizing total die footprint)
   rather than for matching, per the README's area posture.
 
+The [full-macro area trials](studies/full-macro-area/README.md) measure the
+1 µm divider in the assembled block and compare it with the shipped 2 µm
+geometry. [DR-038](../spec/decision-records/DR-038-full-macro-area-trials.md)
+records the proposed disposition of the area row.
+
 ## Dummy strategy — summary
 
 | Structure | Dummy treatment |

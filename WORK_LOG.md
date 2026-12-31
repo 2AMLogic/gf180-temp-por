@@ -9,6 +9,13 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-31
+
+- **Issue #861 (closed)**: Re-run temp_por_top PEX grid
+- **PR #912**: Draw every vertical PNP as one PDK cell
+- **Issue #856 (closed)**: Draw the vertical PNPs like the PDK device (BJT.2)
+- **PR #862**: Use PDK well and ring geometry for each active PNP
+
 ### 2026-12-30
 
 - **Issue #884 (closed)**: Render Monte Carlo deck paths once for local and fleet runs
