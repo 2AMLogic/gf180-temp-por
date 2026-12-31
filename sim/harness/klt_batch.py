@@ -194,6 +194,8 @@ _CAP_REFUSAL = "exceeds BATCH_MAX_CONCURRENT_INSTANCES"
 #: a failure. Every other error diagnostic (timeout, netlist, unknown,
 #: batch_*, ...) always does.
 ABSENT_MEASUREMENT_CODES = frozenset({"measurement", "no_such_vector"})
+#: klt's follow-on diagnostic for an expression whose input has no value.
+_DERIVED_ABSENT = "derived_input_unavailable"
 #: ngspice's own marker for an analysis that stopped before completing.
 _ABORTED = "simulation(s) aborted"
 #: A SHA-256 digest as klt reports it (lowercase hex).
@@ -2591,6 +2593,14 @@ def _corner_fields(c: dict) -> tuple[float, str | None, list[dict], list[dict], 
     return seconds, log or None, diags, meas, raw or None
 
 
+def only_missing_measurements(codes: Collection[str]) -> bool:
+    """Whether a corner's error diagnostic codes report nothing but unresolved
+    measurements and the expressions that depend on them. A dependent-expression
+    code with no missing measurement behind it does not qualify."""
+    return (bool(ABSENT_MEASUREMENT_CODES.intersection(codes))
+            and set(codes) <= ABSENT_MEASUREMENT_CODES | {_DERIVED_ABSENT})
+
+
 def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOutcome:
     """One matched corner -> ``ok`` only if every field agrees it succeeded.
 
@@ -2662,7 +2672,9 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
         outcome = fail(f"klt corner status {status!r}" + (f" [{', '.join(codes)}]" if codes else "")
                        + (f": {detail}" if detail else "")
                        + (f" (measurement(s) without a value: {', '.join(absent)})" if absent else ""))
-        outcome.missing_measurements_only = missing_measurements_only and u.trace is None
+        # The unit stays an error; this only lets a caller keep its finite readings.
+        outcome.missing_measurements_only = (status == "error" and bool(absent) and u.trace is None
+                                             and only_missing_measurements(codes))
         return outcome
     if absent and not tolerate_absent:
         return fail(f"requested measurement(s) missing from the result: {', '.join(absent)}")
