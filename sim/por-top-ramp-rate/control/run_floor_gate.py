@@ -9,6 +9,7 @@ writes decks/, logs/ and results.md.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -26,10 +27,10 @@ def deck(pdk, slug: str) -> str:
     tb = testbench.load(SIM / slug)
     lines = [f"* {slug} floor gate, tt / 27 C / 3.30 V, {pdk.variant}@{pdk.version}",
              ".param vdd_val=3.30"]
-    lines += runner.deck_preamble(pdk, corners.CORNERS["tt"], 27.0, tb.options)
+    lines += runner.deck_preamble(pdk, corners.CORNERS["tt"], 27.0, tb.options, portable=True)
     lines += runner.deck_includes(CONTROL / "decks", tb.netlist)
     body = [
-        tb.analyses[0],
+        *tb.analyses,
         "let trip_r = v(xr1.xpor.trip)/(v(vddr1)+1e-9)",
         "let rstb_r = v(xr1.xpor.rstb)/(v(vddr1)+1e-9)",
         "meas tran trip_at_switch find trip_r when rstb_r=0.5 fall=last",
@@ -40,10 +41,14 @@ def deck(pdk, slug: str) -> str:
             expr = tb.measure[f"floor_{quantity}_1vs"].replace("0.3*v(vddr1)", f"{cutoff}*v(vddr1)")
             name = f"{quantity}_{cutoff[-1]}"
             body += [f"let {name} = {expr}", f"print {name}"]
+    for name, expression in tb.measure.items():
+        if name.startswith(("hold_", "floor_excess_")):
+            body += [f"let {name} = {expression}", f"print {name}"]
+    body.append("wrdata ramp-rails.dat v(vddr1) v(vddr2) v(vddr3) v(vddr4)")
     return "\n".join(lines + runner.deck_control_block(body))
 
 
-def report(pdk, version: str, results: dict) -> str:
+def report(pdk, version: str, results: dict, samples: dict) -> str:
     lines = [
         "# Floor gate at tt / 27 °C / 3.30 V",
         "",
@@ -64,6 +69,28 @@ def report(pdk, version: str, results: dict) -> str:
             suffix = cutoff[-1]
             lines.append(f"| `{top}` | {m['rail_at_switch']:.6g} | {m['trip_at_switch']:.6g} | "
                          f"{cutoff} | {m[f'ratio_{suffix}']:.6g} | {m[f'mv_{suffix}']:.6g} |")
+    lines += [
+        "", "## Startup hold and floor sampling", "",
+        "The clock starts at the final rising crossing of min(BIAS_OK, POR_RAW)",
+        "through half VDD and stops at the first 1 V rise on RESETn.",
+        "Excess is the peak of RESETn − 0.1 × VDD while held low, with a zero",
+        "contribution outside that interval. Its numerical tolerance is 10 nV.",
+        "Sample count and largest adjacent rail step use accepted transient",
+        "samples from 0 V through 1 mV, including both endpoints.", "",
+        "| Top | Ramp | Decision (ms) | RESETn (ms) | Hold (ms) | Excess (V) | Samples | Largest step (µV) |",
+        "|---|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for top, m in results.items():
+        for n, rate in enumerate(("1vs", "10vs", "100kvs", "1mvs"), start=1):
+            rail = [row[n] for row in samples[top] if row[n] <= 0.001]
+            if rail[0] != 0 or abs(rail[-1] - 0.001) > 1e-12:
+                raise ValueError(f"{top} {rate}: trace must include zero and the 1 mV breakpoint")
+            step = max(b - a for a, b in zip(rail, rail[1:]))
+            if step > 0.0001 + 1e-12:
+                raise ValueError(f"{top} {rate}: first-millivolt sample gap {step:g} V")
+            lines.append(f"| `{top}` | {rate} | {m[f'tqual{n}']*1e3:.6g} | {m[f'trel{n}']*1e3:.6g} | "
+                         f"{m[f'hold_{rate}_ms']:.6g} | {m[f'floor_excess_{rate}_v']:.3g} | "
+                         f"{len(rail)} | {step*1e6:.4g} |")
     return "\n".join(lines) + "\n"
 
 
@@ -73,10 +100,15 @@ def main() -> int:
     if toolchain is None:
         return cliutil.EXIT_ENVIRONMENT
     pdk, version = toolchain
+    os.environ["GF180_PDK_PATH"] = str(pdk.path)
     runner.init_workdir(CONTROL / "decks")
-    jobs = [(top, deck(pdk, slug)) for top, slug in TOPS.items()]
-    results = runner.run_decks(jobs, CONTROL, workers=2)
-    (CONTROL / "results.md").write_text(report(pdk, version, results))
+    results, samples = {}, {}
+    for top, slug in TOPS.items():
+        output, _, samples[top] = runner.run_deck_trace(
+            top, deck(pdk, slug), CONTROL, CONTROL / "decks", "ramp-rails.dat", 4,
+        )
+        results[top] = runner.parse_bare_measurements(output)
+    (CONTROL / "results.md").write_text(report(pdk, version, results, samples))
     return 0
 
 

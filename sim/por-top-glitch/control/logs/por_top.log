@@ -79,12 +79,13 @@ xdut.xpor.rstb                     2.72522e-22
 xdut.xpor.nnand                   -1.05835e-21
 vsup#branch                       -6.04332e-34
 
- Reference value :  4.56476e-04
- Reference value :  9.42559e-04
- Reference value :  9.46231e-03
- Reference value :  2.00002e-02
- Reference value :  2.00048e-02
- Reference value :  2.73241e-02
+ Reference value :  4.56395e-04
+ Reference value :  9.26244e-04
+ Reference value :  6.73478e-03
+ Reference value :  1.57423e-02
+ Reference value :  2.00003e-02
+ Reference value :  2.00130e-02
+ Reference value :  3.46841e-02
 No. of Data Rows : 4018
 pre                 =  2.97000e+00
 bias_pre            =  6.23064e-01

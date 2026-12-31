@@ -203,7 +203,9 @@ def probe_num_threads(home_spiceinit: Path | None = None) -> int:
     return int(match.group(1))
 
 
-def deck_preamble(pdk: Pdk, corner: Corner, temp_c: float, options: list[str]) -> list[str]:
+def deck_preamble(
+    pdk: Pdk, corner: Corner, temp_c: float, options: list[str], *, portable: bool = False,
+) -> list[str]:
     """The pdk-include + corner ``.lib`` + ``.temp`` + ``.options`` ngspice
     deck fragment shared by every call site that composes a corner-swept
     deck: the design's own ``compose_deck()`` below, plus the three
@@ -215,8 +217,14 @@ def deck_preamble(pdk: Pdk, corner: Corner, temp_c: float, options: list[str]) -
     switching a caller over to this helper does not change any generated
     deck's text.
     """
-    lines: list[str] = [f'.include "{pdk.design_include}"']
-    lines += [f'.lib "{pdk.model_lib}" {section}' for section in corner.sections]
+    # ngspice expands $NAME in model cards. Published control decks can use
+    # the same GF180_PDK_PATH override as the harness's PDK discovery.
+    design, model = pdk.design_include, pdk.model_lib
+    if portable:
+        root = Path("$GF180_PDK_PATH")
+        design, model = root / design.relative_to(pdk.path), root / model.relative_to(pdk.path)
+    lines: list[str] = [f'.include "{design}"']
+    lines += [f'.lib "{model}" {section}' for section in corner.sections]
     lines += ["", f".temp {temp_c!r}"]
     lines += [f".options {option}" for option in options]
     return lines

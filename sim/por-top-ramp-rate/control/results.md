@@ -11,9 +11,29 @@ of VDD. The ratio uses only samples above 1 mV.
 
 | Top | VDD at switch (V) | TRIP/VDD at switch | Low cutoff | Max RESETn/VDD | Max RESETn (mV) |
 |---|---:|---:|---:|---:|---:|
-| `temp_por_top` | 2.59805 | 0.472042 | 0.3 | 0.0152486 | 2.71442 |
-| `temp_por_top` | 2.59805 | 0.472042 | 0.4 | 0.0152486 | 2.71442 |
-| `temp_por_top` | 2.59805 | 0.472042 | 0.5 | 0.994736 | 2584.37 |
-| `por_top` | 2.59805 | 0.472041 | 0.3 | 0.0142593 | 2.56589 |
-| `por_top` | 2.59805 | 0.472041 | 0.4 | 0.0142593 | 2.56589 |
-| `por_top` | 2.59805 | 0.472041 | 0.5 | 0.991264 | 2575.35 |
+| `temp_por_top` | 2.59805 | 0.472042 | 0.3 | 0.0152485 | 2.71442 |
+| `temp_por_top` | 2.59805 | 0.472042 | 0.4 | 0.0152485 | 2.71442 |
+| `temp_por_top` | 2.59805 | 0.472042 | 0.5 | 0.994747 | 2584.4 |
+| `por_top` | 2.598 | 0.472042 | 0.3 | 0.0142596 | 2.56614 |
+| `por_top` | 2.598 | 0.472042 | 0.4 | 0.0142596 | 2.56614 |
+| `por_top` | 2.598 | 0.472042 | 0.5 | 0.995518 | 2586.35 |
+
+## Startup hold and floor sampling
+
+The clock starts at the final rising crossing of min(BIAS_OK, POR_RAW)
+through half VDD and stops at the first 1 V rise on RESETn.
+Excess is the peak of RESETn − 0.1 × VDD while held low, with a zero
+contribution outside that interval. Its numerical tolerance is 10 nV.
+Sample count and largest adjacent rail step use accepted transient
+samples from 0 V through 1 mV, including both endpoints.
+
+| Top | Ramp | Decision (ms) | RESETn (ms) | Hold (ms) | Excess (V) | Samples | Largest step (µV) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `temp_por_top` | 1vs | 2590.92 | 2598.05 | 7.124 | -0 | 1403 | 48.52 |
+| `temp_por_top` | 10vs | 259.176 | 266.52 | 7.3436 | -0 | 949 | 30.81 |
+| `temp_por_top` | 100kvs | 0.0392526 | 9.27567 | 9.23642 | 6.21e-21 | 102 | 31.54 |
+| `temp_por_top` | 1mvs | 0.812904 | 10.0271 | 9.21418 | -0 | 54 | 36 |
+| `por_top` | 1vs | 2590.98 | 2598 | 7.023 | -0 | 1364 | 48.77 |
+| `por_top` | 10vs | 259.176 | 266.499 | 7.3226 | 1.06e-19 | 913 | 52.11 |
+| `por_top` | 100kvs | 0.0392722 | 9.16815 | 9.12887 | 0 | 102 | 31.54 |
+| `por_top` | 1mvs | 0.812761 | 10.0259 | 9.21314 | -0 | 54 | 36 |

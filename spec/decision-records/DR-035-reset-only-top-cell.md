@@ -58,6 +58,11 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
   owns the [`por-top-vth-mc`](../../sim/por-top-vth-mc/testbench/tb.json)
   campaign, at least 500 draws at each of §2's five binding points. Until
   then, the three [3σ] targets lack assembly-level mismatch evidence.
+- Qualification of the variant's reset pulse, ramp envelope and valid-low
+  floor awaits recorded grids with the DR-005 joint-decision clock and
+  the proportional floor checked from zero supply. The
+  [local checks](../../design/por_top.md#qualified-hold-and-floor-checks)
+  cover cold startup, recovery after a 2.30 mV/µs dip, and four ramp rates.
 - Removing the sensor load is expected to increase the output chain’s
   released-state bias current and shorten its deglitch dwell. The paired
   benches measure the current and test rejection of 1 µs `POR_RAW` pulses.

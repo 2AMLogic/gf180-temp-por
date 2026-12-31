@@ -219,6 +219,10 @@ The spec also records performance misses and pending decisions.
 - The three [3σ] threshold targets on `por_top` await [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936).
   The 81-point `por-top-vth` record covers deterministic corners. Item 9
   inventories the assembly's `por-top-vth-mc` bench for the pending campaign.
+- Pulse, ramp and floor qualification for `por_top` awaits recorded grids
+  measuring the hold after joint bias/comparator qualification and the
+  signed valid-low margin from zero supply. The earlier pad-width and
+  masked-ratio records cover narrower measurements. [Bench results](../design/por_top.md#qualified-hold-and-floor-checks)
 - `temp-accuracy-untrimmed` / `temp-accuracy-trimmed` are recorded
   **measured-and-not-met**. Monte Carlo mean ±3σ spans −19.23…+19.63 °C
   at code 32 at the worst binding point, exceeding both the ±3 °C untrimmed

@@ -8,6 +8,7 @@ on the original paired decks. It writes decks/, logs/ and results.md.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -24,7 +25,7 @@ def deck(pdk, slug: str) -> str:
     tb = testbench.load(SIM / slug)
     lines = [f"* {slug} recovery, ff / -40 C / 2.97 V, {pdk.variant}@{pdk.version}",
              ".param vdd_val=2.97"]
-    lines += runner.deck_preamble(pdk, corners.CORNERS["ff"], -40.0, tb.options)
+    lines += runner.deck_preamble(pdk, corners.CORNERS["ff"], -40.0, tb.options, portable=True)
     lines += runner.deck_includes(CONTROL / "decks", tb.netlist)
     lines += runner.deck_control_block([
         "tran 20u 45m",
@@ -90,6 +91,7 @@ def main() -> int:
     if toolchain is None:
         return cliutil.EXIT_ENVIRONMENT
     pdk, version = toolchain
+    os.environ["GF180_PDK_PATH"] = str(pdk.path)
     runner.init_workdir(CONTROL / "decks")
     jobs = [(top, deck(pdk, slug)) for top, slug in TOPS.items()]
     results = runner.run_decks(jobs, CONTROL, workers=2)

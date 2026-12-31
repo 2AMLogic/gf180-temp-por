@@ -1,12 +1,12 @@
 * por-top-ramp-rate floor gate, tt / 27 C / 3.30 V, gf180mcuD@f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7
 .param vdd_val=3.30
-.include "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/design.ngspice"
-.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" typical
-.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" res_typical
-.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" bjt_typical
-.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" diode_typical
-.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" moscap_typical
-.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" mimcap_typical
+.include "$GF180_PDK_PATH/libs.tech/ngspice/design.ngspice"
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" res_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" bjt_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" diode_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" moscap_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" mimcap_typical
 
 .temp 27.0
 .options reltol=1e-4
@@ -18,6 +18,36 @@
 set numdgt=10
 set noaskquit
 tran 2m 3.7
+meas tran trel1 when v(resetnr1)=1.0 rise=1
+meas tran trel1_last when v(resetnr1)=1.0 rise=last
+meas tran vddrel1 find v(vddr1) when v(resetnr1)=1.0 rise=1
+meas tran rst1_at1v find v(resetnr1) at=1.0
+meas tran rst1_at2v find v(resetnr1) at=2.0
+meas tran trel2 when v(resetnr2)=1.0 rise=1
+meas tran trel2_last when v(resetnr2)=1.0 rise=last
+meas tran vddrel2 find v(vddr2) when v(resetnr2)=1.0 rise=1
+meas tran rst2_at1v find v(resetnr2) at=0.1
+meas tran rst2_at2v find v(resetnr2) at=0.2
+meas tran trel3 when v(resetnr3)=1.0 rise=1
+meas tran trel3_last when v(resetnr3)=1.0 rise=last
+meas tran vddrel3 find v(vddr3) when v(resetnr3)=1.0 rise=1
+meas tran rst3_at1v find v(resetnr3) at=10u
+meas tran rst3_at2v find v(resetnr3) at=20u
+meas tran trel4 when v(resetnr4)=1.0 rise=1
+meas tran trel4_last when v(resetnr4)=1.0 rise=last
+meas tran vddrel4 find v(vddr4) when v(resetnr4)=1.0 rise=1
+meas tran rst4_at1v find v(resetnr4) at=1u
+meas tran rst4_at2v find v(resetnr4) at=2u
+meas tran vref_rel4 find v(xr4.vref) when v(resetnr4)=1.0 rise=1
+meas tran biasok_rel4 find v(xr4.bias_ok) when v(resetnr4)=1.0 rise=1
+let qual1 = (v(xr1.bias_ok)+v(xr1.por_raw)-abs(v(xr1.bias_ok)-v(xr1.por_raw))-v(vddr1))/2
+meas tran tqual1 when qual1=0 rise=last
+let qual2 = (v(xr2.bias_ok)+v(xr2.por_raw)-abs(v(xr2.bias_ok)-v(xr2.por_raw))-v(vddr2))/2
+meas tran tqual2 when qual2=0 rise=last
+let qual3 = (v(xr3.bias_ok)+v(xr3.por_raw)-abs(v(xr3.bias_ok)-v(xr3.por_raw))-v(vddr3))/2
+meas tran tqual3 when qual3=0 rise=last
+let qual4 = (v(xr4.bias_ok)+v(xr4.por_raw)-abs(v(xr4.bias_ok)-v(xr4.por_raw))-v(vddr4))/2
+meas tran tqual4 when qual4=0 rise=last
 let trip_r = v(xr1.xpor.trip)/(v(vddr1)+1e-9)
 let rstb_r = v(xr1.xpor.rstb)/(v(vddr1)+1e-9)
 meas tran trip_at_switch find trip_r when rstb_r=0.5 fall=last
@@ -34,5 +64,22 @@ let ratio_5 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.
 print ratio_5
 let mv_5 = maximum(v(resetnr1)*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.5*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.5*v(vddr1))))*1e3
 print mv_5
+let hold_1vs_ms = (trel1-tqual1)*1e3
+print hold_1vs_ms
+let floor_excess_1vs_v = maximum((v(resetnr1)-0.1*v(vddr1))*((v(vddr1) lt 2.47) or (v(xr1.xpor.trip) lt 0.3*v(vddr1)) or (v(xr1.xpor.pgdg) lt 0.3*v(vddr1))))
+print floor_excess_1vs_v
+let hold_10vs_ms = (trel2-tqual2)*1e3
+print hold_10vs_ms
+let floor_excess_10vs_v = maximum((v(resetnr2)-0.1*v(vddr2))*((v(vddr2) lt 2.47) or (v(xr2.xpor.trip) lt 0.3*v(vddr2)) or (v(xr2.xpor.pgdg) lt 0.3*v(vddr2))))
+print floor_excess_10vs_v
+let hold_100kvs_ms = (trel3-tqual3)*1e3
+print hold_100kvs_ms
+let floor_excess_100kvs_v = maximum((v(resetnr3)-0.1*v(vddr3))*((v(vddr3) lt 2.47) or (v(xr3.xpor.trip) lt 0.3*v(vddr3)) or (v(xr3.xpor.pgdg) lt 0.3*v(vddr3))))
+print floor_excess_100kvs_v
+let hold_1mvs_ms = (trel4-tqual4)*1e3
+print hold_1mvs_ms
+let floor_excess_1mvs_v = maximum((v(resetnr4)-0.1*v(vddr4))*((v(vddr4) lt 2.47) or (v(xr4.xpor.trip) lt 0.3*v(vddr4)) or (v(xr4.xpor.pgdg) lt 0.3*v(vddr4))))
+print floor_excess_1mvs_v
+wrdata ramp-rails.dat v(vddr1) v(vddr2) v(vddr3) v(vddr4)
 .endc
 .end

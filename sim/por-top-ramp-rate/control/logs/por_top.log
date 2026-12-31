@@ -275,60 +275,92 @@ vr2#branch                          1.6029e-31
 vr1#branch                         1.04227e-30
 
  Reference value :  0.00000e+00
- Reference value :  1.11955e-06
- Reference value :  2.33795e-06
- Reference value :  3.37279e-06
- Reference value :  4.97535e-06
- Reference value :  1.33599e-05
- Reference value :  1.72067e-05
- Reference value :  2.87464e-05
- Reference value :  3.92527e-05
- Reference value :  5.55543e-05
- Reference value :  2.47524e-04
- Reference value :  6.82567e-04
- Reference value :  6.87187e-04
- Reference value :  8.15486e-04
- Reference value :  8.16143e-04
- Reference value :  9.17487e-03
- Reference value :  9.28809e-03
- Reference value :  1.00288e-02
- Reference value :  2.71163e-02
- Reference value :  9.93635e-02
- Reference value :  1.00245e-01
- Reference value :  1.00261e-01
- Reference value :  1.26211e-01
- Reference value :  1.45211e-01
- Reference value :  2.59078e-01
+ Reference value :  7.40382e-07
+ Reference value :  2.11481e-06
+ Reference value :  2.35967e-06
+ Reference value :  4.79634e-06
+ Reference value :  6.82838e-06
+ Reference value :  1.35695e-05
+ Reference value :  1.71900e-05
+ Reference value :  2.81378e-05
+ Reference value :  3.72706e-05
+ Reference value :  4.03785e-05
+ Reference value :  6.29306e-05
+ Reference value :  6.74788e-04
+ Reference value :  6.78611e-04
+ Reference value :  6.78725e-04
+ Reference value :  8.06037e-04
+ Reference value :  8.12845e-04
+ Reference value :  9.97101e-03
+ Reference value :  1.03913e-02
+ Reference value :  6.37366e-02
+ Reference value :  1.00304e-01
+ Reference value :  1.26133e-01
+ Reference value :  2.21383e-01
+ Reference value :  2.59150e-01
+ Reference value :  2.59182e-01
  Reference value :  2.59189e-01
- Reference value :  2.65154e-01
- Reference value :  2.66558e-01
- Reference value :  3.63000e-01
- Reference value :  5.07000e-01
- Reference value :  6.74750e-01
- Reference value :  9.38750e-01
- Reference value :  9.94405e-01
- Reference value :  9.94940e-01
- Reference value :  9.94998e-01
- Reference value :  9.97295e-01
- Reference value :  1.38633e+00
- Reference value :  1.86433e+00
- Reference value :  2.26433e+00
- Reference value :  2.59088e+00
- Reference value :  2.59094e+00
- Reference value :  2.59095e+00
- Reference value :  2.59805e+00
- Reference value :  2.67584e+00
- Reference value :  2.99384e+00
- Reference value :  3.31700e+00
- Reference value :  3.63900e+00
-No. of Data Rows : 4099
-trip_at_switch      =  4.72041e-01
-rail_at_switch      =  2.59805e+00
-ratio_3 = 1.4259288406e-02
-mv_3 = 2.5658872466e+00
-ratio_4 = 1.4259288406e-02
-mv_4 = 2.5658872466e+00
-ratio_5 = 9.9126353635e-01
-mv_5 = 2.5753516388e+03
+ Reference value :  2.66553e-01
+ Reference value :  3.36750e-01
+ Reference value :  3.96250e-01
+ Reference value :  5.56250e-01
+ Reference value :  7.98250e-01
+ Reference value :  9.94428e-01
+ Reference value :  9.94802e-01
+ Reference value :  9.94947e-01
+ Reference value :  9.94965e-01
+ Reference value :  1.00287e+00
+ Reference value :  1.25087e+00
+ Reference value :  1.71287e+00
+ Reference value :  2.22287e+00
+ Reference value :  2.59087e+00
+ Reference value :  2.59798e+00
+ Reference value :  2.59801e+00
+ Reference value :  2.92215e+00
+ Reference value :  3.24415e+00
+ Reference value :  3.54900e+00
+No. of Data Rows : 3764
+trel1               =  2.59800e+00
+trel1_last          =  2.59800e+00
+vddrel1             =  2.59800e+00
+rst1_at1v           =  1.17622e-09
+rst1_at2v           =  6.73890e-10
+trel2               =  2.66499e-01
+trel2_last          =  2.66499e-01
+vddrel2             =  2.66499e+00
+rst2_at1v           =  1.49848e-09
+rst2_at2v           =  7.73064e-10
+trel3               =  9.16815e-03
+trel3_last          =  9.16815e-03
+vddrel3             =  3.30000e+00
+rst3_at1v           =  3.59414e-06
+rst3_at2v           =  1.10253e-06
+trel4               =  1.00259e-02
+trel4_last          =  1.00259e-02
+vddrel4             =  3.30000e+00
+rst4_at1v           =  3.66579e-05
+rst4_at2v           =  1.10295e-05
+vref_rel4           =  1.19935e+00
+biasok_rel4         =  3.30000e+00
+tqual1              =  2.59098e+00
+tqual2              =  2.59176e-01
+tqual3              =  3.92722e-05
+tqual4              =  8.12761e-04
+trip_at_switch      =  4.72042e-01
+rail_at_switch      =  2.59800e+00
+ratio_3 = 1.4259643587e-02
+mv_3 = 2.5661350406e+00
+ratio_4 = 1.4259643587e-02
+mv_4 = 2.5661350406e+00
+ratio_5 = 9.9551788145e-01
+mv_5 = 2.5863548281e+03
+hold_1vs_ms = 7.0230000000e+00
+floor_excess_1vs_v = -0.0000000000e+00
+hold_10vs_ms = 7.3226000000e+00
+floor_excess_10vs_v = 1.0619242561e-19
+hold_100kvs_ms = 9.1288748500e+00
+floor_excess_100kvs_v = 0.0000000000e+00
+hold_1mvs_ms = 9.2131389000e+00
+floor_excess_1mvs_v = -0.0000000000e+00
 Note: Simulation executed from .control section 
 

@@ -4,7 +4,8 @@ Each bench on ``por_top`` repeats one that runs on ``temp_por_top``, so that
 the two records can be compared check by check. That only holds while the two
 decks stay the same apart from the DUT. These tests pin what may differ.
 
-No PDK, no ngspice: they read the committed testbench files.
+The fault-injection test uses ngspice with independent sources. The file
+comparisons also run on hosts without ngspice. Neither needs a PDK.
 
     python3 -m unittest discover -s sim/tests -t sim/tests -v
 """
@@ -13,6 +14,9 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -45,8 +49,8 @@ _PAD_LOAD = re.compile(r"(Cpp|Cpc|Rlp|Rlc)\w* [pc]tat\w* 0 1[pT]")
 _DUT = re.compile(r"(x\w+ vdd\w* 0) ptat\w* ctat\w* (resetn\w*) temp_por_top")
 
 
-def deck_lines(slug: str) -> list[str]:
-    text = (SIM_DIR / slug / "testbench" / "stimulus.spice").read_text()
+def deck_lines(slug: str, directory: str = "testbench") -> list[str]:
+    text = (SIM_DIR / slug / directory / "stimulus.spice").read_text()
     return [line for line in text.splitlines() if line.strip() and not line.startswith("*")]
 
 
@@ -68,17 +72,42 @@ def expected_from_sibling(sibling: str) -> dict:
                             if a.split()[0] != "meas" or a.split()[2] not in SENSOR_CARDS]
         for name in SENSOR_MEASURES:
             del want["measure"][name], checks[name]
+        want["analyses"] += [
+            "let qual = (v(xdut.bias_ok)+v(xdut.por_raw)-abs(v(xdut.bias_ok)-v(xdut.por_raw))-v(vdd))/2",
+            "meas tran tqual when qual=0 rise=last",
+        ]
+        want["measure"]["hold_startup_ms"] = "(trel-tqual)*1e3"
+        checks["hold_startup_ms"] = {"min": 1.0}
         checks["iq_por_ua"] = {"max": 3.0, "exclusive_max": True}  # DR-018; the sibling holds the withdrawn 1.0
     if sibling == "por-ramp-rate":
         for n, rate in enumerate(RATES, start=1):
             rail = f"v(vddr{n})"
-            held = (f"v(resetnr{n})*(({rail} lt 2.47) or (v(xr{n}.xpor.trip) lt 0.3*{rail})"
+            gate = (f"(({rail} lt 2.47) or (v(xr{n}.xpor.trip) lt 0.3*{rail})"
                     f" or (v(xr{n}.xpor.pgdg) lt 0.3*{rail}))")
+            held = f"v(resetnr{n})*{gate}"
             want["measure"][f"floor_ratio_{rate}"] = (
                 f"maximum({held}*(v(vddr{n}) gt 1e-3)/(v(vddr{n})+1e-9))")
             want["measure"][f"floor_mv_{rate}"] = f"maximum({held})*1e3"
             checks[f"floor_ratio_{rate}"] = {"max": 0.1}
             checks[f"floor_mv_{rate}"] = {"max": 300.0}
+            raw, bias = f"v(xr{n}.por_raw)", f"v(xr{n}.bias_ok)"
+            want["analyses"] += [
+                f"let qual{n} = ({bias}+{raw}-abs({bias}-{raw})-{rail})/2",
+                f"meas tran tqual{n} when qual{n}=0 rise=last",
+            ]
+            want["measure"][f"hold_{rate}_ms"] = f"(trel{n}-tqual{n})*1e3"
+            checks[f"hold_{rate}_ms"] = {"min": 1.0}
+            want["measure"][f"floor_excess_{rate}_v"] = f"maximum((v(resetnr{n})-0.1*{rail})*{gate})"
+            checks[f"floor_excess_{rate}_v"] = {"max": 1e-8}
+    if sibling == "por-brownout-slew":
+        want["analyses"][0] = "tran 20u 55m"
+        want["analyses"] += [
+            "let qual = (v(xdut.bias_ok)+v(xdut.por_raw)-abs(v(xdut.bias_ok)-v(xdut.por_raw))-v(vdd))/2",
+            "meas tran tqual_recovery when qual=0 rise=last td=20m",
+            "meas tran trel_recovery when v(resetn)=1.0 rise=1 td=20m",
+        ]
+        want["measure"]["hold_recovery_ms"] = "(trel_recovery-tqual_recovery)*1e3"
+        checks["hold_recovery_ms"] = {"min": 1.0}
     want["checks"] = checks
     return want
 
@@ -96,9 +125,22 @@ class SiblingTests(unittest.TestCase):
         for path in (paired, paired / "tb.json"):
             tb = testbench.load(path)
             self.assertEqual(tb.experiment, "por-ramp-rate")
-            self.assertEqual(tb.netlist_sha256, testbench.load(sibling).netlist_sha256)
-        self.assertEqual((paired / paired_manifest["netlist"]).read_bytes(),
-                         (sibling / "testbench" / manifest("por-ramp-rate")["netlist"]).read_bytes())
+            self.assertEqual(tb.netlist, (paired / paired_manifest["netlist"]).resolve())
+
+    def test_all_ramps_resolve_the_first_millivolt_without_changing_slope(self):
+        for slug, directory in (("por-top-ramp-rate", "testbench"), ("por-ramp-rate", "testbench-floor")):
+            deck = "\n".join(deck_lines(slug, directory)).replace("\n+ ", " ")
+            for n, slope in enumerate((1, 10, 1e5, 1e6), start=1):
+                with self.subTest(slug=slug, slope=slope):
+                    card = next(line for line in deck.splitlines() if line.startswith(f"vr{n} "))
+                    knots = card.split("PWL(")[1].split("{")[0].split()
+                    times, volts = list(map(float, knots[::2])), list(map(float, knots[1::2]))
+                    self.assertEqual((times[0], volts[0], volts[-1]), (0, 0, 0.001))
+                    for t, v in zip(times, volts):
+                        self.assertAlmostEqual(t*slope, v)
+                    for low, high in zip(volts, volts[1:]):
+                        self.assertGreater(high, low)
+                        self.assertLessEqual(high-low, 0.0001 + 1e-15)
 
     def test_each_bench_runs_por_top_alone(self):
         for slug in SIBLINGS:
@@ -108,7 +150,8 @@ class SiblingTests(unittest.TestCase):
     def test_the_deck_is_the_siblings_without_the_sensor_pads(self):
         for slug, sibling in SIBLINGS.items():
             with self.subTest(slug=slug):
-                want = [_DUT.sub(r"\1 \2 por_top", line) for line in deck_lines(sibling)
+                directory = "testbench-floor" if sibling == "por-ramp-rate" else "testbench"
+                want = [_DUT.sub(r"\1 \2 por_top", line) for line in deck_lines(sibling, directory)
                         if not _PAD_LOAD.fullmatch(line)]
                 self.assertEqual(deck_lines(slug), want)
                 self.assertNotIn("temp_por_top", "\n".join(want))
@@ -121,6 +164,52 @@ class SiblingTests(unittest.TestCase):
                     self.assertEqual(got.get(key), want.get(key))
             with self.subTest(slug=slug, key="checks"):
                 self.assertEqual(limits(got["checks"]), want["checks"])
+
+
+@unittest.skipUnless(shutil.which("ngspice"), "requires ngspice, no PDK")
+class QualificationTests(unittest.TestCase):
+    def test_short_hold_and_sub_millivolt_floor_fault(self):
+        # Both conditions become true, one drops out, then the other is last
+        # to qualify. A 25 ms power-on clock or a first-crossing clock passes
+        # incorrectly. The pad also exceeds 10% of VDD only below 1 mV.
+        ramp = manifest("por-top-ramp-rate")
+        recovery = manifest("por-top-brownout-slew")
+        late = "PWL(0 0 10m 0 10.001m 3.3 22m 3.3 22.001m 0 25m 0 25.001m 3.3)"
+        early = "PWL(0 0 5m 0 5.001m 3.3 21m 3.3 21.001m 0 23m 0 23.001m 3.3)"
+        for bias, raw in ((late, early), (early, late)):
+            with self.subTest(bias_last=bias == late), tempfile.TemporaryDirectory() as tmp:
+                lines = [
+                    "Synthetic bias, decision and pad waveforms",
+                    "vrail vddr1 0 PWL(0 0 1m 0.0005 2m 0.0005 4m 3.3)",
+                    "vpad resetnr1 0 PWL(0 0 1m 0.00025 1.5m 0.00025 2m 0 25.5m 0 25.501m 3.3)",
+                    "xr1 vddr1 fixture", "xdut vddr1 fixture",
+                    ".subckt fixture rail", f"vb bias_ok 0 {bias}", f"vr por_raw 0 {raw}",
+                    "xpor rail gate", ".ends", ".subckt gate rail",
+                    "et trip 0 rail 0 1", "ep pgdg 0 rail 0 1", ".ends",
+                    "ev vdd 0 vddr1 0 1",
+                    "vregen resetn 0 PWL(0 0 12m 0 12.001m 3.3 21m 3.3 21.001m 0 25.5m 0 25.501m 3.3)",
+                ]
+                cards = ["tran 10u 30m"]
+                cards += [a for a in ramp["analyses"] if a.startswith(
+                    ("let qual1 ", "meas tran tqual1 ", "meas tran trel1 "))]
+                cards += [a for a in recovery["analyses"] if a.startswith(
+                    ("let qual ", "meas tran tqual_recovery ", "meas tran trel_recovery "))]
+                for name, expr in {
+                    "startup": ramp["measure"]["hold_1vs_ms"],
+                    "recovered": recovery["measure"]["hold_recovery_ms"],
+                    "excess": ramp["measure"]["floor_excess_1vs_v"],
+                    "ratio": ramp["measure"]["floor_ratio_1vs"],
+                }.items():
+                    cards += [f"let {name} = {expr}", f"print {name}"]
+                deck = Path(tmp) / "fixture.spice"
+                deck.write_text("\n".join(lines + runner.deck_control_block(cards) + [""]))
+                run = subprocess.run(["ngspice", "-b", deck.name], cwd=tmp, text=True,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
+                readings = runner.parse_bare_measurements(run.stdout)
+                for name in ("startup", "recovered"):
+                    self.assertAlmostEqual(readings[name], 0.5, delta=0.002)
+                self.assertLess(readings["ratio"], 0.1)
+                self.assertAlmostEqual(readings["excess"], 0.0002, delta=1e-8)
 
 
 class ThresholdMismatchTests(unittest.TestCase):

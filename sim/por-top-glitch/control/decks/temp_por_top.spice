@@ -1,12 +1,12 @@
 * por-glitch recovery, ff / -40 C / 2.97 V, gf180mcuD@f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7
 .param vdd_val=2.97
-.include "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/design.ngspice"
-.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" ff
-.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" res_ff
-.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" bjt_ff
-.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" diode_ff
-.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" moscap_ff
-.lib "/home/loom/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" mimcap_ff
+.include "$GF180_PDK_PATH/libs.tech/ngspice/design.ngspice"
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" res_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" bjt_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" diode_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" moscap_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" mimcap_ff
 
 .temp -40.0
 .options reltol=1e-5

@@ -14,8 +14,7 @@
 * with the pads. sim/tests/test_por_top_benches.py checks that nothing
 * else does.
 *
-* Reads spec/target-spec.md#por-reset-pulse on por_top: the pulse that
-* regenerates after a dip. The falling edge of this dip lasts 1 us, about
+* Measures the pad-low width after a dip, including the recovery time. The falling edge of this dip lasts 1 us, about
 * 1000x faster than the row's slew limit (DR-011), so t_reassert_us and
 * resetn_floor_in_dip_mv are expected to miss here exactly as they do on
 * temp_por_top. The por-brownout row itself is judged on the 2.30 mV/us edge

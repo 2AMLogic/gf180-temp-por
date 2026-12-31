@@ -8,11 +8,9 @@
 * Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
 * harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c.
 *
-* Same rail, same RESETn load and same measurements as sim/por-brownout-slew/, whose
-* stimulus header gives the reasons for each. Two things differ: the DUT
-* is the three-port por_top, and the PTAT and CTAT pad loads are gone
-* with the pads. sim/tests/test_por_top_benches.py checks that nothing
-* else does.
+* Same supply waveform and RESETn load as the five-pin por-brownout-slew
+* bench. The three-pin run continues to 55 ms to measure the hold from
+* final bias/comparator qualification to the first 1 V rising pad crossing.
 *
 * Judges spec/target-spec.md#por-brownout on por_top at the row's own falling
 * slew limit: the 2.30 mV/us rung of sim/por-brownout-slew/, held constant

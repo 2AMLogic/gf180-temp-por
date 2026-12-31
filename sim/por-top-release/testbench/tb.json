@@ -1,7 +1,7 @@
 {
   "name": "por-top-release",
   "description": "Cold start, release and reset-asserted supply current on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid.",
-  "claim": "spec/target-spec.md#por-iq -- supply current with RESETn asserted, on the reset-only assembly. Also DR-010's always-on element on IBIAS and a live release at every point. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
+  "claim": "spec/target-spec.md#por-iq -- supply current with RESETn asserted, on the reset-only assembly. Also DR-010's always-on element on IBIAS and a live release at every point. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim. Measure the hold from final joint qualification on cold startup.",
   "netlist": "tb_por_top_release.spice",
   "nominal_supply_v": 3.3,
   "supply_tolerance": 0.1,
@@ -26,7 +26,9 @@
     "meas tran vref_pre find v(xdut.vref) at=1.9m",
     "meas tran trel when v(resetn)=1.0 rise=1",
     "meas tran vrst_post find v(resetn) at=28m",
-    "meas tran vib_post find v(xdut.ibias) at=28m"
+    "meas tran vib_post find v(xdut.ibias) at=28m",
+    "let qual = (v(xdut.bias_ok)+v(xdut.por_raw)-abs(v(xdut.bias_ok)-v(xdut.por_raw))-v(vdd))/2",
+    "meas tran tqual when qual=0 rise=last"
   ],
   "measure": {
     "vibias_asserted_v": "vib_pre",
@@ -35,7 +37,8 @@
     "resetn_asserted_mv": "vrst_pre*1e3",
     "resetn_released_v": "vrst_post",
     "t_release_ms": "trel*1e3",
-    "iq_por_ua": "-iq_pre*1e6"
+    "iq_por_ua": "-iq_pre*1e6",
+    "hold_startup_ms": "(trel-tqual)*1e3"
   },
   "checks": {
     "vibias_asserted_v": {
@@ -64,6 +67,10 @@
       "max": 3.0,
       "exclusive_max": true,
       "description": "spec/target-spec.md#por-iq at its ratified 3.0 uA ceiling (DR-018), averaged from 1.5 ms to 1.9 ms."
+    },
+    "hold_startup_ms": {
+      "min": 1.0,
+      "description": "spec/target-spec.md#por-reset-pulse from final joint BIAS_OK/POR_RAW qualification to the first 1 V RESETn rise on the 1 ms supply ramp."
     }
   },
   "unchecked_measurement_notes": {

@@ -8,28 +8,38 @@
 * Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
 * harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c.
 *
-* Same rail, same RESETn load and same measurements as sim/por-ramp-rate/, whose
-* stimulus header gives the reasons for each. Two things differ: the DUT
-* is the three-port por_top, and the PTAT and CTAT pad loads are gone
-* with the pads. sim/tests/test_por_top_benches.py checks that nothing
-* else does.
+* The paired five-pin testbench-floor uses these four ramp slopes and
+* sampling breakpoints. por_top has the same RESETn load and no sensor pads.
 *
 * Substantiates spec/target-spec.md#por-ramp-rate and
 * #por-reset-valid-floor on por_top. At every sampled rail below the minimum
 * release voltage, or while either release NAND input (TRIP or PGDG) is low
-* (< half the instantaneous rail), check the absolute pad voltage. Above
-* 1 mV also check RESETn/VDD, as in por-output-chain-floor. The paired
-* temp_por_top run uses the same expressions on its own deck.
+* (< 0.3 of the instantaneous rail), check RESETn and RESETn - 0.1*VDD,
+* including zero supply. The ratio above 1 mV is diagnostic. Time the pulse
+* from the final joint BIAS_OK and POR_RAW decision at half the local rail.
 
-vr1 vddr1 0 PWL(0 0 {vdd_val} {vdd_val})
+* Collinear PWL knots at 0.1 mV intervals resolve the first mV of each ramp.
+vr1 vddr1 0 PWL(0 0
++ 0.0001 0.0001  0.0002 0.0002  0.0003 0.0003  0.0004 0.0004  0.0005 0.0005
++ 0.0006 0.0006  0.0007 0.0007  0.0008 0.0008  0.0009 0.0009  0.001 0.001
++ {vdd_val} {vdd_val})
 Crnr1 resetnr1 0 5p
 xr1 vddr1 0 resetnr1 por_top
-vr2 vddr2 0 PWL(0 0 {vdd_val/10} {vdd_val})
+vr2 vddr2 0 PWL(0 0
++ 1e-05 0.0001  2e-05 0.0002  3e-05 0.0003  4e-05 0.0004  5e-05 0.0005
++ 6e-05 0.0006  7e-05 0.0007  8e-05 0.0008  9e-05 0.0009  0.0001 0.001
++ {vdd_val/10} {vdd_val})
 Crnr2 resetnr2 0 5p
 xr2 vddr2 0 resetnr2 por_top
-vr3 vddr3 0 PWL(0 0 {vdd_val/1e5} {vdd_val})
+vr3 vddr3 0 PWL(0 0
++ 1e-09 0.0001  2e-09 0.0002  3e-09 0.0003  4e-09 0.0004  5e-09 0.0005
++ 6e-09 0.0006  7e-09 0.0007  8e-09 0.0008  9e-09 0.0009  1e-08 0.001
++ {vdd_val/1e5} {vdd_val})
 Crnr3 resetnr3 0 5p
 xr3 vddr3 0 resetnr3 por_top
-vr4 vddr4 0 PWL(0 0 {vdd_val/1e6} {vdd_val})
+vr4 vddr4 0 PWL(0 0
++ 1e-10 0.0001  2e-10 0.0002  3e-10 0.0003  4e-10 0.0004  5e-10 0.0005
++ 6e-10 0.0006  7e-10 0.0007  8e-10 0.0008  9e-10 0.0009  1e-09 0.001
++ {vdd_val/1e6} {vdd_val})
 Crnr4 resetnr4 0 5p
 xr4 vddr4 0 resetnr4 por_top

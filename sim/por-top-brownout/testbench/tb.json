@@ -1,7 +1,7 @@
 {
   "name": "por-top-brownout",
   "description": "A 1.0 V / 50 us dip with 1 us edges on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid, and the reset pulse that follows it.",
-  "claim": "spec/target-spec.md#por-reset-pulse -- the regenerated pulse is at least 1 ms on the reset-only assembly. Also records spec/target-spec.md#por-brownout re-assertion at a falling edge outside the row's slew limit, an existing miss (DR-011). Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
+  "claim": "Fast-edge diagnostic on the reset-only assembly (1 us falling edge outside the DR-011 guarantee). Measures the pad-low width, including rail recovery. The qualified regenerated hold is measured by por-top-brownout-slew.",
   "netlist": "tb_por_top_brownout.spice",
   "nominal_supply_v": 3.3,
   "supply_tolerance": 0.1,
@@ -54,7 +54,7 @@
     },
     "t_pulse_regen_ms": {
       "min": 1.0,
-      "description": "spec/target-spec.md#por-reset-pulse: from the instant RESETn re-asserts to the instant it releases again."
+      "description": "Fast-edge pad-low width, 0.3 V falling to 1 V rising. Includes time before the release decision."
     },
     "resetn_floor_in_dip_mv": {
       "max": 100.0,

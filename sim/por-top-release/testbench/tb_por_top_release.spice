@@ -15,11 +15,9 @@
 * Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
 * harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c.
 *
-* Same rail, same RESETn load and same measurements as sim/temp-por-top-release/, whose
-* stimulus header gives the reasons for each. Two things differ: the DUT
-* is the three-port por_top, and the PTAT and CTAT pad loads are gone
-* with the pads. sim/tests/test_por_top_benches.py checks that nothing
-* else does.
+* Same supply waveform and RESETn load as temp-por-top-release. In addition
+* to elapsed startup time, measure the hold from the last joint BIAS_OK and
+* POR_RAW decision to the first 1 V rising crossing on RESETn.
 *
 * Reads spec/target-spec.md#por-iq on por_top directly, in the state that row
 * is defined in: RESETn asserted, rail settled. The limit is the ratified
