@@ -157,7 +157,7 @@ class PexInputFreshnessTest(unittest.TestCase):
     def test_committed_tree_passes(self):
         self.assertTrue(check.check_pex_input_freshness())
 
-    def declare_owed(self, status="unmet", **override):
+    def declare_owed(self, **override):
         """Move the GDS past the report, then declare the re-run as owed."""
         with (self.tmp / GDS).open("ab") as f:
             f.write(b"\0")
@@ -171,9 +171,6 @@ class PexInputFreshnessTest(unittest.TestCase):
         }
         owed.update(override)
         (self.tmp / check.PEX_OWED).write_text(json.dumps(owed))
-        (self.tmp / "signoff" / "tier-report.json").write_text(
-            json.dumps({"items": [{"id": 7, "status": status}]})
-        )
 
     def test_exact_owed_declaration_passes(self):
         self.declare_owed()
@@ -196,8 +193,16 @@ class PexInputFreshnessTest(unittest.TestCase):
         self.assertFalse(self.run_check()[0])
 
     def test_owed_declaration_cannot_carry_a_met_item(self):
-        self.declare_owed(status="met")
-        self.assertFalse(self.run_check()[0])
+        self.declare_owed()
+        for items, allowed in (
+            ([{"id": 7, "status": "unmet"}], True),
+            ([{"id": 7, "status": "met"}], False),
+            ([], False),
+        ):
+            with self.subTest(items=items):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    ok = check.check_owed_item7({"items": items}, self.tmp)
+                self.assertEqual(ok, allowed)
 
     def test_owed_declaration_left_on_a_fresh_report_fails(self):
         self.declare_owed()
@@ -1686,7 +1691,9 @@ class GraderSelectionTest(unittest.TestCase):
         pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
         stub = self.stub(pinned)
         regen = mock.Mock(return_value=True)
-        grader = mock.Mock(return_value=({"tier": "T1"}, True))
+        # `unmet` item 7 satisfies the owed-PEX gate while a re-run is declared.
+        candidate = {"tier": "T1", "items": [{"id": 7, "status": "unmet"}]}
+        grader = mock.Mock(return_value=(candidate, True))
         report = mock.MagicMock()
         pin_reads = mock.Mock(wraps=check.pinned_grader_version)
         ret, err = self.run_main(
@@ -1703,6 +1710,27 @@ class GraderSelectionTest(unittest.TestCase):
         report.write_text.assert_called_once()
         self.assertEqual(pin_reads.call_count, 1)
         self.assertEqual(self.launches(stub), 1)
+
+    def test_main_regen_keeps_the_report_when_owed_item7_grades_met(self):
+        pinned = json.loads(check.TOOLCHAIN.read_text())["klt"]["version"]
+        tmp = Path(tempfile.mkdtemp(dir=REPO_ROOT / "signoff"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        owed, report = tmp / "owed.json", tmp / "tier-report.json"
+        owed.write_text("{}")
+        before = json.dumps({"items": [{"id": 7, "status": "unmet"}]})
+        report.write_text(before)
+        candidate = {"items": [{"id": 7, "status": "met"}]}
+        ret, err = self.run_main(
+            ["--klt", self.stub(pinned), "--regen"],
+            regen_anchored_evidence=lambda: True,
+            check_pex_input_freshness=lambda: True,
+            run_grader=lambda klt: (candidate, True),
+            REPORT=report,
+            PEX_OWED=str(owed),
+        )
+        self.assertEqual(ret, 1)
+        self.assertIn("item 7", err)
+        self.assertEqual(report.read_text(), before)
 
     def test_read_only_gate_warns_on_off_pin_grader_without_failing(self):
         committed = json.loads(check.REPORT.read_text())

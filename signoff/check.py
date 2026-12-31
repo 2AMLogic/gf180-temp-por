@@ -83,7 +83,8 @@ committed evidence and verdict against the current tree (see signoff/README.md, 
    the report names and requires the manifest's `evidence["7"]` pin to agree
    with the report's own recorded hash. A re-run that has not landed can
    be declared in `signoff/owed-pex-rerun.json`, pinned to both digests and
-   the owning issue, while item 7 is not graded `met`.
+   the owning issue. `check_owed_item7` requires the grader to report item 7
+   `unmet` meanwhile, and `--regen` keeps the previous report otherwise.
 
 11. **Item 5 declares every measured and derived testbench row.** Validate those
    declarations against the inventory's classification before grading. Bind the
@@ -1018,13 +1019,11 @@ def check_sim_input_freshness(root: Path, entries: list | str | dict) -> bool:
 PEX_OWED = "signoff/owed-pex-rerun.json"
 
 
-def _pex_rerun_owed(root: Path, owed_path: Path, expected: dict) -> bool:
+def _pex_rerun_owed(owed_path: Path, expected: dict) -> bool:
     """A stale item 7 report is tolerated only as exactly declared."""
     try:
         owed = json.loads(owed_path.read_text())
-        items = json.loads((root / "signoff" / "tier-report.json").read_text())
-        status = next(i["status"] for i in items["items"] if i.get("id") == 7)
-    except (OSError, ValueError, KeyError, TypeError, StopIteration) as exc:
+    except (OSError, ValueError) as exc:
         fail(f"{PEX_OWED}: cannot verify the declaration ({exc!r})")
         return False
     if not isinstance(owed, dict):
@@ -1044,14 +1043,29 @@ def _pex_rerun_owed(root: Path, owed_path: Path, expected: dict) -> bool:
     ):
         fail(f"{PEX_OWED}: `issue` must be the URL of the issue owning the re-run")
         return False
-    if status == "met":
-        fail(f"{PEX_OWED}: item 7 is graded met on a PEX report declared stale")
-        return False
     print(
         f"warn {expected['report']}: STALE, re-run owed ({issue}). It does not "
         f"describe the committed {expected['gds']}."
     )
     return True
+
+
+def check_owed_item7(report: dict, root: Path = REPO_ROOT) -> bool:
+    """While a PEX re-run is declared owed, item 7 must grade `unmet`.
+
+    `report` is the grader's candidate, not the committed `tier-report.json`:
+    the latter is what `--regen` is about to overwrite.
+    """
+    if not (root / PEX_OWED).is_file():
+        return True
+    statuses = [i.get("status") for i in report.get("items", []) if i.get("id") == 7]
+    if statuses and all(status == "unmet" for status in statuses):
+        return True
+    fail(
+        f"{PEX_OWED}: declares a PEX re-run as owed, but the grader reports item 7 "
+        f"as {statuses}, not unmet. A stale PEX report cannot meet item 7."
+    )
+    return False
 
 
 def check_pex_input_freshness(
@@ -1072,8 +1086,8 @@ def check_pex_input_freshness(
 
     The one exception is a re-run declared as owed (`PEX_OWED`): a GDS that
     moved past the report passes only while that file names the report, both
-    digests and the owning issue exactly, and `tier-report.json` does not
-    grade item 7 `met`. A further GDS or report change voids it, and a
+    digests and the owning issue exactly (`check_owed_item7` separately holds
+    item 7 at `unmet` in the grader's report). A further GDS or report change voids it, and a
     declaration left behind once the report is fresh fails.
     Pure stdlib.
     """
@@ -1128,7 +1142,7 @@ def check_pex_input_freshness(
                     "gds": name,
                     "gds_hash": actual,
                 }
-                ok = _pex_rerun_owed(root, owed_path, expected)
+                ok = _pex_rerun_owed(owed_path, expected)
             elif actual != recorded:
                 fail(
                     f"{rel}: provenance.input.content_hash is {recorded} but "
@@ -1877,6 +1891,12 @@ def main(argv: list[str] | None = None) -> int:
     report, ran = run_grader(klt)
     if not ran:
         return 1
+
+    if not check_owed_item7(report):
+        if args.regen:
+            print(f"     {REPORT.relative_to(REPO_ROOT)} was not written.", file=sys.stderr)
+            return 1
+        ok = False
 
     if args.regen:
         REPORT.write_text(json.dumps(report, indent=2) + "\n")
