@@ -125,7 +125,8 @@ ROW_BASIS: dict[str, dict] = {
     },
     "por-vth-fall": {
         "kind": MEASURED,
-        "experiments": ["por-vth", "por-threshold-mc", "por-top-vth", "por-top-vth-mc"],
+        "experiments": ["por-vth", "por-threshold-mc", "por-top-vth", "por-top-vth-mc",
+                        "por-top-dip-assertion"],
     },
     "por-hysteresis": {
         "kind": MEASURED,
@@ -144,6 +145,7 @@ ROW_BASIS: dict[str, dict] = {
             "por-top-brownout",
             "por-top-brownout-slew",
             "por-top-brownout-spurious",
+            "por-top-dip-assertion",
             "por-top-glitch",
         ],
     },
@@ -156,6 +158,7 @@ ROW_BASIS: dict[str, dict] = {
             "temp-por-top-release",
             "por-top-brownout",
             "por-top-brownout-slew",
+            "por-top-dip-assertion",
             "por-top-release",
         ],
     },

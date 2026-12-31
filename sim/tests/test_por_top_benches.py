@@ -1,7 +1,7 @@
 """The reset-only benches ``sim/por-top-*/`` against their siblings (#835).
 
-Each bench on ``por_top`` repeats one that runs on ``temp_por_top``, so that
-the two records can be compared check by check. That only holds while the two
+The paired benches on ``por_top`` repeat their ``temp_por_top`` counterparts
+so the two records can be compared check by check. That only holds while the two
 decks stay the same apart from the DUT. These tests pin what may differ.
 
 The fault-injection test uses ngspice with independent sources. The file
@@ -119,7 +119,7 @@ def expected_from_sibling(sibling: str) -> dict:
 class SiblingTests(unittest.TestCase):
     def test_every_reset_only_bench_is_covered_here(self):
         slugs = {s for s in FRAGMENTS if s.startswith("por-top-")}
-        self.assertEqual(slugs, {*SIBLINGS, IBIAS_BENCH})
+        self.assertEqual(slugs, {*SIBLINGS, IBIAS_BENCH, "por-top-dip-assertion"})
 
     def test_ramp_floor_comparison_uses_the_same_manifest_on_the_five_port_deck(self):
         sibling = SIM_DIR / "por-ramp-rate"
@@ -455,7 +455,7 @@ class IbiasBenchTests(unittest.TestCase):
         lines = [l for l in deck_lines(IBIAS_BENCH)
                  if re.match(rf"(x|vib)\w+{suffix} ", l)]
         alias = {"vdd": "VDD", "0": "VSS", f"share{suffix}": "IBIAS",
-                 f"vref{suffix}": "VREF", f"ok{suffix}": "BIAS_OK",
+                 f"vref{suffix}": "VREF", f"ok{suffix}": "BIAS_OK", f"en{suffix}": "CMP_EN",
                  f"por_raw{suffix}": "POR_RAW", f"resetn{suffix}": "RESETn",
                  "por_gated": "POR_RAW"}
         for line in lines:  # a zero-volt ammeter joins its two nodes
@@ -470,7 +470,7 @@ class IbiasBenchTests(unittest.TestCase):
         text = (SIM_DIR.parent / "design" / "netlist" / "por_top.spice").read_text()
         block = text.split(".subckt por_top", 1)[1].split(".ends", 1)[0]
         want = self.wiring([l for l in block.splitlines()[1:] if l.startswith("x")], {})
-        self.assertEqual(len(want), 3)
+        self.assertEqual(len(want), 4)
         for suffix in "ab":
             with self.subTest(copy=suffix):
                 self.assertEqual(self.branch(suffix), want)

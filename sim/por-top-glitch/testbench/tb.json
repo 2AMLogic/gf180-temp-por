@@ -1,6 +1,6 @@
 {
   "name": "por-top-glitch",
-  "description": "A 300 ns supply glitch to 0.2 V on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid.",
+  "description": "A 300 ns supply glitch to 0.2 V on design/netlist/por_top.spice, the reset-only assembly, over the full 81-point grid.",
   "claim": "Glitch behaviour of the reset-only assembly at a depth temp_por_top already fails (DR-014, DR-017). Not a spec row of its own. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
   "netlist": "tb_por_top_glitch.spice",
   "nominal_supply_v": 3.3,

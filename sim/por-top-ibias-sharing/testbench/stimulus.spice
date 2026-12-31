@@ -1,7 +1,7 @@
 * por-top-ibias-sharing -- stimulus half of the testbench fragment.
 *
 * The other half is design/netlist/{bias_core,por_comparator,
-* por_output_chain}.spice, appended by sim/build_tb.py. Edit THIS file (or
+* por_output_chain,por_monitor_enable}.spice, appended by sim/build_tb.py. Edit THIS file (or
 * the schematics), never the generated fragment.
 *
 * Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
@@ -15,7 +15,7 @@
 * block with temp_core's EN forced low and high. In por_top there is no
 * sensor load. This deck measures filter dwell after the pad releases.
 *
-* The three cells are wired exactly as in design/por_top.sch. They are
+* The four cells are wired exactly as in design/por_top.sch. They are
 * instanced one by one, not through the por_top subcircuit, so that each
 * IBIAS pin can carry its own zero-volt ammeter. sim/por-top-release/ reads
 * the IBIAS voltage on por_top itself, which ties the two together.
@@ -45,7 +45,8 @@ vibcorea ncorea sharea dc 0
 vibcmpa  sharea ncmpa  dc 0
 vibpora  sharea npora  dc 0
 xbiasa vdd 0 ncorea vrefa oka           bias_core
-xcmpa  vdd 0 ncmpa  vrefa oka por_rawa  por_comparator
+xena   vdd 0 oka resetna ena por_monitor_enable
+xcmpa  vdd 0 ncmpa  vrefa ena por_rawa  por_comparator
 xpora  vdd 0 npora  por_rawa resetna    por_output_chain
 Crna resetna 0 5p
 
@@ -60,6 +61,7 @@ vibcoreb ncoreb shareb dc 0
 vibcmpb  shareb ncmpb  dc 0
 vibporb  shareb nporb  dc 0
 xbiasb vdd 0 ncoreb vrefb okb           bias_core
-xcmpb  vdd 0 ncmpb  vrefb okb por_rawb  por_comparator
+xenb   vdd 0 okb resetnb enb por_monitor_enable
+xcmpb  vdd 0 ncmpb  vrefb enb por_rawb  por_comparator
 xporb  vdd 0 nporb  por_gated resetnb   por_output_chain
 Crnb resetnb 0 5p

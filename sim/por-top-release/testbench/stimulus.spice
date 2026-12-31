@@ -1,8 +1,7 @@
 * por-top-release -- stimulus half of the testbench fragment.
 *
 * The other half is design/netlist/por_top.spice, appended by
-* sim/build_tb.py. That file carries all three cells of the reset-only
-* assembly (bias_core, por_comparator, por_output_chain). Edit THIS file
+* sim/build_tb.py. That file carries the complete reset-only hierarchy. Edit THIS file
 * (or the schematics), never the generated fragment.
 *
 * Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the

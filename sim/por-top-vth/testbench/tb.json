@@ -1,6 +1,6 @@
 {
   "name": "por-top-vth",
-  "description": "Release and assert thresholds and hysteresis on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid.",
+  "description": "Release and assert thresholds and hysteresis on design/netlist/por_top.spice, the reset-only assembly, over the full 81-point grid.",
   "claim": "spec/target-spec.md#por-vth-rise, #por-vth-fall, #por-hysteresis -- corner-worst-case thresholds of the reset-only assembly. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
   "netlist": "tb_por_top_vth.spice",
   "nominal_supply_v": 3.3,

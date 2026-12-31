@@ -1,6 +1,6 @@
 {
   "name": "por-top-brownout-spurious",
-  "description": "The rail at which POR_RAW asserts on dips falling in 0.3, 1.0 and 3.0 ms on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid.",
+  "description": "The rail at which POR_RAW asserts on dips falling in 0.3, 1.0 and 3.0 ms on design/netlist/por_top.spice, the reset-only assembly, over the full 81-point grid.",
   "claim": "spec/target-spec.md#por-vth-fall on a dip rather than a slow ramp -- the existing miss DR-013 records, re-read on the reset-only assembly. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
   "netlist": "tb_por_top_brownout_spurious.spice",
   "nominal_supply_v": 3.3,

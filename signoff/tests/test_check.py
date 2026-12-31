@@ -422,16 +422,18 @@ class AnchoredEvidenceTest(unittest.TestCase):
     def test_por_rows_list_evidence_for_both_assemblies(self):
         rows = inventories.build_testbench_inventory(self.tmp)["rows"]
         expected = {
+            "por-vth-fall": {"por-vth", "por-top-vth", "por-top-dip-assertion"},
             "por-ramp-rate": {"por-ramp-rate", "por-top-ramp-rate"},
             "por-brownout": {
                 "por-brownout", "por-brownout-slew", "por-brownout-spurious",
                 "por-glitch", "por-output-chain-deglitch", "por-top-brownout",
                 "por-top-brownout-slew", "por-top-brownout-spurious", "por-top-glitch",
+                "por-top-dip-assertion",
             },
             "por-reset-pulse": {
                 "por-brownout", "por-brownout-slew", "por-output-chain-pulse",
                 "temp-por-top-release", "por-top-brownout", "por-top-brownout-slew",
-                "por-top-release",
+                "por-top-release", "por-top-dip-assertion",
             },
             "por-reset-valid-floor": {
                 "por-brownout", "por-output-chain-floor", "por-ramp-rate",

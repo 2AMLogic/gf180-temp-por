@@ -31,7 +31,7 @@ sys.path.insert(0, str(DESIGN_DIR))
 
 import netlist  # noqa: E402  (inserts sim/ and layout/ on sys.path itself)
 
-SUB_CELLS = ["bias_core", "por_comparator", "por_output_chain", "temp_core"]
+SUB_CELLS = ["bias_core", "por_comparator", "por_monitor_enable", "por_output_chain", "temp_core"]
 
 
 def committed_netlists() -> dict[str, str]:
@@ -169,9 +169,9 @@ class InstanceLinesTest(unittest.TestCase):
 
     def test_committed_top_deck_finds_each_sub_cell(self):
         committed = committed_netlists()
-        top = committed[netlist.TOP_CELL]
         for cell in SUB_CELLS:
-            rows = netlist.instance_lines(top, cell)
+            owner = netlist.RESET_TOP_CELL if cell == netlist.RESET_ONLY_ENABLE else netlist.TOP_CELL
+            rows = netlist.instance_lines(committed[owner], cell, owner)
             self.assertTrue(rows, cell)
             width = len(netlist.subckt_ports(committed[cell], cell))
             for row in rows:
@@ -272,7 +272,8 @@ class ResetTopInvariantsTest(unittest.TestCase):
 
     ROWS = {
         "bias_core": "xbias VDD VSS IBIAS VREF BIAS_OK bias_core",
-        "por_comparator": "xcmp VDD VSS IBIAS VREF BIAS_OK POR_RAW por_comparator",
+        "por_comparator": "xcmp VDD VSS IBIAS VREF CMP_EN POR_RAW por_comparator",
+        "por_monitor_enable": "xen VDD VSS BIAS_OK RESETn CMP_EN por_monitor_enable",
         "por_output_chain": "xpor VDD VSS IBIAS POR_RAW RESETn por_output_chain",
     }
 
@@ -284,7 +285,8 @@ class ResetTopInvariantsTest(unittest.TestCase):
 
     def test_the_sub_circuits_are_the_ones_temp_por_top_carries(self):
         committed = committed_netlists()
-        for cell in self.ROWS:
+        self.assertNotIn(".subckt por_monitor_enable ", committed["temp_por_top"])
+        for cell in ("bias_core", "por_comparator", "por_output_chain"):
             self.assertEqual(
                 netlist._subckt_body(committed["por_top"], cell),
                 netlist._subckt_body(committed["temp_por_top"], cell),

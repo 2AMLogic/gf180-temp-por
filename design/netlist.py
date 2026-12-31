@@ -60,12 +60,12 @@ TOP_CELL = "temp_por_top"
 # DR-003 is the reason there is nothing else: fixed >=1 ms pulse, no config pins.
 RATIFIED_TOP_PORTS = ["VDD", "VSS", "PTAT", "CTAT", "RESETn"]
 
-# The reset-only variant (DR-038): the same always-on cells without temp_core,
-# so no PTAT or CTAT port. Unlike TOP_CELL, which must instance every
-# sub-circuit in design/, it names its cells: one of each, and no others.
+# The three-pad assembly retains the shared analog cells and adds one
+# enable gate. Each instance is required exactly once.
 RESET_TOP_CELL = "por_top"
 RESET_TOP_PORTS = ["VDD", "VSS", "RESETn"]
-RESET_TOP_CELLS = ["bias_core", "por_comparator", "por_output_chain"]
+RESET_ONLY_ENABLE = "por_monitor_enable"
+RESET_TOP_CELLS = ["bias_core", "por_comparator", "por_output_chain", RESET_ONLY_ENABLE]
 
 #: top cell -> (its port list, the decision records that fix it)
 TOP_PINOUTS = {
@@ -265,12 +265,12 @@ def check_invariants(netlists: dict[str, str]) -> list[str]:
             )
 
     for top in tops:
-        # temp_por_top must instance every sub-circuit in design/, so a cell
-        # nobody uses fails here. por_top must instance exactly its own list.
+        # Only the reset-only top uses the release feedback gate. Every other
+        # design sub-circuit must appear in the five-pin assembly.
         required = (
             RESET_TOP_CELLS
             if top == RESET_TOP_CELL
-            else [c for c in netlists if c not in TOP_PINOUTS]
+            else [c for c in netlists if c not in TOP_PINOUTS and c != RESET_ONLY_ENABLE]
         )
         if top == RESET_TOP_CELL:
             for card in _subckt_body(netlists[top], top):

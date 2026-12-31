@@ -1,0 +1,9 @@
+* One excursion per deck so an absent out-of-envelope crossing cannot
+* invalidate the measurements on another edge at the same PVT point.
+* fixed_edge_s=0 selects 2.30 mV/us at every initial supply.
+.param edge_s='fixed_edge_s > 0 ? fixed_edge_s : (vdd_val-1)/2300'
+.param start_s=20m valley_s='start_s+edge_s' recover_s='valley_s+50u'
+vsup vdd 0 PWL(0 0 1m {vdd_val} {start_s} {vdd_val}
++ {valley_s} 1 {recover_s} 1 {recover_s+edge_s} {vdd_val})
+Crn resetn 0 5p
+xdut vdd 0 resetn por_top

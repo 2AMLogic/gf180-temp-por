@@ -1,0 +1,118 @@
+{
+  "name": "por-top-dip-assertion-b3",
+  "description": "First half-rail assertion on the reset-only pad and comparator after startup, on a 1 V, 50 us dip.",
+  "claim": "DR-013 and spec/target-spec.md#por-vth-fall. Check the pin ceiling and crossing window on dips at or below 2.30 mV/us. Compare faster historical edges to the same bounds as diagnostics. Deterministic schematic corners.",
+  "netlist": "tb_por_top_dip_assertion.spice",
+  "params": {
+    "fixed_edge_s": 0.001
+  },
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-4",
+    "abstol=1e-13",
+    "vntol=1e-8",
+    "method=gear"
+  ],
+  "analyses": [
+    "tran 10u 55m",
+    "let raw = v(xdut.por_raw)-0.5*v(vdd)",
+    "let pad = v(resetn)-0.5*v(vdd)",
+    "meas tran pre find v(resetn) at=20m",
+    "meas tran raw_pre find v(xdut.por_raw) at=20m",
+    "meas tran initial_rail find v(vdd) at=20m",
+    "let slew = -1e-3*deriv(v(vdd))",
+    "meas tran falling_slew find slew at=20.1m",
+    "let dip_end = maximum(time*((time ge 20m) and (v(vdd) le 1.000000001)))",
+    "let during_dip = (time ge 20m) and (time le dip_end)",
+    "let lowest_pad = minimum(pad*during_dip + maximum(pad)*(1-during_dip))",
+    "meas tran t_raw when raw=0 fall=1 td=20m",
+    "meas tran rail_raw find v(vdd) when raw=0 fall=1 td=20m",
+    "meas tran t_pad when pad=0 fall=1 td=20m",
+    "meas tran rail_pad find v(vdd) when pad=0 fall=1 td=20m",
+    "let cmp_diff = v(xdut.xcmp.sns)-v(xdut.vref)",
+    "let bias_diff = v(xdut.xbias.nbtop)-v(xdut.xbias.na)",
+    "meas tran cmp_at_raw find cmp_diff when raw=0 fall=1 td=20m",
+    "meas tran bias_at_raw find bias_diff when raw=0 fall=1 td=20m",
+    "let qual = (v(xdut.bias_ok)+v(xdut.por_raw)-abs(v(xdut.bias_ok)-v(xdut.por_raw))-v(vdd))/2",
+    "meas tran tqual when qual=0 rise=last td=20m",
+    "meas tran trel when v(resetn)=1 rise=1 td=20m",
+    "meas tran final_v find v(resetn) at=55m"
+  ],
+  "measure": {
+    "pre_resetn_v": "pre",
+    "pre_por_raw_v": "raw_pre",
+    "fall_slew_mvus": "falling_slew",
+    "dip_end_us": "(dip_end-20m)*1e6",
+    "t_por_raw_us": "(t_raw-20m)*1e6",
+    "vdd_at_por_raw_v": "rail_raw",
+    "t_resetn_us": "(t_pad-20m)*1e6",
+    "vdd_at_resetn_v": "rail_pad",
+    "resetn_before_recovery_us": "(dip_end-t_pad)*1e6",
+    "final_resetn_v": "final_v",
+    "programmed_slew_mvus": "(initial_rail-1)/1",
+    "in_envelope": "m_programmed_slew_mvus le 2.3",
+    "slew_error_mvus": "abs(falling_slew-m_programmed_slew_mvus)",
+    "cmp_diff_at_raw_mv": "1e3*cmp_at_raw",
+    "bias_diff_at_raw_mv": "1e3*bias_at_raw",
+    "hold_recovery_ms": "1e3*(trel-tqual)",
+    "min_pad_margin_in_dip_v": "lowest_pad"
+  },
+  "checks": {
+    "pre_resetn_v": {
+      "min": 2.8,
+      "description": "Pad is released at dip onset."
+    },
+    "pre_por_raw_v": {
+      "min": 2.8,
+      "description": "Comparator is released at dip onset."
+    },
+    "t_resetn_us": {
+      "min": 0,
+      "description": "First falling pad crossing after dip onset."
+    },
+    "vdd_at_resetn_v": {
+      "max": 2.63,
+      "description": "spec/target-spec.md#por-vth-fall DR-013 pin ceiling within the guaranteed slew envelope. Diagnostic comparison outside it."
+    },
+    "resetn_before_recovery_us": {
+      "min": 0,
+      "description": "spec/target-spec.md#por-brownout A first crossing on the recovery edge is late even at a rail below the voltage ceiling."
+    },
+    "final_resetn_v": {
+      "min": 2.8,
+      "description": "The pad has recovered by the final sample."
+    },
+    "slew_error_mvus": {
+      "max": 1e-05,
+      "description": "The measured falling slew must match the programmed edge within 0.00001 mV/us."
+    },
+    "hold_recovery_ms": {
+      "min": 1,
+      "description": "spec/target-spec.md#por-reset-pulse Time from the final joint bias and comparator qualification after the dip to the first 1 V pad release."
+    },
+    "min_pad_margin_in_dip_v": {
+      "max": 0,
+      "exclusive_max": true,
+      "description": "Require an actual below-half-rail sample before recovery, independent of rounding in the reported crossing time."
+    }
+  },
+  "unchecked_measurement_notes": {
+    "fall_slew_mvus": "Measured falling slope 100 us after dip onset. Even the shortest edge is linear here.",
+    "dip_end_us": "End of the 50 us valley, relative to dip onset.",
+    "t_por_raw_us": "Time from dip onset to the first comparator half-rail assertion.",
+    "vdd_at_por_raw_v": "Supply at the first comparator half-rail assertion for attribution.",
+    "programmed_slew_mvus": "Slew specified by the stimulus at this initial supply.",
+    "in_envelope": "1 for a programmed falling slew at or below 2.30 mV/us, 0 for an out-of-envelope diagnostic.",
+    "cmp_diff_at_raw_mv": "SNS minus VREF at the first POR_RAW assertion.",
+    "bias_diff_at_raw_mv": "Settle detector input NBTOP minus NA at the first POR_RAW assertion."
+  }
+}

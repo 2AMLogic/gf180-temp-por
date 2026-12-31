@@ -1,6 +1,6 @@
 {
   "name": "por-top-ibias-sharing",
-  "description": "The IBIAS current por_output_chain receives in the reset-only assembly (bias_core, por_comparator, por_output_chain, wired as design/por_top.sch; no temp_core), with RESETn asserted and after a real release, and the POR_RAW pulse width its deglitch filter rejects at that current, over the full 81-point grid.",
+  "description": "The IBIAS current por_output_chain receives in the reset-only assembly wired as design/por_top.sch, with RESETn asserted and after a real release, and the POR_RAW pulse width its deglitch filter rejects at that current, over the full 81-point grid.",
   "claim": "design/por_top.md -- the bias por_output_chain receives without temp_core, next to DR-024's figures for the four-cell block, and what the released figure means for rejecting 1 us POR_RAW pulses. The dwell is also held to spec/target-spec.md#por-brownout's T_dip,min of 30 us, the longest it may be. No ratified row sets a shortest rejected pulse, so that is reported, not graded. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
   "netlist": "tb_por_top_ibias_sharing.spice",
   "nominal_supply_v": 3.3,

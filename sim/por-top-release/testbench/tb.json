@@ -1,6 +1,6 @@
 {
   "name": "por-top-release",
-  "description": "Cold start, release and reset-asserted supply current on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid.",
+  "description": "Cold start, release and reset-asserted supply current on design/netlist/por_top.spice, the reset-only assembly, over the full 81-point grid.",
   "claim": "spec/target-spec.md#por-iq -- supply current with RESETn asserted, on the reset-only assembly. Also DR-010's always-on element on IBIAS and a live release at every point. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim. Measure the hold from final joint qualification on cold startup.",
   "netlist": "tb_por_top_release.spice",
   "nominal_supply_v": 3.3,

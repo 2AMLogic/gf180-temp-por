@@ -9,15 +9,16 @@ need the sensor (#835, part of #834). It has three pads.
 | `VSS` | inout | Ground | DR-001 |
 | `RESETn` | out | Reset, active low, push-pull | [DR-004](../spec/decision-records/DR-004-reset-polarity-drive.md) |
 
-It instances three cells of `temp_por_top` and changes none of them:
+The reset-only schematic combines the three shared analog cells with a comparator enable gate.
 
 | Instance | Cell | Design note |
 |---|---|---|
 | `xbias` | `bias_core` | [`bias_core.md`](bias_core.md) |
 | `xcmp` | `por_comparator` | [`por_comparator.md`](por_comparator.md) |
 | `xpor` | `por_output_chain` | [`por_output_chain.md`](por_output_chain.md) |
+| `xen` | `por_monitor_enable` | [DR-039](../spec/decision-records/DR-039-reset-only-comparator-enable.md) |
 
-`design/netlist.py --check` fails if the port list changes, if one of the three
+`design/netlist.py --check` fails if the port list changes, if a required cell
 is missing or doubled, or if a primitive device or another subcircuit appears in the wrapper. The pads are
 proposed as [`pinout-por-top`](../spec/target-spec.md#pinout-por-top) by
 [DR-038](../spec/decision-records/DR-038-reset-only-top-cell.md).
@@ -31,10 +32,10 @@ xdut VDD VSS RESETn por_top
 
 ## What changes without `temp_core`
 
-`temp_core` stays off while reset is asserted (DR-005), so up to the release
-the two assemblies differ only by its leakage and its load on the rails.
+`temp_core` stays off while reset is asserted (DR-005), so its pre-release contribution is leakage and rail loading. The reset-only
+assembly also loads BIAS_OK and the pad with the gates of `xen`.
 
-After release there is one real difference. The shared `IBIAS` net feeds both
+On the five-pad assembly, the shared `IBIAS` net feeds both
 `por_output_chain` and, once it is enabled, `temp_core`.
 [DR-024](../spec/decision-records/DR-024-por-output-chain-real-ibias-delivery.md)
 measured 172 to 577 nA into `por_output_chain` with the sensor disabled and
@@ -55,6 +56,7 @@ The paired benches drive the same rails and RESETn loads. Both assemblies measur
 | `por-ramp-rate`, `por-reset-valid-floor` | `sim/por-top-ramp-rate` | `sim/por-ramp-rate/testbench-floor` |
 | `por-brownout` re-assertion and qualified regenerated hold | `sim/por-top-brownout-slew` | `sim/por-brownout-slew/testbench-hold` |
 | pad-low width on a 1 µs falling edge outside the guaranteed slew | `sim/por-top-brownout` | `sim/por-brownout` |
+| first pad assertion on the 2.30 mV/µs dip and the three fixed edges | [`sim/por-top-dip-assertion`](../sim/por-top-dip-assertion/README.md) | reset-only experiment |
 | early comparator assertion on a falling rail | `sim/por-top-brownout-spurious` | `sim/por-brownout-spurious` |
 | 300 ns supply excursion to 0.20 V | `sim/por-top-glitch` | `sim/por-glitch` |
 | qualified cold-start hold and `por-iq` | `sim/por-top-release` | `sim/temp-por-top-release` |
@@ -111,6 +113,10 @@ one branch current. The sensor-enabled `iq-total` row does not apply to
 `por_top`, and §5 gives it no released-state ceiling.
 
 ## Results
+
+The fleet results below describe the DR-038 schematic at the recorded revisions.
+[DR-039](../spec/decision-records/DR-039-reset-only-comparator-enable.md) reports the
+matched control and qualification status of the comparator-enable change.
 
 <!-- results:begin -->
 Measured on the fleet on 2026-12-31: schematic netlists, open_pdks `f6eeac7d`

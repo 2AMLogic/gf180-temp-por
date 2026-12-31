@@ -1,0 +1,27 @@
+v {xschem version=3.4.7 file_version=1.2}
+G {}
+K {type=subcircuit
+format="@name @pinlist @symname"
+template="name=x1"
+}
+V {}
+S {}
+E {}
+P 4 5 -80 -50 80 -50 80 50 -80 50 -80 -50 {}
+B 5 -102.5 -32.5 -97.5 -27.5 {name=VDD dir=inout}
+L 7 -100 -30 -80 -30 {}
+T {VDD} -75 -34 0 0 0.2 0.2 {}
+B 5 -102.5 -12.5 -97.5 -7.5 {name=VSS dir=inout}
+L 7 -100 -10 -80 -10 {}
+T {VSS} -75 -14 0 0 0.2 0.2 {}
+B 5 -102.5 7.5 -97.5 12.5 {name=BIAS_OK dir=in}
+L 4 -100 10 -80 10 {}
+T {BIAS_OK} -75 6 0 0 0.2 0.2 {}
+B 5 -102.5 27.5 -97.5 32.5 {name=RESETn dir=in}
+L 4 -100 30 -80 30 {}
+T {RESETn} -75 26 0 0 0.2 0.2 {}
+B 5 97.5 -2.5 102.5 2.5 {name=CMP_EN dir=out}
+L 4 80 0 100 0 {}
+T {CMP_EN} 75 -4 0 1 0.2 0.2 {}
+T {@name} -80 -62 0 0 0.2 0.2 {}
+T {@symname} -76 54 0 0 0.25 0.25 {}

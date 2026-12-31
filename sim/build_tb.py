@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -78,10 +79,9 @@ FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
     # testbench/gen_rung.py (see sim/por-brownout-slew/testbench/README.md);
     # each rung's netlist snapshot freezes the exact fragment that ran.
     "por-brownout-slew": ("tb_por_brownout_slew.spice", ("temp_por_top",)),
-    # #835's reset-only assembly, por_top: the same benches on the three
-    # always-on cells, without temp_core. sim/tests/test_por_top_benches.py
-    # holds each one to its temp_por_top sibling above. The last one instances
-    # the three cells directly so each IBIAS pin can carry an ammeter.
+    # The reset-only benches use the complete top. The IBIAS bench wires
+    # its cells individually to put an ammeter in each current branch.
+    "por-top-dip-assertion": ("tb_por_top_dip_assertion.spice", ("por_top",)),
     "por-top-vth": ("tb_por_top_vth.spice", ("por_top",)),
     "por-top-ramp-rate": ("tb_por_ramp_rate.spice", ("por_top",)),
     "por-top-brownout": ("tb_por_top_brownout.spice", ("por_top",)),
@@ -91,7 +91,7 @@ FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "por-top-release": ("tb_por_top_release.spice", ("por_top",)),
     "por-top-ibias-sharing": (
         "tb_por_top_ibias_sharing.spice",
-        ("bias_core", "por_comparator", "por_output_chain"),
+        ("bias_core", "por_comparator", "por_output_chain", "por_monitor_enable"),
     ),
     # #15's Monte Carlo local-mismatch testbenches -- cell-level idealised-bias
     # DUTs (same cells temp-core-designer-check / por-comparator-designer-check
@@ -259,6 +259,17 @@ def main(argv: list[str] | None = None) -> int:
         if slug in FRAGMENTS:
             fragment_name, _ = FRAGMENTS[slug]
             jobs.append((SIM / slug / "testbench" / fragment_name, build(slug)))
+        if slug == "por-top-dip-assertion":
+            # Each edge gets its own record. All use the same generated deck
+            # and analysis, with only the fixed falling/rising time changed.
+            base = SIM / slug / "testbench" / "tb.json"
+            for branch, seconds in (("b1", 0.0003), ("b3", 0.001), ("b6", 0.003)):
+                manifest = json.loads(base.read_text())
+                manifest["name"] = f"{slug}-{branch}"
+                manifest["params"]["fixed_edge_s"] = seconds
+                manifest["measure"]["programmed_slew_mvus"] = f"(initial_rail-1)/{seconds*1000:g}"
+                path = SIM / slug / f"testbench-{branch}" / "tb.json"
+                jobs.append((path, json.dumps(manifest, indent=2) + "\n"))
         if slug in MATCHED_BENCHES:
             directory, variant = MATCHED_BENCHES[slug]
             fragment_name, _ = FRAGMENTS[variant]
