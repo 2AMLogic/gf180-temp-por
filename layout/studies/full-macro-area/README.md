@@ -163,10 +163,17 @@ assembly passed that check at all 108 corners.
 | Within the ±1.5 °C code-32 window | 108/108 | 89/108 |
 | Supply groups within 0.33 °C peak-to-peak | 36/36 | 36/36 |
 | POR quiescent current (µA) | 0.655 … 2.373 | 0.640 … 2.320 |
+| [`por-iq`](../../../spec/target-spec.md#por-iq) <3.0 µA, standard PVT points | 81/81 | 81/81 |
 
-The temperature bench itself returns `FAIL` for both assemblies because
-the POR exceeds 1 µA at the same 75 corners. All other direct checks in
-that bench passed. The code-32 result above is a separate reduction
+The `por-iq` row is graded by `sim/por-iq/analyze_por_iq.py` against the
+<3.0 µA limit of
+[DR-018](../../../spec/decision-records/DR-018-por-iq-recost.md). Peak
+current on those 81 points was 2.373200 µA on the baseline and
+2.319862 µA on the high-sheet trial. The post-layout temperature bench
+itself returns `FAIL` for both assemblies because its manifest still
+carries the withdrawn 1.0 µA check. That legacy check fails at the same
+75 of 108 corners and is not the specification grade. All other direct
+checks in that bench passed. The code-32 result above is a separate reduction
 of the same raw PTAT readings. Both accuracy rows also retain the
 [existing mismatch failure](../../../spec/decision-records/DR-029-temp-accuracy-mismatch-not-met.md).
 These sweeps measure deterministic corner behavior.
@@ -228,8 +235,8 @@ for bench in $benches; do
 done
 ```
 
-To apply the shipped-strap criterion, expose the temporary raw logs to
-the existing DR-037 grader. In a fresh trial tree with one run of the
+To apply the shipped-strap criterion and the POR current limit, expose
+the temporary raw logs to the existing DR-037 and `por-iq` graders. In a fresh trial tree with one run of the
 assembled temperature bench, execute
 
 ```sh
@@ -237,5 +244,6 @@ for run in sim/.work/temp-accuracy-vt/*; do
     id=$(basename "$run")
     ln -s "$PWD/$run" "sim/temp-accuracy-vt/corners/$id"
     python3 sim/temp-accuracy-vt/analyze_derived.py "$id"
+    python3 sim/por-iq/analyze_por_iq.py "$id"
 done
 ```

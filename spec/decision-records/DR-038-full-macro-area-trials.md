@@ -34,9 +34,13 @@ On the assembled temperature bench, the smallest trial also lost
 deterministic accuracy on the fixed code-32 strap. The landed assembly
 was within ±1.5 °C at 108/108 corners. The trial met that limit at
 89/108 and reached +2.0582 °C. Both assemblies passed all 81 POR
-threshold corners. Both exceeded the 1 µA POR quiescent-current limit
-at the same 75 temperature-bench corners.
-[DR-037 fixed-strap criterion](DR-037-temp-trim-row-graded-on-shipped-strap.md)
+threshold corners. Both met the <3.0 µA POR quiescent-current limit at
+81/81 standard PVT points, peaking at 2.373200 µA on the baseline and
+2.319862 µA on the smallest trial. The post-layout temperature bench
+still carries the withdrawn 1.0 µA check, which fails at the same 75 of
+108 corners on both.
+[DR-037 fixed-strap criterion](DR-037-temp-trim-row-graded-on-shipped-strap.md) ·
+[DR-018 current limit](DR-018-por-iq-recost.md)
 
 ## Signoff consequence
 
