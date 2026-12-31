@@ -1,19 +1,19 @@
 # The PDK's native DRC deck on `temp_por_top`
 
 Triage for [#845](https://github.com/2AMLogic/gf180-temp-por/issues/845).
-**The native deck does not pass this block.** 19 rules fire with 2248 markers:
-9 show real layout defects, 8 are die-level density rules and 2 are deck
-artifacts. `klt drc`'s curated deck reports the same bytes `clean`.
+The native deck reports 2229 markers across 18 rules. Eight rules show real
+layout defects, eight check die-level density and two are deck artifacts.
+The curated deck reports the same GDS clean.
 
-The first run (#845) had 23 rules and 2548 markers. Rerun after #851, on the
-layout below: the four `PRES` rules no longer fire (see "Resolved"), and no
-other rule gained or moved a marker.
+The first run (#845) reported 2548 markers across 23 rules. The resistor
+redraw (#851) cleared 300 markers across four `PRES` rules. The PNP redraw
+(#856) cleared all 19 `BJT.2` markers. Every other rule count matches #845.
 
 ## What was run
 
 | | |
 |---|---|
-| Layout | `layout/cells/temp_por_top.gds`, sha256 `7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a` (the #845 run was on `fec5706fc156dca75c7e2f661519eb0d0192b0d868458f9c1be02433d101e7c9`) |
+| Layout | `layout/cells/temp_por_top.gds`, sha256 `029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2` |
 | Deck | `gf180mcuD/libs.tech/klayout/tech/drc/gf180mcu.drc`, open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (DR-032) |
 | Engine | KLayout application 0.30.12, driven by `klt` 0.8.0 (`--engine klayout`) |
 | Deck options | `variant=gf180mcuD decks=all threads=2` (deck defaults otherwise: `run_mode=deep`, 5LM, 11K top metal, MiM option B) |
@@ -55,7 +55,6 @@ Locations are one representative marker, in um, **local to the named cell**
 | `CO.7` | 2 | `por_comparator_bias_okb_inv` (0.36, 0.34)-(0.50, 0.66) | COMP contact 0.14 um from gate poly, rule 0.15 um | #853 |
 | `MIMTM.10` | 8 | `bias_core` (277.92, 77.57)-(278.18, 77.83) | Via3 lands on the MiM bottom plate under FuseTop | #854 |
 | `MT.1` | 6 | `bias_core` (278.19, 64.55)-(278.66, 64.80) | Metal5 (top metal) neck 0.354 um, rule 0.44 um | #855 |
-| `BJT.2` | 19 | `bias_core` (274.1, 11.5)-(287.1, 24.5) | DRC_BJT boxes hold no p+ collector diffusion; the PDK device has a ring under one box | #856 |
 
 ### Resolved
 
@@ -71,6 +70,11 @@ Pplus 0.3 um beyond the Poly2, SAB 0.28 um beyond it in width, SAB ending with
 RES_MK (0.39 um to the head contact), and the extracted `L`/`W` unchanged:
 `layout/reports/temp_core/extracted.spice` did not move. `PRES.9b` stays in the
 deck-artifact table.
+
+The original run also had 19 `BJT.2` markers across the two PNP arrays.
+Each active mark now encloses its own substrate p+ collector ring. The
+native deck reports zero bipolar markers on the merged layout.
+[DR-035](../spec/decision-records/DR-035-pnp-one-pdk-cell-per-device.md)
 
 ### Density rules that apply to a whole die
 
@@ -109,8 +113,11 @@ unmodeled and 32 skipped rules: of those, only `MSLOT.6` is checked by neither
 deck. Those lists are not the whole gap:
 
 - **Rules the curated 0.8.0 deck neither runs nor lists.** `HRES.*`, `PRES.*`,
-  `LRES.*`, `CO.7`, `MIMTM.10` and `BJT.2` are examples, and they hold most of
-  the defects above. Newer `klt` builds list many more ids as unmodeled.
+  `LRES.*`, `CO.7`, `MIMTM.10` and `BJT.*` are examples, and they hold most of
+  the defects above. Newer `klt` builds list many more ids as unmodeled. The
+  curated deck still runs only `BJT.3` (`bjt.separation.comp.1`): it was
+  clean on the emitter-only marks that failed the native `BJT.2`, and is
+  clean on the PDK-cell marks too.
 - **High-sheet heads with no Pplus.** None of the 14 contacts on the 7
   high-sheet bodies has Pplus (`HRES.7` asks 0.2 um overlap). Neither deck
   reports it: the native deck selects a high-sheet resistor by its Pplus, so

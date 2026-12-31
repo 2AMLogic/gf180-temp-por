@@ -342,16 +342,21 @@ explicit common-centroid plan rather than "best effort."
 
 - Classic common-centroid ring: `XQ1` at the array's geometric center,
   the eight `XQ8A..XQ8H` unit devices placed in a symmetric ring around it
-  (octagonal placement — one unit device roughly every 45°), each unit
-  device equidistant from `XQ1`'s center and in the same orientation. This
+  on a square grid at 14 µm pitch, in the same orientation. The four axis
+  units are 14 µm from `XQ1`'s center and the four diagonal units are
+  14√2 µm away. Their shared centroid is at `XQ1`. This
   is exactly what `design/temp_core.md` flags as the reason the schematic
   instantiates eight discrete unit cells rather than one `par=8` device
   (which, per that document's own PDK finding, would not even give an 8:1
   ratio in this PDK's model — `par=` scales only the mismatch term, not
   `Is`).
-- A shared, common base/collector ring construction around the whole array
-  (rather than per-device rings) keeps every unit device's local well/tap
-  environment identical.
+- Every unit device's local well/tap environment is identical. Until #856
+  that was a shared base/collector ring construction around the whole array;
+  the PDK's own DRC deck asks more of a marked device (`BJT.2`: the mark
+  must cover substrate p+). Each active PNP uses the reference cell's
+  well, base and collector rings, implants and mark. Dummies use the
+  same well and rings without the mark ([DR-035](../spec/decision-records/DR-035-pnp-one-pdk-cell-per-device.md)).
+  The pitch, the 5×5 grid and the centroid plan are unchanged.
 - **Dummy strategy**: a ring of dummy `pnp_10p00x10p00` unit cells around
   the outside of the active 9-device array (1 center + 8 ring), so no active
   emitter sits at the array's true physical edge. This is the standard
