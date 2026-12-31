@@ -111,9 +111,9 @@ one branch current. The sensor-enabled `iq-total` row does not apply to
 <!-- results:begin -->
 Measured on the fleet on 2026-12-31: schematic netlists, open_pdks `f6eeac7d`
 on both tops, 81 PVT points per bench, deterministic corners. `RESETn`
-has a 5 pF load and no DC load. **One point
-passes a check on `temp_por_top` and fails it on `por_top`** (`por-glitch`,
-below).
+has a 5 pF load and no DC load. In these records, `por-glitch` loses
+one passing corner on `por_top`. The local checks below also find a lost
+floor pass on the revised 1 V/s ramp.
 
 | Spec row | `por_top` result, 81 points | `temp_por_top`, same build | `por_top` status |
 |---|---|---|---|
@@ -148,31 +148,44 @@ For regeneration both crossings are searched after the dip starts at
 20 ms. The supply falls at 2.30 mV/µs to 1 V, dwells 50 µs and recovers
 at the same slew. Extending the transient to 55 ms captures the release.
 
-The following are local verification runs on the same schematic grid and
-PDK as above (ngspice 47, 5 pF, no DC load). All 81 points returned a
-hold at each condition. Formal pulse, ramp and zero-supply floor
-qualification awaits artifact-backed records for the revised benches.
+Local ngspice 47 runs used both schematic assemblies at all 81 PVT
+coordinates on open_pdks `f6eeac7d`, with a 5 pF pad load and no DC
+load. The table gives the pass count and measured range for each revised
+check. Hold is in ms, peak RESETn is in mV, and excess over 0.1 × VDD is
+in V. Fleet records for these six grids remain pending.
 
-| `por_top` supply waveform | Hold after qualification (ms) | Minimum required (ms) |
-|---|---:|---:|
-| 1 V/s startup | 4.099–11.171 | 1 |
-| 10 V/s startup | 4.157–11.779 | 1 |
-| 0.1 V/µs startup | 4.705–16.183 | 1 |
-| 1 V/µs startup | 4.709–16.113 | 1 |
-| 1 ms cold-start ramp | 4.700–16.147 | 1 |
-| Recovery from the 2.30 mV/µs dip | 4.699–16.141 | 1 |
+| Measurement | Limit | `temp_por_top` passes and range | `por_top` passes and range |
+|---|---:|---:|---:|
+| `hold_1vs_ms` | ≥ 1.0 | 81/81, 4.099 to 11.172 | 81/81, 4.099 to 11.171 |
+| `hold_10vs_ms` | ≥ 1.0 | 81/81, 4.1583 to 11.778 | 81/81, 4.1574 to 11.779 |
+| `hold_100kvs_ms` | ≥ 1.0 | 81/81, 4.7054 to 16.186 | 81/81, 4.7048 to 16.183 |
+| `hold_1mvs_ms` | ≥ 1.0 | 81/81, 4.7094 to 16.113 | 81/81, 4.7087 to 16.113 |
+| `held_max_1vs_mv` | ≤ 300.0 | 81/81, 1.358 to 23.52 | 80/81, 1.5556 to 2594.9 |
+| `held_excess_1vs_v` | ≤ 1e-08 | 81/81, 0 to 2.5427e-18 | 80/81, 0 to 2.335 |
+| `held_max_10vs_mv` | ≤ 300.0 | 81/81, 1.7125 to 5.9358 | 81/81, 1.7032 to 6.12 |
+| `held_excess_10vs_v` | ≤ 1e-08 | 81/81, 0 to 1.5194e-18 | 81/81, 0 to 1.6007e-18 |
+| `held_max_100kvs_mv` | ≤ 300.0 | 81/81, 2.5752 to 9.4719 | 81/81, 2.0327 to 9.2697 |
+| `held_excess_100kvs_v` | ≤ 1e-08 | 81/81, 0 to 2.2427e-18 | 81/81, 0 to 4.1678e-18 |
+| `held_max_1mvs_mv` | ≤ 300.0 | 81/81, 3.0856 to 8.7212 | 81/81, 2.0448 to 9.5991 |
+| `held_excess_1mvs_v` | ≤ 1e-08 | 81/81, 0 to 2.4813e-18 | 81/81, 0 to 1.0597e-17 |
+| `hold_startup_ms` | ≥ 1.0 | 81/81, 4.7001 to 16.147 | 81/81, 4.6995 to 16.147 |
+| `hold_recovery_ms` | ≥ 1.0 | 81/81, 4.6997 to 16.141 | 81/81, 4.699 to 16.141 |
 
-All 324 ramp/corner combinations returned a release NAND crossing. The floor
-check passed on **323/324**. At those points the largest absolute RESETn was
-22.953 mV, the largest RESETn − 0.1 × VDD was 1.06 × 10⁻¹⁷ V, and the
-timestep spanning the end of the interval was 15.6–96.4 ns.
+All 324 ramp/corner combinations returned a release NAND crossing on
+each assembly. Both floor bounds passed at 324/324 on `temp_por_top`
+and 323/324 on `por_top`. At the 323 passing three-pad points the largest
+absolute RESETn was 22.953 mV, the largest RESETn − 0.1 × VDD was
+1.06 × 10⁻¹⁷ V, and the timestep spanning the end of the interval was
+15.6–96.4 ns.
 
 At **SF / 27 °C / 3.63 V, 1 V/s**, the step spanned **65.26 µs**.
 Including its far endpoint gave 2.595 V on RESETn and 2.335 V of excess.
-The local grid fails both floor limits at this point. The step includes the
-release transition, so this grid cannot resolve the pad voltage at the NAND
-switch there. Two local repeats at this coordinate changed only the transient
-error controls. Both resolve RESETn low across the switch.
+On the same ramp and corner, the five-pad step spanned 20.23 ns. RESETn
+peaked at 4.592 mV with zero excess. This is the sole corner that lost a
+pass on either revised bound. The coarse three-pad step includes the
+release transition, leaving the pad voltage at the NAND switch unresolved
+in that grid. Two repeats on the three-pad assembly changed only the
+transient error controls. Both resolve RESETn low across the switch.
 
 | `trtol` | `chgtol` (C) | Bracketing step | RSTB/VDD before → after | Peak RESETn through far sample |
 |---:|---:|---:|---:|---:|

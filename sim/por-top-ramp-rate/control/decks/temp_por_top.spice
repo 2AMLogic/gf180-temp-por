@@ -52,22 +52,22 @@ let qual4 = (v(xr4.bias_ok)+v(xr4.por_raw)-abs(v(xr4.bias_ok)-v(xr4.por_raw))-v(
 meas tran tqual4 when qual4=0 rise=last
 let cmd1 = v(xr1.xpor.rstb)-0.5*v(vddr1)
 meas tran swrail1 find v(vddr1) when cmd1=0 fall=last
-let before1 = maximum(time*((v(vddr1) lt 2.47) or (cmd1 ge 0)))
+let before1 = maximum(time*((v(vddr1) lt 2.47) or (cmd1 ge 0))) + 0*swrail1
 let after1 = minimum(time+(time le before1)*maximum(time))
 let held1 = (time le after1)
 let cmd2 = v(xr2.xpor.rstb)-0.5*v(vddr2)
 meas tran swrail2 find v(vddr2) when cmd2=0 fall=last
-let before2 = maximum(time*((v(vddr2) lt 2.47) or (cmd2 ge 0)))
+let before2 = maximum(time*((v(vddr2) lt 2.47) or (cmd2 ge 0))) + 0*swrail2
 let after2 = minimum(time+(time le before2)*maximum(time))
 let held2 = (time le after2)
 let cmd3 = v(xr3.xpor.rstb)-0.5*v(vddr3)
 meas tran swrail3 find v(vddr3) when cmd3=0 fall=last
-let before3 = maximum(time*((v(vddr3) lt 2.47) or (cmd3 ge 0)))
+let before3 = maximum(time*((v(vddr3) lt 2.47) or (cmd3 ge 0))) + 0*swrail3
 let after3 = minimum(time+(time le before3)*maximum(time))
 let held3 = (time le after3)
 let cmd4 = v(xr4.xpor.rstb)-0.5*v(vddr4)
 meas tran swrail4 find v(vddr4) when cmd4=0 fall=last
-let before4 = maximum(time*((v(vddr4) lt 2.47) or (cmd4 ge 0)))
+let before4 = maximum(time*((v(vddr4) lt 2.47) or (cmd4 ge 0))) + 0*swrail4
 let after4 = minimum(time+(time le before4)*maximum(time))
 let held4 = (time le after4)
 let hold_1vs_ms = (trel1-tqual1)*1e3
