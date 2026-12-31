@@ -116,16 +116,15 @@ one branch current. The sensor-enabled `iq-total` row does not apply to
 Measured on the fleet on 2026-12-31: schematic netlists, open_pdks `f6eeac7d`
 on both tops, 81 PVT points per bench, deterministic corners. `RESETn`
 has a 5 pF load and no DC load. In these records, `por-glitch` loses
-one passing corner on `por_top`. The local checks below also find a lost
-floor pass on the revised 1 V/s ramp.
+one passing corner on `por_top`.
 
 | Spec row | `por_top` result, 81 points | `temp_por_top`, same build | `por_top` status |
 |---|---|---|---|
 | `por-vth-rise` (2.47 to 2.73 V) | 2.584 to 2.630 V, 81/81 | 2.584 to 2.630 V, 81/81 | grid passes, [3σ] pending #936 |
 | `por-vth-fall` (2.22 to 2.63 V) | 2.407 to 2.453 V, 81/81 | 2.405 to 2.451 V, 81/81 | grid passes, [3σ] pending #936 |
 | `por-hysteresis` (100 to 250 mV) | 163 to 205 mV, 81/81 | 165 to 207 mV, 81/81 | grid passes, [3σ] pending #936 |
-| `por-ramp-rate` | single release at all four slopes, 81/81 | same, 81/81 | three-pad hold and floor recorded at 81/81; five-pad record pending |
-| `por-reset-valid-floor` | earlier input gate: worst ratio above 1 mV 5.99%, peak 23.0 mV | same gate: 6.05%, 23.5 mV | `por_top` full held-low interval recorded at 81/81 (peak 23.0 mV); five-pad record pending |
+| `por-ramp-rate` | single release at all four slopes, 81/81 | same, 81/81 | hold and floor recorded at 81/81 on both tops |
+| `por-reset-valid-floor` | earlier input gate: worst ratio above 1 mV 5.99%, peak 23.0 mV | same gate: 6.05%, 23.5 mV | full held-low interval recorded at 81/81 on both tops (peak 23.0 mV on `por_top`, 23.5 mV on `temp_por_top`) |
 | `por-brownout`, 1 V dip at 2.30 mV/µs | valid-low reached, 81/81 | valid-low reached, 81/81 | deep dip only. Minimum qualifying dip pending. DR-013 early decision persists on this slew (3.15112 V on `por_top` at TT / −40 °C / 3.30 V) |
 | `por-reset-pulse` (≥ 1 ms after qualification) | existing fast-edge record measures pad-low width | same timing reference | recorded startup and 2.30 mV/µs recovery holds pass 81/81 on both tops |
 | `por-iq` (< 3.0 µA, DR-018) | 0.657 to 2.384 µA, 81/81 | 0.657 to 2.385 µA, 81/81 | met |
@@ -170,75 +169,17 @@ For regeneration both crossings are searched after the dip starts at
 20 ms. The supply falls at 2.30 mV/µs to 1 V, dwells 50 µs and recovers
 at the same slew. Extending the transient to 55 ms captures the release.
 
-The earlier local ngspice 47 runs used both schematic assemblies at all 81 PVT
-coordinates on open_pdks `f6eeac7d`, with a 5 pF pad load and no DC
-load. The table gives the pass count and measured range for each revised
-check. Hold is in ms, peak RESETn is in mV, and excess over 0.1 × VDD is
-in V. These ramp runs used `trtol=1` and `chgtol=1e-18`. These local
-results predate the fleet records, which are in [Every check](#every-check).
+The fleet records give the 81-point result for every hold and floor check
+on both assemblies. The matched ramp pair is `por-top-ramp-rate`
+`20261231-112146-6a5e7f9` and `por-ramp-rate`
+`20261231-115956-5b825b4`; both ran the same manifest and solver settings.
+The startup and recovery pairs are `20261231-112146-6a5e7f9`. All 14
+`hold_*`, `held_max_*` and `held_excess_*` checks pass 81/81 on both tops.
+Their ranges are in [Every check](#every-check).
 
-| Measurement | Limit | `temp_por_top` passes and range | `por_top` passes and range |
-|---|---:|---:|---:|
-| `hold_1vs_ms` | ≥ 1.0 | 81/81, 4.099 to 11.172 | 81/81, 4.099 to 11.171 |
-| `hold_10vs_ms` | ≥ 1.0 | 81/81, 4.1583 to 11.778 | 81/81, 4.1574 to 11.779 |
-| `hold_100kvs_ms` | ≥ 1.0 | 81/81, 4.7054 to 16.186 | 81/81, 4.7048 to 16.183 |
-| `hold_1mvs_ms` | ≥ 1.0 | 81/81, 4.7094 to 16.113 | 81/81, 4.7087 to 16.113 |
-| `held_max_1vs_mv` | ≤ 300.0 | 81/81, 1.358 to 23.52 | 80/81, 1.5556 to 2594.9 |
-| `held_excess_1vs_v` | ≤ 1e-08 | 81/81, 0 to 2.5427e-18 | 80/81, 0 to 2.335 |
-| `held_max_10vs_mv` | ≤ 300.0 | 81/81, 1.7125 to 5.9358 | 81/81, 1.7032 to 6.12 |
-| `held_excess_10vs_v` | ≤ 1e-08 | 81/81, 0 to 1.5194e-18 | 81/81, 0 to 1.6007e-18 |
-| `held_max_100kvs_mv` | ≤ 300.0 | 81/81, 2.5752 to 9.4719 | 81/81, 2.0327 to 9.2697 |
-| `held_excess_100kvs_v` | ≤ 1e-08 | 81/81, 0 to 2.2427e-18 | 81/81, 0 to 4.1678e-18 |
-| `held_max_1mvs_mv` | ≤ 300.0 | 81/81, 3.0856 to 8.7212 | 81/81, 2.0448 to 9.5991 |
-| `held_excess_1mvs_v` | ≤ 1e-08 | 81/81, 0 to 2.4813e-18 | 81/81, 0 to 1.0597e-17 |
-| `hold_startup_ms` | ≥ 1.0 | 81/81, 4.7001 to 16.147 | 81/81, 4.6995 to 16.147 |
-| `hold_recovery_ms` | ≥ 1.0 | 81/81, 4.6997 to 16.141 | 81/81, 4.699 to 16.141 |
-
-All 324 ramp/corner combinations returned a release NAND crossing on
-each assembly. Both floor bounds passed at 324/324 on `temp_por_top`
-and 323/324 on `por_top`. At the 323 passing three-pad points the largest
-absolute RESETn was 22.953 mV, the largest RESETn − 0.1 × VDD was
-1.06 × 10⁻¹⁷ V, and the timestep spanning the end of the interval was
-15.6–96.4 ns.
-
-At **SF / 27 °C / 3.63 V, 1 V/s**, the step spanned **65.26 µs**.
-Including its far endpoint gave 2.595 V on RESETn and 2.335 V of excess.
-On the same ramp and corner, the five-pad step spanned 20.23 ns. RESETn
-peaked at 4.592 mV with zero excess. This is the sole corner that lost a
-pass on either revised bound. The coarse three-pad step includes the
-release transition, leaving the pad voltage at the NAND switch unresolved
-in that grid. Two repeats on the three-pad assembly changed only the
-transient error controls. Both resolve RESETn low across the switch.
-
-| `trtol` | `chgtol` (C) | Bracketing step | RSTB/VDD before → after | Peak RESETn through far sample |
-|---:|---:|---:|---:|---:|
-| 1 | 1e-18 | 65.26 µs | 1.00000 → 0.000002 | 2.595 V |
-| 0.5 | 1e-19 | 15.81 ns | 0.50475 → 0.49547 | 4.259 mV |
-| 0.25 | 1e-19 | 12.21 ns | 0.50185 → 0.49468 | 4.301 mV |
-
-On both finer runs the peak signed excess was zero to solver precision.
-At the same SF corner the five-pad repeat with `trtol=0.5` and
-`chgtol=1e-19` gave 15.81 ns, 4.256 mV and zero excess. Both assemblies
-passed all four holds and both floor limits at that corner and at
-TT / 27 °C / 3.30 V.
-
-With `tran 2m 3.7`, the five-pad run stopped at a minimum timestep in the
-sensor isolation resistor model at **SF / 125 °C / 2.97 V and 3.30 V**. A
-200 µs maximum timestep lets the five-pad bench complete all four slopes at
-all three SF / 125 °C supplies, and every check passes there. Both assemblies
-also pass at SF / 27 °C / 3.63 V. On the 1 V/s ramp the five-pad and
-three-pad runs bracket release in 15.73 ns and 15.71 ns respectively, with
-peaks of 4.355 mV and 4.378 mV and zero signed excess. The earlier full-grid
-failure stands in the table. The recorded `por_top` ramp grid passes hold
-and floor at all 81 points. To
-repeat the SF / 27 °C check locally:
-
-```sh
-for bench in por-ramp-rate/testbench-floor por-top-ramp-rate; do
-  python3 sim/run_corners.py "$bench" --backend local --no-write \
-    --corners sf --temps 27 --supply 3.63 --supply-tol 0
-done
-```
+Both ramp assemblies use a 200 µs maximum timestep, `trtol=0.5` and
+`chgtol=1e-19`, so the floor interval is bracketed closely at the release
+edge.
 
 Each ramp has a breakpoint every 100 µV through the first millivolt.
 At TT / 27 °C / 3.30 V the three-pad traces contain 85–7,129 samples
@@ -248,10 +189,8 @@ recomputes the floor maxima from the traces. [Control results](../sim/por-top-ra
 
 The five-pad recovery bench has its own fixed 2.30 mV/µs stimulus.
 Rebuilding the slew ladder leaves the paired dip and its measurement
-windows together. Five of the six fleet records are committed. The
-five-pad ramp grid (`por-ramp-rate/testbench-floor`) is still pending.
-To record the grids on a worker with the submit profile and artifact
-broker, run:
+windows together. To record the grids on a worker with the submit profile
+and artifact broker, run:
 
 ```sh
 for bench in por-ramp-rate/testbench-floor por-top-ramp-rate \
@@ -353,38 +292,38 @@ bench exercises the released filter with pulses.
 | `por-top-vth` | `vref_settle_late_v` | 1 to 1.35 | 81/81: 1.18759 to 1.21024 | 81/81: 1.18759 to 1.21024 | 0 |
 | `por-top-vth` | `vref_settle_drift_mv` | -2 to 2 | 81/81: -0.001 to 0.002 | 81/81: -0.001 to 0.002 | 0 |
 | `por-top-vth` | `por_raw_hi_droop_mv` | ≤ 50 | 81/81: 0 to 0 | 81/81: 0 to 0 | 0 |
-| `por-top-ramp-rate` | `vddrel_1vs_v` | 2.47 to 3.7 | 81/81: 2.57229 to 2.61842 | 81/81: 2.57249 to 2.61842 | 0 |
-| `por-top-ramp-rate` | `vddrel_10vs_v` | 2.47 to 3.7 | 81/81: 2.62612 to 2.71359 | 81/81: 2.62612 to 2.71358 | 0 |
+| `por-top-ramp-rate` | `vddrel_1vs_v` | 2.47 to 3.7 | 81/81: 2.57249 to 2.61842 | 81/81: 2.57249 to 2.61842 | 0 |
+| `por-top-ramp-rate` | `vddrel_10vs_v` | 2.47 to 3.7 | 81/81: 2.62612 to 2.71358 | 81/81: 2.62612 to 2.71358 | 0 |
 | `por-top-ramp-rate` | `vddrel_100kvs_v` | 2.47 to 3.7 | 81/81: 2.97 to 3.63 | 81/81: 2.97 to 3.63 | 0 |
 | `por-top-ramp-rate` | `vddrel_1mvs_v` | 2.47 to 3.7 | 81/81: 2.97 to 3.63 | 81/81: 2.97 to 3.63 | 0 |
 | `por-top-ramp-rate` | `chatter_1vs_us` | -0.001 to 0.001 | 81/81: 0 to 0 | 81/81: 0 to 0 | 0 |
 | `por-top-ramp-rate` | `chatter_10vs_us` | -0.001 to 0.001 | 81/81: 0 to 0 | 81/81: 0 to 0 | 0 |
 | `por-top-ramp-rate` | `chatter_100kvs_us` | -0.001 to 0.001 | 81/81: 0 to 0 | 81/81: 0 to 0 | 0 |
 | `por-top-ramp-rate` | `chatter_1mvs_us` | -0.001 to 0.001 | 81/81: 0 to 0 | 81/81: 0 to 0 | 0 |
-| `por-top-ramp-rate` | `resetn_at_1v_1vs_mv` | ≤ 300 | 81/81: 6.72846e-07 to 4.34118e-06 | 81/81: 6.63471e-07 to 4.3165e-06 | 0 |
+| `por-top-ramp-rate` | `resetn_at_1v_1vs_mv` | ≤ 300 | 81/81: 6.72846e-07 to 4.34115e-06 | 81/81: 6.63471e-07 to 4.3165e-06 | 0 |
 | `por-top-ramp-rate` | `resetn_at_2v_1vs_mv` | ≤ 300 | 81/81: 4.61744e-07 to 1.88832e-06 | 81/81: 4.58387e-07 to 1.88247e-06 | 0 |
-| `por-top-ramp-rate` | `resetn_at_1v_10vs_mv` | ≤ 300 | 81/81: 9.51469e-07 to 5.07037e-06 | 81/81: 8.57582e-07 to 4.81971e-06 | 0 |
-| `por-top-ramp-rate` | `resetn_at_2v_10vs_mv` | ≤ 300 | 81/81: 5.62193e-07 to 2.06339e-06 | 81/81: 5.28614e-07 to 2.00486e-06 | 0 |
-| `por-top-ramp-rate` | `resetn_at_1v_100kvs_mv` | ≤ 300 | 81/81: 0.0031045 to 0.0108058 | 81/81: 0.00209087 to 0.00569634 | 0 |
-| `por-top-ramp-rate` | `resetn_at_2v_100kvs_mv` | ≤ 300 | 81/81: 0.00110321 to 0.00240961 | 81/81: 0.000760836 to 0.00168276 | 0 |
-| `por-top-ramp-rate` | `resetn_at_1v_1mvs_mv` | ≤ 300 | 81/81: 0.0313626 to 3.81787 | 81/81: 0.0216356 to 2.26842 | 0 |
-| `por-top-ramp-rate` | `resetn_at_2v_1mvs_mv` | ≤ 300 | 81/81: 0.0110365 to 0.0242066 | 81/81: 0.00760832 to 0.0168353 | 0 |
-| `por-top-ramp-rate` | `t_release_1vs_ms` | 1 to 3600 | 81/81: 2572.29 to 2618.42 | 81/81: 2572.49 to 2618.42 | 0 |
-| `por-top-ramp-rate` | `t_release_10vs_ms` | 1 to 3600 | 81/81: 262.612 to 271.359 | 81/81: 262.612 to 271.358 | 0 |
-| `por-top-ramp-rate` | `t_release_100kvs_ms` | 1 to 3600 | 81/81: 4.74171 to 16.3772 | 81/81: 4.74027 to 16.3751 | 0 |
-| `por-top-ramp-rate` | `t_release_1mvs_ms` | 1 to 3600 | 81/81: 4.74931 to 27.2742 | 81/81: 4.74772 to 27.3926 | 0 |
-| `por-top-ramp-rate` | `hold_1vs_ms` | ≥ 1 | not measured | 81/81: 4.099 to 11.17 | n/a |
-| `por-top-ramp-rate` | `hold_10vs_ms` | ≥ 1 | not measured | 81/81: 4.1573 to 11.7776 | n/a |
-| `por-top-ramp-rate` | `hold_100kvs_ms` | ≥ 1 | not measured | 81/81: 4.70463 to 16.1851 | n/a |
-| `por-top-ramp-rate` | `hold_1mvs_ms` | ≥ 1 | not measured | 81/81: 4.70854 to 16.1121 | n/a |
-| `por-top-ramp-rate` | `held_max_1vs_mv` | ≤ 300 | not measured | 81/81: 1.35096 to 22.9546 | n/a |
-| `por-top-ramp-rate` | `held_excess_1vs_v` | ≤ 1e-08 | not measured | 81/81: -0 to 5.13928e-18 | n/a |
-| `por-top-ramp-rate` | `held_max_10vs_mv` | ≤ 300 | not measured | 81/81: 1.53733 to 5.8288 | n/a |
-| `por-top-ramp-rate` | `held_excess_10vs_v` | ≤ 1e-08 | not measured | 81/81: -0 to 1.60068e-18 | n/a |
-| `por-top-ramp-rate` | `held_max_100kvs_mv` | ≤ 300 | not measured | 81/81: 1.91035 to 9.18902 | n/a |
-| `por-top-ramp-rate` | `held_excess_100kvs_v` | ≤ 1e-08 | not measured | 81/81: -0 to 4.16777e-18 | n/a |
-| `por-top-ramp-rate` | `held_max_1mvs_mv` | ≤ 300 | not measured | 81/81: 2.04502 to 9.18711 | n/a |
-| `por-top-ramp-rate` | `held_excess_1mvs_v` | ≤ 1e-08 | not measured | 81/81: -0 to 1.05969e-17 | n/a |
+| `por-top-ramp-rate` | `resetn_at_1v_10vs_mv` | ≤ 300 | 81/81: 9.51297e-07 to 5.0662e-06 | 81/81: 8.57582e-07 to 4.81971e-06 | 0 |
+| `por-top-ramp-rate` | `resetn_at_2v_10vs_mv` | ≤ 300 | 81/81: 5.62187e-07 to 2.06335e-06 | 81/81: 5.28614e-07 to 2.00486e-06 | 0 |
+| `por-top-ramp-rate` | `resetn_at_1v_100kvs_mv` | ≤ 300 | 81/81: 0.00309789 to 0.0110616 | 81/81: 0.00209087 to 0.00569634 | 0 |
+| `por-top-ramp-rate` | `resetn_at_2v_100kvs_mv` | ≤ 300 | 81/81: 0.00110317 to 0.00240928 | 81/81: 0.000760836 to 0.00168276 | 0 |
+| `por-top-ramp-rate` | `resetn_at_1v_1mvs_mv` | ≤ 300 | 81/81: 0.03133 to 3.81842 | 81/81: 0.0216356 to 2.26842 | 0 |
+| `por-top-ramp-rate` | `resetn_at_2v_1mvs_mv` | ≤ 300 | 81/81: 0.0110364 to 0.0242054 | 81/81: 0.00760832 to 0.0168353 | 0 |
+| `por-top-ramp-rate` | `t_release_1vs_ms` | 1 to 3600 | 81/81: 2572.49 to 2618.42 | 81/81: 2572.49 to 2618.42 | 0 |
+| `por-top-ramp-rate` | `t_release_10vs_ms` | 1 to 3600 | 81/81: 262.612 to 271.358 | 81/81: 262.612 to 271.358 | 0 |
+| `por-top-ramp-rate` | `t_release_100kvs_ms` | 1 to 3600 | 81/81: 4.74088 to 16.3752 | 81/81: 4.74027 to 16.3751 | 0 |
+| `por-top-ramp-rate` | `t_release_1mvs_ms` | 1 to 3600 | 81/81: 4.74833 to 27.3942 | 81/81: 4.74772 to 27.3926 | 0 |
+| `por-top-ramp-rate` | `hold_1vs_ms` | ≥ 1 | 81/81: 4.099 to 11.17 | 81/81: 4.099 to 11.17 | 0 |
+| `por-top-ramp-rate` | `hold_10vs_ms` | ≥ 1 | 81/81: 4.1579 to 11.7777 | 81/81: 4.1573 to 11.7776 | 0 |
+| `por-top-ramp-rate` | `hold_100kvs_ms` | ≥ 1 | 81/81: 4.70525 to 16.1852 | 81/81: 4.70463 to 16.1851 | 0 |
+| `por-top-ramp-rate` | `hold_1mvs_ms` | ≥ 1 | 81/81: 4.70915 to 16.1122 | 81/81: 4.70854 to 16.1121 | 0 |
+| `por-top-ramp-rate` | `held_max_1vs_mv` | ≤ 300 | 81/81: 1.35143 to 23.5223 | 81/81: 1.35096 to 22.9546 | 0 |
+| `por-top-ramp-rate` | `held_excess_1vs_v` | ≤ 1e-08 | 81/81: -0 to 2.54273e-18 | 81/81: -0 to 5.13928e-18 | 0 |
+| `por-top-ramp-rate` | `held_max_10vs_mv` | ≤ 300 | 81/81: 1.58655 to 5.76673 | 81/81: 1.53733 to 5.8288 | 0 |
+| `por-top-ramp-rate` | `held_excess_10vs_v` | ≤ 1e-08 | 81/81: 0 to 1.51936e-18 | 81/81: -0 to 1.60068e-18 | 0 |
+| `por-top-ramp-rate` | `held_max_100kvs_mv` | ≤ 300 | 81/81: 2.57555 to 9.41545 | 81/81: 1.91035 to 9.18902 | 0 |
+| `por-top-ramp-rate` | `held_excess_100kvs_v` | ≤ 1e-08 | 81/81: -0 to 2.24274e-18 | 81/81: -0 to 4.16777e-18 | 0 |
+| `por-top-ramp-rate` | `held_max_1mvs_mv` | ≤ 300 | 81/81: 3.01103 to 9.18992 | 81/81: 2.04502 to 9.18711 | 0 |
+| `por-top-ramp-rate` | `held_excess_1mvs_v` | ≤ 1e-08 | 81/81: -0 to 2.48135e-18 | 81/81: -0 to 1.05969e-17 | 0 |
 | `por-top-brownout` | `resetn_pre_dip_v` | ≥ 2.8 | 73/81: 2.96999 to 3.63 | 80/81: 2.96999 to 3.63 | 0 |
 | `por-top-brownout` | `vdd_dip_v` | ≤ 1.05 | 73/81: 1 to 1 | 80/81: 1 to 1 | 0 |
 | `por-top-brownout` | `t_reassert_us` | 0 to 50 | 0/81: 52.01 to 66.15 | 0/81: 52.01 to 61.09 | 0 |
@@ -428,7 +367,7 @@ bench exercises the released filter with pulses.
 In the five-pad IBIAS bench, `asserted` and `released` denote sensor disabled and sensor enabled. RESETn is low at both samples. Only the three-pad bench samples an actual release and applies the 1 µs pulses.
 
 - `por-top-vth` `20261231-042601-8f229ee` against `por-vth` `20261231-043721-179120c`, open_pdks `f6eeac7d`
-- `por-top-ramp-rate` `20261231-112146-6a5e7f9` against `por-ramp-rate` `20261231-060110-4f3473c`, open_pdks `f6eeac7d`
+- `por-top-ramp-rate` `20261231-112146-6a5e7f9` against `por-ramp-rate` `20261231-115956-5b825b4`, open_pdks `f6eeac7d`
 - `por-top-brownout` `20261231-043722-179120c` against `por-brownout` `20261231-050537-179120c`, open_pdks `f6eeac7d`
 - `por-top-brownout-slew` `20261231-112146-6a5e7f9` against `por-brownout-slew` `20261231-112146-6a5e7f9`, open_pdks `f6eeac7d`
 - `por-top-brownout-spurious` `20261231-043722-179120c` against `por-brownout-spurious` `20261231-050538-179120c`, open_pdks `f6eeac7d`
