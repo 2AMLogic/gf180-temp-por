@@ -81,7 +81,7 @@ REPO_ROOT = SIM_DIR.parent
 
 sys.path.insert(0, str(SIM_DIR))
 
-from build_tb import POSTLAYOUT_FRAGMENTS  # noqa: E402
+from build_tb import FRAGMENTS, POSTLAYOUT_FRAGMENTS  # noqa: E402
 from harness import evidence_store, report  # noqa: E402
 from harness.cliutil import add_author_arg, fmt, now_iso, write_derived_record  # noqa: E402
 from harness.corners import CORNERS, PvtPoint, parse_corner_id  # noqa: E402
@@ -318,7 +318,7 @@ def recorded_parasitics(record: Record) -> tuple[dict[str, dict[str, float]], di
     # loop-break bench edits ports inside the cited subcircuit (#298).
     experiment = record.path.parent.parent.name
     if experiment in POSTLAYOUT_FRAGMENTS:
-        _, cells = POSTLAYOUT_FRAGMENTS[experiment]
+        _, cells = FRAGMENTS[experiment]
         if tuple(cited) != cells or not fragment.endswith(netlist):
             raise ValueError(f"{record.path}: inlined DUTs differ from the cited netlists")
     return parasitics_by_net(netlist), sources
