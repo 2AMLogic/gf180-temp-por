@@ -65,8 +65,11 @@ class TraceControlBackendTests(unittest.TestCase):
             self.seen.append(kw)
             raise runner.TraceError("stopped by the test")
 
+        # autospec: a control whose call no longer fits the real signature
+        # (e.g. one still passing a deck directory) fails instead of being
+        # swallowed by the stub
         for target, name, kw in (
-            (runner, "run_deck_trace", dict(side_effect=stop)),
+            (runner, "run_deck_trace", dict(side_effect=stop, autospec=True)),
             (runner, "ngspice_version", dict(return_value="ngspice-fake")),
             (klt_batch, "klt_version", dict(return_value="klt 0.0.0+fake")),
             (cliutil, "find_pdk", dict(return_value=self.pdk)),

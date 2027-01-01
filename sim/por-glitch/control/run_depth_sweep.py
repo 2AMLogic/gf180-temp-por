@@ -172,7 +172,6 @@ def run_one(args) -> tuple[str, dict]:
                 dut_rel, arm,
             ),
             CONTROL_DIR,
-            deck_dir,
             trace_name,
             len(PROBES),
             timeout_s=3600,

@@ -94,7 +94,7 @@ def main() -> int:
     results, samples = {}, {}
     for top, slug in TOPS.items():
         output, _, samples[top] = runner.run_deck_trace(
-            top, deck(pdk, slug), CONTROL, CONTROL / "decks", "ramp.dat", 3*len(RATES),
+            top, deck(pdk, slug), CONTROL, "ramp.dat", 3*len(RATES),
         )
         results[top] = runner.parse_bare_measurements(output)
     (CONTROL / "results.md").write_text(report(pdk, version, results, samples))

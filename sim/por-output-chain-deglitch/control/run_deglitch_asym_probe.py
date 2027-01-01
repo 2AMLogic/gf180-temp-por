@@ -329,7 +329,6 @@ def main(argv: list[str] | None = None) -> int:
                     run_id,
                     compose_deck(pdk, variant, corner_name, temp_c, vdd, options, deck_dir),
                     CONTROL_DIR,
-                    deck_dir,
                     "trace.csv",
                     len(PROBES),
                     timeout_s=1800,
