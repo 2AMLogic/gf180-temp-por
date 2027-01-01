@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""Unit tests for sim/por-top-vth-mc/analyze_draws.py (issue #936).
+
+No PDK, ngspice or artifact broker required: the logs are synthetic and the
+source record is rendered by the harness's own Monte Carlo renderer, so a
+change to that renderer which the accounting can no longer read fails here.
+
+    python3 -m unittest discover -s sim/tests -v
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SIM_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SIM_DIR))
+
+from harness import mc_report, montecarlo, testbench  # noqa: E402
+from harness.runner import PointResult  # noqa: E402
+from testutil import fake_pdk, published  # noqa: E402
+
+RECORD_ID = "20270101-000000-abcdef0"
+N = 6
+SEED_BASE = 20261231
+
+GOOD = {
+    "vpor_rise_v": 2.61, "vpor_fall_v": 2.43, "v_hys_mv": 180.0,
+    "rise_chatter_guard_ms": 22.0, "fall_chatter_guard_ms": 31.0,
+    "vpor_rise_guard_v": 2.60, "vpor_fall_guard_v": 2.44, "v_hys_guard_mv": 160.0,
+    "v_hys_rate_guard_delta_mv": 20.0,
+    "vref_settle_early_v": 1.2, "vref_settle_late_v": 1.2, "vref_settle_drift_mv": 0.0,
+    "por_raw_hi_droop_mv": 0.0,
+}
+PAIR = ("vpor_rise_v", "vpor_fall_v", "v_hys_mv")
+GUARD_PAIR = ("vpor_rise_guard_v", "vpor_fall_guard_v", "v_hys_guard_mv", "v_hys_rate_guard_delta_mv")
+SECOND = ("rise_chatter_guard_ms", "fall_chatter_guard_ms")
+
+
+def log_text(values: dict[str, float], extra: str = "") -> str:
+    return "\n".join(["No. of Data Rows : 6409", extra, *(f"m_{k} = {v!r}" for k, v in values.items())]) + "\n"
+
+
+def without(*names: str, **changed: float) -> dict[str, float]:
+    return {k: changed.get(k, v) for k, v in GOOD.items() if k not in names}
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location(
+        "analyze_draws_under_test", SIM_DIR / "por-top-vth-mc" / "analyze_draws.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class DrawAccountingFixture(unittest.TestCase):
+    def setUp(self):
+        self.mod = load_module()
+        self.tb = testbench.load(SIM_DIR / "por-top-vth-mc")
+        self.bindings = montecarlo.load_binding_points(self.tb)
+        self.points = montecarlo.build_mc_grid(self.bindings, N, SEED_BASE, enforce_min=False)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.mod.CORNERS_DIR = root / "sim" / "por-top-vth-mc" / "corners"
+        self.mod.RECORDS_DIR = root / "sim" / "por-top-vth-mc" / "records"
+        self.logs = self.mod.CORNERS_DIR / RECORD_ID
+        self.logs.mkdir(parents=True)
+        self.mod.RECORDS_DIR.mkdir(parents=True)
+        self.pdk = fake_pdk(root / "gf180mcuD")
+
+    def write_record(self, completed: int) -> str:
+        results = [
+            PointResult(point=p, status="ok" if i < completed else "failed", measurements=dict(GOOD))
+            for i, p in enumerate(self.points)
+        ]
+        record = published(mc_report.build_mc_record(
+            tb=self.tb, pdk=self.pdk, binding_points=self.bindings, points=self.points,
+            results=results,
+            summary=montecarlo.summarize_mc(results, list(self.tb.measure), self.tb.checks),
+            ngspice="ngspice-47", repo_root=SIM_DIR.parent, record_id=RECORD_ID,
+            started_utc="2027-01-01T00:00:00+00:00", wall_seconds=1.0, n_per_point=N,
+            seed_base=SEED_BASE, derived_measures=[],
+        ), "por-top-vth-mc")
+        text = mc_report.render_mc_record(record, "por-top-vth-mc")
+        (self.mod.RECORDS_DIR / f"{RECORD_ID}.md").write_text(text)
+        return text
+
+    def write_logs(self, special: dict[tuple[str, int], str | None]) -> None:
+        for p in self.points:
+            text = special.get((p.label, p.sample), log_text(GOOD))
+            if text is not None:
+                (self.logs / f"{p.corner_id}.log").write_text(text)
+
+
+class ClassifyTests(DrawAccountingFixture):
+    def classify(self, text):
+        return self.mod.classify(self.points[0], text, self.tb.checks)
+
+    def test_a_draw_with_every_reading_inside_its_guards_is_a_valid_pair(self):
+        self.assertEqual(self.classify(log_text(GOOD)).cause, self.mod.VALID)
+
+    def test_a_reading_outside_its_spec_window_is_still_a_valid_pair(self):
+        draw = self.classify(log_text(without(vpor_rise_v=2.80, vpor_rise_guard_v=2.79)))
+        self.assertEqual(draw.cause, self.mod.VALID)
+
+    def test_no_release_crossing_is_a_missing_crossing(self):
+        draw = self.classify(log_text(without(*PAIR, *SECOND, *GUARD_PAIR, por_raw_hi_droop_mv=3630.0)))
+        self.assertEqual(draw.cause, self.mod.MISSING)
+        self.assertIn("release", draw.detail)
+
+    def test_a_release_without_an_assert_is_a_missing_crossing(self):
+        draw = self.classify(log_text(without("vpor_fall_v", "v_hys_mv", *SECOND, *GUARD_PAIR)))
+        self.assertEqual((draw.cause, draw.detail), (self.mod.MISSING, "no assert crossing"))
+
+    def test_a_second_crossing_before_the_guard_segment_is_chatter(self):
+        draw = self.classify(log_text(without(
+            vpor_fall_v=2.945, v_hys_mv=-324.5, rise_chatter_guard_ms=15.059,
+            fall_chatter_guard_ms=15.0593, v_hys_rate_guard_delta_mv=-324.5)))
+        self.assertEqual(draw.cause, self.mod.CHATTER)
+        self.assertIn("rise_chatter_guard_ms=15.059", draw.detail)
+
+    def test_a_failed_quasi_static_or_settling_check_is_a_guard_failure(self):
+        for change in ({"v_hys_rate_guard_delta_mv": 90.0}, {"vref_settle_drift_mv": 3.0},
+                       {"vref_settle_late_v": 0.9}, {"por_raw_hi_droop_mv": 60.0}):
+            with self.subTest(change=change):
+                draw = self.classify(log_text(without(**change)))
+                self.assertEqual(draw.cause, self.mod.GUARD)
+                self.assertIn(next(iter(change)), draw.detail)
+
+    def test_a_pair_without_its_guard_segment_is_a_guard_failure(self):
+        draw = self.classify(log_text(without(*SECOND, *GUARD_PAIR)))
+        self.assertEqual(draw.cause, self.mod.GUARD)
+        self.assertIn("rise_chatter_guard_ms not measured", draw.detail)
+
+    def test_no_log_an_aborted_run_and_a_truncated_log_are_solver_errors(self):
+        self.assertEqual(self.classify(None).cause, self.mod.SOLVER)
+        aborted = self.classify(log_text(GOOD, "doAnalyses: TRAN:  Timestep too small; time = 1e-3"))
+        self.assertEqual(aborted.cause, self.mod.SOLVER)
+        self.assertIn("Timestep too small", aborted.detail)
+        truncated = self.classify(log_text(without("vref_settle_late_v", "vref_settle_drift_mv")))
+        self.assertEqual(truncated.cause, self.mod.SOLVER)
+
+    def test_a_failed_meas_alone_is_not_a_solver_error(self):
+        text = log_text(without(*PAIR, *SECOND, *GUARD_PAIR),
+                        "Error: measure  vpor_rise  find(AT) : out of interval")
+        self.assertEqual(self.classify(text).cause, self.mod.MISSING)
+
+
+class CampaignTests(DrawAccountingFixture):
+    def test_the_grid_is_rebuilt_from_the_record_the_harness_renders(self):
+        campaign = self.mod.read_campaign(self.write_record(completed=len(self.points) - 3))
+        self.assertEqual(campaign.labels, [b.label for b in self.bindings])
+        self.assertEqual((campaign.n_per_point, campaign.seed_base), (N, SEED_BASE))
+        self.assertEqual(campaign.completed, len(self.points) - 3)
+        self.assertEqual([(p.corner_id, p.seed) for p in campaign.points],
+                         [(p.corner_id, p.seed) for p in self.points])
+
+    def test_a_record_without_its_grid_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "does not state"):
+            self.mod.read_campaign("# Record x\n")
+
+    def test_a_manifest_that_moved_since_the_record_is_refused(self):
+        text = self.write_record(completed=len(self.points))
+        sha = self.tb.manifest_sha256
+        (self.mod.RECORDS_DIR / f"{RECORD_ID}.md").write_text(text.replace(sha, "0" * 64))
+        self.write_logs({})
+        with self.assertRaisesRegex(ValueError, "not the manifest the source record ran"):
+            self.mod.derive_record(RECORD_ID)
+
+
+class AccountingTests(DrawAccountingFixture):
+    def derive(self, special):
+        self.write_record(completed=len(self.points) - len(special))
+        self.write_logs(special)
+        return self.mod.derive_record(RECORD_ID)
+
+    def test_every_attempted_draw_lands_in_exactly_one_class(self):
+        label = self.bindings[0].label
+        _, points = self.derive({
+            (label, 0): log_text(without(*PAIR, *SECOND, *GUARD_PAIR, por_raw_hi_droop_mv=3630.0)),
+            (label, 1): log_text(without(rise_chatter_guard_ms=15.0)),
+            (label, 2): log_text(without(v_hys_rate_guard_delta_mv=-90.0)),
+            (label, 3): None,
+        })
+        p = points[label]
+        counts = {cause: len(draws) for cause, draws in p["by_cause"].items()}
+        self.assertEqual(counts, {self.mod.MISSING: 1, self.mod.CHATTER: 1, self.mod.GUARD: 1, self.mod.SOLVER: 1})
+        self.assertEqual((p["attempted"], p["valid"]), (N, N - 4))
+        self.assertEqual(p["valid"] + sum(counts.values()), p["attempted"])
+        for other in self.bindings[1:]:
+            self.assertEqual(points[other.label]["valid"], N)
+
+    def test_yield_counts_a_draw_without_a_pair_as_outside_the_window(self):
+        label = self.bindings[0].label
+        _, points = self.derive({
+            (label, 0): log_text(without(*PAIR, *SECOND, *GUARD_PAIR)),
+            (label, 1): log_text(without(vpor_rise_v=2.80, v_hys_mv=370.0)),
+        })
+        p = points[label]
+        rise = p["rows"]["vpor_rise_v"]
+        self.assertEqual((rise["n"], rise["in_window"], p["attempted"]), (N - 1, N - 2, N))
+        self.assertEqual(p["rows"]["vpor_fall_v"]["in_window"], N - 1)
+        self.assertEqual(p["all_rows_in_window"], N - 2)
+
+    def test_statistics_are_the_harness_summary_of_the_valid_pairs(self):
+        label = self.bindings[0].label
+        special = {(label, s): log_text(without(vpor_rise_v=2.60 + 0.01 * s)) for s in range(N - 1)}
+        special[(label, N - 1)] = log_text(without(*PAIR, *SECOND, *GUARD_PAIR))
+        _, points = self.derive(special)
+        values = [2.60 + 0.01 * s for s in range(N - 1)]
+        expected = montecarlo.summarize_values(values, 2.47, 2.73)
+        rise = points[label]["rows"]["vpor_rise_v"]
+        for key in ("n", "mean", "stdev", "sigma3_lo", "sigma3_hi", "parametric_3sigma_pass"):
+            self.assertEqual(rise[key], expected[key])
+
+    def test_a_valid_pair_beyond_three_sigma_is_listed_with_its_seed(self):
+        many = 30
+        self.points = montecarlo.build_mc_grid(self.bindings, many, SEED_BASE, enforce_min=False)
+        label = self.bindings[1].label
+        results = [PointResult(point=p, status="ok", measurements=dict(GOOD)) for p in self.points]
+        record = published(mc_report.build_mc_record(
+            tb=self.tb, pdk=self.pdk, binding_points=self.bindings, points=self.points, results=results,
+            summary=montecarlo.summarize_mc(results, list(self.tb.measure), self.tb.checks),
+            ngspice="ngspice-47", repo_root=SIM_DIR.parent, record_id=RECORD_ID,
+            started_utc="2027-01-01T00:00:00+00:00", wall_seconds=1.0, n_per_point=many,
+            seed_base=SEED_BASE, derived_measures=[],
+        ), "por-top-vth-mc")
+        (self.mod.RECORDS_DIR / f"{RECORD_ID}.md").write_text(
+            mc_report.render_mc_record(record, "por-top-vth-mc"))
+        special = {(label, s): log_text(without(vpor_fall_v=2.43 + 0.0001 * (s % 3))) for s in range(many)}
+        special[(label, 7)] = log_text(without(vpor_fall_v=2.50))
+        self.write_logs(special)
+        campaign, points = self.mod.derive_record(RECORD_ID)
+        excursions = points[label]["rows"]["vpor_fall_v"]["excursions"]
+        self.assertEqual([(d.point.sample, d.point.seed, inside) for d, _, inside in excursions],
+                         [(7, SEED_BASE + 100000 + 7, True)])
+        text = self.mod.render(RECORD_ID, campaign, points, "2027-01-01T00:00:00+00:00", "tester")
+        self.assertIn(f"| `{label}` | `vpor_fall_v` | 7 | {SEED_BASE + 100007} | 2.5 |", text)
+
+    def test_the_rendered_record_states_counts_numerators_and_denominators(self):
+        label = self.bindings[0].label
+        campaign, points = self.derive({
+            (label, 0): log_text(without(*PAIR, *SECOND, *GUARD_PAIR, por_raw_hi_droop_mv=3630.0)),
+            (label, 4): log_text(without(*PAIR, *SECOND, *GUARD_PAIR, por_raw_hi_droop_mv=3630.0)),
+            (label, 5): log_text(without(rise_chatter_guard_ms=15.0)),
+        })
+        text = self.mod.render(RECORD_ID, campaign, points, "2027-01-01T00:00:00+00:00", "tester")
+        self.assertIn(f"| `{label}` | {N} | {N - 3} | 2 | 1 | 0 | 0 | {N} |", text)
+        self.assertIn(f"- `{label}`, missing crossing (2): 0, 4", text)
+        self.assertIn(f"{N - 3}/{N - 3} (100.00 %) | {N - 3}/{N} (50.00 %)", text)
+        self.assertIn(f"Fewer than {self.mod.MIN_VALID} valid pairs at:", text)
+        self.assertIn(f"{len(self.points) - 3} of {len(self.points)} attempted draws are valid pairs", text)
+        self.assertIn("sim/por-top-vth-mc/corners/" + RECORD_ID, text)
+
+
+if __name__ == "__main__":
+    unittest.main()

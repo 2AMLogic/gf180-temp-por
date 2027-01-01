@@ -50,7 +50,7 @@
     "por_raw_hi_droop_mv": "(vdd_top-por_raw_top)*1e3"
   },
   "mc": {
-    "n": 500,
+    "n": 800,
     "seed_base": 20261231,
     "binding_points": [
       {"label": "vth-rise-max", "corner": "ss", "temp_c": -40, "vdd": 3.63},
