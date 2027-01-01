@@ -733,20 +733,19 @@ quantify its own tolerance to being wrong — see next.
 
 ## Hand-off to #11: the `IBIAS` envelope is the real constraint
 
-Every internal current here is a ratio of `IBIAS`, so both time constants
-scale as 1/`IBIAS`. `bias_core` has not landed, so rather than assert two
-numbers against one idealised 0.5 µA source, each record runs **two identical
-DUTs side by side on the same rail** at different `IBIAS`, chosen to stress
-the target in the direction that can fail it:
+The original hand-off to `bias_core` used the 28 × 28 µm timer plates.
+Every internal current is a ratio of `IBIAS`, so both time constants scale
+approximately as 1/`IBIAS`. Each record below ran **two identical DUTs
+side by side on the same rail** at different currents. The table gives the
+results for that geometry.
 
 | Record | Stress DUT | Why that direction | Result |
 | --- | --- | --- | --- |
 | pulse | **3× nominal** (1.5 µA) | more current ⇒ *faster* timer ⇒ shorter pulse ⇒ threatens the ≥1 ms floor | ≥ **1.580 ms** at every point |
 | deglitch | **0.5× nominal** (0.25 µA) | less current ⇒ *slower* filter ⇒ longer dwell ⇒ threatens the ≤10 µs ceiling | ≤ **8.88 µs** at every point |
 
-So the cell as drawn is proven over an `IBIAS` envelope of **0.5× … 3×
-nominal** across the full PVT grid. That is the number #11 should design
-against, and the two ends are not equally comfortable:
+Those records exercised the original cell across the full PVT grid at
+**0.5× and 3× nominal**. Each stress point bounded a different requirement.
 
 - The original 28 × 28 µm timer plates led to an extrapolated limit of
   roughly 4.7× nominal `IBIAS`. For the 21 × 28 µm plates, the binding
@@ -1593,11 +1592,10 @@ cell's own deglitch ceiling — lands at the **same corner**
 (`ss_-40c_2.97v`) as the ceiling's own grid maximum
 ([Whether `CDG` has to grow: measured, and no](#whether-cdg-has-to-grow-measured-and-no)
 above), so the comparison is corner-matched rather than two different grid
-extremes talking past each other. `IBIAS`'s deterministic-corner spread —
-0.594×–2.236×, i.e. 2.5:1 — sits comfortably inside the up to 10.7:1
-(0.44×–4.7×) this cell can tolerate, with no change asked of #11 beyond what
-it has already published. Question 2 is closed: favorable, no ratified value
-moves, no resize follows.
+extremes talking past each other. The #199 comparison placed the 0.594×–2.236× single-load range inside
+the original cell's estimated 0.44×–4.7× interval. DR-024 subsequently
+measured the current at the shared pin. The resized timer's high-bias
+measurement is in [Timer sizing after #942](#timer-sizing-after-942).
 
 > **Correction (issue #221, [DR-024](../spec/decision-records/DR-024-por-output-chain-real-ibias-delivery.md)):
 > the paragraph above is wrong about what `ibias_na` measures.**
