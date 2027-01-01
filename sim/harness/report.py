@@ -21,16 +21,19 @@ from __future__ import annotations
 
 import datetime as _dt
 import getpass
+import hashlib
+import math
 import platform
+import re
 import socket
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from . import HARNESS_VERSION
+from . import HARNESS_VERSION, klt_batch
 from .cliutil import fmt as _fmt
-from .corners import PvtPoint
+from .corners import PvtPoint, parse_corner_id
 from .pdk import Pdk
 from .runner import PointResult
 from .testbench import Testbench, inclusive_max
@@ -249,6 +252,30 @@ def source_provenance(experiment_dir: Path, record_id: str) -> str:
     return f"unknown — {path} states no **Netlist provenance** field"
 
 
+def recorded_bytes(root: Path, record: str, relative: Path, digest: str) -> bytes | None:
+    """Return only the bytes pinned by a record, from the checkout or its run commit.
+
+    A dirty run can still have an unchanged input. Neither a matching path
+    nor a commit alone establishes that, so verify both candidates by hash.
+    """
+    if relative.is_absolute() or ".." in relative.parts:
+        return None
+    path = root / relative
+    if path.is_file():
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() == digest:
+            return data
+    commit = re.search(r"^- git: `([0-9a-f]{40})`", record, re.MULTILINE)
+    if commit:
+        blob = subprocess.run(
+            ["git", "cat-file", "blob", f"{commit[1]}:{relative.as_posix()}"],
+            cwd=root, capture_output=True, check=False,
+        )
+        if not blob.returncode and hashlib.sha256(blob.stdout).hexdigest() == digest:
+            return blob.stdout
+    return None
+
+
 def environment(
     pdk: Pdk,
     ngspice: str,
@@ -463,6 +490,70 @@ def _corner_matrix_lines(record: dict) -> list[str]:
     return lines
 
 
+DIRTY_STAMP = "not citable as a clean-tree result"
+VERIFIED_PARTIAL_STATUS = "ERROR (verified partial measurements, engine_exit_code=0)"
+POINT_PRECISION_NOTE = "  Per-corner measurements use round-trip decimal precision."
+
+
+def legacy_missing_measurement_error(status: str) -> bool:
+    """An old row eligible for rechecking its report; the text alone proves no exit code."""
+    codes = re.match(r"ERROR — klt corner status 'error' \[([\w, ]+)\]", status)
+    return bool(codes) and klt_batch.only_missing_measurements(codes[1].split(", "))
+
+
+def read_point_table(text: str) -> tuple[
+    dict[str, dict[str, float]], dict[str, set[tuple[str, str]]], set[str]
+]:
+    """Read finite outputs, completed rows' failures and unverified corners.
+
+    Only a verified partial row can contribute readings alongside an ERROR.
+    Keep legacy missing-measurement rows in the grid with no usable values.
+    Their diagnostic alone cannot establish that the engine completed.
+    """
+    names: list[str] = []
+    points: dict[str, dict[str, float]] = {}
+    failures = {}
+    unverified_rows = set()
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if cells[0] == "corner-id":
+            names = cells[1:-1]
+            if not names or len(names) != len(set(names)):
+                raise ValueError("duplicate or missing measurement column")
+        elif names and parse_corner_id(cells[0].strip("`")):
+            corner = cells[0].strip("`")
+            if corner in points:
+                raise ValueError(f"duplicate corner {corner}")
+            if len(cells) != len(names) + 2:
+                raise ValueError(f"malformed measurement row for {corner}")
+            values = {}
+            for name, cell in zip(names, cells[1:-1]):
+                try:
+                    value = float(cell)
+                    if math.isfinite(value):
+                        values[name] = value
+                except ValueError:
+                    pass  # "n/a": the measurement did not resolve
+            status = cells[-1]
+            if status == "PASS" or status.startswith("FAIL — "):
+                failures[corner] = set(re.findall(r"(\w+) (min|max|exclusive_max)=", status))
+            elif status.startswith(VERIFIED_PARTIAL_STATUS + " — "):
+                missing = cells[1:-1].count("n/a")
+                if not values or not missing or len(values) + missing != len(names):
+                    raise ValueError(f"invalid verified partial measurements for {corner}")
+            elif legacy_missing_measurement_error(status):
+                unverified_rows.add(corner)
+                values.clear()
+            else:
+                raise ValueError(f"unverified error row, no completed run for {corner}")
+            points[corner] = values
+        elif names and points:
+            break
+    if not points:
+        raise ValueError("no per-corner measurement table")
+    return points, failures, unverified_rows
+
+
 def _result_lines(record: dict) -> list[str]:
     measure_names = list(record["measure"])
     failures_at: dict[str, list[str]] = {}
@@ -472,14 +563,16 @@ def _result_lines(record: dict) -> list[str]:
             f"(got {_fmt(failure['value'])})"
         )
 
-    lines = ["- **Result**:", ""]
+    lines = ["- **Result**:", "", POINT_PRECISION_NOTE, ""]
     lines.append("  | corner-id | " + " | ".join(measure_names) + " | pass/fail |")
     lines.append("  |---|" + "---|" * (len(measure_names) + 1))
     for point in record["points"]:
-        cells = [_fmt(point["measurements"].get(name)) for name in measure_names]
+        cells = [str(point["measurements"][name]) if name in point["measurements"] else "n/a"
+                 for name in measure_names]
         problems = failures_at.get(point["corner_id"], [])
         if point["status"] != "ok":
-            verdict = f"ERROR — {point.get('message', point['status'])}"
+            status = VERIFIED_PARTIAL_STATUS if point.get("verified_partial") is True else "ERROR"
+            verdict = f"{status} — {point.get('message', point['status'])}"
         elif problems:
             verdict = "FAIL — " + "; ".join(problems)
         else:
@@ -617,7 +710,7 @@ def render_record_document(
     if git["dirty"]:
         provenance += (
             f" — **taken against a dirty working tree** at commit `{git['commit']}`; "
-            "not citable as a clean-tree result"
+            f"{DIRTY_STAMP}"
         )
 
     lines = [
@@ -645,8 +738,7 @@ def render_record_document(
         "",
         "Everything needed to re-run this record:",
         "",
-        f"- PDK: {pdk.get('variant')} @ open_pdks `{pdk.get('open_pdks_version')}`"
-        f" ({pdk.get('path')}, found via {pdk.get('discovered_via')})",
+        f"- PDK: {pdk.get('variant')} @ open_pdks `{pdk.get('open_pdks_version')}`",
         *_batch_pdk_lines(env),
         f"- ngspice: {env['ngspice']}",
         f"- Harness: sim/harness {env['harness_version']}, python {env['python']}",

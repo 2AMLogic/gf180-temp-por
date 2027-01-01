@@ -194,6 +194,8 @@ _CAP_REFUSAL = "exceeds BATCH_MAX_CONCURRENT_INSTANCES"
 #: a failure. Every other error diagnostic (timeout, netlist, unknown,
 #: batch_*, ...) always does.
 ABSENT_MEASUREMENT_CODES = frozenset({"measurement", "no_such_vector"})
+#: klt's follow-on diagnostic for an expression whose input has no value.
+_DERIVED_ABSENT = "derived_input_unavailable"
 #: ngspice's own marker for an analysis that stopped before completing.
 _ABORTED = "simulation(s) aborted"
 #: A SHA-256 digest as klt reports it (lowercase hex).
@@ -1202,6 +1204,14 @@ def deck_spiceinit_text() -> str:
 # --------------------------------------------------------------------------
 
 
+def launch_timeout_seconds(value: str | float) -> float:
+    """Parse the optional klt per-launch budget, in seconds."""
+    seconds = _finite(float(value) if isinstance(value, str) else value)
+    if seconds is None or not 0 < seconds <= 86400:
+        raise ValueError("batch.launch_timeout_s must be a positive number up to 86400 seconds")
+    return seconds
+
+
 @dataclass
 class BatchConfig:
     pdk: Pdk
@@ -1230,6 +1240,8 @@ class BatchConfig:
     #: the poll timeout.
     wait_for_capacity_s: int = 600
     capacity_retries: int = 3
+    #: Bounds one fleet launch call on clients that support batch.launch_timeout_s.
+    launch_timeout_s: float | None = None
     #: Set once a run-wide fatal condition (runner/client ``klt`` mismatch, a
     #: runner PDK that is not the local one) is seen; every later request in
     #: the same run is then refused without being submitted, so a grid does
@@ -1243,6 +1255,21 @@ class BatchConfig:
     #: Memo for :meth:`local_model_lib_sha256`; ``""`` means "tried, could
     #: not read it" (distinct from "not computed yet").
     _model_lib_sha256: str | None = field(default=None, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.launch_timeout_s is not None:
+            self.launch_timeout_s = launch_timeout_seconds(self.launch_timeout_s)
+
+    def apply_request_timeouts(self, request: dict) -> None:
+        if self.poll_timeout_s is not None:
+            request.setdefault("batch", {})["poll_timeout_s"] = self.poll_timeout_s
+        if self.launch_timeout_s is not None:
+            request.setdefault("batch", {})["launch_timeout_s"] = self.launch_timeout_s
+
+    def client_timeout(self, poll: float, waves: int = 1) -> float:
+        """Allow time for admission and launch before each polling window."""
+        per_wave = self.wait_for_capacity_s + (self.launch_timeout_s or 0) + poll
+        return per_wave * waves + self.client_slack_s
 
     def local_model_lib_sha256(self) -> str | None:
         """SHA-256 of ``pdk.model_lib``, hashed once per run, or ``None`` if
@@ -1274,6 +1301,9 @@ class UnitOutcome:
     #: nothing was staged for this unit at all (a halted run).
     request_path: Path | None = None
     report_path: Path | None = None
+    #: The engine finished and the only error was a missing measurement.
+    #: Its finite readings can still be cited from the retained fleet report.
+    missing_measurements_only: bool = False
 
     @property
     def ok(self) -> bool:
@@ -1304,6 +1334,11 @@ def _unit_group_key(u: BatchUnit) -> tuple:
 
 def _same(a: float, b: float) -> bool:
     return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
+
+
+def _same_row(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
+    """Do two parameter rows name the same point of the parameter axis?"""
+    return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
 
 
 def request_measurements(unit: BatchUnit) -> list[dict]:
@@ -1349,20 +1384,26 @@ def request_analysis(unit: BatchUnit) -> dict:
 
 def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
     first = units[0]
-    process_names: list[str] = []
+    # One pass over the units. `bundles` is the process axis: each process's
+    # sections, in first-seen order. `param_rows` is the parameter axis:
+    # first-seen rows, nearly equal ones folded into the first. `wanted` keeps
+    # every unit's row as it asked for it, under its own process (`None` for
+    # a deck without a process axis).
     bundles: dict[str, tuple[str, ...]] = {}
     param_rows: list[tuple[float, ...]] = []
+    wanted: dict[str | None, list[tuple[float, ...]]] = {}
     for u in units:
-        if u.process is not None and u.process_name not in bundles:
-            bundles[u.process_name] = u.process
-            process_names.append(u.process_name)
+        name = u.process_name
+        if name is not None:
+            bundles.setdefault(name, u.process)
         row = tuple(v for _, v in u.lifted)
-        if not any(len(row) == len(r) and all(_same(a, b) for a, b in zip(row, r)) for r in param_rows):
+        wanted.setdefault(name, []).append(row)
+        if not any(_same_row(row, r) for r in param_rows):
             param_rows.append(row)
 
     corners: dict = {"temperature_c": [first.temp_c]}
-    if process_names:
-        corners["process"] = [{"name": n, "sections": list(bundles[n])} for n in process_names]
+    if bundles:
+        corners["process"] = [{"name": n, "sections": list(s)} for n, s in bundles.items()]
     # The lifted values ride klt's parameter axis, not its supply axis: a
     # `.param` name on `corners.supply_v` is an `alter` of a voltage source
     # that does not exist, which klt refuses outright (#464).
@@ -1371,12 +1412,13 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
         corners["params"] = {k: [r[i] for r in param_rows] for i, k in enumerate(param_keys)}
 
     # Sparse grids: exclude every (process, params) combination not requested.
-    wanted = {(u.process_name, tuple(v for _, v in u.lifted)) for u in units}
+    # A cell is tested against the rows its own process asked for, not the
+    # folded axis: `_same` is not transitive, so a row can match an axis point
+    # other than the one it was folded into.
     exclude = []
-    for n in process_names or [None]:
+    for n in list(bundles) or [None]:
         for row in param_rows:
-            if not any(n == wn and len(row) == len(wr) and all(_same(a, b) for a, b in zip(row, wr))
-                       for wn, wr in wanted):
+            if not any(_same_row(row, r) for r in wanted[n]):
                 spec: dict = {}
                 if n is not None:
                     spec["process"] = n
@@ -1408,7 +1450,7 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
         "options": options,
         **request_analysis(first),
     }
-    if process_names:
+    if bundles:
         # No `models.pdk_root` here, deliberately (#464). Pinning the root the
         # harness resolved is what klt's own multiple-installs warning asks
         # for, but on this backend klt refuses it: the field is forwarded to
@@ -1430,8 +1472,7 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
         }
     if exclude:
         request["exclude"] = exclude
-    if cfg.poll_timeout_s is not None:
-        request["batch"] = {"poll_timeout_s": cfg.poll_timeout_s}
+    cfg.apply_request_timeouts(request)
     return request
 
 
@@ -1619,7 +1660,7 @@ def submit_envelope(staged: StagedRequest, cfg: BatchConfig, workdir: Path) -> d
     Raises :class:`BatchError` otherwise; there is no local fallback."""
     poll = cfg.poll_timeout_s or _corner_bound(staged)
     report = invoke_klt(staged.path, workdir, cfg,
-                        poll + cfg.wait_for_capacity_s + cfg.client_slack_s,
+                        cfg.client_timeout(poll),
                         extra_args=("--portable-paths",))
     check_envelope(report, staged, cfg)
     body = staged.path.with_name(staged.request["netlist"])
@@ -1827,8 +1868,7 @@ def _build_deck_request(units: list[DeckUnit], cfg: BatchConfig) -> dict:
         ],
         "options": {"timeout_s": first.timeout_s},
     }
-    if cfg.poll_timeout_s is not None:
-        request["batch"] = {"poll_timeout_s": cfg.poll_timeout_s}
+    cfg.apply_request_timeouts(request)
     return request
 
 
@@ -2415,7 +2455,7 @@ def _member_report(entry: dict, outdir: Path) -> Path | None:
             path = Path(value)
             if key == "dir":
                 path = path / "report.json"
-            if path.is_file() and path.resolve().is_relative_to(outdir):
+            if path.is_file() and path.resolve().is_relative_to(outdir.resolve()):
                 return path
     return None
 
@@ -2565,6 +2605,77 @@ def _corner_fields(c: dict) -> tuple[float, str | None, list[dict], list[dict], 
     return seconds, log or None, diags, meas, raw or None
 
 
+def measurement_values(
+    meas: Sequence[dict], wanted: Sequence[str],
+) -> tuple[dict[str, float | None], list[str], list[str]]:
+    """``(values, absent, malformed)`` of a corner's reported measurements.
+
+    A requested value must be ``null`` or a finite number; anything else is
+    listed in ``malformed`` as ``name=value``. ``meas`` must already have
+    unique string names (:func:`_corner_fields`).
+    """
+    raw = {m["name"]: m.get("value") for m in meas}
+    values = {n: (None if v is None else _finite(v)) for n, v in raw.items()}
+    malformed = [f"{n}={raw[n]!r}" for n in wanted
+                 if raw.get(n) is not None and values[n] is None]
+    return values, [n for n in wanted if values.get(n) is None], malformed
+
+
+def only_missing_measurements(codes: Collection[str]) -> bool:
+    """Include follow-on expression errors only alongside a missing input."""
+    return (bool(ABSENT_MEASUREMENT_CODES.intersection(codes))
+            and set(codes) <= ABSENT_MEASUREMENT_CODES | {_DERIVED_ABSENT})
+
+
+def corner_engine_completed(
+    corner: dict, errors: Sequence[dict], *, log_text: str | None = None,
+) -> bool:
+    """Require a clean engine exit for a corner with missing measurements.
+
+    A live run has a readable raw log. For recovery from a retained report
+    alone, require klt to say the solve completed for each missing measurement.
+    """
+    code = corner.get("engine_exit_code")
+    if type(code) is not int or code != 0:
+        return False
+    if log_text is not None:
+        return _ABORTED not in log_text
+    missing = [d for d in errors if d.get("code") in ABSENT_MEASUREMENT_CODES]
+    return bool(missing) and all(
+        re.search(r"\bstep '[^']+' completed\b", str(d.get("message", ""))) for d in missing
+    )
+
+
+def verify_partial_measurements(
+    corner: dict, errors: Sequence[dict], wanted: Sequence[str], absent: Sequence[str],
+    *, log_text: str | None = None,
+) -> None:
+    """Require a missing and a finite *requested* output from a completed solve."""
+    if not absent:
+        raise BatchResultError("no requested measurement is absent")
+    if len(absent) == len(wanted):
+        raise BatchResultError("no requested measurement produced a value")
+    if not corner_engine_completed(corner, errors, log_text=log_text):
+        raise BatchResultError("not a completed run "
+                               f"(engine_exit_code={corner.get('engine_exit_code')!r})")
+
+
+def retained_readings(corner: dict, wanted: Sequence[str], *, partial: bool) -> dict[str, float]:
+    """Read the named bench outputs from a retained report, as the live grader does."""
+    _, _, diags, meas, _ = _corner_fields(corner)
+    values, absent, malformed = measurement_values(meas, wanted)
+    if malformed:
+        raise BatchResultError("requested measurement value(s) not a finite number: "
+                               + ", ".join(malformed)[:600])
+    if partial:
+        errors = [d for d in diags if d.get("severity") == "error"]
+        if corner.get("status") != "error" or not only_missing_measurements(
+                {d.get("code", "?") for d in errors}):
+            raise BatchResultError("not a completed run with only missing measurements")
+        verify_partial_measurements(corner, errors, wanted, absent)
+    return {name: values[name] for name in wanted if values.get(name) is not None}
+
+
 def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOutcome:
     """One matched corner -> ``ok`` only if every field agrees it succeeded.
 
@@ -2573,8 +2684,9 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
     number (not a string, boolean, NaN or infinity); an error-level
     diagnostic is never accepted under a ``pass`` label; and the
     absent-measurement exception (``tolerate_absent``) applies only to a corner
-    klt itself labelled ``error`` whose error diagnostics are all absence
-    codes *and* that actually has an absent requested measurement.
+    klt itself labelled ``error`` whose engine completed, whose error
+    diagnostics are all absence codes and that has an absent requested
+    measurement.
 
     For a trace unit (:attr:`BatchUnit.trace`, #721) the corner's rawfile is
     the measurement: it must exist, account for its own declared shape and
@@ -2589,14 +2701,8 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
     errors = [d for d in diags if d.get("severity") == "error"]
     codes = sorted({str(d.get("code", "?")) for d in errors})
     detail = "; ".join(f"{d.get('code')}: {d.get('message', '')}".strip() for d in errors)[:600]
-    raw_values = {m["name"]: m.get("value") for m in meas}
     wanted = [n for n, _, _ in u.measurements]
-    malformed = [f"{n}={raw_values[n]!r}" for n in wanted
-                 if raw_values.get(n) is not None and _finite(raw_values[n]) is None]
-    values: dict[str, float | None] = {
-        n: (None if v is None else _finite(v)) for n, v in raw_values.items()
-    }
-    absent = [n for n in wanted if values.get(n) is None]
+    values, absent, malformed = measurement_values(meas, wanted)
     status = c.get("status")
 
     def fail(msg: str) -> UnitOutcome:
@@ -2608,10 +2714,7 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
     if status == "pass" and errors:
         return fail(f"klt corner status 'pass' contradicts its error diagnostic(s) "
                     f"[{', '.join(codes)}]: {detail}")
-    absence_only = bool(errors) and all(d.get("code") in ABSENT_MEASUREMENT_CODES for d in errors)
-    if status == "error" and absence_only and not absent:
-        return fail(f"klt corner status 'error' with only absent-measurement diagnostic(s) "
-                    f"[{', '.join(codes)}], but no requested measurement is absent: {detail}")
+    missing_measurements_only = status == "error" and only_missing_measurements(codes)
 
     if not log or not Path(log).is_file():
         return fail(f"klt returned no raw log for this unit (status={status!r}"
@@ -2624,18 +2727,24 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
     if _ABORTED in log_text:
         return fail(f"the analysis aborted on the fleet (ngspice: '{_ABORTED}'); "
                     f"see {log}" + (f" [{', '.join(codes)}]" if codes else ""))
-    if wanted and len(absent) == len(wanted):
-        # An absent measurement means "never happened" only when the run
-        # produced *some* result; a corner with no value at all did not run.
+    if missing_measurements_only or (status == "pass" and tolerate_absent and absent):
+        try:
+            verify_partial_measurements(c, errors, wanted, absent, log_text=log_text)
+        except BatchResultError as exc:
+            return fail(f"{exc}" + (f" [{', '.join(codes)}]: {detail}" if codes else ""))
+    elif wanted and len(absent) == len(wanted):
         return fail(f"no requested measurement produced a value (status={status!r}"
                     + (f" [{', '.join(codes)}]" if codes else "")
                     + f"); the analysis most likely did not run -- see {log}")
 
-    tolerated = tolerate_absent and status == "error" and absence_only and bool(absent)
+    tolerated = tolerate_absent and missing_measurements_only and _DERIVED_ABSENT not in codes
     if status != "pass" and not tolerated:
-        return fail(f"klt corner status {status!r}" + (f" [{', '.join(codes)}]" if codes else "")
-                    + (f": {detail}" if detail else "")
-                    + (f" (measurement(s) without a value: {', '.join(absent)})" if absent else ""))
+        outcome = fail(f"klt corner status {status!r}" + (f" [{', '.join(codes)}]" if codes else "")
+                       + (f": {detail}" if detail else "")
+                       + (f" (measurement(s) without a value: {', '.join(absent)})" if absent else ""))
+        # The unit stays an error; this only lets a caller keep its finite readings.
+        outcome.missing_measurements_only = missing_measurements_only and u.trace is None
+        return outcome
     if absent and not tolerate_absent:
         return fail(f"requested measurement(s) missing from the result: {', '.join(absent)}")
 
@@ -2773,10 +2882,8 @@ def _submit(
             # The capacity wait is additive, not part of ``poll`` (#467): klt
             # runs it on its own clock before the poll clock starts, so a
             # submit that waits out a full refusal window and then runs must
-            # not be killed by our own subprocess bound. Mirrors the
-            # ``cfg.wait_for_capacity_s * waves`` term in ``do_set``.
-            report = invoke_klt(staged.path, report_dir, cfg,
-                                poll + cfg.wait_for_capacity_s + cfg.client_slack_s)
+            # not be killed by our own subprocess bound.
+            report = invoke_klt(staged.path, report_dir, cfg, cfg.client_timeout(poll))
             kind.validate(staged, report)
             keep(staged, report)
             kept = staged.report_path
@@ -2808,7 +2915,7 @@ def _submit(
         staged: list[StagedRequest] = [kind.stage(b, True) for b in batches]
         longest = max(kind.bound(s) for s in staged)
         waves = -(-len(staged) // max(1, cfg.max_in_flight))
-        total = (cfg.poll_timeout_s or longest) * waves + cfg.wait_for_capacity_s * waves
+        timeout = cfg.client_timeout(cfg.poll_timeout_s or longest, waves)
         outdir = cfg.stage_root.resolve() / "klt-set"
         try:
             # klt leaves a refused member's old report and streams in place.
@@ -2817,7 +2924,7 @@ def _submit(
                 outdir.mkdir()
             except FileExistsError:
                 outdir = Path(tempfile.mkdtemp(prefix="klt-set-", dir=outdir.parent))
-            env = invoke_klt_set([s.path for s in staged], outdir, cfg, total + cfg.client_slack_s)
+            env = invoke_klt_set([s.path for s in staged], outdir, cfg, timeout)
         except KltMissing:
             raise
         except (BatchError, OSError) as exc:

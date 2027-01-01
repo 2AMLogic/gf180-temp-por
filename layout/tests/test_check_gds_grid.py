@@ -5,12 +5,11 @@
 
 These exercise the sweep on synthetic in-memory geometry (one deliberately
 off-grid box, polygon hole, path point, text anchor and instance origin),
-so ``make test`` stays meaningful for developers. They are NOT the CI
-guarantee: the ``layout/tests`` CI step runs on both matrix entries before
-``klayout`` is installed, so these tests skip without it -- the end-to-end
-guard is the dedicated ``layout/check_gds_grid.py`` CI step on the 3.11
-entry (issue #553), which runs after the grader install that provides the
-``klayout`` module.
+so ``make test`` stays meaningful for developers. They need ``klayout``: the
+``layout/tests`` CI step runs once per matrix entry, after the 3.11-only
+grader install that provides the module, so they execute on 3.11 and skip on
+3.9. They are NOT the end-to-end guarantee on the committed GDS -- that is the
+dedicated ``layout/check_gds_grid.py`` CI step on the 3.11 entry (issue #553).
 """
 
 from __future__ import annotations
@@ -162,6 +161,45 @@ class DetectorTest(unittest.TestCase):
                 self.assertEqual(cgg.main([tmp]), 1)
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(cgg.main([tmp]), 2)
+
+    def test_sweep_file_returns_counts_and_its_own_pitch(self):
+        # One file in, (vertices, off_grid, grid_dbu) out -- the pitch is
+        # the one derived from that file's dbu as read back from disk, and
+        # the counts are taken against it (x = 7 is off the 10 DBU grid).
+        lay = self.layout(dbu=0.0005)
+        shapes = lay.create_cell("c").shapes(lay.layer(34, 0))
+        shapes.insert(kdb.Box(20, 20, 4000, 2000))
+        shapes.insert(kdb.Box(7, 20, 4000, 2000))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "c.gds"
+            lay.write(str(path))
+            self.assertEqual(cgg.sweep_file(path), (4, 1, 10))
+
+    def test_main_names_each_file_pitch_when_they_differ(self):
+        # Two clean files at different dbu: the TOTAL line carries every
+        # file's pitch, keyed by bare file name, in sweep (sorted) order.
+        # A directory at one pitch gets no such note.
+        import contextlib
+        import io
+
+        def total_line(tmp: str) -> str:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(cgg.main([tmp]), 0)
+            return out.getvalue().splitlines()[-1]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, dbu, box in (("b.gds", 0.0005, kdb.Box(20, 20, 4000, 2000)),
+                                   ("a.gds", 0.001, kdb.Box(0, 0, 100 * NM, 50 * NM))):
+                lay = self.layout(dbu=dbu)
+                lay.create_cell("c").shapes(lay.layer(34, 0)).insert(box)
+                lay.write(str(Path(tmp) / name))
+            line = total_line(tmp)
+            self.assertTrue(line.startswith(
+                "TOTAL_OFF_GRID = 0 (grid pitch differs across files: "), line)
+            self.assertIn("{'a.gds': 5, 'b.gds': 10}", line)
+            (Path(tmp) / "b.gds").unlink()
+            self.assertEqual(total_line(tmp), "TOTAL_OFF_GRID = 0")
 
 
 if __name__ == "__main__":

@@ -177,7 +177,7 @@
     "engine": "klayout",
     "engine_version": "0.30.12",
     "netgen_binary": null,
-    "layout_sha256": "921669139f99991bbd98539b35fee414194bc6e6d6d19c10c7a38c603dbea6fe",
+    "layout_sha256": "91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9",
     "reference_sha256": "2d9d899046443ded4faddcd2902b761ffb931b5f7156a729268cb7063226883e",
     "extracted_netlist": null
   },
@@ -202,7 +202,7 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:921669139f99991bbd98539b35fee414194bc6e6d6d19c10c7a38c603dbea6fe",
+      "content_hash": "sha256:91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -909,7 +909,7 @@
       "pin": false
     },
     {
-      "layout": "\\$120",
+      "layout": "\\$117",
       "reference": "XTEMP_XR2T2_1",
       "pin": false
     },
@@ -929,7 +929,7 @@
       "pin": false
     },
     {
-      "layout": "\\$132",
+      "layout": "\\$127",
       "reference": "XTEMP_XRISO_1",
       "pin": false
     },

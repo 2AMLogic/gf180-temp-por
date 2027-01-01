@@ -375,14 +375,10 @@ def main() -> int:
     if args.events is not None and args.backend != klt_batch.BACKEND_BATCH:
         parser.error("--events requires --backend batch")
 
-    toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt)
+    toolchain = cliutil.locate_control_backend(args.backend, args.klt, CONTROL_DIR)
     if toolchain is None:
         return cliutil.EXIT_ENVIRONMENT
-    backend, pdk, ngspice_version = toolchain
-    batch = (
-        klt_batch.BatchConfig(pdk=pdk, stage_root=CONTROL_DIR / "batch", klt=args.klt)
-        if backend == klt_batch.BACKEND_BATCH else None
-    )
+    backend, pdk, ngspice_version, batch = toolchain
     try:
         ledger = args.events.open("x", encoding="utf-8") if args.events is not None else nullcontext()
     except OSError as exc:

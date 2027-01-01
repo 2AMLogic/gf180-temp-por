@@ -342,16 +342,21 @@ explicit common-centroid plan rather than "best effort."
 
 - Classic common-centroid ring: `XQ1` at the array's geometric center,
   the eight `XQ8A..XQ8H` unit devices placed in a symmetric ring around it
-  (octagonal placement — one unit device roughly every 45°), each unit
-  device equidistant from `XQ1`'s center and in the same orientation. This
+  on a square grid at 14 µm pitch, in the same orientation. The four axis
+  units are 14 µm from `XQ1`'s center and the four diagonal units are
+  14√2 µm away. Their shared centroid is at `XQ1`. This
   is exactly what `design/temp_core.md` flags as the reason the schematic
   instantiates eight discrete unit cells rather than one `par=8` device
   (which, per that document's own PDK finding, would not even give an 8:1
   ratio in this PDK's model — `par=` scales only the mismatch term, not
   `Is`).
-- A shared, common base/collector ring construction around the whole array
-  (rather than per-device rings) keeps every unit device's local well/tap
-  environment identical.
+- Every unit device's local well/tap environment is identical. Until #856
+  that was a shared base/collector ring construction around the whole array;
+  the PDK's own DRC deck asks more of a marked device (`BJT.2`: the mark
+  must cover substrate p+). Each active PNP uses the reference cell's
+  well, base and collector rings, implants and mark. Dummies use the
+  same well and rings without the mark ([DR-035](../spec/decision-records/DR-035-pnp-one-pdk-cell-per-device.md)).
+  The pitch, the 5×5 grid and the centroid plan are unchanged.
 - **Dummy strategy**: a ring of dummy `pnp_10p00x10p00` unit cells around
   the outside of the active 9-device array (1 center + 8 ring), so no active
   emitter sits at the array's true physical edge. This is the standard
@@ -417,6 +422,11 @@ is laid out.
   structure #15's data does not ask to be tightened. Folding pattern is
   chosen for area efficiency (serpentine, minimizing total die footprint)
   rather than for matching, per the README's area posture.
+
+The [full-macro area trials](studies/full-macro-area/README.md) measure the
+1 µm divider in the assembled block and compare it with the shipped 2 µm
+geometry. [DR-038](../spec/decision-records/DR-038-full-macro-area-trials.md)
+records the proposed disposition of the area row.
 
 ## Dummy strategy — summary
 
@@ -541,6 +551,57 @@ outcome of an already-tracked, already-fixed upstream gap reaching the local
 install. (The gap #72 *did* file is a different one — guard-ring continuity and
 tie, [klayout-tools#303](https://github.com/2AMLogic/klayout-tools/issues/303),
 see "Guard-ring / isolation plan" above.)
+
+## Reset-only top cell (`por_top`, #836)
+
+`por_top` is `bias_core`, `por_comparator` and `por_output_chain` without
+`temp_core` ([DR-038](../spec/decision-records/DR-038-reset-only-top-cell.md)).
+`layout/build_cells.py` uses the three generators unchanged, with the same
+resistor masks as their standalone cells.
+
+**Orientation.** It is drawn lying down, as `temp_por_top`'s POR row
+(`bias_core` beside `por_comparator`, `por_output_chain` under the
+comparator's right end), and turned a quarter turn (R90) as the last step.
+The finished cell is 332.0 µm wide and 912.5 µm tall
+([DR-039](../spec/decision-records/DR-039-por-top-measured-area-and-outline.md)).
+Below, "top" and "bottom" are the lying-down frame; they become the finished
+cell's west and east edges.
+
+**Clearances.** `build_cells.POR_TOP_LEASES` holds each gap to a band, and the
+build fails outside it (`layout/tests/test_por_top_floorplan.py` moves the
+comparator, the output chain and the perimeter out of band).
+
+| Clearance | Band (µm) | Built (µm) |
+|---|---|---|
+| perimeter ring to the tallest cell (top) | 8 to 10 | 8.25 |
+| perimeter ring to the leftmost cell | 3 to 6 | 4.25 |
+| perimeter ring to the rightmost cell | 3 to 6 | 4.25 |
+| `por_comparator` beside `bias_core` | 8 to 18 | 12.9 |
+| `por_output_chain` below `por_comparator` | 8 to 18 | 14.1 |
+| comparator's top edge to `bias_core`'s | -0.5 to 0.5 | 0 |
+| output chain's right edge to the comparator's | -0.5 to 0.5 | 0 |
+| cells above the first trunk | 8 to 14 | 9.83 |
+| last trunk above the `VDD` rail | 3 to 6 | 3.78 |
+| `VDD` rail above the `VSS` rail | 1.5 to 4 | 2.5 |
+| `VSS` rail above the ring's bottom edge | 0.25 to 1.5 | 0.5 |
+| ring's bottom segment above the `VSS` rail | 0.25 to 1.5 | 0.5 |
+| each rail end inside the ring | 1.5 to 3 | 2 |
+
+**Guard.** One closed 4 µm p+ ring, contacted at 1 µm and tied to `VSS` by
+vias from the `VSS` rail every 25 µm. It is the perimeter.
+
+**Domain seam.** There is no seam moat. The moat in `temp_por_top` separates
+`temp_core` from the always-on POR cells, and `por_top` has no `temp_core`, so
+there is only one domain. Each sub-cell keeps its own rings and taps.
+
+**Supplies.** The Metal2 rails on the east edge are each 900 µm long.
+`VDD` is 4 µm wide and `VSS` is 3 µm wide. Each supply pin reaches its rail
+on its own Metal3 column, so no cell's supply passes through another.
+
+**Signals.** `IBIAS`, `VREF`, `BIAS_OK` and `POR_RAW` are Metal2 trunks
+between the cells and the rails, internal to the cell. `RESETn` rises on
+Metal3 to a 4 × 3 µm Metal2 pad over the ring's top segment. The only labels
+in the top cell are `VDD`, `VSS` and `RESETn`.
 
 ## Handoff
 

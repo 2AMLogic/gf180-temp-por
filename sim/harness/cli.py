@@ -94,6 +94,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="per-point ngspice timeout in seconds",
     )
     parser.add_argument(
+        "--batch-launch-timeout", type=klt_batch.launch_timeout_seconds, metavar="SECONDS",
+        help="time allowed for one fleet launch, up to 86400 seconds (default: klt's own limit)",
+    )
+    parser.add_argument(
         "--claim",
         default="",
         help="spec line this run substantiates, e.g. 'spec/temp-por.md#temp-accuracy' "
@@ -323,7 +327,8 @@ def cmd_emit_request(args: argparse.Namespace) -> int:
                   + "; ".join(conformance["missing"]))
         print()
 
-    cfg = klt_batch.BatchConfig(pdk=pdk, stage_root=requests_dir, evidence_dir=None)
+    cfg = klt_batch.BatchConfig(pdk=pdk, stage_root=requests_dir,
+                                launch_timeout_s=args.batch_launch_timeout)
     try:
         staged = runner.stage_batch_grid(
             tb, pdk, grid.points, outdir / "decks", cfg, timeout_s=args.timeout,
@@ -382,7 +387,8 @@ def cmd_envelope(args: argparse.Namespace) -> int:
     if stage.exists():
         return refuse(f"{stage} already exists; evidence is append-only")
 
-    cfg = klt_batch.BatchConfig(pdk=pdk, stage_root=root, klt=args.klt, evidence_dir=None)
+    cfg = klt_batch.BatchConfig(pdk=pdk, stage_root=root, klt=args.klt,
+                                launch_timeout_s=args.batch_launch_timeout)
     with tempfile.TemporaryDirectory(prefix="envelope-") as work:
         kept = False
         try:
@@ -425,6 +431,9 @@ def run(args: argparse.Namespace) -> int:
     if toolchain is None:
         return EXIT_ENVIRONMENT
     backend, pdk, ngspice = toolchain
+    if args.batch_launch_timeout is not None and backend != klt_batch.BACKEND_BATCH:
+        print("error: --batch-launch-timeout requires the batch backend", file=sys.stderr)
+        return EXIT_ENVIRONMENT
 
     grid = resolve_grid(tb, args)
     points = grid.points
@@ -483,7 +492,7 @@ def run(args: argparse.Namespace) -> int:
 
     batch_cfg = (
         klt_batch.BatchConfig(pdk=pdk, stage_root=workdir / "batch", evidence_dir=log_dir,
-                              klt=args.klt)
+                              klt=args.klt, launch_timeout_s=args.batch_launch_timeout)
         if backend == klt_batch.BACKEND_BATCH else None
     )
     wall_start = time.monotonic()

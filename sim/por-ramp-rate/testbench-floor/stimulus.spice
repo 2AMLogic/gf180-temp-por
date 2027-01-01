@@ -1,0 +1,48 @@
+* Paired five-pin control for por-top-ramp-rate. The four PWL rails have
+* the same slopes and startup sampling points as the three-pin stimulus.
+* Keep the PTAT and CTAT pad loads on temp_por_top.
+*
+* Collinear PWL knots at 0.1 mV intervals resolve the first mV of each ramp.
+vr1 vddr1 0 PWL(0 0
++ 0.0001 0.0001  0.0002 0.0002  0.0003 0.0003  0.0004 0.0004  0.0005 0.0005
++ 0.0006 0.0006  0.0007 0.0007  0.0008 0.0008  0.0009 0.0009  0.001 0.001
++ {vdd_val} {vdd_val})
+Cppr1 ptatr1 0 1p
+Cpcr1 ctatr1 0 1p
+Rlpr1 ptatr1 0 1T
+Rlcr1 ctatr1 0 1T
+Crnr1 resetnr1 0 5p
+xr1 vddr1 0 ptatr1 ctatr1 resetnr1 temp_por_top
+
+vr2 vddr2 0 PWL(0 0
++ 1e-05 0.0001  2e-05 0.0002  3e-05 0.0003  4e-05 0.0004  5e-05 0.0005
++ 6e-05 0.0006  7e-05 0.0007  8e-05 0.0008  9e-05 0.0009  0.0001 0.001
++ {vdd_val/10} {vdd_val})
+Cppr2 ptatr2 0 1p
+Cpcr2 ctatr2 0 1p
+Rlpr2 ptatr2 0 1T
+Rlcr2 ctatr2 0 1T
+Crnr2 resetnr2 0 5p
+xr2 vddr2 0 ptatr2 ctatr2 resetnr2 temp_por_top
+
+vr3 vddr3 0 PWL(0 0
++ 1e-09 0.0001  2e-09 0.0002  3e-09 0.0003  4e-09 0.0004  5e-09 0.0005
++ 6e-09 0.0006  7e-09 0.0007  8e-09 0.0008  9e-09 0.0009  1e-08 0.001
++ {vdd_val/1e5} {vdd_val})
+Cppr3 ptatr3 0 1p
+Cpcr3 ctatr3 0 1p
+Rlpr3 ptatr3 0 1T
+Rlcr3 ctatr3 0 1T
+Crnr3 resetnr3 0 5p
+xr3 vddr3 0 ptatr3 ctatr3 resetnr3 temp_por_top
+
+vr4 vddr4 0 PWL(0 0
++ 1e-10 0.0001  2e-10 0.0002  3e-10 0.0003  4e-10 0.0004  5e-10 0.0005
++ 6e-10 0.0006  7e-10 0.0007  8e-10 0.0008  9e-10 0.0009  1e-09 0.001
++ {vdd_val/1e6} {vdd_val})
+Cppr4 ptatr4 0 1p
+Cpcr4 ctatr4 0 1p
+Rlpr4 ptatr4 0 1T
+Rlcr4 ctatr4 0 1T
+Crnr4 resetnr4 0 5p
+xr4 vddr4 0 ptatr4 ctatr4 resetnr4 temp_por_top

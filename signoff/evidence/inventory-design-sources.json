@@ -19,6 +19,10 @@
       "sha256": "sha256:567ff9a93d4e2138f5e8a3bc7cc08604315b4adecee22df90e2a525f67a4fdb2"
     },
     {
+      "path": "design/por_top.sch",
+      "sha256": "sha256:862d949f3749edf21d1cdce20cfda71b51b16e504f82789c52b5479b5060c3d2"
+    },
+    {
       "path": "design/temp_core.sch",
       "sha256": "sha256:e127711d461fab5917562ffced9d61858e3124c0ea297206d4ed13c79fe4aad6"
     },
@@ -39,6 +43,10 @@
     {
       "path": "design/netlist/por_output_chain.spice",
       "sha256": "sha256:f71217cddbbdd31985e4c8f89cc77717a77e514723ce437e8fed7e80931c9817"
+    },
+    {
+      "path": "design/netlist/por_top.spice",
+      "sha256": "sha256:2810dc04bb17ac55f87d5d64bffd6858e6b12c42869c9118b50435ac3b7b5b2f"
     },
     {
       "path": "design/netlist/temp_core.spice",

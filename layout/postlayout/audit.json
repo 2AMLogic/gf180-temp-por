@@ -16,9 +16,9 @@
         "nets_total": 47,
         "nets_with_parasitics": 47,
         "fraction": 1.0,
-        "total_resistance_ohm": 126885.0583,
-        "total_capacitance_ff": 1932.136984,
-        "coupling_capacitance_ff": 0.378755,
+        "total_resistance_ohm": 126904.3307,
+        "total_capacitance_ff": 1956.699073,
+        "coupling_capacitance_ff": 0.372853,
         "distributed_rc": false,
         "critical_nets": []
       },
@@ -71,7 +71,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "13234269e991c8d1fb901f97d630965a3c218a0982192c2abd4d3fb014d64836"
+        "gds_sha256": "9758eab76029b4fe01930e59360429903c2441ea4a31d1d968455eb85143aad9"
       },
       "lvs_status": "match"
     },
@@ -88,8 +88,8 @@
         "nets_total": 15,
         "nets_with_parasitics": 15,
         "fraction": 1.0,
-        "total_resistance_ohm": 17761.8667,
-        "total_capacitance_ff": 526.794236,
+        "total_resistance_ohm": 17763.8056,
+        "total_capacitance_ff": 527.06127,
         "coupling_capacitance_ff": 0.056665,
         "distributed_rc": false,
         "critical_nets": []
@@ -137,7 +137,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "e6e5601250e6c78e25511fe5eb3c669dcd3c5fbe08f577766490571e142533e3"
+        "gds_sha256": "a378afd963230e4518cd00919e8ad03d76bfa3df5fe6c073a04e239e3b05bc96"
       },
       "lvs_status": "match"
     },
@@ -183,7 +183,7 @@
       ],
       "provenance": {
         "klt_version": "0.8.0",
-        "klayout_version": "0.30.14",
+        "klayout_version": "0.30.12",
         "deck": {
           "name": "gf180mcu",
           "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
@@ -219,9 +219,9 @@
         "nets_total": 69,
         "nets_with_parasitics": 69,
         "fraction": 1.0,
-        "total_resistance_ohm": 61862.9782,
-        "total_capacitance_ff": 1747.344111,
-        "coupling_capacitance_ff": 2.947556,
+        "total_resistance_ohm": 61909.7425,
+        "total_capacitance_ff": 1785.967614,
+        "coupling_capacitance_ff": 3.320772,
         "distributed_rc": false,
         "critical_nets": []
       },
@@ -268,7 +268,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "3258c37ff07eca8bfbcea444b311aae70c5051e5b486ad506d0a6a21ba2377fd"
+        "gds_sha256": "3065b2a5443161b0e61ec5ff0a9d94de8fab3ee3fa35d90d141ee10fbeaecf71"
       },
       "lvs_status": "match"
     },
@@ -288,9 +288,9 @@
         "nets_total": 136,
         "nets_with_parasitics": 136,
         "fraction": 1.0,
-        "total_resistance_ohm": 273291.2828,
-        "total_capacitance_ff": 6717.839964,
-        "coupling_capacitance_ff": 12.332034,
+        "total_resistance_ohm": 273353.6335,
+        "total_capacitance_ff": 6781.046896,
+        "coupling_capacitance_ff": 12.699348,
         "distributed_rc": false,
         "critical_nets": []
       },
@@ -349,7 +349,82 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "921669139f99991bbd98539b35fee414194bc6e6d6d19c10c7a38c603dbea6fe"
+        "gds_sha256": "91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9"
+      },
+      "lvs_status": "match"
+    },
+    {
+      "cell": "por_top",
+      "device_counts": {
+        "nfet": 44,
+        "pfet": 36,
+        "bjt": 10,
+        "cap_mim_2f0_m4m5_noshield": 7,
+        "ppolyf_u_1k": 27
+      },
+      "device_total": 124,
+      "parasitic_cards": 563,
+      "coverage": {
+        "nets_total": 71,
+        "nets_with_parasitics": 71,
+        "fraction": 1.0,
+        "total_resistance_ohm": 210407.1086,
+        "total_capacitance_ff": 4338.395033,
+        "coupling_capacitance_ff": 9.951328,
+        "distributed_rc": false,
+        "critical_nets": []
+      },
+      "ties": {
+        "vsubs": "VSS",
+        "xbias__NW1": "VDD",
+        "xbias__NWQ": "VSS",
+        "xcmp__NW1": "VDD",
+        "xcmp__NW2": "VDD",
+        "xpor__NW1": "VDD"
+      },
+      "ideal_devices": [],
+      "substitutions": [
+        {
+          "kind": "resistor sheet-rho flavour",
+          "extracted_as": "ppolyf_u_1k",
+          "emitted_as": "ppolyf_u_3k",
+          "count": 27,
+          "width_um": 2.0,
+          "why": "klayout-tools#323 -- the deck wires the PDK's default POLY_RES option only; the drawn geometry is the schematic's either way"
+        },
+        {
+          "kind": "MiM metal-stack variant",
+          "extracted_as": "cap_mim_2f0_m4m5_noshield",
+          "emitted_as": "cap_mim_2f0_m3m4_noshield",
+          "count": 7,
+          "why": "klayout-tools#315 -- the deck models one stack variant; the drawn plate is the schematic's either way"
+        }
+      ],
+      "ports": [
+        "VDD",
+        "VSS",
+        "RESETn"
+      ],
+      "provenance": {
+        "klt_version": "0.8.0",
+        "klayout_version": "0.30.12",
+        "deck": {
+          "name": "gf180mcu",
+          "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
+          "released": true,
+          "options": {
+            "metal_top": "9K",
+            "mim_cap": "cap_mim_2f0_m4m5_noshield",
+            "poly_res": "1k"
+          },
+          "options_explicit": {
+            "metal_top": false,
+            "mim_cap": false,
+            "poly_res": false
+          },
+          "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
+        },
+        "gds_sha256": "5f41c33e754b28c4b59f6ab4665910064c52775af1efee550c6d3450501f02dc"
       },
       "lvs_status": "match"
     }

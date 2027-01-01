@@ -8,7 +8,7 @@
   "top": "bias_core",
   "dbu_um": 0.001,
   "netlist_path": "layout/reports/bias_core/extracted.spice",
-  "netlist_sha256": "c3a030e6cfe52eb2bb2036cbc22b340bac61f8ed8ecd0c411adc15d0395d297e",
+  "netlist_sha256": "a9fbf3871ce34cc56dbdd524c863c20c5836dd57fe30248ce46d59edc251a4a4",
   "netlist_normalized_sha256": "7d94e51fa82e3d1508c455d2735dfb1f128ef9a1bf1ff90f07e4a6b717540229",
   "status": "extracted",
   "device_count": 70,
@@ -32,7 +32,7 @@
     {
       "layer": 62,
       "datatype": 0,
-      "shapes": 24
+      "shapes": 4
     },
     {
       "layer": 75,
@@ -1981,10 +1981,10 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:13234269e991c8d1fb901f97d630965a3c218a0982192c2abd4d3fb014d64836",
+      "content_hash": "sha256:9758eab76029b4fe01930e59360429903c2441ea4a31d1d968455eb85143aad9",
       "role": "layout"
     },
-    "gds_sha256": "13234269e991c8d1fb901f97d630965a3c218a0982192c2abd4d3fb014d64836"
+    "gds_sha256": "9758eab76029b4fe01930e59360429903c2441ea4a31d1d968455eb85143aad9"
   },
   "parasitics": null,
   "spef_path": null,
@@ -1996,14 +1996,14 @@
   },
   "timing": {
     "stages": {
-      "read_layout": 0.001,
-      "device_extraction": 0.056,
+      "read_layout": 0.002,
+      "device_extraction": 0.126,
       "diagnostics": 0.0,
-      "netlist_write": 0.001,
+      "netlist_write": 0.002,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.001
     },
-    "total_seconds": 0.145,
-    "unattributed_seconds": 0.085
+    "total_seconds": 0.272,
+    "unattributed_seconds": 0.14
   }
 }

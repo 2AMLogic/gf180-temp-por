@@ -3,7 +3,7 @@
   "cell": "temp_core",
   "note": "recorded by layout/postlayout.py --extract; the committed extracted.spice/extract.json of the DRC/LVS flow are not touched by this run",
   "netlist_path": "layout/reports/temp_core/extracted-parasitics.spice",
-  "netlist_sha256": "a2ce2b4bff2ea05befee70eab0b06a42ee049700b2de7c3db52dcb7e6efa1ccb",
+  "netlist_sha256": "779b2a0201ff7cd301a569d60509f7e4f072b8fbb4b14555fb8718259b0cc5f8",
   "top_cell_pins": false,
   "device_count": 115,
   "device_counts": {
@@ -136,9 +136,9 @@
     "nets_total": 69,
     "nets_with_parasitics": 69,
     "fraction": 1.0,
-    "total_resistance_ohm": 61862.9782,
-    "total_capacitance_ff": 1747.344111,
-    "coupling_capacitance_ff": 2.947556,
+    "total_resistance_ohm": 61909.7425,
+    "total_capacitance_ff": 1785.967614,
+    "coupling_capacitance_ff": 3.320772,
     "distributed_rc": false,
     "critical_nets": []
   },
@@ -167,7 +167,7 @@
       },
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
-    "gds_sha256": "3258c37ff07eca8bfbcea444b311aae70c5051e5b486ad506d0a6a21ba2377fd"
+    "gds_sha256": "3065b2a5443161b0e61ec5ff0a9d94de8fab3ee3fa35d90d141ee10fbeaecf71"
   },
   "lvs": {
     "status": "match",
@@ -234,11 +234,11 @@
     "$77": "XR2F_9",
     "$48": "XR2T0_1",
     "$49": "XR2T1_1",
-    "$53": "XR2T2_1",
+    "$50": "XR2T2_1",
     "$57": "XR2T3_1",
     "$66": "XR2T4_1",
     "$85": "XR2T5_1",
-    "$65": "XRISO_1",
+    "$60": "XRISO_1",
     "$68": "XRZ_1",
     "$28": "XRZ_2",
     "$69": "XRZ_3",

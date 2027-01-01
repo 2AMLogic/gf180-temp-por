@@ -21,6 +21,7 @@ klt.
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import unittest
@@ -31,6 +32,7 @@ LAYOUT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LAYOUT_DIR))
 
 import build_cells as bc  # noqa: E402  (klayout is imported lazily, per-cell)
+import native_drc  # noqa: E402
 
 try:
     import klayout.db as kdb  # noqa: E402
@@ -344,9 +346,11 @@ class BiasCoreTapWiringTest(unittest.TestCase):
 
     Until #733 the cell was held to a recorded ceiling: its 40 um ``XMPIB``
     put one source/drain corner 41.2 um from the PMOS row's only tie, and
-    its PNP array's inner emitters 29.0 um from the base tub's ring. Both
-    fixes are helpers the cell body calls, so each is removed in turn here
-    and the build has to fail -- a tap nobody draws is the defect itself.
+    its PNP array's inner emitters 29.0 um from the base tub's ring. The
+    PMOS fix is a helper the cell body calls, so it is removed here and the
+    build has to fail -- a tap nobody draws is the defect itself. The PNP
+    half is now met by every unit's own base ring (#856, the ring 0.32 um
+    from its emitter). Removing that ring must fail the build.
     """
 
     def build(self) -> None:
@@ -365,35 +369,131 @@ class BiasCoreTapWiringTest(unittest.TestCase):
         # Both Nwells, emitters included, inside the DRM's 20 um per point.
         self.build()
 
-    def test_pnp_base_stripes_and_contacts_mirror_about_xq1(self):
+    def test_each_pnp_has_its_own_well_and_rings_and_the_array_mirrors_about_xq1(self):
         b = bc.CellBuilder("bias_core")
         bc.bias_core(b)
 
         def region(layer):
-            return kdb.Region(b.cell.begin_shapes_rec(b._layer(layer)))
+            return kdb.Region(b.cell.begin_shapes_rec(b._layer(layer))).merged()
 
-        # The first three columns form the 1:8 array. XQR occupies a fourth.
         marks = region(bc.DRC_BJT)
+        wells = region(bc.NWELL)
+        comp = region(bc.COMP)
+        self.assertEqual(marks.count(), 10)
+        for mark in marks.each():
+            box = kdb.Region(mark)
+            # BJT.2 requires the marked p+ collector on the substrate.
+            # The same mark also encloses the whole well and its n+ base ring.
+            well = wells.interacting(box)
+            self.assertEqual(well.count(), 1)
+            self.assertTrue((well - box).is_empty())
+            base = comp & region(bc.NPLUS) & well
+            self.assertFalse(base.is_empty())
+            collector = (comp & region(bc.PPLUS) - wells).interacting(box)
+            self.assertFalse(collector.is_empty())
+            self.assertTrue((collector - box).is_empty())
+        # The 1:8 array is the first three columns; its silicon -- the n+ base
+        # ring of every unit and the p+ collector ring outside every well --
+        # is mirror-symmetric about XQ1's column, which is what the
+        # common-centroid matching rests on. (The Metal1 is not: a unit's
+        # moat opens toward whichever side its emitter leaves on, exactly as
+        # the emitter plates themselves always reached W or E. XQR, not part
+        # of the ratio, takes a fourth column.)
         columns = sorted({mark.bbox().left for mark in marks.each()})
         mark_width = next(marks.each()).bbox().width()
-        gap = kdb.Region(
-            kdb.Box(columns[0] + mark_width, marks.bbox().bottom,
-                    columns[1], marks.bbox().top)
+        block = kdb.Region(
+            kdb.Box(columns[0], marks.bbox().bottom,
+                    columns[2] + mark_width, marks.bbox().top)
         )
         mirror = kdb.Trans(kdb.Trans.M90, 2 * columns[1] + mark_width, 0)
-        taps = region(bc.COMP) & region(bc.NPLUS)
-        for shapes in (taps, region(bc.CONTACT) & taps):
-            left = shapes & gap
-            right = shapes & gap.transformed(mirror)
+        taps = comp & region(bc.NPLUS)
+        collectors = comp & region(bc.PPLUS) - wells
+        for shapes in (taps, collectors):
+            left = shapes & block
+            right = shapes & block.transformed(mirror)
             self.assertFalse(left.is_empty())
             self.assertTrue((left.transformed(mirror) ^ right).is_empty())
 
     def test_without_the_deep_tiles_tie_post_it_bites(self):
         self.assert_bites("_draw_pmos_row_tie_posts", "DF.13_LV", "bias_core")
 
-    def test_without_the_arrays_interior_tap_stripes_it_bites(self):
-        # The case the gate used to miss: an emitter is not gated diffusion.
-        self.assert_bites("_pnp_tap_stripe", "DF.13_LV", "bias_core")
+    def test_swapping_one_pnp_ring_implant_fails_the_build(self):
+        draw_ring = bc._pnp_ring
+        for original, replacement, message in (
+            (bc.PPLUS, bc.NPLUS, "ungated COMP outside every Nwell"),
+            (bc.NPLUS, bc.PPLUS, "PNP base ring COMP"),
+        ):
+            with self.subTest(implant=original):
+                swapped = False
+
+                def swap_first_ring(b, spec, cx, cy, inner, width, open_side=None):
+                    nonlocal swapped
+                    if spec == original and not swapped:
+                        spec = replacement
+                        swapped = True
+                    draw_ring(b, spec, cx, cy, inner, width, open_side)
+
+                with unittest.mock.patch.object(bc, "_pnp_ring", swap_first_ring):
+                    with self.assertRaisesRegex(AssertionError, message):
+                        self.build()
+                self.assertTrue(swapped)
+
+    def test_without_a_units_base_ring_it_bites(self):
+        # The case the gate once missed: an emitter is not gated diffusion.
+        # A unit with its well but no base ring has no tap of its own.
+        def well_only(b, cx, cy, marked=True):
+            h = bc.PNP_WELL_HALF_UM
+            b.box(bc.NWELL, cx - h, cy - h, cx + h, cy + h)
+
+        with unittest.mock.patch.object(bc, "_pnp_shell", well_only):
+            with self.assertRaises(AssertionError) as raised:
+                self.build()
+        self.assertIn("DF.13_LV", str(raised.exception))
+
+
+@unittest.skipUnless(kdb is not None, "klayout python module not available")
+class PnpReferenceGeometryTest(unittest.TestCase):
+    def test_marked_units_match_the_pinned_pdk_cell(self):
+        direct = os.environ.get("GF180_PDK_PATH")
+        pdk_root = Path(os.environ.get("PDK_ROOT") or Path.home() / ".ciel")
+        pdk = Path(direct) if direct else pdk_root / "gf180mcuD"
+        sources = pdk / "SOURCES"
+        if not sources.is_file() or sources.read_text().strip() != (
+            f"open_pdks {native_drc.OPEN_PDKS_REV}"
+        ):
+            self.skipTest("pinned open_pdks build is not installed")
+
+        pnp_gds = pdk / "libs.tech/klayout/tech/pymacros/cells/bjt/pnp_10p00x10p00.gds"
+        self.assertEqual(
+            native_drc.sha256(pnp_gds),
+            "sha256:7bd08a2c0ca61a59108bc26c1ebc1d00d3fb339e3d00d19262eb08bb62fd3733",
+        )
+
+        reference = kdb.Layout()
+        reference.read(str(pnp_gds))
+        block = kdb.Layout()
+        block.read(str(LAYOUT_DIR / "cells/temp_por_top.gds"))
+        self.assertEqual(block.dbu, reference.dbu)
+
+        def region(layout, spec):
+            cell = layout.top_cell()
+            return kdb.Region(cell.begin_shapes_rec(layout.layer(*spec))).merged()
+
+        marks = region(block, bc.DRC_BJT)
+        self.assertEqual(marks.count(), 19)
+        reference_mark = region(reference, bc.DRC_BJT)
+        self.assertEqual(reference_mark.count(), 1)
+        reference_center = reference_mark.bbox().center()
+        for layer in (bc.NWELL, bc.COMP, bc.PPLUS, bc.NPLUS, bc.DRC_BJT):
+            expected = region(reference, layer)
+            self.assertFalse(expected.is_empty())
+            actual = region(block, layer)
+            for mark in marks.each():
+                center = mark.bbox().center()
+                with self.subTest(layer=layer, center=str(center)):
+                    offset = center - reference_center
+                    unit = actual & kdb.Region(mark)
+                    self.assertTrue((unit ^ expected.transformed(kdb.Trans(offset))).is_empty())
 
 
 if __name__ == "__main__":

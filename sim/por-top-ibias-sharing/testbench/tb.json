@@ -1,0 +1,90 @@
+{
+  "name": "por-top-ibias-sharing",
+  "description": "The IBIAS current por_output_chain receives in the reset-only assembly (bias_core, por_comparator, por_output_chain, wired as design/por_top.sch; no temp_core), with RESETn asserted and after a real release, and the POR_RAW pulse width its deglitch filter rejects at that current, over the full 81-point grid.",
+  "claim": "design/por_top.md -- the bias por_output_chain receives without temp_core, next to DR-024's figures for the four-cell block, and what the released figure means for rejecting 1 us POR_RAW pulses. The dwell is also held to spec/target-spec.md#por-brownout's T_dip,min of 30 us, the longest it may be. No ratified row sets a shortest rejected pulse, so that is reported, not graded. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
+  "netlist": "tb_por_top_ibias_sharing.spice",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [-40, 27, 125],
+  "corners": ["full"],
+  "options": ["reltol=1e-5", "abstol=1e-15", "vntol=1e-9"],
+  "analyses": [
+    "tran 10u 30m",
+    "meas tran vib_a find v(sharea) at=1.9m",
+    "meas tran vib_r find v(sharea) at=25m",
+    "meas tran icore_a find i(vibcorea) at=1.9m",
+    "meas tran icore_r find i(vibcorea) at=25m",
+    "meas tran icmp_a find i(vibcmpa) at=1.9m",
+    "meas tran icmp_r find i(vibcmpa) at=25m",
+    "meas tran ipor_a find i(vibpora) at=1.9m",
+    "meas tran ipor_r find i(vibpora) at=25m",
+    "meas tran rst_a find v(resetna) at=1.9m",
+    "meas tran rst_r find v(resetna) at=25m",
+    "meas tran pgdg_pre find v(xporb.pgdg) at=25.9m",
+    "meas tran pgdg_burst min v(xporb.pgdg) from=25.99m to=26.3m",
+    "meas tran rst_burst min v(resetnb) from=25.99m to=26.9m",
+    "meas tran t_trip when v(xporb.pgdg)=1.0 fall=1 td=26.999m",
+    "meas tran t_rst when v(resetnb)=0.3 fall=1 td=26.999m"
+  ],
+  "measure": {
+    "ibias_por_asserted_na": "ipor_a*1e9",
+    "ibias_por_released_na": "ipor_r*1e9",
+    "ibias_por_asserted_frac_nom": "ipor_a*1e9/500.0",
+    "ibias_por_released_frac_nom": "ipor_r*1e9/500.0",
+    "ibias_core_asserted_na": "icore_a*1e9",
+    "ibias_core_released_na": "icore_r*1e9",
+    "ibias_cmp_asserted_na": "icmp_a*1e9",
+    "ibias_cmp_released_na": "icmp_r*1e9",
+    "vibias_asserted_v": "vib_a",
+    "vibias_released_v": "vib_r",
+    "resetn_asserted_mv": "rst_a*1e3",
+    "resetn_released_v": "rst_r",
+    "dwell_released_us": "(t_trip-27m)*1e6",
+    "reassert_released_us": "(t_rst-27m)*1e6",
+    "pgdg_droop_1us_burst_mv": "(pgdg_pre-pgdg_burst)*1e3",
+    "pgdg_min_1us_burst_v": "pgdg_burst",
+    "resetn_min_1us_burst_v": "rst_burst"
+  },
+  "checks": {
+    "ibias_por_asserted_na": {
+      "min": 220.0,
+      "description": "The same 0.44x floor sim/por-output-chain-ibias-sharing/ checks, with RESETn asserted. It is a design-document figure from before DR-027 moved T_dip,min to 30 us, not a spec row; it is kept so the two records can be compared check by check."
+    },
+    "ibias_por_released_na": {
+      "min": 220.0,
+      "description": "The same floor after release."
+    },
+    "vibias_asserted_v": {
+      "min": 0.3,
+      "description": "DR-010: the shared node sits at a diode drop with por_output_chain's always-on device on it."
+    },
+    "vibias_released_v": {
+      "min": 0.3,
+      "description": "The same after release."
+    },
+    "resetn_asserted_mv": {
+      "max": 300.0,
+      "description": "State check: RESETn is asserted at the asserted sample."
+    },
+    "resetn_released_v": {
+      "min": 2.8,
+      "description": "State check: RESETn has released by the released sample."
+    },
+    "dwell_released_us": {
+      "max": 30.0,
+      "description": "spec/target-spec.md#por-brownout clause (b): POR_RAW held low for T_dip,min = 30 us must get through the filter at the current this block delivers after release."
+    }
+  },
+  "unchecked_measurement_notes": {
+    "ibias_por_asserted_frac_nom": "ibias_por_asserted_na over the 500 nA convention.",
+    "ibias_por_released_frac_nom": "ibias_por_released_na over the 500 nA convention.",
+    "ibias_core_asserted_na": "What bias_core sources into the net.",
+    "ibias_core_released_na": "The same after release.",
+    "ibias_cmp_asserted_na": "por_comparator's share.",
+    "ibias_cmp_released_na": "The same after release.",
+    "reassert_released_us": "POR_RAW falling to RESETn at 0.3 V, dwell included.",
+    "pgdg_droop_1us_burst_mv": "How far three 1 us POR_RAW lows pull the filter output. Reported, not graded: no ratified row sets a shortest rejected pulse.",
+    "pgdg_min_1us_burst_v": "The filter output's lowest value during the burst; the trip point is 1.0 V.",
+    "resetn_min_1us_burst_v": "RESETn's lowest value during and after the burst. It stays high when the pulses are rejected."
+  }
+}

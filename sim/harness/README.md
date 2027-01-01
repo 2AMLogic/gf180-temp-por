@@ -453,11 +453,11 @@ klt version instead of a local ngspice.
   `v(node)` vectors in the corner rawfile (`options.waveforms` +
   `options.save_vectors`, under the `keep_artifacts` every request sets), and
   `klt_batch.wrdata_text` recovers the trace from the returned rawfile into
-  the deck's own `<deck_dir>/<file>`, in `wrdata`'s own text format at the
-  deck's `set numdgt`. `run_deck_trace`'s existence check, parser and scratch
-  cleanup are therefore the local ones, unchanged, and the control writes the
-  same `traces/*.csv` either way. A rawfile that is missing, malformed or
-  lacks a probed vector is an error (a `BatchError` out of `run_deck_trace`),
+  `<control_dir>/decks/<file>`, in `wrdata`'s own text format at the deck's
+  `set numdgt`. `run_deck_trace`'s existence check, parser and scratch cleanup
+  are therefore the local ones, unchanged, and the control writes the same
+  `traces/*.csv` either way. A rawfile that is missing, malformed or lacks a
+  probed vector is an error (a `BatchError` out of `run_deck_trace`),
   never a partial trace. Equivalence, measured on one `run_deglitch_asym_probe`
   deck (schematic, tt/27 C/2.97 V, 51 350 rows) run both ways: identical time
   grid, 308 099 of 308 100 values identical at `numdgt=10`, the one

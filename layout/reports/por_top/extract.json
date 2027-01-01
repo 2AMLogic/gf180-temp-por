@@ -1,0 +1,4165 @@
+{
+  "schema_version": 4,
+  "file": {
+    "path": "layout/cells/por_top.gds",
+    "scope": "repo"
+  },
+  "deck": "gf180mcu",
+  "top": "por_top",
+  "dbu_um": 0.001,
+  "netlist_path": "layout/reports/por_top/extracted.spice",
+  "netlist_sha256": "e543b67b44308e8bd889b79a0fa702439e0b88eb599f073cfaddbb1cce378642",
+  "netlist_normalized_sha256": "53fd89dc4c47a9f98af170827c11da07e8b8be1bf6cfe30bd6a125fa4dcd0a20",
+  "status": "extracted",
+  "device_count": 124,
+  "net_count": 71,
+  "pin_count": 3,
+  "device_counts": {
+    "bjt": 10,
+    "cap_mim_2f0_m4m5_noshield": 7,
+    "nfet": 44,
+    "pfet": 36,
+    "ppolyf_u_1k": 27
+  },
+  "dummy_devices_dropped": 0,
+  "ignored_layers": [],
+  "device_recognition_only_layers": [
+    {
+      "layer": 49,
+      "datatype": 0,
+      "shapes": 251
+    },
+    {
+      "layer": 62,
+      "datatype": 0,
+      "shapes": 7
+    },
+    {
+      "layer": 75,
+      "datatype": 0,
+      "shapes": 14
+    },
+    {
+      "layer": 110,
+      "datatype": 5,
+      "shapes": 251
+    },
+    {
+      "layer": 117,
+      "datatype": 5,
+      "shapes": 7
+    },
+    {
+      "layer": 117,
+      "datatype": 10,
+      "shapes": 7
+    },
+    {
+      "layer": 127,
+      "datatype": 5,
+      "shapes": 10
+    }
+  ],
+  "device_classes": [
+    "nfet",
+    "pfet",
+    "bjt",
+    "cap_mim_2f0_m4m5_noshield",
+    "cap_nmos_03v3",
+    "cap_nmos_03v3_dn",
+    "cap_pmos_03v3",
+    "cap_pmos_03v3_dn",
+    "cap_nmos_06v0",
+    "cap_nmos_06v0_dn",
+    "cap_pmos_06v0",
+    "cap_pmos_06v0_dn",
+    "cap_nmos_03v3_b",
+    "cap_pmos_03v3_b",
+    "cap_nmos_06v0_b",
+    "cap_pmos_06v0_b",
+    "resistor",
+    "diode_nd2ps_06v0",
+    "diode_pd2nw_06v0"
+  ],
+  "devices": [
+    {
+      "name": "$1",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$7",
+        "d": "\\$7",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$10",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$25",
+        "g": "\\$24",
+        "d": "\\$24",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 8.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$100",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$29",
+        "b": "VREF",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$101",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$29",
+        "b": "\\$31",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$102",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$31",
+        "b": "\\$30",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$103",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$30",
+        "b": "\\$33",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$104",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$33",
+        "b": "\\$32",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$105",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$32",
+        "b": "\\$35",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$106",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$35",
+        "b": "\\$34",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$107",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$34",
+        "b": "\\$37",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$108",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$37",
+        "b": "\\$36",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$109",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$36",
+        "b": "\\$39",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$11",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$13",
+        "d": "\\$13",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$110",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$39",
+        "b": "\\$38",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$111",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$38",
+        "b": "\\$41",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$112",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$41",
+        "b": "\\$40",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$113",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$40",
+        "b": "\\$42",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$114",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$42",
+        "b": "\\$43",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$115",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$43",
+        "b": "\\$28",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 128250.0,
+        "l_um": 256.5,
+        "w_um": 2.0,
+        "area_um2": 513.0,
+        "perimeter_um": 517.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$116",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$44",
+        "b": "\\$26",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 127000.0,
+        "l_um": 254.0,
+        "w_um": 2.0,
+        "area_um2": 508.0,
+        "perimeter_um": 512.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$117",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$44",
+        "b": "\\$45",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 127000.0,
+        "l_um": 254.0,
+        "w_um": 2.0,
+        "area_um2": 508.0,
+        "perimeter_um": 512.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$118",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$45",
+        "b": "\\$46",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 127000.0,
+        "l_um": 254.0,
+        "w_um": 2.0,
+        "area_um2": 508.0,
+        "perimeter_um": 512.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$119",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$46",
+        "b": "\\$12",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 127000.0,
+        "l_um": 254.0,
+        "w_um": 2.0,
+        "area_um2": 508.0,
+        "perimeter_um": 512.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$12",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$13",
+        "d": "\\$25",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 8.0,
+        "as_um2": 6.4,
+        "ad_um2": 6.4,
+        "ps_um": 17.6,
+        "pd_um": 17.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$120",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$47",
+        "b": "\\$16",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 87500.0,
+        "l_um": 175.0,
+        "w_um": 2.0,
+        "area_um2": 350.0,
+        "perimeter_um": 354.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$121",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$47",
+        "b": "\\$27",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 87500.0,
+        "l_um": 175.0,
+        "w_um": 2.0,
+        "area_um2": 350.0,
+        "perimeter_um": 354.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$122",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$55",
+        "b": "VDD",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 3948720.0,
+        "l_um": 7897.44,
+        "w_um": 2.0,
+        "area_um2": 15794.88,
+        "perimeter_um": 15798.88
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$123",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$57",
+        "b": "\\$55",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 3384615.0,
+        "l_um": 6769.23,
+        "w_um": 2.0,
+        "area_um2": 13538.46,
+        "perimeter_um": 13542.46
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$124",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "VSS",
+        "b": "\\$57",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 387500.0,
+        "l_um": 775.0,
+        "w_um": 2.0,
+        "area_um2": 1550.0,
+        "perimeter_um": 1554.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$13",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$25",
+        "d": "\\$4",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$14",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$17",
+        "d": "\\$17",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$15",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$17",
+        "d": "\\$15",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$16",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$25",
+        "d": "\\$15",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$17",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$15",
+        "d": "\\$19",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$18",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$19",
+        "d": "BIAS_OK",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$19",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$54",
+        "g": "\\$55",
+        "d": "\\$49",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$2",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$7",
+        "d": "\\$8",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$20",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$54",
+        "g": "VREF",
+        "d": "\\$50",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$21",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$56",
+        "d": "\\$54",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 10.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$22",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$56",
+        "d": "IBIAS",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 2.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$23",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$56",
+        "g": "BIAS_OK",
+        "d": "IBIAS",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$24",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "BIAS_OKB",
+        "d": "\\$56",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$25",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "BIAS_OKB",
+        "d": "IBIAS",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$26",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$53",
+        "d": "\\$57",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 10.0,
+        "as_um2": 8.0,
+        "ad_um2": 8.0,
+        "ps_um": 21.6,
+        "pd_um": 21.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$27",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "BIAS_OKB",
+        "d": "\\$50",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$28",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$50",
+        "d": "\\$53",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$29",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$53",
+        "d": "POR_RAW",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$3",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$10",
+        "d": "\\$10",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 8.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$30",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "BIAS_OK",
+        "d": "BIAS_OKB",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 1.0,
+        "as_um2": 0.5,
+        "ad_um2": 0.8,
+        "ps_um": 3.0,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        },
+        {
+          "cell": "por_comparator_bias_okb_inv",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$31",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "IBIAS",
+        "d": "IBIAS",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$32",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "IBIAS",
+        "d": "\\$59",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 25.0,
+        "w_um": 0.5,
+        "as_um2": 0.4,
+        "ad_um2": 0.4,
+        "ps_um": 2.6,
+        "pd_um": 2.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$33",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$60",
+        "d": "\\$60",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 10.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$34",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$60",
+        "d": "\\$61",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 10.0,
+        "w_um": 10.0,
+        "as_um2": 8.0,
+        "ad_um2": 8.0,
+        "ps_um": 21.6,
+        "pd_um": 21.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$35",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$61",
+        "g": "POR_RAW",
+        "d": "\\$62",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$36",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$62",
+        "d": "\\$63",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$37",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$63",
+        "d": "\\$64",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 2.0,
+        "w_um": 0.5,
+        "as_um2": 0.4,
+        "ad_um2": 0.4,
+        "ps_um": 2.6,
+        "pd_um": 2.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$38",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$64",
+        "d": "\\$58",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$39",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$60",
+        "d": "\\$65",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 10.0,
+        "w_um": 0.5,
+        "as_um2": 0.4,
+        "ad_um2": 0.4,
+        "ps_um": 2.6,
+        "pd_um": 2.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$4",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$10",
+        "d": "\\$12",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 8.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$40",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$65",
+        "d": "\\$67",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$41",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "RESETn",
+        "d": "\\$65",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$42",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$69",
+        "g": "\\$67",
+        "d": "\\$68",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$43",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$63",
+        "d": "\\$69",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$44",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$68",
+        "d": "RESETn",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 10.0,
+        "as_um2": 8.0,
+        "ad_um2": 8.0,
+        "ps_um": 21.6,
+        "pd_um": 21.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$45",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$4",
+        "d": "\\$3",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 8.0,
+        "as_um2": 6.4,
+        "ad_um2": 6.4,
+        "ps_um": 17.6,
+        "pd_um": 17.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$46",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$4",
+        "d": "\\$5",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 8.0,
+        "as_um2": 6.4,
+        "ad_um2": 6.4,
+        "ps_um": 17.6,
+        "pd_um": 17.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$47",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$4",
+        "d": "VREF",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 8.0,
+        "as_um2": 6.4,
+        "ad_um2": 6.4,
+        "ps_um": 17.6,
+        "pd_um": 17.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$48",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$4",
+        "d": "\\$7",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$49",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$8",
+        "d": "\\$8",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$5",
+      "class": "nfet",
+      "nets": {
+        "s": "VSS",
+        "g": "\\$12",
+        "d": "\\$4",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 8.0,
+        "w_um": 8.0,
+        "as_um2": 6.4,
+        "ad_um2": 6.4,
+        "ps_um": 17.6,
+        "pd_um": 17.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$50",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$8",
+        "d": "IBIAS",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 40.0,
+        "as_um2": 32.0,
+        "ad_um2": 32.0,
+        "ps_um": 81.6,
+        "pd_um": 81.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$51",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$8",
+        "d": "\\$11",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$52",
+      "class": "pfet",
+      "nets": {
+        "s": "\\$11",
+        "g": "\\$3",
+        "d": "\\$10",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 16.0,
+        "as_um2": 12.8,
+        "ad_um2": 12.8,
+        "ps_um": 33.6,
+        "pd_um": 33.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$53",
+      "class": "pfet",
+      "nets": {
+        "s": "\\$11",
+        "g": "\\$16",
+        "d": "\\$12",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 16.0,
+        "as_um2": 12.8,
+        "ad_um2": 12.8,
+        "ps_um": 33.6,
+        "pd_um": 33.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$54",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$8",
+        "d": "\\$4",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$55",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$8",
+        "d": "\\$13",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$56",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$8",
+        "d": "\\$14",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$57",
+      "class": "pfet",
+      "nets": {
+        "s": "\\$14",
+        "g": "\\$3",
+        "d": "\\$15",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 8.0,
+        "as_um2": 6.4,
+        "ad_um2": 6.4,
+        "ps_um": 17.6,
+        "pd_um": 17.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$58",
+      "class": "pfet",
+      "nets": {
+        "s": "\\$14",
+        "g": "\\$5",
+        "d": "\\$17",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 8.0,
+        "as_um2": 6.4,
+        "ad_um2": 6.4,
+        "ps_um": 17.6,
+        "pd_um": 17.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$59",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$8",
+        "d": "\\$19",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$6",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$21",
+        "g": "VDD",
+        "d": "VDD",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 8.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$60",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$19",
+        "d": "BIAS_OK",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$61",
+      "class": "pfet",
+      "nets": {
+        "s": "\\$48",
+        "g": "\\$49",
+        "d": "\\$49",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$62",
+      "class": "pfet",
+      "nets": {
+        "s": "\\$48",
+        "g": "\\$49",
+        "d": "\\$50",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$63",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "BIAS_OKB",
+        "d": "\\$48",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$64",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$50",
+        "d": "\\$53",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$65",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$53",
+        "d": "POR_RAW",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$66",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "BIAS_OK",
+        "d": "BIAS_OKB",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.0,
+        "ad_um2": 1.6,
+        "ps_um": 5.0,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_comparator",
+          "array_index": null
+        },
+        {
+          "cell": "por_comparator_bias_okb_inv",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$67",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$59",
+        "d": "\\$59",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 10.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$68",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$59",
+        "d": "\\$60",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 10.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$69",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$59",
+        "d": "\\$70",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 10.0,
+        "w_um": 10.0,
+        "as_um2": 8.0,
+        "ad_um2": 8.0,
+        "ps_um": 21.6,
+        "pd_um": 21.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$7",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$22",
+        "g": "\\$21",
+        "d": "\\$21",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 8.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$70",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$59",
+        "d": "\\$71",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 10.0,
+        "w_um": 0.5,
+        "as_um2": 0.4,
+        "ad_um2": 0.4,
+        "ps_um": 2.6,
+        "pd_um": 2.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$71",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$59",
+        "d": "\\$67",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 10.0,
+        "w_um": 0.5,
+        "as_um2": 0.4,
+        "ad_um2": 0.4,
+        "ps_um": 2.6,
+        "pd_um": 2.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$72",
+      "class": "pfet",
+      "nets": {
+        "s": "\\$70",
+        "g": "POR_RAW",
+        "d": "\\$62",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$73",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$62",
+        "d": "\\$63",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 2.0,
+        "w_um": 0.5,
+        "as_um2": 0.4,
+        "ad_um2": 0.4,
+        "ps_um": 2.6,
+        "pd_um": 2.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$74",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$63",
+        "d": "\\$64",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$75",
+      "class": "pfet",
+      "nets": {
+        "s": "\\$71",
+        "g": "\\$64",
+        "d": "\\$58",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$76",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$58",
+        "d": "\\$65",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 2.0,
+        "as_um2": 1.6,
+        "ad_um2": 1.6,
+        "ps_um": 5.6,
+        "pd_um": 5.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$77",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$67",
+        "d": "\\$68",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$78",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$63",
+        "d": "\\$68",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 4.0,
+        "as_um2": 3.2,
+        "ad_um2": 3.2,
+        "ps_um": 9.6,
+        "pd_um": 9.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$79",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "RESETn",
+        "d": "\\$68",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 10.0,
+        "w_um": 0.5,
+        "as_um2": 0.4,
+        "ad_um2": 0.4,
+        "ps_um": 2.6,
+        "pd_um": 2.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$8",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$23",
+        "g": "\\$22",
+        "d": "\\$22",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 8.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$80",
+      "class": "pfet",
+      "nets": {
+        "s": "VDD",
+        "g": "\\$68",
+        "d": "RESETn",
+        "b": "VDD"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$81",
+      "class": "bjt",
+      "nets": {
+        "c": "VSS",
+        "b": "VSS",
+        "e": "\\$27"
+      },
+      "params": {},
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$82",
+      "class": "bjt",
+      "nets": {
+        "c": "VSS",
+        "b": "VSS",
+        "e": "\\$27"
+      },
+      "params": {},
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$83",
+      "class": "bjt",
+      "nets": {
+        "c": "VSS",
+        "b": "VSS",
+        "e": "\\$27"
+      },
+      "params": {},
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$84",
+      "class": "bjt",
+      "nets": {
+        "c": "VSS",
+        "b": "VSS",
+        "e": "\\$27"
+      },
+      "params": {},
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$85",
+      "class": "bjt",
+      "nets": {
+        "c": "VSS",
+        "b": "VSS",
+        "e": "\\$3"
+      },
+      "params": {},
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$86",
+      "class": "bjt",
+      "nets": {
+        "c": "VSS",
+        "b": "VSS",
+        "e": "\\$27"
+      },
+      "params": {},
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$87",
+      "class": "bjt",
+      "nets": {
+        "c": "VSS",
+        "b": "VSS",
+        "e": "\\$27"
+      },
+      "params": {},
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$88",
+      "class": "bjt",
+      "nets": {
+        "c": "VSS",
+        "b": "VSS",
+        "e": "\\$27"
+      },
+      "params": {},
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$89",
+      "class": "bjt",
+      "nets": {
+        "c": "VSS",
+        "b": "VSS",
+        "e": "\\$27"
+      },
+      "params": {},
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$9",
+      "class": "nfet",
+      "nets": {
+        "s": "\\$24",
+        "g": "\\$23",
+        "d": "\\$23",
+        "b": "VSS"
+      },
+      "params": {
+        "l_um": 8.0,
+        "w_um": 1.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 3.6,
+        "pd_um": 3.6
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$90",
+      "class": "bjt",
+      "nets": {
+        "c": "VSS",
+        "b": "VSS",
+        "e": "\\$28"
+      },
+      "params": {},
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$91",
+      "class": "cap_mim_2f0_m4m5_noshield",
+      "nets": {
+        "a": "\\$4",
+        "b": "\\$26"
+      },
+      "params": {
+        "c_f": 8.15064e-13,
+        "area_um2": 400.0,
+        "perimeter_um": 80.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$92",
+      "class": "cap_mim_2f0_m4m5_noshield",
+      "nets": {
+        "a": "VDD",
+        "b": "\\$19"
+      },
+      "params": {
+        "c_f": 7.73592e-14,
+        "area_um2": 36.0,
+        "perimeter_um": 24.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$93",
+      "class": "cap_mim_2f0_m4m5_noshield",
+      "nets": {
+        "a": "\\$58",
+        "b": "VSS"
+      },
+      "params": {
+        "c_f": 1.5868496e-12,
+        "area_um2": 784.0,
+        "perimeter_um": 112.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$94",
+      "class": "cap_mim_2f0_m4m5_noshield",
+      "nets": {
+        "a": "\\$58",
+        "b": "VSS"
+      },
+      "params": {
+        "c_f": 1.5868496e-12,
+        "area_um2": 784.0,
+        "perimeter_um": 112.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$95",
+      "class": "cap_mim_2f0_m4m5_noshield",
+      "nets": {
+        "a": "\\$58",
+        "b": "VSS"
+      },
+      "params": {
+        "c_f": 1.5868496e-12,
+        "area_um2": 784.0,
+        "perimeter_um": 112.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$96",
+      "class": "cap_mim_2f0_m4m5_noshield",
+      "nets": {
+        "a": "\\$58",
+        "b": "VSS"
+      },
+      "params": {
+        "c_f": 1.5868496e-12,
+        "area_um2": 784.0,
+        "perimeter_um": 112.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$97",
+      "class": "cap_mim_2f0_m4m5_noshield",
+      "nets": {
+        "a": "\\$62",
+        "b": "VSS"
+      },
+      "params": {
+        "c_f": 2.512752e-13,
+        "area_um2": 121.0,
+        "perimeter_um": 44.0
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_por_output_chain",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$98",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$18",
+        "b": "\\$5",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 4375.0,
+        "l_um": 8.75,
+        "w_um": 2.0,
+        "area_um2": 17.5,
+        "perimeter_um": 21.5
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$99",
+      "class": "ppolyf_u_1k",
+      "nets": {
+        "a": "\\$18",
+        "b": "\\$16",
+        "w": "VSS"
+      },
+      "params": {
+        "r_ohm": 4375.0,
+        "l_um": 8.75,
+        "w_um": 2.0,
+        "area_um2": 17.5,
+        "perimeter_um": 21.5
+      },
+      "instance_path": [
+        {
+          "cell": "por_top_bias_core",
+          "array_index": null
+        }
+      ]
+    }
+  ],
+  "nets": [
+    {
+      "name": "BIAS_OK",
+      "pin": false,
+      "device_count": 5,
+      "net_id": 20,
+      "pin_index": null,
+      "label_positions_um": [
+        {
+          "text": "BIAS_OK",
+          "x_um": -122.5,
+          "y_um": 522.6
+        },
+        {
+          "text": "BIAS_OK",
+          "x_um": -59.8,
+          "y_um": 105.95
+        }
+      ]
+    },
+    {
+      "name": "BIAS_OKB",
+      "pin": false,
+      "device_count": 6,
+      "net_id": 51,
+      "pin_index": null,
+      "label_positions_um": [
+        {
+          "text": "BIAS_OKB",
+          "x_um": -122.5,
+          "y_um": 524.0
+        }
+      ]
+    },
+    {
+      "name": "IBIAS",
+      "pin": false,
+      "device_count": 7,
+      "net_id": 9,
+      "pin_index": null,
+      "label_positions_um": [
+        {
+          "text": "IBIAS",
+          "x_um": -140.7,
+          "y_um": 493.55
+        },
+        {
+          "text": "IBIAS",
+          "x_um": -51.0,
+          "y_um": 39.95
+        },
+        {
+          "text": "IBIAS",
+          "x_um": -14.6,
+          "y_um": 674.95
+        }
+      ]
+    },
+    {
+      "name": "POR_RAW",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 52,
+      "pin_index": null,
+      "label_positions_um": [
+        {
+          "text": "POR_RAW",
+          "x_um": -139.1,
+          "y_um": 465.15
+        },
+        {
+          "text": "POR_RAW",
+          "x_um": -15.4,
+          "y_um": 730.15
+        }
+      ]
+    },
+    {
+      "name": "RESETn",
+      "pin": true,
+      "device_count": 4,
+      "net_id": 66,
+      "pin_index": 0,
+      "label_positions_um": [
+        {
+          "text": "RESETn",
+          "x_um": -286.5,
+          "y_um": 882.65
+        },
+        {
+          "text": "RESETn",
+          "x_um": -25.0,
+          "y_um": 882.65
+        }
+      ]
+    },
+    {
+      "name": "VDD",
+      "pin": true,
+      "device_count": 68,
+      "net_id": 2,
+      "pin_index": 1,
+      "label_positions_um": [
+        {
+          "text": "VDD",
+          "x_um": -146.0,
+          "y_um": 516.6
+        },
+        {
+          "text": "VDD",
+          "x_um": -124.5,
+          "y_um": 522.6
+        },
+        {
+          "text": "VDD",
+          "x_um": -62.7,
+          "y_um": 254.6
+        },
+        {
+          "text": "VDD",
+          "x_um": -27.9,
+          "y_um": 883.0
+        },
+        {
+          "text": "VDD",
+          "x_um": 35.0,
+          "y_um": 0.0
+        }
+      ]
+    },
+    {
+      "name": "VREF",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 6,
+      "pin_index": null,
+      "label_positions_um": [
+        {
+          "text": "VREF",
+          "x_um": -135.1,
+          "y_um": 475.4
+        },
+        {
+          "text": "VREF",
+          "x_um": -50.2,
+          "y_um": 18.45
+        }
+      ]
+    },
+    {
+      "name": "VSS",
+      "pin": true,
+      "device_count": 131,
+      "net_id": 72,
+      "pin_index": 2,
+      "label_positions_um": [
+        {
+          "text": "VSS",
+          "x_um": -121.0,
+          "y_um": 522.6
+        },
+        {
+          "text": "VSS",
+          "x_um": -115.8,
+          "y_um": 516.6
+        },
+        {
+          "text": "VSS",
+          "x_um": 4.7,
+          "y_um": 254.6
+        },
+        {
+          "text": "VSS",
+          "x_um": 4.7,
+          "y_um": 883.0
+        },
+        {
+          "text": "VSS",
+          "x_um": 41.0,
+          "y_um": 0.0
+        }
+      ]
+    },
+    {
+      "name": "\\$10",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 10,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$11",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 11,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$12",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 12,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$13",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 13,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$14",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 14,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$15",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 15,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$16",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 16,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$17",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 17,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$18",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 18,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$19",
+      "pin": false,
+      "device_count": 5,
+      "net_id": 19,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$21",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 21,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$22",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 22,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$23",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 23,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$24",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 24,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$25",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 25,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$26",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 26,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$27",
+      "pin": false,
+      "device_count": 9,
+      "net_id": 27,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$28",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 28,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$29",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 29,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$3",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 3,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$30",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 30,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$31",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 31,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$32",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 32,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$33",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 33,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$34",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 34,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$35",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 35,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$36",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 36,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$37",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 37,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$38",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 38,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$39",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 39,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$4",
+      "pin": false,
+      "device_count": 8,
+      "net_id": 4,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$40",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 40,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$41",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 41,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$42",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 42,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$43",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 43,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$44",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 44,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$45",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 45,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$46",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 46,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$47",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 47,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$48",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 48,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$49",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 49,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$5",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 5,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$50",
+      "pin": false,
+      "device_count": 5,
+      "net_id": 50,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$53",
+      "pin": false,
+      "device_count": 5,
+      "net_id": 53,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$54",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 54,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$55",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 55,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$56",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 56,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$57",
+      "pin": false,
+      "device_count": 3,
+      "net_id": 57,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$58",
+      "pin": false,
+      "device_count": 7,
+      "net_id": 58,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$59",
+      "pin": false,
+      "device_count": 7,
+      "net_id": 59,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$60",
+      "pin": false,
+      "device_count": 5,
+      "net_id": 60,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$61",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 61,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$62",
+      "pin": false,
+      "device_count": 5,
+      "net_id": 62,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$63",
+      "pin": false,
+      "device_count": 6,
+      "net_id": 63,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$64",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 64,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$65",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 65,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$67",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 67,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$68",
+      "pin": false,
+      "device_count": 6,
+      "net_id": 68,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$69",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 69,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$7",
+      "pin": false,
+      "device_count": 4,
+      "net_id": 7,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$70",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 70,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$71",
+      "pin": false,
+      "device_count": 2,
+      "net_id": 71,
+      "pin_index": null,
+      "label_positions_um": []
+    },
+    {
+      "name": "\\$8",
+      "pin": false,
+      "device_count": 9,
+      "net_id": 8,
+      "pin_index": null,
+      "label_positions_um": []
+    }
+  ],
+  "warnings": [
+    "56 poly-layer shapes not part of any recognised nfet/pfet gate touch contact at 2+ separate points (the resistor-body signature) and carry no resistor-marker layer at all; this deck may not model the device class drawn here, and its terminals have been absorbed into ordinary interconnect as an unintended short -- see docs/cli/extract.md's 'Known limitation: unmodelled device geometry'.",
+    "kept 5 label-named net(s) internal: their naming label(s) are drawn below the top cell (inside instanced sub-cells), not in the top cell itself (BIAS_OK, BIAS_OKB, IBIAS, POR_RAW, VREF)",
+    "7 drawn capacitors ('cap_mim_2f0_m4m5_noshield') written as a fixed-value 'C' card (the deck's nominal area+perimeter value) -- PDK process corners (e.g. mimcap_ff/mimcap_ss) do not apply to it, so schematic-vs-extracted deltas at non-typical corners include a capacitor-corner term; pass --pdk to bind the PDK capacitor subcircuit instead. See docs/cli/extract.md's 'SPICE model binding' section."
+  ],
+  "black_box_regions": [],
+  "abstracted_cells": [],
+  "unmodelled_poly": [
+    {
+      "bbox_um": {
+        "left": -143.3,
+        "bottom": 449.0,
+        "right": -142.9,
+        "top": 517.8
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -142.5,
+        "bottom": 449.0,
+        "right": -142.1,
+        "top": 524.4
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -141.7,
+        "bottom": 449.0,
+        "right": -141.3,
+        "top": 520.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -140.9,
+        "bottom": 449.0,
+        "right": -140.5,
+        "top": 517.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -140.1,
+        "bottom": 449.0,
+        "right": -139.7,
+        "top": 517.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -139.3,
+        "bottom": 449.0,
+        "right": -138.9,
+        "top": 517.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -138.5,
+        "bottom": 449.0,
+        "right": -138.1,
+        "top": 517.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -137.7,
+        "bottom": 449.0,
+        "right": -137.3,
+        "top": 517.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -136.9,
+        "bottom": 449.0,
+        "right": -136.5,
+        "top": 517.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -136.1,
+        "bottom": 449.0,
+        "right": -135.7,
+        "top": 517.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -134.5,
+        "bottom": 449.0,
+        "right": -134.1,
+        "top": 517.8
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -133.7,
+        "bottom": 449.0,
+        "right": -133.3,
+        "top": 517.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -60.0,
+        "bottom": -1.0,
+        "right": -59.6,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -59.2,
+        "bottom": -1.0,
+        "right": -58.8,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -58.4,
+        "bottom": -1.0,
+        "right": -58.0,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -57.6,
+        "bottom": -1.0,
+        "right": -57.2,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -56.8,
+        "bottom": -1.0,
+        "right": -56.4,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -56.0,
+        "bottom": -1.0,
+        "right": -55.6,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -55.2,
+        "bottom": -1.0,
+        "right": -54.8,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -54.4,
+        "bottom": -1.0,
+        "right": -54.0,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -53.6,
+        "bottom": -1.0,
+        "right": -53.2,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -52.8,
+        "bottom": -1.0,
+        "right": -52.4,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -52.0,
+        "bottom": -1.0,
+        "right": -51.6,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -50.4,
+        "bottom": -1.0,
+        "right": -50.0,
+        "top": 264.2
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -49.6,
+        "bottom": -1.0,
+        "right": -49.2,
+        "top": 262.2
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -48.8,
+        "bottom": -1.0,
+        "right": -48.4,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -48.0,
+        "bottom": -1.0,
+        "right": -47.6,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -47.2,
+        "bottom": 10.85,
+        "right": -46.8,
+        "top": 91.3
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -46.4,
+        "bottom": -1.0,
+        "right": -46.0,
+        "top": 260.2
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -45.6,
+        "bottom": -1.0,
+        "right": -45.2,
+        "top": 258.2
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -44.8,
+        "bottom": -1.0,
+        "right": -44.4,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -44.0,
+        "bottom": -1.0,
+        "right": -43.6,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -43.2,
+        "bottom": -1.0,
+        "right": -42.8,
+        "top": 255.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -25.2,
+        "bottom": 668.7,
+        "right": -24.8,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -24.4,
+        "bottom": 668.7,
+        "right": -24.0,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -23.6,
+        "bottom": 668.7,
+        "right": -23.2,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -22.8,
+        "bottom": 668.7,
+        "right": -22.4,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -22.0,
+        "bottom": 668.7,
+        "right": -21.6,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -21.2,
+        "bottom": 668.7,
+        "right": -20.8,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -20.4,
+        "bottom": 668.7,
+        "right": -20.0,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -19.6,
+        "bottom": 668.7,
+        "right": -19.2,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -18.8,
+        "bottom": 668.7,
+        "right": -18.4,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -18.0,
+        "bottom": 729.85,
+        "right": -17.6,
+        "top": 842.4
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -17.2,
+        "bottom": 668.7,
+        "right": -16.8,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -16.4,
+        "bottom": 668.7,
+        "right": -16.0,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -15.6,
+        "bottom": 668.7,
+        "right": -15.2,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -14.8,
+        "bottom": 668.7,
+        "right": -14.4,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -14.0,
+        "bottom": 668.7,
+        "right": -13.6,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -13.2,
+        "bottom": 668.7,
+        "right": -12.8,
+        "top": 884.0
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -2.0,
+        "bottom": 267.0,
+        "right": -1.6,
+        "top": 426.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -1.2,
+        "bottom": 267.0,
+        "right": -0.8,
+        "top": 426.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": -0.4,
+        "bottom": 267.0,
+        "right": 0.0,
+        "top": 426.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 0.4,
+        "bottom": 263.0,
+        "right": 0.8,
+        "top": 426.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 1.2,
+        "bottom": 261.0,
+        "right": 1.6,
+        "top": 426.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 2.0,
+        "bottom": 259.0,
+        "right": 2.4,
+        "top": 426.6
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 2.8,
+        "bottom": 257.0,
+        "right": 3.2,
+        "top": 426.6
+      },
+      "reason": "unmarked"
+    }
+  ],
+  "merged_net_labels": [],
+  "split_net_labels": [],
+  "voltage_domain_warnings": [],
+  "missing_flavour_markers": [],
+  "unsupported_devices": [],
+  "unbiased_pmos_body_nets": [],
+  "single_terminal_nets": [],
+  "dead_metal": [],
+  "matched_device_groups": [],
+  "def_pin_promotion": null,
+  "pin_renames": null,
+  "rename_declared_pins": false,
+  "declared_pins": null,
+  "def_pins": null,
+  "label_layers": null,
+  "probes": [],
+  "pdk": null,
+  "provenance": {
+    "klt_version": "0.8.0",
+    "klayout_version": "0.30.12",
+    "pdk": null,
+    "deck": {
+      "name": "gf180mcu",
+      "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
+      "released": true,
+      "options": {
+        "metal_top": "9K",
+        "mim_cap": "cap_mim_2f0_m4m5_noshield",
+        "poly_res": "1k"
+      },
+      "options_explicit": {
+        "metal_top": false,
+        "mim_cap": false,
+        "poly_res": false
+      },
+      "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
+    },
+    "input": {
+      "content_hash": "sha256:5f41c33e754b28c4b59f6ab4665910064c52775af1efee550c6d3450501f02dc",
+      "role": "layout"
+    },
+    "gds_sha256": "5f41c33e754b28c4b59f6ab4665910064c52775af1efee550c6d3450501f02dc"
+  },
+  "parasitics": null,
+  "spef_path": null,
+  "subcircuit": null,
+  "metrics": {
+    "extract__device__count": 124,
+    "extract__net__count": 71,
+    "extract__pin__count": 3
+  },
+  "timing": {
+    "stages": {
+      "read_layout": 0.002,
+      "device_extraction": 0.373,
+      "diagnostics": 0.0,
+      "netlist_write": 0.005,
+      "netlist_hash": 0.0,
+      "netlist_normalized_hash": 0.006
+    },
+    "total_seconds": 0.524,
+    "unattributed_seconds": 0.137
+  }
+}

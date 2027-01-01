@@ -123,6 +123,8 @@ EXPECTED_SLEW = {
     "20261220-002606-69ac3e9": 2.5,
     # the ratified rung on the restored extraction (#777)
     "20261220-043415-d865fa6": 2.3,
+    # the schematic rung re-run as the por_top baseline on open_pdks f6eeac7d (#835)
+    "20261231-050536-179120c": 2.3,
 }
 
 #: The records each #251 re-run contests at 2.30 mV/us at its provenance: the
@@ -130,7 +132,7 @@ EXPECTED_SLEW = {
 #: re-runs (each of which supersedes the record before it in turn) and the #777
 #: restoration. A choice of the #251 record drops them all.
 CONTESTED_BY_RERUN = {
-    "schematic": ("20260802-113700-3c3e728",),
+    "schematic": ("20260802-113700-3c3e728", "20261231-050536-179120c"),
     "extracted": (
         "20260811-111437-88888f3",
         "20261205-124849-4f1c558",
@@ -344,6 +346,13 @@ class CommittedRecordTests(unittest.TestCase):
             sorted(c for c, passed in before.status.items() if not passed),
         )
 
+    def test_qualified_hold_record_is_not_a_rung_verdict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "20260101-000000-aaaaaaa.md"
+            deck = "sim/por-brownout-slew/testbench-hold/tb_por_top_brownout_slew.spice"
+            path.write_text(f"- **Netlist provenance**: schematic (`{deck}`)\n")
+            self.assertFalse(rr.is_source_record(path))
+
     def test_a_postlayout_delta_companion_is_not_a_rung_record(self):
         """#791 gave this experiment its first ``sim/postlayout_delta.py``
         companion (``-postlayout-delta``). Its Claim carries no rung, so
@@ -355,6 +364,9 @@ class CommittedRecordTests(unittest.TestCase):
         self.assertFalse(rr.is_source_record(live))
         self.assertTrue(
             rr.is_source_record(RECORDS_DIR / f"{self.POST_733_RECORD}-postlayout-delta-x.md")
+        )
+        self.assertTrue(
+            rr.is_source_record(RECORDS_DIR / f"{self.POST_733_RECORD}-postlayout-delta-v2-x.md")
         )
 
 
@@ -753,6 +765,18 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         self.assertIn(f"`{chosen}`", derived_from)
         for dropped in CONTESTED_BY_RERUN["schematic"]:
             self.assertNotIn(dropped, derived_from)
+
+    def test_delta_revisions_do_not_change_either_slew_analysis(self):
+        chosen = "20261231-050536-179120c"
+        args = ["--use-record", chosen]
+        before = rr.rungs_of(self.records, "schematic", chosen=[chosen])
+        for revision in (2, 10):
+            delta = f"20261220-043415-d865fa6-postlayout-delta-v{revision}.md"
+            (self.records / delta).write_text("- **Claim**: none of its own.\n")
+        self.assertEqual(rr.rungs_of(self.records, "schematic", chosen=[chosen]), before)
+        for script in (self.BOUNDARY, self.TRANSITION_BAND):
+            with self.subTest(script=script):
+                self.assertEqual(self._run(script, args), 0)
 
     def test_boundary_writes_a_new_record_citing_the_chosen_extracted_rung(self):
         """The record is named after the chronologically last source it

@@ -150,7 +150,7 @@
     "engine": "klayout",
     "engine_version": "0.30.12",
     "netgen_binary": null,
-    "layout_sha256": "3258c37ff07eca8bfbcea444b311aae70c5051e5b486ad506d0a6a21ba2377fd",
+    "layout_sha256": "3065b2a5443161b0e61ec5ff0a9d94de8fab3ee3fa35d90d141ee10fbeaecf71",
     "reference_sha256": "f22660d15131f608ba53cd726cdbb6b2170dbe848d9c1bcdba81e1fadd5f0a5a",
     "extracted_netlist": null
   },
@@ -175,7 +175,7 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:3258c37ff07eca8bfbcea444b311aae70c5051e5b486ad506d0a6a21ba2377fd",
+      "content_hash": "sha256:3065b2a5443161b0e61ec5ff0a9d94de8fab3ee3fa35d90d141ee10fbeaecf71",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -517,7 +517,7 @@
       "pin": false
     },
     {
-      "layout": "\\$53",
+      "layout": "\\$50",
       "reference": "XR2T2_1",
       "pin": false
     },
@@ -537,7 +537,7 @@
       "pin": false
     },
     {
-      "layout": "\\$65",
+      "layout": "\\$60",
       "reference": "XRISO_1",
       "pin": false
     },

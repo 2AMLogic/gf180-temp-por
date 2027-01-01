@@ -9,8 +9,45 @@ Merged PRs and closed issues from the initial 30-day snapshot (2026-09-07 onward
 
 ## Entries
 
+### 2026-12-31
+
+- **Issue #861 (closed)**: Re-run temp_por_top PEX grid
+- **PR #912**: Draw every vertical PNP as one PDK cell
+- **Issue #856 (closed)**: Draw the vertical PNPs like the PDK device (BJT.2)
+- **PR #862**: Use PDK well and ring geometry for each active PNP
+
+### 2026-12-30
+
+- **Issue #884 (closed)**: Render Monte Carlo deck paths once for local and fleet runs
+- **PR #932**: Render Monte Carlo deck paths directly for local and fleet runs
+- **Issue #906 (closed)**: Run layout test discovery once per CI matrix entry
+- **PR #929**: Run layout test discovery once per CI matrix entry
+- **Issue #900 (closed)**: Reuse the harness launcher for signoff's pinned klt
+- **PR #930**: Reuse the harness launcher for signoff's pinned klt
+- **Issue #892 (closed)**: Remove the sim/devchar/run_devchar.sh wrapper and read NGSPICE in run_devchar.py
+- **PR #931**: fix: honor NGSPICE in the device characterization runner
+- **Issue #915 (closed)**: Write each PEX request and deck once after validation
+- **PR #921**: Write each PEX request and deck once after validation
+- **Issue #916 (closed)**: Use one spec-row anchor parser for signoff and simulation requests
+- **PR #923**: Reuse the harness spec-row parser in signoff inventories
+- **Issue #924 (closed)**: klt_batch._member_report rejects member reports when outdir is reached through a symlink
+- **PR #926**: Accept batch member reports under symlinked output directories
+- **Issue #914 (closed)**: Remove the retired worktree:return npm script
+- **PR #925**: Remove the retired worktree:return npm script
+- **Issue #917 (closed)**: Share the offline verifier for committed yield sample sets
+- **PR #920**: Share the offline verifier for committed yield sample sets
+- **Issue #919 (closed)**: Remove the unused FAMILIES and _LEGACY_C_CARD definitions from run_rung_shift_attribution.py
+- **PR #922**: sim: remove unused FAMILIES and _LEGACY_C_CARD from rung-shift attribution
+- **PR #871**: layout: correct high-sheet resistor geometry in the standalone bias and comparator cells
+- **PR #908**: signoff: classify temp-trim-strategy as a design definition (DR-036)
+- **Issue #879** (closed): T1 item 5: temp-trim-strategy has no pass/fail limit for a klt sim envelope to grade
+
 ### 2026-12-29
 
+- **PR #864**: layout: draw temp_core's ppolyf_u ladder to the PRES overlap and marker rules
+- **PR #911**: signoff: grade temp-accuracy-trimmed on the shipped code-32 strap (DR-037)
+- **Issue #851** (closed): Draw temp_core's ppolyf_u resistors to the PRES overlap and marker rules
+- **Issue #910** (closed): temp-accuracy-trimmed: corner model assumes a trim code and step bound the ladder sweep does not establish
 - **PR #893**: pex: measure temp_por_top on #864's resistor redraw (sha256:7e5ca12d)
 - **Issue #869** (closed): Obtain the batch PEX measurements for PR #864’s resistor redraw
 - **Issue #416** (closed): POR threshold rows: N=500 cannot demonstrate the 99.73 % [3σ] yield; need a larger campaign

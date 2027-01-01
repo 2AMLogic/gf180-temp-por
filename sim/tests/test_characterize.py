@@ -41,7 +41,7 @@ class ExperimentDiscoveryTests(unittest.TestCase):
         mc_slugs = {d.name for d, mc in found if mc}
         self.assertEqual(
             mc_slugs,
-            {"por-threshold-mc", "temp-accuracy-mc",
+            {"por-threshold-mc", "por-top-vth-mc", "temp-accuracy-mc",
              "por-threshold-mc-defect", "temp-accuracy-mc-defect"},
         )
 

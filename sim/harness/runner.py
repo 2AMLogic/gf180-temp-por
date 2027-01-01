@@ -203,7 +203,9 @@ def probe_num_threads(home_spiceinit: Path | None = None) -> int:
     return int(match.group(1))
 
 
-def deck_preamble(pdk: Pdk, corner: Corner, temp_c: float, options: list[str]) -> list[str]:
+def deck_preamble(
+    pdk: Pdk, corner: Corner, temp_c: float, options: list[str], *, portable: bool = False,
+) -> list[str]:
     """The pdk-include + corner ``.lib`` + ``.temp`` + ``.options`` ngspice
     deck fragment shared by every call site that composes a corner-swept
     deck: the design's own ``compose_deck()`` below, plus the three
@@ -215,8 +217,14 @@ def deck_preamble(pdk: Pdk, corner: Corner, temp_c: float, options: list[str]) -
     switching a caller over to this helper does not change any generated
     deck's text.
     """
-    lines: list[str] = [f'.include "{pdk.design_include}"']
-    lines += [f'.lib "{pdk.model_lib}" {section}' for section in corner.sections]
+    # ngspice expands $NAME in model cards. Published control decks can use
+    # the same GF180_PDK_PATH override as the harness's PDK discovery.
+    design, model = pdk.design_include, pdk.model_lib
+    if portable:
+        root = Path("$GF180_PDK_PATH")
+        design, model = root / design.relative_to(pdk.path), root / model.relative_to(pdk.path)
+    lines: list[str] = [f'.include "{design}"']
+    lines += [f'.lib "{model}" {section}' for section in corner.sections]
     lines += ["", f".temp {temp_c!r}"]
     lines += [f".options {option}" for option in options]
     return lines
@@ -309,6 +317,7 @@ class PointResult:
     deck: str = ""
     log: str = ""
     message: str = ""
+    verified_partial: bool = False
 
     def as_dict(self) -> dict:
         record = self.point.as_dict()
@@ -321,6 +330,8 @@ class PointResult:
                 "log": self.log,
             }
         )
+        if self.verified_partial:
+            record["verified_partial"] = True
         if self.missing:
             record["missing_measurements"] = self.missing
         if self.message:
@@ -328,16 +339,32 @@ class PointResult:
         return record
 
 
-def parse_measurements(text: str) -> dict[str, float]:
+def _parse_name_value_lines(pattern: re.Pattern[str], text: str) -> dict[str, float]:
+    """The loop the three log parsers below share: every line ``pattern``
+    matches contributes ``group(1)`` (the name) mapped to ``float(group(2))``.
+
+    Each parser keeps its own ``pattern`` -- the grammars differ on purpose --
+    but they agree on everything else, which is therefore decided here, once:
+
+    - A name printed more than once keeps its last value that converted, at
+      the position of its first one.
+    - A value ``pattern`` accepts but ``float()`` rejects is skipped, leaving
+      any earlier value for that name in place. None of the three patterns
+      guarantees a parseable number: ``m_a = .`` matches ``_MEAS_RE``.
+    """
     found: dict[str, float] = {}
     for line in text.splitlines():
-        match = _MEAS_RE.match(line)
+        match = pattern.match(line)
         if match:
             try:
                 found[match.group(1)] = float(match.group(2))
-            except ValueError:  # pragma: no cover - regex already constrains this
+            except ValueError:
                 continue
     return found
+
+
+def parse_measurements(text: str) -> dict[str, float]:
+    return _parse_name_value_lines(_MEAS_RE, text)
 
 
 def missing_measurements(tb: Testbench, measurements: dict[str, float]) -> list[str]:
@@ -353,8 +380,8 @@ class RawLogs(NamedTuple):
     logs: the tracked ``sim/<experiment-slug>/corners/<record-id>/`` directory
     (trailing slash included) of a record committed before DR-030, or the
     ``manifests/artifacts/<experiment-slug>-<record-id>.manifest.json`` that
-    names a stored record's logs in the artifact store. ``stored`` is True for
-    the latter.
+    names a stored record's logs in the artifact store. A correction cites
+    the source run's manifest. ``stored`` is True for manifests.
     """
 
     citation: str
@@ -372,8 +399,8 @@ def raw_logs_for(corners_dir: Path, record_id: str) -> RawLogs:
     :func:`log_dir_for`. Touches nothing -- no fetch, no scratch -- so a
     renderer can ask it freely.
 
-    Raises ``FileNotFoundError`` when the record has neither a log directory
-    nor a manifest.
+    Raises ``FileNotFoundError`` for a record with neither a log directory
+    nor a manifest, or ``EvidenceStoreError`` for an invalid source reference.
     """
     log_dir = corners_dir / record_id
     if log_dir.is_dir():
@@ -383,8 +410,11 @@ def raw_logs_for(corners_dir: Path, record_id: str) -> RawLogs:
             f"/{record_id}/",
             stored=False,
         )
-    manifest = evidence_store.manifest_relpath(corners_dir.parent.name, record_id)
-    manifest_path = corners_dir.parent.parent.parent / manifest
+    experiment_dir = corners_dir.parent
+    repo_root = experiment_dir.parent.parent
+    source = evidence_store.source_record_id(repo_root, experiment_dir.name, record_id)
+    manifest = evidence_store.manifest_relpath(experiment_dir.name, source)
+    manifest_path = repo_root / manifest
     if not manifest_path.is_file():
         raise FileNotFoundError(
             f"no raw logs at {log_dir} and no artifact manifest at {manifest_path}"
@@ -409,8 +439,8 @@ def log_dir_for(corners_dir: Path, record_id: str) -> Path:
 
     Raises ``FileNotFoundError`` when the record has neither a log directory
     nor a manifest, and ``evidence_store.EvidenceStoreError`` when the store
-    cannot be used (no broker, no ``klt artifact get``, a failed or unverifiable
-    fetch).
+    cannot be used (an invalid source reference, no broker, no
+    ``klt artifact get``, a failed or unverifiable fetch).
     """
     if not raw_logs_for(corners_dir, record_id).stored:
         return corners_dir / record_id
@@ -469,15 +499,7 @@ def parse_prints(text: str) -> dict[str, float]:
     be redefined in sim/bias-core-startup/control/run_gmin_control.py and
     sim/temp-accuracy-mc/control/run_mismatch_switch.py.
     """
-    found: dict[str, float] = {}
-    for line in text.splitlines():
-        match = _PRINT_RE.match(line)
-        if match:
-            try:
-                found[match.group(1)] = float(match.group(2))
-            except ValueError:  # pragma: no cover - regex already constrains this
-                continue
-    return found
+    return _parse_name_value_lines(_PRINT_RE, text)
 
 
 def parse_bare_measurements(text: str) -> dict[str, float]:
@@ -490,15 +512,7 @@ def parse_bare_measurements(text: str) -> dict[str, float]:
     sim/por-brownout/control/run_dip_rootcause.py (inlined in ``run_deck()``)
     and sim/por-brownout-slew/control/run_band_mechanism.py.
     """
-    found: dict[str, float] = {}
-    for line in text.splitlines():
-        match = _BARE_MEAS_RE.match(line)
-        if match:
-            try:
-                found[match.group(1)] = float(match.group(2))
-            except ValueError:
-                continue
-    return found
+    return _parse_name_value_lines(_BARE_MEAS_RE, text)
 
 
 def read_bare_logs(
@@ -1159,21 +1173,23 @@ def run_deck_trace(
     name: str,
     text: str,
     control_dir: Path,
-    deck_dir: Path,
     trace_name: str,
     n_probes: int,
     timeout_s: int | None = None,
     backend: str = klt_batch.BACKEND_LOCAL,
     batch: "klt_batch.BatchConfig | None" = None,
 ) -> tuple[str, str, list[tuple[float, ...]]]:
-    """Run a deck that ``wrdata``-writes ``<deck_dir>/<trace_name>`` and
-    return ``(raw_output, trace_text, rows)``.
+    """Run a deck that ``wrdata``-writes ``<control_dir>/decks/<trace_name>``
+    and return ``(raw_output, trace_text, rows)``.
 
     Shared home for the scratch-file handling that four controls used to
-    repeat around :func:`run_deck_raw`. The scratch path is cleared *before*
-    the launch, so a waveform left behind by an interrupted earlier run can
-    never satisfy the existence check of a run that failed to write its own;
-    it is removed again after use. Raises :class:`TraceError` (message
+    repeat around :func:`run_deck_raw`. The scratch path is derived from
+    ``control_dir`` because that is where both backends write: the local
+    ngspice runs in ``<control_dir>/decks``, and the batch path recovers the
+    trace into that same directory. It is cleared *before* the launch, so a
+    waveform left behind by an interrupted earlier run can never satisfy the
+    existence check of a run that failed to write its own; it is removed
+    again after use. Raises :class:`TraceError` (message
     includes the tail of the ngspice output) when no waveform was written or
     it holds no parseable rows. Timeouts propagate as for ``run_deck_raw``.
 
@@ -1186,7 +1202,7 @@ def run_deck_trace(
     failure (including a corner that came back without a usable rawfile)
     raises ``klt_batch.BatchError``, as for ``run_deck_raw``.
     """
-    scratch = deck_dir / trace_name
+    scratch = control_dir / "decks" / trace_name
     scratch.unlink(missing_ok=True)
     try:
         output = run_deck_raw(name, text, control_dir, timeout_s=timeout_s,
@@ -1626,8 +1642,17 @@ def _unit_result(tb: Testbench, point, out: klt_batch.UnitOutcome, *, stepped: b
     """
     deck_name = f"{point.corner_id}.spice"
     if not out.ok:
-        return PointResult(point=point, status="error", seconds=out.seconds,
-                           deck=deck_name, message=out.message)
+        result = PointResult(point=point, status="error", seconds=out.seconds,
+                             deck=deck_name, message=out.message)
+        if out.missing_measurements_only and out.report_path is not None:
+            # The unit can include auxiliary probes. Publish only a verified
+            # partial set of the bench's own outputs.
+            readings = {name: out.values[f"m_{name}"] for name in tb.measure
+                        if out.values.get(f"m_{name}") is not None}
+            if 0 < len(readings) < len(tb.measure):
+                result.verified_partial = True
+                result.measurements = readings
+        return result
     output = out.text()
     measurements = parse_measurements(output)
     if stepped:

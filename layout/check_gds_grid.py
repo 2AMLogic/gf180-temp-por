@@ -128,13 +128,17 @@ def sweep_layout(layout: kdb.Layout, grid_dbu: int) -> tuple[int, int]:
     return vertices, off_grid
 
 
-def sweep_file(path: Path, grid_out: dict) -> tuple[int, int]:
-    """``sweep_layout`` over one GDS file, recording its derived pitch."""
+def sweep_file(path: Path) -> tuple[int, int, int]:
+    """``(vertices, off_grid, grid_dbu)`` for one GDS file.
+
+    ``grid_dbu`` is the pitch derived from this file's own ``dbu`` -- the
+    one its vertices were just compared against.
+    """
     layout = kdb.Layout()
     layout.read(str(path))
     grid_dbu = grid_pitch_dbu(layout)
-    grid_out[str(path)] = grid_dbu
-    return sweep_layout(layout, grid_dbu)
+    vertices, off_grid = sweep_layout(layout, grid_dbu)
+    return vertices, off_grid, grid_dbu
 
 
 def main(argv: list[str]) -> int:
@@ -149,9 +153,10 @@ def main(argv: list[str]) -> int:
           f"round(grid / dbu) DBU; source of truth: build_cells.MFG_GRID_UM")
 
     total = 0
-    grids: dict[str, int] = {}
+    grids: dict[Path, int] = {}
     for path in files:
-        vertices, off_grid = sweep_file(path, grids)
+        vertices, off_grid, grid_dbu = sweep_file(path)
+        grids[path] = grid_dbu
         total += off_grid
         print(f"{path.name}: vertices={vertices} off_grid={off_grid}")
 
@@ -159,7 +164,7 @@ def main(argv: list[str]) -> int:
     pitches = sorted(set(grids.values()))
     if len(pitches) > 1:
         pitch_note = (f" (grid pitch differs across files: "
-                      f"{ {Path(p).name: g for p, g in grids.items()} }")
+                      f"{ {p.name: g for p, g in grids.items()} }")
     print(f"TOTAL_OFF_GRID = {total}{pitch_note}")
     if total:
         print("off-grid vertices present: every coordinate must be a whole "

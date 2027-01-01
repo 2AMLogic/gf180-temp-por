@@ -25,16 +25,15 @@
 * individual consumer's share of the current. This experiment closes that
 * gap: it is a MAGNITUDE record, not a liveness one.
 *
-* Two branches, identical rail, differing only in temp_core's EN -- the
-* same asserted/released distinction sim/bias-core-ibias-sharing/ already
-* uses, extended to instantiate por_output_chain and to meter every
-* consumer leg individually rather than only the shared node's voltage:
+* The two branches have identical rails and differ only in temp_core's EN.
+* The legacy measurement labels "asserted" and "released" describe the
+* two sensor loads. RESETn is sampled independently in each branch.
 *
-*   A. RESETn asserted: EN = 0. temp_core is high-Z per DR-010 (its XMBD's
+*   A. Sensor disabled: EN = 0. temp_core is high-Z per DR-010 (its XMBD's
 *      gate is pinned to VSS through XMDNB once disabled, so it no longer
 *      clamps the node -- the clamp DR-010 removed drew the whole
 *      reference; the high-Z contract draws <=0.152 nA instead).
-*   B. RESETn released: EN = 1. temp_core's own XMBD mirror diode rejoins
+*   B. Sensor enabled: EN = VDD. temp_core's own XMBD mirror diode rejoins
 *      the shared node -- design/bias_core.md's "The shared IBIAS net"
 *      measures the node stepping DOWN at release (temp_core's mirror
 *      diode is a fourth load on a source that does not grow), which is
@@ -60,7 +59,7 @@
 * cold start, exactly as sim/bias-core-ibias-sharing/ does; measurements are
 * taken well after settling.
 
-* ---- A. RESETn asserted (temp_core disabled) -------------------------
+* ---- A. temp_core disabled -------------------------------------------
 vsupa    vdda 0 PWL(0 0 100u {vdd_val} 1 {vdd_val})
 vena     ena  0 dc 0
 vibcorea nbcorea sharea dc 0
@@ -74,7 +73,7 @@ xpora  vdda 0 nibpora por_rawa resetna   por_output_chain
 Rpta ptata 0 1T
 Rcta ctata 0 1T
 
-* ---- B. RESETn released (temp_core enabled) ---------------------------
+* ---- B. temp_core enabled --------------------------------------------
 vsupb    vddb 0 PWL(0 0 100u {vdd_val} 1 {vdd_val})
 venb     enb  vddb dc 0
 vibcoreb nbcoreb shareb dc 0

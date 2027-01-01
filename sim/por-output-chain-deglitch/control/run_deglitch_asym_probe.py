@@ -298,14 +298,10 @@ def main(argv: list[str] | None = None) -> int:
     klt_batch.add_backend_argument(parser)
     args = parser.parse_args(argv)
 
-    toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt)
+    toolchain = cliutil.locate_control_backend(args.backend, args.klt, CONTROL_DIR)
     if toolchain is None:
         return cliutil.EXIT_ENVIRONMENT
-    backend, pdk, ngspice_version = toolchain
-    batch = (
-        klt_batch.BatchConfig(pdk=pdk, stage_root=CONTROL_DIR / "batch", klt=args.klt)
-        if backend == klt_batch.BACKEND_BATCH else None
-    )
+    backend, pdk, ngspice_version, batch = toolchain
 
     options = list(cliutil.load_manifest(MANIFEST).get("options", []))
     shunts = deglitch_shunts()
@@ -329,7 +325,6 @@ def main(argv: list[str] | None = None) -> int:
                     run_id,
                     compose_deck(pdk, variant, corner_name, temp_c, vdd, options, deck_dir),
                     CONTROL_DIR,
-                    deck_dir,
                     "trace.csv",
                     len(PROBES),
                     timeout_s=1800,

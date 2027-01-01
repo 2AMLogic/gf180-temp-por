@@ -96,7 +96,7 @@ class Env:
 
 def resolve_env(args) -> Env:
     pdk_root = Path(args.pdk_root or os.environ.get("PDK_ROOT") or os.path.expanduser("~/.volare"))
-    ngspice = args.ngspice or "ngspice"
+    ngspice = args.ngspice or os.environ.get("NGSPICE") or "ngspice"
     env = Env(pdk_root=pdk_root, ngspice=ngspice)
 
     model_file = env.model_dir / "sm141064.ngspice"

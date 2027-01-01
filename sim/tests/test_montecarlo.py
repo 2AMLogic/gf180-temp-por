@@ -577,14 +577,10 @@ class DeckCompositionTests(unittest.TestCase):
                          + [f'.include "{self.tb.netlist.name}"'])
         self.assertIn(f".option seed={self.point.seed}", fleet)
 
-    def test_fleet_deck_refuses_to_ship_a_deck_it_cannot_respell(self):
-        """The respelling finds the very lines ``compose_mc_deck`` wrote: a
-        composer that stops writing one is refused, never shipped with a host
-        path the fleet cannot read."""
-        with patch.object(montecarlo, "compose_mc_deck", return_value="* nothing to respell\n"):
-            with self.assertRaises(klt_batch.BatchIncompatible) as ctx:
-                montecarlo.compose_mc_deck_for_fleet(self.tb, self.pdk, self.point)
-        self.assertIn("no longer writes", str(ctx.exception))
+    def test_fleet_deck_refuses_the_design_include_as_the_testbench(self):
+        self.tb.netlist = self.pdk.design_include
+        with self.assertRaisesRegex(klt_batch.BatchIncompatible, "design include"):
+            montecarlo.compose_mc_deck_for_fleet(self.tb, self.pdk, self.point)
 
 
 class DeriveTempTrimTests(unittest.TestCase):

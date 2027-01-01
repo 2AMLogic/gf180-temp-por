@@ -1,0 +1,114 @@
+{
+  "name": "por-top-vth",
+  "description": "Release and assert thresholds and hysteresis on design/netlist/por_top.spice, the reset-only assembly (bias_core, por_comparator, por_output_chain; no temp_core), over the full 81-point grid.",
+  "claim": "spec/target-spec.md#por-vth-rise, #por-vth-fall, #por-hysteresis -- corner-worst-case thresholds of the reset-only assembly. Deterministic corners only (design.ngspice sets sw_stat_mismatch=0); no mismatch claim.",
+  "netlist": "tb_por_top_vth.spice",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-5",
+    "abstol=1e-15",
+    "vntol=1e-9"
+  ],
+  "params": {
+    "dvdd_dt_v_per_s": 242.5
+  },
+  "analyses": [
+    "tran 10u 55m",
+    "meas tran vpor_rise find v(vdd) when v(xdut.por_raw)=1.5 rise=1",
+    "meas tran vpor_fall find v(vdd) when v(xdut.por_raw)=1.5 fall=1",
+    "meas tran t_rise2_s when v(xdut.por_raw)=1.5 rise=2",
+    "meas tran t_fall2_s when v(xdut.por_raw)=1.5 fall=2",
+    "meas tran vpor_rise_guard find v(vdd) when v(xdut.por_raw)=1.5 rise=2",
+    "meas tran vpor_fall_guard find v(vdd) when v(xdut.por_raw)=1.5 fall=2",
+    "meas tran vref_settle_early find v(xdut.vref) at=8.0m",
+    "meas tran vref_settle_late find v(xdut.vref) at=10.9m",
+    "meas tran por_raw_top find v(xdut.por_raw) at=10.9m",
+    "meas tran vdd_top find v(vdd) at=10.9m"
+  ],
+  "measure": {
+    "vpor_rise_v": "vpor_rise",
+    "vpor_fall_v": "vpor_fall",
+    "v_hys_mv": "(vpor_rise-vpor_fall)*1e3",
+    "rise_chatter_guard_ms": "t_rise2_s*1e3",
+    "fall_chatter_guard_ms": "t_fall2_s*1e3",
+    "vpor_rise_guard_v": "vpor_rise_guard",
+    "vpor_fall_guard_v": "vpor_fall_guard",
+    "v_hys_guard_mv": "(vpor_rise_guard-vpor_fall_guard)*1e3",
+    "v_hys_rate_guard_delta_mv": "((vpor_rise-vpor_fall)-(vpor_rise_guard-vpor_fall_guard))*1e3",
+    "vref_settle_early_v": "vref_settle_early",
+    "vref_settle_late_v": "vref_settle_late",
+    "vref_settle_drift_mv": "(vref_settle_late-vref_settle_early)*1e3",
+    "por_raw_hi_droop_mv": "(vdd_top-por_raw_top)*1e3"
+  },
+  "checks": {
+    "vpor_rise_v": {
+      "min": 2.47,
+      "max": 2.73,
+      "description": "spec/target-spec.md#por-vth-rise, release threshold, primary segment."
+    },
+    "vpor_fall_v": {
+      "min": 2.22,
+      "max": 2.63,
+      "description": "spec/target-spec.md#por-vth-fall, assert threshold, primary segment."
+    },
+    "v_hys_mv": {
+      "min": 100.0,
+      "max": 250.0,
+      "description": "spec/target-spec.md#por-hysteresis, both edges at the same corner point, primary segment."
+    },
+    "rise_chatter_guard_ms": {
+      "min": 16.0,
+      "description": "Anti-chatter guard: the second POR_RAW rising crossing must belong to the guard segment, which starts no earlier than 17 ms. A double bounce on the primary edge would land under 8 ms."
+    },
+    "fall_chatter_guard_ms": {
+      "min": 16.0,
+      "description": "The same guard on the assert edge."
+    },
+    "v_hys_rate_guard_delta_mv": {
+      "min": -70.0,
+      "max": 70.0,
+      "description": "Quasi-static guard: hysteresis at the primary ramp rate minus hysteresis at half that rate."
+    },
+    "vpor_rise_guard_v": {
+      "min": 2.47,
+      "max": 2.73,
+      "description": "Release threshold on the half-rate guard segment."
+    },
+    "vpor_fall_guard_v": {
+      "min": 2.22,
+      "max": 2.63,
+      "description": "Assert threshold on the half-rate guard segment."
+    },
+    "vref_settle_early_v": {
+      "min": 1.0,
+      "max": 1.35,
+      "description": "Integrity: VREF at 8.0 ms, inside the primary hold."
+    },
+    "vref_settle_late_v": {
+      "min": 1.0,
+      "max": 1.35,
+      "description": "Integrity: VREF at 10.9 ms, still inside the primary hold."
+    },
+    "vref_settle_drift_mv": {
+      "min": -2.0,
+      "max": 2.0,
+      "description": "Integrity: VREF must not still be moving between the two samples."
+    },
+    "por_raw_hi_droop_mv": {
+      "max": 50.0,
+      "description": "Integrity: POR_RAW is at the rail before the down-ramp starts."
+    }
+  },
+  "unchecked_measurement_notes": {
+    "v_hys_guard_mv": "Hysteresis on the half-rate guard segment, an input to v_hys_rate_guard_delta_mv."
+  }
+}

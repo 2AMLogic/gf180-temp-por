@@ -24,7 +24,7 @@ from harness import (  # noqa: E402
 )
 from harness.pdk import PdkNotFound  # noqa: E402
 from testutil import (  # noqa: E402
-    fake_klt_get, fake_pdk, fetch_logs_through, published, stored_manifest,
+    FAKE_BROKER_ENV, fake_klt_get, fake_pdk, fetch_logs_through, published, stored_manifest,
 )
 
 import run_mc  # noqa: E402
@@ -774,6 +774,20 @@ class ParseTests(unittest.TestCase):
             runner.parse_measurements(text), {"vout": 1.2003456789, "iq": -4.5e-05}
         )
 
+    def test_unconvertible_value_is_skipped_and_keeps_the_last_valid_one(self):
+        # `.` and `1.2.3` use only characters the pattern's numeric token
+        # allows, so these lines match and reach float(), which rejects them.
+        # Such a line is skipped: it neither raises nor displaces the value
+        # already read for that name.
+        text = "\n".join(["m_vout = 1.5", "m_vout = .", "m_vout = 1.2.3", "m_iq = ."])
+        self.assertEqual(runner.parse_measurements(text), {"vout": 1.5})
+
+    def test_repeated_name_keeps_its_last_value_at_its_first_position(self):
+        text = "\n".join(["m_vout = 1.0", "m_iq = 2.0", "m_vout = 3.0"])
+        self.assertEqual(
+            list(runner.parse_measurements(text).items()), [("vout", 3.0), ("iq", 2.0)]
+        )
+
 
 class LoadPointsTests(unittest.TestCase):
     def setUp(self):
@@ -818,6 +832,7 @@ class ManifestOnlyRecordTests(unittest.TestCase):
     record cites that manifest rather than the ``corners/`` it never had."""
 
     RECORD_ID = "20261205-100529-2de05f7"
+    CORRECTION_ID = "20261205-100530-3de05f7"
     EXPERIMENT = "an-experiment"
     LOGS = {"tt_27c_3.30v.log": "m_vout = 1.5\n", "ss_-40c_2.97v.log": "m_vout = 1.4\n"}
     POINTS = {"tt_27c_3.30v": {"vout": 1.5}, "ss_-40c_2.97v": {"vout": 1.4}}
@@ -855,6 +870,51 @@ class ManifestOnlyRecordTests(unittest.TestCase):
             evidence_store, "fetch_logs", fetch_logs_through(run, env=env)
         ):
             return runner.load_points(self.corners, self.RECORD_ID, **kwargs)
+
+    def write_superseding_record(self, *, correction=True, citation=None):
+        records = self.corners.parent / "records"
+        records.mkdir(exist_ok=True)
+        citation = citation or self.manifest.relative_to(self.root).as_posix()
+        note = f"{evidence_store.NO_NEW_SIMULATION}\n" if correction else ""
+        (records / f"{self.CORRECTION_ID}.md").write_text(
+            f"# Record {self.CORRECTION_ID}\n\n"
+            f"{note}- **Links**:\n"
+            f"  - Artifact manifest (netlist snapshot + raw logs, stored in the artifact store "
+            f"by sha256): `{citation}`\n"
+            f"- **Supersedes**: {self.RECORD_ID}\n"
+        )
+
+    def test_correction_reads_logs_and_snapshot_under_the_source_object_names(self):
+        self.write_superseding_record()
+        citation = self.manifest.relative_to(self.root).as_posix()
+        self.assertEqual(runner.raw_logs_for(self.corners, self.CORRECTION_ID),
+                         runner.RawLogs(citation, stored=True))
+        run = self.store()
+        with mock.patch.object(evidence_store, "fetch_logs", fetch_logs_through(run)):
+            self.assertEqual(runner.log_dir_for(self.corners, self.CORRECTION_ID), self.scratch)
+            self.assertEqual(runner.load_points(self.corners, self.CORRECTION_ID), self.POINTS)
+        self.assertEqual(
+            {cmd[3] for cmd in run.calls if cmd[-1] != "--help"},
+            {f"{self.manifest}#{self.EXPERIMENT}/{self.RECORD_ID}/corners/{name}"
+             for name in self.LOGS},
+        )
+        snapshot_name = (f"{self.EXPERIMENT}/{self.RECORD_ID}/netlist-snapshots/"
+                         f"{self.RECORD_ID}.spice")
+        snapshot = evidence_store.fetch_snapshot(
+            self.root, self.root / "sim" / ".work", self.EXPERIMENT, self.CORRECTION_ID,
+            klt=sys.executable, env=FAKE_BROKER_ENV, run=fake_klt_get({snapshot_name: "* frozen\n"}),
+        )
+        self.assertEqual(snapshot, b"* frozen\n")
+
+    def test_supersedes_alone_does_not_redirect_a_simulation(self):
+        self.write_superseding_record(correction=False)
+        with self.assertRaisesRegex(FileNotFoundError, self.CORRECTION_ID):
+            runner.raw_logs_for(self.corners, self.CORRECTION_ID)
+
+    def test_correction_refuses_a_manifest_citation_for_a_different_run(self):
+        self.write_superseding_record(citation="manifests/artifacts/another-run.manifest.json")
+        with self.assertRaisesRegex(evidence_store.EvidenceStoreError, "expected the artifact manifest"):
+            runner.raw_logs_for(self.corners, self.CORRECTION_ID)
 
     def test_the_logs_are_fetched_into_scratch_and_read_from_there(self):
         self.assertEqual(self.load(self.store()), self.POINTS)
@@ -973,6 +1033,21 @@ class ParsePrintsTests(unittest.TestCase):
             {"@m.xdut.xmoka.m0[id]": 4.728e-09, "V(NOKO)": 1.643330117},
         )
 
+    def test_unconvertible_value_is_skipped_and_keeps_the_last_valid_one(self):
+        # Same numeric token as parse_measurements: `.` and `1.2.3` match the
+        # pattern and fail in float().
+        text = "\n".join(
+            ["V(NOKO) = 1.5", "V(NOKO) = .", "V(NOKO) = 1.2.3", "@m.xdut.xmoka.m0[id] = ."]
+        )
+        self.assertEqual(runner.parse_prints(text), {"V(NOKO)": 1.5})
+
+    def test_repeated_name_keeps_its_last_value_at_its_first_position(self):
+        text = "\n".join(["V(NOKO) = 1.0", "@m.xdut.xmoka.m0[id] = 2.0", "V(NOKO) = 3.0"])
+        self.assertEqual(
+            list(runner.parse_prints(text).items()),
+            [("V(NOKO)", 3.0), ("@m.xdut.xmoka.m0[id]", 2.0)],
+        )
+
     def test_empty_text_yields_no_values(self):
         self.assertEqual(runner.parse_prints(""), {})
 
@@ -1014,7 +1089,7 @@ class RunDeckTraceTests(unittest.TestCase):
             return mock.Mock(stdout="out", stderr="err", returncode=rc)
 
         with mock.patch.object(runner.subprocess, "run", side_effect=fake):
-            return runner.run_deck_trace("d", ".end\n", control, deck_dir, "t.csv", 3)
+            return runner.run_deck_trace("d", ".end\n", control, "t.csv", 3)
 
     def test_fresh_waveform_is_returned_and_scratch_removed(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1050,7 +1125,7 @@ class RunDeckTraceTests(unittest.TestCase):
             control = Path(tmp)
             (control / "decks").mkdir()
             with mock.patch.object(runner, "run_deck_raw", side_effect=fake):
-                result = runner.run_deck_trace("d", ".end\n", control, control / "decks", "t.csv", 3, **kw)
+                result = runner.run_deck_trace("d", ".end\n", control, "t.csv", 3, **kw)
         return seen, result
 
     def test_default_backend_is_local_with_no_batch_config(self):
@@ -1332,6 +1407,28 @@ class ParseBareMeasurementsTests(unittest.TestCase):
             ]
         )
         self.assertEqual(runner.parse_bare_measurements(text), {"t_rst": 5.0e-04})
+
+    def test_unconvertible_value_is_skipped_and_keeps_the_last_valid_one(self):
+        # This pattern's numeric token is any run of sign, digit, `.` and
+        # `e`/`E` characters, so `1e`, `--` and `1.2.3` all match and fail in
+        # float() -- unlike `not_a_number` above, which never matches.
+        text = "\n".join(
+            [
+                "t_rst = 5.0e-04",
+                "t_rst = 1e",
+                "t_rst = --",
+                "t_rst = 1.2.3 at= 2.030000e-03",
+                "rst_min = e",
+            ]
+        )
+        self.assertEqual(runner.parse_bare_measurements(text), {"t_rst": 5.0e-04})
+
+    def test_repeated_name_keeps_its_last_value_at_its_first_position(self):
+        text = "\n".join(["t_rst = 1.0", "rst_min = 2.0 at= 2.030000e-03", "t_rst = 3.0"])
+        self.assertEqual(
+            list(runner.parse_bare_measurements(text).items()),
+            [("t_rst", 3.0), ("rst_min", 2.0)],
+        )
 
     def test_empty_text_yields_no_values(self):
         self.assertEqual(runner.parse_bare_measurements(""), {})
@@ -1873,6 +1970,13 @@ class RecordRenderingTests(unittest.TestCase):
                          report.render_record(self.record, "smoke-bias"))
         self.assertNotIn("fleet runner", report.render_record(self.record, "smoke-bias"))
 
+    def test_public_record_identifies_pdk_without_the_workers_install_path(self):
+        pdk = self.record["environment"]["pdk"]
+        pdk.update(path="/worker/install/gf180mcuD", discovered_via="search_root:/worker/install")
+        text = report.render_record(self.record, "smoke-bias")
+        self.assertIn(f"- PDK: {pdk['variant']} @ open_pdks `{pdk['open_pdks_version']}`\n", text)
+        self.assertNotIn("/worker/install", text)
+
     def test_a_batch_record_names_the_pdk_the_fleet_runner_read(self):
         record = self._record(batch=self.BATCH_PROVENANCE)
         self.assertEqual(record["environment"]["batch"], self.BATCH_PROVENANCE)
@@ -2403,6 +2507,108 @@ class LocateBackendToolchainTests(unittest.TestCase):
             if "batch via klt sim" in path.read_text(encoding="utf-8"):
                 homes.append("/".join(rel))
         self.assertEqual(sorted(homes), ["harness/cliutil.py"])
+
+
+class LocateControlBackendTests(unittest.TestCase):
+    """cliutil.locate_control_backend (#945): ``locate_backend_toolchain``
+    plus the fleet configuration the control scripts with a stock batch run
+    each built for themselves -- staged under the control directory, submitted
+    through the ``klt`` the caller named, ``None`` under the local backend.
+    Same print-and-return-``None`` contract on an environment error."""
+
+    PROVENANCE = LocateBackendToolchainTests.PROVENANCE
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.pdk = fake_pdk(Path(tmp.name) / "pdk")
+        self.control = Path(tmp.name) / "control"
+
+    def test_local_backend_returns_the_toolchain_and_no_batch_config(self):
+        with mock.patch.object(cliutil, "find_pdk", return_value=self.pdk), \
+                mock.patch.object(runner, "ngspice_version", return_value="ngspice-45"), \
+                mock.patch.object(klt_batch, "klt_version", side_effect=AssertionError("probed")):
+            self.assertEqual(
+                cliutil.locate_control_backend("local", "klt", self.control),
+                ("local", self.pdk, "ngspice-45", None),
+            )
+
+    def test_batch_backend_stages_under_the_control_directory_through_the_given_klt(self):
+        with mock.patch.object(cliutil, "find_pdk", return_value=self.pdk), \
+                mock.patch.object(runner, "ngspice_version", side_effect=AssertionError("probed")), \
+                mock.patch.object(klt_batch, "klt_version", return_value="klt 0.9.3"):
+            backend, pdk, engine, batch = cliutil.locate_control_backend(
+                "batch", "/opt/klt-fleet", self.control
+            )
+        self.assertEqual((backend, pdk, engine), ("batch", self.pdk, self.PROVENANCE))
+        self.assertIs(batch.pdk, self.pdk)
+        self.assertEqual(batch.stage_root, self.control / "batch")
+        self.assertEqual(batch.klt, "/opt/klt-fleet")
+        # Every other setting is the BatchConfig default: this is the config
+        # each control script used to spell out for itself.
+        self.assertEqual(
+            batch,
+            klt_batch.BatchConfig(
+                pdk=self.pdk, stage_root=self.control / "batch", klt="/opt/klt-fleet"
+            ),
+        )
+        # Locating the toolchain stages nothing; the first submission does.
+        self.assertFalse(self.control.exists())
+
+    def test_the_batch_config_follows_the_resolved_backend_not_the_raw_argument(self):
+        """A dispatch worker selects the fleet through ``$KLT_SIM_BACKEND``
+        with no ``--backend`` on the command line, and an explicit
+        ``--backend local`` must still override that environment."""
+        with mock.patch.object(cliutil, "find_pdk", return_value=self.pdk), \
+                mock.patch.object(runner, "ngspice_version", return_value="ngspice-45"), \
+                mock.patch.object(klt_batch, "klt_version", return_value="klt 0.9.3"), \
+                mock.patch.dict("os.environ", {klt_batch.ENV_BACKEND: "batch"}):
+            for backend_arg in (None, "auto"):
+                with self.subTest(backend_arg=backend_arg):
+                    backend, _, engine, batch = cliutil.locate_control_backend(
+                        backend_arg, "klt", self.control
+                    )
+                    self.assertEqual((backend, engine), ("batch", self.PROVENANCE))
+                    self.assertEqual(batch.stage_root, self.control / "batch")
+            self.assertEqual(
+                cliutil.locate_control_backend("local", "klt", self.control),
+                ("local", self.pdk, "ngspice-45", None),
+            )
+
+    def test_an_environment_error_prints_the_bare_message_and_returns_none(self):
+        missing_klt = klt_batch.KltMissing("'klt' not found on PATH")
+        cases = (
+            # (label, backend_arg, find_pdk, ngspice_version, klt_version, stderr)
+            ("missing pdk", "batch", dict(side_effect=PdkNotFound("no pdk")),
+             dict(return_value="ngspice-45"), dict(return_value="klt 0.9.3"), "no pdk\n"),
+            ("missing ngspice", "local", dict(return_value=self.pdk),
+             dict(side_effect=runner.NgspiceMissing("no ngspice")),
+             dict(return_value="klt 0.9.3"), "no ngspice\n"),
+            ("missing klt", "batch", dict(return_value=self.pdk),
+             dict(side_effect=AssertionError("fell back")), dict(side_effect=missing_klt),
+             "'klt' not found on PATH\n"),
+        )
+        for label, backend_arg, find_pdk, ngspice_version, klt_version, expected in cases:
+            with self.subTest(label):
+                err = io.StringIO()
+                with mock.patch.object(cliutil, "find_pdk", **find_pdk), \
+                        mock.patch.object(runner, "ngspice_version", **ngspice_version), \
+                        mock.patch.object(klt_batch, "klt_version", **klt_version), \
+                        mock.patch.object(
+                            klt_batch, "BatchConfig", side_effect=AssertionError("built")), \
+                        mock.patch.object(sys, "stderr", err):
+                    self.assertIsNone(
+                        cliutil.locate_control_backend(backend_arg, "klt", self.control)
+                    )
+                self.assertEqual(err.getvalue(), expected)
+
+    def test_an_unsupported_backend_returns_none_before_the_pdk_is_consulted(self):
+        err = io.StringIO()
+        with mock.patch.object(cliutil, "find_pdk", side_effect=AssertionError("looked")), \
+                mock.patch.object(klt_batch, "BatchConfig", side_effect=AssertionError("built")), \
+                mock.patch.object(sys, "stderr", err):
+            self.assertIsNone(cliutil.locate_control_backend("grid", "klt", self.control))
+        self.assertIn("unsupported sim backend 'grid'", err.getvalue())
 
 
 class DefaultJobsTests(unittest.TestCase):

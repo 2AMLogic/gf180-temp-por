@@ -112,7 +112,9 @@ stored object's bytes, which CI refuses to see tracked. A fetched copy that
 still matches its manifest entry is reused, so re-running a derivation does
 not fetch again. Without `$KLT_ARTIFACT_BROKER` or a `klt` with `artifact get`
 the readers fail with the same fleet-worker hint as the writers — a plain
-clone cannot derive from a stored record.
+clone cannot fetch the logs. For post-layout comparisons only,
+`sim/postlayout_delta.py --from-records` can instead read the published
+per-corner tables at their recorded precision.
 
 ## Summary record format
 
@@ -155,19 +157,15 @@ fields:
   the 21 hand-written copies this replaced had done, so that new append-only
   records were being stamped with stale counts.
 
-  **Mechanism** (issues #86, #84): add the experiment to
-  `sim/build_tb.py`'s `POSTLAYOUT_FRAGMENTS` dict (the post-layout sibling of
-  `FRAGMENTS`). `python3 sim/build_tb.py` then builds that entry's fragment
-  from `layout/postlayout/<cell>.spice` instead of
-  `design/netlist/<cell>.spice`, into a sibling
-  `<experiment-slug>/testbench-postlayout/` directory rather than
-  `testbench/` — so a post-layout re-run's evidence sits beside the original
-  schematic-level testbench and record rather than replacing them, and the
-  schematic-level `testbench/tb.json` / fragment stay untouched. (The
-  stimulus is *shared*, read from the schematic sibling's
-  `testbench/stimulus.spice`: same DUT ports, so the same stimulus drives
-  either netlist unedited.) That directory's own hand-authored `tb.json` sets
-  `"netlist_provenance": "extracted"` and names the fragment in `"netlist"`;
+  **Mechanism** (issues #86, #84) — In `sim/build_tb.py`, map the experiment
+  slug to its extracted fragment filename in `POSTLAYOUT_FRAGMENTS`. Both
+  variants use the ordered DUT cells from the slug's `FRAGMENTS` entry and
+  the same `testbench/stimulus.spice`. `python3 sim/build_tb.py` reads the
+  extracted cells from `layout/postlayout/<cell>.spice` and writes the
+  fragment to `<experiment-slug>/testbench-postlayout/`. This keeps the
+  schematic testbench and its evidence intact even when both fragments
+  share a filename. The post-layout directory's hand-authored `tb.json` sets
+  `"netlist_provenance": "extracted"` and names the fragment in `"netlist"`.
   `sim/harness/testbench.py` derives the caveat above from the fragment's
   citations. An optional `"netlist_provenance_note"` is an experiment-specific
   **addendum** appended after the derived caveat — for what the fragment does
@@ -185,7 +183,11 @@ fields:
   claims that are not a per-corner pass/fail (e.g. #15's untrimmed
   temperature-accuracy and POR-threshold spreads).
 - **Result** — per-corner pass/fail, plus an overall pass/fail against the
-  ratified spec value.
+  ratified spec value. A batch row marked
+  `ERROR (verified partial measurements, engine_exit_code=0)` retains the
+  finite bench outputs from a completed solve. At least one requested output
+  is missing. Older ERROR rows require verification against the retained
+  report before any of their readings can count toward a limit.
 - **Links** — paths to the testbench file(s), the frozen netlist snapshot,
   and the raw per-corner logs used to produce this record.
 - **Timestamp / author** — when the record was created and who (human or
@@ -475,6 +477,36 @@ measurement:
 | `ok -> MISS` | **a regression** — it passed on the schematic and fails post-layout |
 | `MISS -> MISS` | a miss the schematic-level record already carried |
 | `MISS -> ok` | an improvement |
+| `incomplete` on either side | no observed violation on that side, but at least one required reading is missing |
+
+The delta grades each measurement independently. It uses raw logs for
+completed points and the finite cells of explicitly verified partial rows
+for missing-crossing cases. Unverified rows count toward the expected grid
+but supply no readings. Each range covers all usable readings on its side.
+Each difference requires the same measurement at the same verified corner
+on both sides. The table reports all three counts. One violation establishes
+a `MISS` even with gaps. Only full coverage can establish `ok`.
+
+Use `--from-records` to derive the delta from the committed point tables
+alone. The tool refuses to grade a rounded value at a nonzero limit or to
+infer a spread verdict from rounded values. A dirty-tree stamp on either
+source makes the delta provisional. Exit 1 indicates a regression. Without
+a regression, incomplete check coverage gives exit 2. Input errors also
+give exit 2.
+To correct an existing delta for the same pair, add `--revision 2 --write`.
+The new `-postlayout-delta-v2` record supersedes only the prior delta.
+
+Both modes check each record's netlist provenance and report both
+`open_pdks` builds. A cross-build comparison is flagged under
+[DR-032](../spec/decision-records/DR-032-open-pdks-revision-for-sim-evidence.md)
+because a difference can also reflect a model change. The current post-layout
+`tb.json` supplies the checks for both sides.
+
+The parasitic table uses the extracted record's testbench SHA-256 and
+the DUT hashes in that fragment. The reader looks for matching bytes in
+the checkout and then in the recorded Git commit. If either the fragment
+or a cited netlist cannot be verified, the command exits 2 without writing
+a delta. A shallow clone may need the run commit to replay an older pair.
 
 Per CLAUDE.md an `ok -> MISS` row goes back to its owning design issue; the
 target is not relaxed to absorb it, and the tool exits non-zero so the row

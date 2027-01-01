@@ -12,11 +12,12 @@ for where this sits in the flow.
 
 | cell | drawn devices | ideal (not drawn) | parasitic R/C cards | nets with parasitics | ΣR | ΣC | of which coupling |
 |---|---|---|---|---|---|---|---|
-| `bias_core` | 70 | 0 | 302 | 47/47 (100.0 %) | 126885 Ω | 1932.1 fF | 0.379 fF |
-| `por_comparator` | 21 | 0 | 102 | 15/15 (100.0 %) | 17762 Ω | 526.8 fF | 0.057 fF |
+| `bias_core` | 70 | 0 | 302 | 47/47 (100.0 %) | 126904 Ω | 1956.7 fF | 0.373 fF |
+| `por_comparator` | 21 | 0 | 102 | 15/15 (100.0 %) | 17764 Ω | 527.1 fF | 0.057 fF |
 | `por_output_chain` | 33 | 0 | 151 | 18/18 (100.0 %) | 64904 Ω | 901.0 fF | 8.239 fF |
-| `temp_core` | 115 | 0 | 587 | 69/69 (100.0 %) | 61863 Ω | 1747.3 fF | 2.948 fF |
-| `temp_por_top` | 239 | 0 | 1145 | 136/136 (100.0 %) | 273291 Ω | 6717.8 fF | 12.332 fF |
+| `temp_core` | 115 | 0 | 587 | 69/69 (100.0 %) | 61910 Ω | 1786.0 fF | 3.321 fF |
+| `temp_por_top` | 239 | 0 | 1145 | 136/136 (100.0 %) | 273354 Ω | 6781.0 fF | 12.699 fF |
+| `por_top` | 124 | 0 | 563 | 71/71 (100.0 %) | 210407 Ω | 4338.4 fF | 9.951 fF |
 
 `nets with parasitics` is the klayout-tools#283 sanity check: a run
 that silently loaded nothing reads 0 here, and `--extract` refuses to
@@ -49,6 +50,7 @@ fact rather than an assumption:
 * **`por_output_chain`** — `distributed_rc`: `false`, `critical_nets`: none.
 * **`temp_core`** — `distributed_rc`: `false`, `critical_nets`: none.
 * **`temp_por_top`** — `distributed_rc`: `false`, `critical_nets`: none.
+* **`por_top`** — `distributed_rc`: `false`, `critical_nets`: none.
 
 ## Per-cell device census
 
@@ -59,6 +61,7 @@ fact rather than an assumption:
 | `por_output_chain` | 0 | 5 | 14 | 14 | 0 | 0 |
 | `temp_core` | 9 | 1 | 27 | 28 | 50 | 0 |
 | `temp_por_top` | 19 | 8 | 71 | 64 | 50 | 27 |
+| `por_top` | 10 | 7 | 44 | 36 | 0 | 27 |
 
 ## What is not the layout's
 
@@ -104,6 +107,13 @@ own schematic node (#264, #259), so none is tied here:
   * `xtemp__NW1` → `VDD`
   * `xtemp__NW2` → `xtemp__NT`
   * `xtemp__NWQ` → `VSS`
+* **`por_top`** — 6 ties:
+  * `vsubs` → `VSS`
+  * `xbias__NW1` → `VDD`
+  * `xbias__NWQ` → `VSS`
+  * `xcmp__NW1` → `VDD`
+  * `xcmp__NW2` → `VDD`
+  * `xpor__NW1` → `VDD`
 
 ### Deck substitutions undone
 
@@ -116,6 +126,8 @@ own schematic node (#264, #259), so none is tied here:
 | `temp_core` | 1 | `cap_mim_2f0_m4m5_noshield` | `cap_mim_2f0_m3m4_noshield` | klayout-tools#315 -- the deck models one stack variant; the drawn plate is the schematic's either way |
 | `temp_por_top` | 27 | `ppolyf_u_1k` | `ppolyf_u_3k` | klayout-tools#323 -- the deck wires the PDK's default POLY_RES option only; the drawn geometry is the schematic's either way |
 | `temp_por_top` | 8 | `cap_mim_2f0_m4m5_noshield` | `cap_mim_2f0_m3m4_noshield` | klayout-tools#315 -- the deck models one stack variant; the drawn plate is the schematic's either way |
+| `por_top` | 27 | `ppolyf_u_1k` | `ppolyf_u_3k` | klayout-tools#323 -- the deck wires the PDK's default POLY_RES option only; the drawn geometry is the schematic's either way |
+| `por_top` | 7 | `cap_mim_2f0_m4m5_noshield` | `cap_mim_2f0_m3m4_noshield` | klayout-tools#315 -- the deck models one stack variant; the drawn plate is the schematic's either way |
 
 The drawn geometry is the schematic's in both cases; only the deck's
 *name* for it differs. Emitting the deck's name would simulate this

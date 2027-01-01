@@ -286,7 +286,8 @@ for p in procs:
                 status, diags = "error", [{"severity": "error", "code": "batch_poll_timeout", "message": "t"}]
             corner = {"corner_id": cid, "process": p, "supply_v": {}, "temperature_c": t,
                        **({"params": row} if row else {}),
-                       "status": status, "runtime_s": 1.5, "measurements": meas, "diagnostics": diags,
+                       "status": status, "engine_exit_code": 0, "runtime_s": 1.5,
+                       "measurements": meas, "diagnostics": diags,
                        "artifacts": {"log": None if mode == "no_log" else str(log),
                                       "raw": None if raw is None else str(raw),
                                       "waveform": None, "deck": None}}
@@ -1142,18 +1143,23 @@ class RequestTests(BatchTestCase):
         self.assertTrue((self.root / "stage" / "d1" / rel).resolve().samefile(self.control / "frag.spice"))
         self.assertNoLocalNgspice()
 
-    def test_points_sharing_a_body_become_one_matrix_request_with_sparse_excludes(self):
+    def sparse_units(self, points):
+        """One unit per ``(section, vdd)`` point, all sharing a body."""
         units = []
-        for sections, vdd in ((("ss",), 2.97), (("ss",), 3.63), (("ff",), 2.97)):
+        for section, vdd in points:
             u = klt_batch.translate_deck(
                 self.deck(CONTROL_DECK).replace(".lib \"%s\" ss" % self.pdk.model_lib, "")
                 .replace(".lib \"%s\" res_ss" % self.pdk.model_lib, "")
                 .replace(".param vdd_val=3.3", f".param vdd_val={vdd}")
-                + f'\n.lib "{self.pdk.model_lib}" {sections[0]}\n',
-                key=f"{sections[0]}_{vdd}", log_path=self.control / "logs" / f"{sections[0]}_{vdd}.log",
+                + f'\n.lib "{self.pdk.model_lib}" {section}\n',
+                key=f"{section}_{vdd}", log_path=self.control / "logs" / f"{section}_{vdd}.log",
                 pdk=self.pdk, deck_dir=self.control / "decks", lift_params=("vdd_val",),
             )
             units.append(u)
+        return units
+
+    def test_points_sharing_a_body_become_one_matrix_request_with_sparse_excludes(self):
+        units = self.sparse_units((("ss", 2.97), ("ss", 3.63), ("ff", 2.97)))
         outs = klt_batch.run_units(units, self.cfg(), tolerate_absent=True)
         self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
         self.assertEqual(len(self.calls()), 1)
@@ -1162,6 +1168,33 @@ class RequestTests(BatchTestCase):
         self.assertNotIn("supply_v", req["corners"])
         self.assertEqual(req["exclude"], [{"process": "ff", "params": {"vdd_val": 3.63}}])
         self.assertEqual([o.unit.key for o in outs], ["ss_2.97", "ss_3.63", "ff_2.97"])
+
+    def test_a_nearly_equal_row_folds_into_the_first_seen_axis_point(self):
+        """`ff` asks for a supply within `_same` of the one `ss` asked for
+        first. The axis carries the first-seen value once, each process keeps
+        the cell it asked for, and the only cell excluded is the one nobody
+        asked for."""
+        near = 3.30 + 1e-10
+        self.assertNotEqual(near, 3.30)
+        units = self.sparse_units((("ss", 3.30), ("ss", 3.63), ("ff", near)))
+        self.assertEqual([u.lifted for u in units],
+                         [(("vdd_val", 3.30),), (("vdd_val", 3.63),), (("vdd_val", near),)])
+        outs = klt_batch.run_units(units, self.cfg(), tolerate_absent=True)
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        self.assertEqual(len(self.calls()), 1)
+        req = json.loads((self.state / "req-0.json").read_text())
+        self.assertEqual(req["corners"]["process"], [{"name": "ss", "sections": ["ss"]},
+                                                     {"name": "ff", "sections": ["ff"]}])
+        self.assertEqual(req["corners"]["params"], {"vdd_val": [3.30, 3.63]})
+        self.assertEqual(req["exclude"], [{"process": "ff", "params": {"vdd_val": 3.63}}])
+        self.assertEqual([o.unit.key for o in outs], [u.key for u in units])
+
+        # First-seen, not sorted or canonical: with `ff` first, its value is
+        # the axis point and `ss` at 3.30 is the row that folds into it.
+        req = klt_batch._build_request([units[2], units[1], units[0]], self.pdk, self.cfg())
+        self.assertEqual([p["name"] for p in req["corners"]["process"]], ["ff", "ss"])
+        self.assertEqual(req["corners"]["params"], {"vdd_val": [near, 3.63]})
+        self.assertEqual(req["exclude"], [{"process": "ff", "params": {"vdd_val": 3.63}}])
 
     def test_lifted_param_rides_the_params_axis_with_a_declaration_kept(self):
         """#464: klt's `supply_v` axis is an `alter` of a voltage *source*, so a
@@ -1365,7 +1398,7 @@ class TraceTests(BatchTestCase):
     def test_run_deck_trace_on_the_batch_backend(self):
         deck_dir = self.control / "decks"
         output, text, rows = runner.run_deck_trace(
-            "t1", self.deck(TRACE_DECK), self.control, deck_dir, "trace.csv", 3,
+            "t1", self.deck(TRACE_DECK), self.control, "trace.csv", 3,
             backend="batch", batch=self.cfg())
         self.assertEqual(rows, self.ROWS)
         self.assertEqual(text.splitlines()[1], " 1.0000000000e-03  5.0000000000e-01"
@@ -1378,8 +1411,7 @@ class TraceTests(BatchTestCase):
     def test_run_deck_trace_on_the_batch_backend_without_a_rawfile_raises(self):
         self.mode("no_raw")
         with self.assertRaises(klt_batch.BatchError):
-            runner.run_deck_trace("t2", self.deck(TRACE_DECK), self.control,
-                                  self.control / "decks", "trace.csv", 3,
+            runner.run_deck_trace("t2", self.deck(TRACE_DECK), self.control, "trace.csv", 3,
                                   backend="batch", batch=self.cfg())
         self.assertFalse((self.control / "decks" / "trace.csv").exists())
         self.assertNoLocalNgspice()
@@ -1640,6 +1672,25 @@ class GridTests(TbFixture):
         self.assertTrue(all(not r.measurements for r in res))
         self.assertNoLocalNgspice()
 
+    def test_missing_crossing_preserves_other_readings_on_an_error_point(self):
+        self.mode("missing_meas")
+        results, _ = self.grid()
+        for result in results:
+            self.assertEqual(result.status, "error")
+            self.assertIs(result.as_dict().get("verified_partial"), True)
+            self.assertEqual(len(result.measurements), 1)
+            name, value = next(iter(result.measurements.items()))
+            self.assertIn(name, self.tb.measure)
+            self.assertEqual(value, 0.125)
+
+    def test_engine_failure_cannot_supply_partial_readings(self):
+        self.mode("timeout_corner")
+        results, _ = self.grid()
+        for result in results:
+            self.assertEqual(result.status, "error")
+            self.assertEqual(result.measurements, {})
+            self.assertNotIn("verified_partial", result.as_dict())
+
 
 class CliTests(TbFixture):
     def _args(self, *extra):
@@ -1666,6 +1717,22 @@ class CliTests(TbFixture):
             code = cli.run(self._args())
         self.assertNotEqual(code, cli.EXIT_OK)
         self.assertNoLocalNgspice()
+
+    def test_launch_timeout_reaches_submitted_request_with_capacity_wait(self):
+        with mock.patch.object(cliutil, "find_pdk", return_value=self.pdk), \
+                mock.patch.object(cli, "WORK_DIR", self.root / "work"):
+            code = cli.run(self._args("--backend", "batch", "--batch-launch-timeout", "1800"))
+        self.assertEqual(code, cli.EXIT_OK)
+        call, = [c for c in self.calls() if c[0] == "sim"]
+        self.assertEqual(json.loads(Path(call[1]).read_text())["batch"], {"launch_timeout_s": 1800})
+        self.assertEqual(call[call.index("--wait-for-capacity") + 1], "600")
+
+    def test_invalid_launch_timeout_is_rejected_before_submission(self):
+        for value in ("0", "-1", "86401", "inf", "nan"):
+            with self.subTest(value=value), contextlib.redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit):
+                self._args("--backend", "batch", "--batch-launch-timeout", value)
+        self.assertEqual(self.calls(), [])
 
     def test_missing_klt_is_an_environment_error(self):
         (self.bin / "klt").unlink()
@@ -1998,6 +2065,10 @@ class CapacityWaitTests(BatchTestCase):
     def test_non_default_capacity_wait_is_forwarded(self):
         self.assertEqual(
             self.flag(self.submit(wait_for_capacity_s=120), "--wait-for-capacity"), "120")
+
+    def test_client_budget_reserves_the_launch_timeout_for_each_wave(self):
+        cfg = self.cfg(wait_for_capacity_s=600, launch_timeout_s=1800, client_slack_s=7)
+        self.assertEqual(cfg.client_timeout(100, waves=2), (600 + 1800 + 100) * 2 + 7)
 
     def test_zero_capacity_wait_is_forwarded_not_dropped(self):
         # klt documents 0 as "one attempt" -- an explicit opt-out, which only
@@ -2386,9 +2457,27 @@ class DeckListReportShapeTests(BatchTestCase):
         # directory cannot supply evidence for the current invocation.
         current = self.root / "retry"
         current.mkdir()
-        for entry in ({"report": str(report)}, {"dir": str(d)}):
+        linked_prior = current / "prior"
+        linked_prior.symlink_to(d, target_is_directory=True)
+        for entry in ({"report": str(report)}, {"dir": str(d)},
+                      {"report": str(linked_prior / "report.json")}, {"dir": str(linked_prior)}):
             with self.subTest(entry=entry):
                 self.assertIsNone(klt_batch._member_report(entry, current))
+
+    def test_member_report_accepts_outdir_at_or_below_a_symlink(self):
+        output = self.root / "output"
+        output.mkdir()
+        link = self.root / "linked-output"
+        link.symlink_to(output, target_is_directory=True)
+        member = link / "member"
+        member.mkdir()
+        report = member / "report.json"
+        report.write_text("{}")
+
+        for outdir in (link, member):
+            for entry in ({"report": str(report)}, {"dir": str(member)}):
+                with self.subTest(outdir=outdir, entry=entry):
+                    self.assertEqual(klt_batch._member_report(entry, outdir), report)
 
 
 class ResultValidationTests(BatchTestCase):
@@ -2496,6 +2585,18 @@ class ResultValidationTests(BatchTestCase):
         self.assertTrue(out.ok, out.message)
         self.assertEqual(out.absent, ["vsg_min"])
         self.assertIsNone(out.values["vsg_min"])
+
+    def test_tolerated_absence_requires_a_clean_engine_exit(self):
+        self.patch(mode="missing_meas", corner={"engine_exit_code": 1})
+        self.assertRejected("engine_exit_code=1")
+
+    def test_lenient_pass_with_an_absent_value_still_requires_a_clean_exit(self):
+        self.patch(mode="missing_meas", corner={
+            "status": "pass", "diagnostics": [], "engine_exit_code": 1,
+        })
+        (out,) = klt_batch.run_units([self.unit()], self.cfg(), tolerate_absent=True)
+        self.assertFalse(out.ok)
+        self.assertIn("engine_exit_code=1", out.message)
 
     def test_malformed_value_is_not_hidden_by_tolerated_absence(self):
         self.patch(mode="missing_meas", first_value='"oops"')
@@ -2888,6 +2989,12 @@ class EmitRequestCliTests(BatchTestCase):
         self.emit()
         self.assertEqual(list((self.root / "tb").glob("records/*")), [])
         self.assertEqual(list(self.out.rglob("*.md")), [])
+
+    def test_launch_timeout_is_staged_for_each_temperature(self):
+        code, _ = self.emit("--batch-launch-timeout", "1800")
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertEqual([json.loads(p.read_text())["batch"] for p in self.requests()],
+                         [{"launch_timeout_s": 1800}, {"launch_timeout_s": 1800}])
 
     def test_one_request_per_temperature_carrying_the_ratified_limits(self):
         self.emit()

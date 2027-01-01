@@ -129,6 +129,7 @@ CELLS = (
     "por_output_chain",
     "temp_core",
     "temp_por_top",
+    "por_top",
 )
 
 DECK = "gf180mcu"
@@ -603,15 +604,15 @@ def canonical_case(cell: str) -> dict[str, str]:
     normalisation of the reference net names, which would make the post-layout
     netlist read differently from the schematic for no reason. The reference
     netlist ``lvs_reference`` generates is the authority for the spelling.
+
+    The names come straight off the cards ``lvs_reference`` is about to emit
+    (#956), not off a deck formatted and split back into fields, so a new
+    card format has no second copy of its terminal count to maintain here.
     """
-    nets: set[str] = set()
-    for line in ref.logical_lines(ref.build(cell)):
-        fields = line.split()
-        if fields[0].upper().startswith(".SUBCKT"):
-            nets.update(fields[2:])
-        elif fields[0][0].upper() in "MQRC":
-            count = {"M": 4, "Q": 3, "R": 3, "C": 2}[fields[0][0].upper()]
-            nets.update(fields[1 : 1 + count])
+    ports, cards = ref.ports_and_cards(cell)
+    nets = set(ports)
+    for card in cards:
+        nets.update(card.nodes)
     spelling: dict[str, str] = {}
     for net in sorted(nets):
         key = correspondence_key(net)

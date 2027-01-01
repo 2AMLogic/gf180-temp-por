@@ -39,8 +39,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from threading import Barrier
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
@@ -298,6 +300,56 @@ class PrintPins(unittest.TestCase):
                     self.assertEqual(json.loads(proc.stdout), {"corners": []})
 
 
+#: `uvx --from klayout-tools==V klt ...` for a whole launcher run: `klt pex` runs
+#: the schematic leg the way 0.8.0 does (output directory locked, stdout and
+#: stderr captured, other descriptors closed, stderr dropped on success), and
+#: `klt sim` answers as a fleet whose runner is at $PEX_TEST_RUNNER, once the
+#: file $PEX_TEST_HOLD (if set) is gone.
+PEX_UVX = '''
+import fcntl, json, os, shlex, subprocess, sys, time
+version, args = sys.argv[2].split("==")[1], sys.argv[4:]
+if args == ["--version"]:
+    print("klt", version)
+elif args[0] == "pex":
+    opt = lambda flag: args[args.index(flag) + 1]
+    art = os.path.join(opt("--outdir"), "schematic")
+    os.makedirs(art, exist_ok=True)
+    lock = open(opt("--outdir") + ".lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("outdir_locked")
+    proc = subprocess.run(
+        [*shlex.split(opt("--measure-command")), opt("--reference-netlist")],
+        capture_output=True, text=True,
+        env={**os.environ, "KLT_PEX_SIDE": "schematic", "KLT_PEX_ARTIFACTS_DIR": art,
+             "KLT_SIM_BACKEND": opt("--backend")})
+    if proc.returncode:
+        sys.exit(proc.stderr)
+    print(proc.stdout)
+elif args[0] == "sim":
+    with open(os.environ["PEX_TEST_SUBMITS"], "a+") as log:
+        log.write("x")
+        log.seek(0)
+        count = len(log.read())
+    try:
+        fd = os.open(os.environ["PEX_WARNINGS"], os.O_WRONLY | os.O_NONBLOCK)
+        os.write(fd, f"submit {count}\\n".encode())
+    except OSError:
+        pass  # no launcher is reading
+    while os.path.exists(os.environ.get("PEX_TEST_HOLD", "")):
+        time.sleep(0.02)
+    print(json.dumps({
+        "corner_count": 1,
+        "corners": [{"corner_id": "tt/novdd/27C", "status": "pass",
+                     "measurements": [{"name": "v", "value": 1.0, "status": "pass"}]}],
+        "environment": {"remote": {
+            "job_id": f"klt-sim-{count}", "runner_compatibility": "match",
+            "client_klt_version": version,
+            "runner_klt_version": os.environ["PEX_TEST_RUNNER"]}}}))
+'''
+
+
 class RunPexLauncher(unittest.TestCase):
     """`sim/pex/run_pex.sh` passes `klt pex --pins` read from the schematic.
 
@@ -463,6 +515,84 @@ class RunPexLauncher(unittest.TestCase):
         self.assertFalse(self.stage_log.exists())
         self.assertFalse(self.klt_log.exists())
         self.assertEqual(committed.read_text(), "the committed report\n")
+
+    def stage_fleet(self) -> list[str]:
+        """Stage two `por-vth` requests and answer `klt` with `PEX_UVX`."""
+        lib = Path("libs.tech/ngspice/sm141064.ngspice")
+        model = self.tmp / "pdk" / "gf180mcuD" / lib
+        model.parent.mkdir(parents=True)
+        model.write_text(".param vt=0.7\n")
+        names = ["T27C_V2.97", "T27C_V3.30"]
+        for name in names:
+            req = self.tmp / "layout" / "reports" / TOP / "pex-requests" / "por-vth" / "req" / name
+            req.mkdir(parents=True)
+            (req / "body.spice").write_text(f"* {name}\n")
+            (req / "request.json").write_text(json.dumps({
+                "models": {"pdk": "gf180mcuD", "lib": str(lib)},
+                "corners": {"process": [{"name": "tt"}], "temperature_c": [27.0]},
+                "measurements": [{"name": "v"}]}))
+        uvx = self.tmp / "bin" / "uvx"
+        uvx.write_text(f"#!{sys.executable}\n" + PEX_UVX)
+        self.env.update(GF180_PDK_PATH=str(model.parents[2]), SIM_KLT_VERSION="0.10.9",
+                        PEX_TEST_SUBMITS=str(self.tmp / "submits"))
+        self.env.pop("PEX_REPORT_CACHE", None)
+        return names
+
+    def test_version_drift_reaches_the_launchers_stderr_as_each_request_ends(self):
+        """`klt pex` keeps a successful measure command's stderr to itself."""
+        names = self.stage_fleet()
+        cache = self.tmp / "scratch" / "report-cache"
+
+        def launch(runner: str) -> list[str]:
+            self.env["PEX_TEST_RUNNER"] = runner
+            proc = subprocess.run(
+                ["bash", str(self.tmp / "sim" / "pex" / "run_pex.sh"), "por-vth"],
+                env=self.env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            corners = json.loads((self.tmp / "scratch" / "pex.json").read_text())["corners"]
+            self.assertEqual(len(corners), len(names))
+            return proc.stderr.splitlines()
+
+        lines = launch("0.10.10")
+        # Each submission marks the launcher's stderr through the FIFO, so the
+        # order shows that a warning is not held back until the leg ends.
+        self.assertEqual([line.split(": not caching")[0] for line in lines],
+                         ["submit 1", "schematic leg: por-vth/T27C_V2.97",
+                          "submit 2", "schematic leg: por-vth/T27C_V3.30"])
+        for line in (lines[1], lines[3]):
+            self.assertIn("client klt '0.10.9', runner klt '0.10.10'", line)
+        self.assertFalse(cache.exists())
+
+        self.assertEqual(launch("0.10.9"), ["submit 3", "submit 4"])
+        self.assertEqual(len(list(cache.glob("*.json"))), 2)
+        self.assertEqual(launch("0.10.9"), [])
+
+    def test_a_rejected_overlapping_launch_does_not_silence_the_active_one(self):
+        """Launches of a cell share a scratch directory, but not a warning path."""
+        self.stage_fleet()
+        hold = self.tmp / "hold"
+        hold.touch()
+        self.env.update(PEX_TEST_RUNNER="0.10.10", PEX_TEST_HOLD=str(hold))
+        cmd = ["bash", str(self.tmp / "sim" / "pex" / "run_pex.sh"), "por-vth"]
+        active = subprocess.Popen(cmd, env=self.env, text=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            submits = self.tmp / "submits"
+            deadline = time.monotonic() + 30
+            while not submits.exists() and active.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(submits.exists(), "the first launch never submitted")
+            rejected = subprocess.run(cmd, env=self.env, capture_output=True, text=True, timeout=60)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertEqual(rejected.stderr, "outdir_locked\n")
+        finally:
+            hold.unlink()
+            _, stderr = active.communicate(timeout=60)
+        self.assertEqual(active.returncode, 0, stderr)
+        self.assertEqual([line.split(": not caching")[0] for line in stderr.splitlines()],
+                         ["submit 1", "schematic leg: por-vth/T27C_V2.97",
+                          "submit 2", "schematic leg: por-vth/T27C_V3.30"])
+        self.assertEqual(list((self.tmp / "scratch").glob("warnings*")), [])
 
 
 class LvsCorrespondence(unittest.TestCase):
@@ -719,6 +849,43 @@ class RunLegDiagnostics(unittest.TestCase):
         self.assertEqual(corners[0]["measurements"][1], {"name": "t_reassert_us", "value": None,
                                                           "status": "error"})
 
+    def test_parallel_local_requests_keep_their_own_inputs_and_staged_order(self):
+        self.req["measurements"] = [{"name": "v"}]
+        self.request.write_text(json.dumps(self.req))
+        other = self.request.parent.parent / "T27C_V3.30"
+        shutil.copytree(self.request.parent, other)
+        ready = Barrier(2, timeout=5)
+
+        def submit(cmd, backend, name):
+            self.assertEqual(backend, "local")
+            work = Path(cmd[2]).parent
+            self.assertEqual(work.name, name)
+            self.assertEqual((work / "dut.spice").read_text(), "dut")
+            ready.wait()
+            return {"corner_count": 1, "corners": [{
+                "corner_id": "tt/novdd/27C",
+                "measurements": [{"name": "v", "value": float(name.split("_V")[1])}],
+            }]}
+
+        with mock.patch.dict(os.environ, {"PEX_LOCAL_WORKERS": "2", "PEX_REPORT_CACHE": ""}), \
+                mock.patch.object(measure, "submit", side_effect=submit):
+            rows = measure.run_leg(self.tmp / "slug", self.tmp / "work", "dut", "local", "klt")
+        self.assertEqual([r["corner_id"] for r in rows],
+                         ["slug/V2.97/tt/novdd/27C", "slug/V3.30/tt/novdd/27C"])
+        self.assertEqual([r["measurements"][0]["value"] for r in rows], [2.97, 3.30])
+
+    def test_invalid_local_worker_count_stops_before_submission(self):
+        for count in ["0", "bad"]:
+            with self.subTest(count=count), mock.patch.dict(os.environ, {
+                "PEX_LOCAL_WORKERS": count, "PEX_REPORT_CACHE": "",
+            }), mock.patch.object(measure, "submit") as submit:
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as exc:
+                    measure.run_leg(self.tmp / "slug", self.tmp / "work", "dut", "local", "klt")
+                self.assertEqual(exc.exception.code, 2)
+                self.assertIn("PEX_LOCAL_WORKERS", stderr.getvalue())
+                submit.assert_not_called()
+
     def test_a_batch_submit_waits_for_fleet_capacity(self):
         self.req["measurements"] = [{"name": "v"}]
         self.request.write_text(json.dumps(self.req))
@@ -788,9 +955,10 @@ class ReportCache(unittest.TestCase):
 
         return mock.Mock(side_effect=run)
 
-    def leg(self, klt: mock.Mock, work: str = "work", dut: str = "dut") -> list[dict]:
+    def leg(self, klt: mock.Mock, work: str = "work", dut: str = "dut",
+            backend: str = "batch") -> list[dict]:
         with mock.patch.object(measure.subprocess, "run", klt):
-            return measure.run_leg(self.tmp / "slug", self.tmp / work, dut, "batch", "klt")
+            return measure.run_leg(self.tmp / "slug", self.tmp / work, dut, backend, "klt")
 
     @staticmethod
     def submits(klt: mock.Mock) -> int:
@@ -805,6 +973,185 @@ class ReportCache(unittest.TestCase):
         self.assertEqual(corners[0]["measurements"][0]["value"], 1.0)
         self.assertEqual(self.submits(klt), 0)
         self.assertTrue((self.tmp / "again" / "T27C_V2.97" / "report.json").exists())
+
+    def test_fresh_version_mismatch_warns_but_keeps_measurements(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            rows = self.leg(self.klt(fleet_doc(runner_klt_version="0.10.9")))
+        self.assertEqual(rows[0]["measurements"][0]["value"], 1.0)
+        self.assertEqual(list(self.cache.iterdir()), [])
+        warning, = stderr.getvalue().splitlines()
+        self.assertIn("slug/T27C_V2.97", warning)
+        self.assertIn("not caching", warning)
+        self.assertIn("client klt '0.10.0'", warning)
+        self.assertIn("runner klt '0.10.9'", warning)
+
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(self.leg(self.klt(fleet_doc())), rows)
+        self.assertEqual(stderr.getvalue(), "")
+        self.assertEqual(len(list(self.cache.glob("*.json"))), 1)
+
+    def test_a_warning_path_that_is_not_a_fifo_is_left_alone(self):
+        path = self.tmp / "notes.txt"
+        path.write_text("keep this text\n")
+        stderr = io.StringIO()
+        with mock.patch.dict(os.environ, {"PEX_WARNINGS": str(path)}), \
+                contextlib.redirect_stderr(stderr):
+            measure.warn("a cache miss")
+        self.assertIn("a cache miss\n", stderr.getvalue())
+        self.assertEqual(path.read_text(), "keep this text\n")
+
+    def test_fresh_split_report_warns_once_for_mismatched_shards(self):
+        doc = self.split_report()
+        for job in doc["environment"]["remote"]["fleet"]:
+            job["runner_klt_version"] = "0.10.9"
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(len(self.leg(self.klt(doc))), 2)
+        warning, = stderr.getvalue().splitlines()
+        self.assertIn("0.10.9", warning)
+        self.assertEqual(list(self.cache.iterdir()), [])
+
+    def local_doc(self, engine, dut="dut", value=1.0):
+        def digest(data):
+            return hashlib.sha256(data).hexdigest()
+
+        doc = fleet_doc()
+        doc["provenance"] = {"klt_version": "0.10.0"}
+        doc["environment"] = {
+            "backend": {"resolved": "local"}, "engine": "ngspice",
+            "engine_build": {"binary_sha256": engine},
+            "models_lib_sha256": digest(self.model.read_bytes()),
+            # klt 0.10.0's shape for inputs staged outside the checkout
+            "netlist_closure": [
+                {"path": None, "scope": "external",
+                 "sha256": digest(self.request.with_name("body.spice").read_bytes())},
+                {"path": None, "scope": "external", "sha256": digest(dut.encode())},
+            ],
+        }
+        doc["corners"][0]["measurements"][0]["value"] = value
+        return doc
+
+    def test_local_cache_binds_engine_models_and_netlist(self):
+        def leg(klt, engine="one", dut="dut"):
+            with mock.patch.object(measure, "local_engine_digest", return_value=engine):
+                return self.leg(klt, dut=dut, backend="local")
+
+        doc = self.local_doc("one")
+        original = leg(self.klt(doc))
+        self.assertEqual(leg(self.klt()), original)
+        kept, = self.cache.glob("*.json")
+        kept.write_text(json.dumps(self.local_doc("one", "different")))
+        klt = self.klt(doc)
+        leg(klt)
+        self.assertEqual(self.submits(klt), 1)
+        klt = self.klt(self.local_doc("two"))
+        leg(klt, engine="two")
+        self.assertEqual(self.submits(klt), 1)
+        klt = self.klt(self.local_doc("one", "changed"))
+        leg(klt, dut="changed")
+        self.assertEqual(self.submits(klt), 1)
+        self.model.write_text(".param vt=0.8\n")
+        klt = self.klt(self.local_doc("one"))
+        leg(klt)
+        self.assertEqual(self.submits(klt), 1)
+
+        # An unverifiable closure keeps the fresh rows and caches nothing.
+        good = self.local_doc("one")["environment"]["netlist_closure"]
+        for label, closure in (
+            ("reordered", good[::-1]),
+            ("missing include", good[:1]),
+            ("extra file", good + good[1:]),
+            ("unhashed", [good[0], {"target": "$X", "sha256": None}]),
+            ("not a list of entries", ["body.spice", "dut.spice"]),
+            ("absent", None),
+        ):
+            with self.subTest(label=label):
+                for entry in self.cache.glob("*.json"):
+                    entry.unlink()
+                bad = self.local_doc("one")
+                bad["environment"]["netlist_closure"] = closure
+                self.assertEqual(leg(self.klt(bad)), original)
+                self.assertEqual(list(self.cache.glob("*.json")), [])
+
+    def test_warm_and_fresh_local_results_use_the_same_pdk(self):
+        # The entry points match byte for byte. Only an included file differs.
+        self.model.write_text('.include "level.spice"\n')
+        self.model.with_name("level.spice").write_text(".param level=1\n")
+        other_root = self.tmp / "other"
+        other_model = other_root / self.model.relative_to(self.tmp)
+        other_model.parent.mkdir(parents=True)
+        shutil.copyfile(self.model, other_model)
+        other_model.with_name("level.spice").write_text(".param level=2\n")
+
+        def simulate(cmd, backend, name):
+            models = json.loads(Path(cmd[2]).read_text())["models"]
+            root = Path(models.get("pdk_root") or os.environ["PDK_ROOT"])
+            lib = root / models["pdk"] / models["lib"]
+            level = lib.with_name("level.spice").read_text().removeprefix(".param level=")
+            return self.local_doc("engine", value=float(level))
+
+        def run():
+            return measure.run_leg(self.tmp / "slug", self.tmp / "work", "dut", "local", "klt")
+
+        with mock.patch.dict(os.environ, {"PDK_ROOT": str(self.tmp)}), \
+                mock.patch.object(measure, "client_version", return_value="0.10.0"), \
+                mock.patch.object(measure, "local_engine_digest", return_value="engine"), \
+                mock.patch.object(measure, "submit", side_effect=simulate) as submit:
+            first = run()
+            self.assertEqual(first[0]["measurements"][0]["value"], 1)
+            os.environ["PDK_ROOT"] = str(other_root)
+            warm = run()
+            self.assertEqual(submit.call_count, 1)
+            with mock.patch.dict(os.environ, {"PEX_REPORT_CACHE": ""}):
+                fresh = run()
+            self.assertEqual(warm, fresh)
+            self.assertEqual(fresh, first)
+
+            os.environ["GF180_PDK_PATH"] = str(other_root / self.req["models"]["pdk"])
+            self.assertEqual(run()[0]["measurements"][0]["value"], 2)
+            self.assertEqual(submit.call_count, 3)
+
+            # An explicit request pin takes precedence over both selectors.
+            self.req["models"]["pdk_root"] = str(self.tmp)
+            self.request.write_text(json.dumps(self.req))
+            self.assertEqual(run()[0]["measurements"][0]["value"], 1)
+
+    def test_warm_local_cache_respects_ngspice_overrides(self):
+        def binary(path, data):
+            path.write_bytes(data)
+            path.chmod(0o755)
+            return hashlib.sha256(data).hexdigest()
+
+        default = binary(self.tmp / "ngspice", b"PATH binary")
+        override_path = self.tmp / "alternate-ngspice"
+        override = binary(override_path, b"environment binary")
+        requested = binary(self.request.with_name("request-ngspice"), b"request binary")
+        launcher_path = self.tmp / "ngspice-launcher"
+        launcher = binary(launcher_path, b"#!/bin/sh\nexec ngspice \"$@\"\n")
+
+        def measure_then_retry(engine, value):
+            klt = self.klt(self.local_doc(engine, value=value))
+            rows = self.leg(klt, backend="local")
+            self.assertEqual(self.submits(klt), 1)
+            self.assertEqual(rows[0]["measurements"][0]["value"], value)
+            self.assertEqual(self.leg(self.klt(), backend="local"), rows)
+
+        with mock.patch.dict(os.environ, {"PATH": str(self.tmp), "KLT_NGSPICE_BINARY": ""}):
+            measure_then_retry(default, 1.0)
+            with mock.patch.dict(os.environ, {"KLT_NGSPICE_BINARY": str(override_path)}):
+                measure_then_retry(override, 2.0)
+                with mock.patch.dict(os.environ, {"KLT_NGSPICE_BINARY": str(launcher_path)}):
+                    for value in (3.0, 4.0):
+                        klt = self.klt(self.local_doc(launcher, value=value))
+                        rows = self.leg(klt, backend="local")
+                        self.assertEqual(self.submits(klt), 1)
+                        self.assertEqual(rows[0]["measurements"][0]["value"], value)
+                self.assertEqual(len(list(self.cache.glob("*.json"))), 2)
+                self.req["options"] = {"ngspice_binary": "./request-ngspice"}
+                self.request.write_text(json.dumps(self.req))
+                measure_then_retry(requested, 5.0)
 
     def split_report(self) -> dict:
         """The klt 0.10.0 sharded shape after finalize_batch_remote.

@@ -1,6 +1,6 @@
 * pnp_vbe.spice -- Vertical PNP VBE / delta-VBE characterization deck (issue #4)
 *
-* Template deck. Tokens (substituted by run_devchar.sh, never hand-edited
+* Template deck. Tokens (substituted by run_devchar.py, never hand-edited
 * in place -- keeping deck and runner separate is deliberate, see the
 * migration note in sim/devchar/SUMMARY.md):
 *   @@PDK_ROOT@@   volare PDK root, e.g. ~/.volare

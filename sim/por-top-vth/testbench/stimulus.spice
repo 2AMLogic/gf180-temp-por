@@ -1,0 +1,40 @@
+* por-top-vth -- stimulus half of the testbench fragment.
+*
+* The other half is design/netlist/por_top.spice, appended by
+* sim/build_tb.py. That file carries all three cells of the reset-only
+* assembly (bias_core, por_comparator, por_output_chain). Edit THIS file
+* (or the schematics), never the generated fragment.
+*
+* Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
+* harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c,
+* and dvdd_dt_v_per_s from tb.json's `params`.
+*
+* Same rail, same RESETn load and same measurements as sim/por-vth/, whose
+* stimulus header gives the reasons for each. Two things differ: the DUT
+* is the three-port por_top, and the PTAT and CTAT pad loads are gone
+* with the pads. sim/tests/test_por_top_benches.py checks that nothing
+* else does.
+*
+* Substantiates spec/target-spec.md#por-vth-rise, #por-vth-fall and
+* #por-hysteresis on por_top. The threshold is read on the internal POR_RAW
+* node, because RESETn also carries the deglitch dwell and the reset pulse.
+
+.param t_pre=1m
+.param tramp='(vdd_val-2.0)/dvdd_dt_v_per_s'
+.param t_hold=6m
+.param t_tail=2m
+.param t_hold_guard=2m
+.param tramp_guard='2*tramp'
+.param t_a='t_pre'
+.param t_b='t_a+tramp'
+.param t_c='t_b+t_hold'
+.param t_d='t_c+tramp'
+.param t_e='t_d+t_tail'
+.param t_f='t_e+tramp_guard'
+.param t_g='t_f+t_hold_guard'
+.param t_h='t_g+tramp_guard'
+.param t_i='t_h+t_tail'
+vsup vdd 0 PWL(0 0 {t_a} 2.0 {t_b} {vdd_val} {t_c} {vdd_val} {t_d} 2.0 {t_e} 2.0
++ {t_f} {vdd_val} {t_g} {vdd_val} {t_h} 2.0 {t_i} 2.0)
+Crn resetn 0 5p
+xdut vdd 0 resetn por_top

@@ -33,8 +33,9 @@ A member is recorded one of two ways:
   PDK pin), so removing that text, or the file, still fails; rewording the
   prose around it does not.
 
-Pure stdlib; no klt, PDK, xschem or ngspice. Nothing here runs a simulation
-or touches `sim/` evidence: `sim/` is only read.
+Pure stdlib; no klt, PDK, xschem or ngspice. The spec-row grammar is shared
+with the sim harness, so `sim/` is put on the import path here. Nothing here
+runs a simulation or writes `sim/` evidence: `sim/` is only read.
 """
 
 from __future__ import annotations
@@ -42,9 +43,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+sys.path.insert(0, str(REPO_ROOT / "sim"))
+
+from harness import klt_batch  # noqa: E402
 
 SPEC = "spec/target-spec.md"
 CI_WORKFLOW = ".github/workflows/ci.yml"
@@ -86,6 +92,10 @@ ROW_BASIS: dict[str, dict] = {
         "kind": "design-gate",
         "gate": "python3 design/netlist.py --check",
     },
+    "pinout-por-top": {
+        "kind": "design-gate",
+        "gate": "python3 design/netlist.py --check",
+    },
     "temp-accuracy-untrimmed": {
         "kind": MEASURED,
         "experiments": ["temp-accuracy-vt", "temp-accuracy-mc"],
@@ -111,18 +121,18 @@ ROW_BASIS: dict[str, dict] = {
     "self-heating": {"kind": "analytic", "basis": "alias of temp-self-heating"},
     "por-vth-rise": {
         "kind": MEASURED,
-        "experiments": ["por-vth", "por-threshold-mc"],
+        "experiments": ["por-vth", "por-threshold-mc", "por-top-vth", "por-top-vth-mc"],
     },
     "por-vth-fall": {
         "kind": MEASURED,
-        "experiments": ["por-vth", "por-threshold-mc"],
+        "experiments": ["por-vth", "por-threshold-mc", "por-top-vth", "por-top-vth-mc"],
     },
     "por-hysteresis": {
         "kind": MEASURED,
-        "experiments": ["por-vth", "por-threshold-mc"],
+        "experiments": ["por-vth", "por-threshold-mc", "por-top-vth", "por-top-vth-mc"],
     },
     "por-digital-min-vdd": {"kind": "tbd", "basis": "integrator-supplied; no value claimed"},
-    "por-ramp-rate": {"kind": MEASURED, "experiments": ["por-ramp-rate"]},
+    "por-ramp-rate": {"kind": MEASURED, "experiments": ["por-ramp-rate", "por-top-ramp-rate"]},
     "por-brownout": {
         "kind": MEASURED,
         "experiments": [
@@ -131,21 +141,36 @@ ROW_BASIS: dict[str, dict] = {
             "por-brownout-spurious",
             "por-glitch",
             "por-output-chain-deglitch",
+            "por-top-brownout",
+            "por-top-brownout-slew",
+            "por-top-brownout-spurious",
+            "por-top-glitch",
         ],
     },
     "por-reset-pulse": {
         "kind": MEASURED,
-        "experiments": ["por-brownout", "por-output-chain-pulse"],
+        "experiments": [
+            "por-brownout",
+            "por-output-chain-pulse",
+            "por-brownout-slew",
+            "temp-por-top-release",
+            "por-top-brownout",
+            "por-top-brownout-slew",
+            "por-top-release",
+        ],
     },
     "por-polarity": {"kind": "decision", "basis": "DR-004"},
     "por-drive": {"kind": "decision", "basis": "DR-004"},
     "por-reset-valid-floor": {
         "kind": MEASURED,
-        "experiments": ["por-brownout", "por-output-chain-floor"],
+        "experiments": [
+            "por-brownout", "por-output-chain-floor", "por-ramp-rate",
+            "por-top-brownout", "por-top-ramp-rate",
+        ],
     },
     "por-iq": {
         "kind": DERIVED,
-        "experiments": ["temp-accuracy-vt", "temp-por-top-release"],
+        "experiments": ["temp-accuracy-vt", "temp-por-top-release", "por-top-release"],
         "derivation": "sim/por-iq/analyze_por_iq.py",
     },
     "iq-total": {
@@ -156,6 +181,10 @@ ROW_BASIS: dict[str, dict] = {
     "area": {
         "kind": "layout-stat",
         "evidence_file": "layout/reports/temp_por_top/stats.json",
+    },
+    "area-por-top": {
+        "kind": "layout-stat",
+        "evidence_file": "layout/reports/por_top/stats.json",
     },
 }
 
@@ -245,7 +274,7 @@ def _read(root: Path, rel: str) -> str:
 
 
 def spec_row_ids(root: Path = REPO_ROOT) -> list[str]:
-    return sorted(set(re.findall(r'<a id="([a-z0-9-]+)"></a>`', _read(root, SPEC))))
+    return sorted(klt_batch.spec_row_ids(_read(root, SPEC)))
 
 
 def _ci_commands(root: Path) -> list[str]:
@@ -351,7 +380,7 @@ def build_testbench_inventory(root: Path = REPO_ROOT) -> dict:
         slug = sim_dir.name
         if slug.startswith((".", "__")):
             continue
-        tb_dirs = [d for d in ("testbench", "testbench-postlayout") if (sim_dir / d).is_dir()]
+        tb_dirs = sorted(p.name for p in sim_dir.glob("testbench*") if p.is_dir())
         files = [
             f"sim/{slug}/{d}/{f.relative_to(sim_dir / d).as_posix()}"
             for d in tb_dirs
