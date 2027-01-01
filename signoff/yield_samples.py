@@ -199,32 +199,35 @@ class CampaignRun:
     testbench it ran, the provenance its record states, the corner logs its
     artifact manifest lists (``None`` for a record whose logs are committed
     under ``corners/<record-id>/``), how many logs came back per binding
-    point, and the record's Result table."""
+    point, the record's Result table, the record's text as it was hashed, and
+    the seed of every draw the record places, whether or not its log came
+    back."""
 
     tb: testbench.Testbench
     provenance: dict
     logs: dict[str, dict] | None
     returned: Counter[str]
     result_rows: dict[str, list[str]]
+    record_text: str
+    seeds: frozenset[int]
 
     @property
     def stored(self) -> bool:
         return self.logs is not None
 
 
-def _stored(repo_root: Path, slug: str, record_id: str) -> bool:
+def _stored(record_text: str, slug: str, record_id: str) -> bool:
     """Whether ``record_id``'s raw logs live in the artifact store.
 
-    Decided by the record alone: a record minted under DR-030 cites its
-    manifest and keeps nothing under ``corners/``, a record from before it
-    cites none and commits its logs there. A cited manifest is then required,
-    so a checkout missing it fails rather than reading whatever logs sit
-    locally. A local copy of a stored record's logs (a run's own staging tree,
-    a fetched cache) is only ever a verified stand-in for the manifest's
-    objects.
+    Decided by the record alone, from the text its reader already decoded: a
+    record minted under DR-030 cites its manifest and keeps nothing under
+    ``corners/``, a record from before it cites none and commits its logs
+    there. A cited manifest is then required, so a checkout missing it fails
+    rather than reading whatever logs sit locally. A local copy of a stored
+    record's logs (a run's own staging tree, a fetched cache) is only ever a
+    verified stand-in for the manifest's objects.
     """
-    record = repo_root / "sim" / slug / "records" / f"{record_id}.md"
-    return f"`{evidence_store.manifest_relpath(slug, record_id).as_posix()}`" in record.read_text()
+    return f"`{evidence_store.manifest_relpath(slug, record_id).as_posix()}`" in record_text
 
 
 def _read_campaign(slug: str, record_id: str, repo_root: Path) -> CampaignRun:
@@ -255,7 +258,7 @@ def _read_campaign(slug: str, record_id: str, repo_root: Path) -> CampaignRun:
     }
     logs = None
     returned: Counter[str] = Counter()
-    if _stored(repo_root, slug, record_id):
+    if _stored(text, slug, record_id):
         manifest = evidence_store.manifest_relpath(slug, record_id)
         manifest_digest, logs = evidence_store.corner_log_manifest(repo_root, slug, record_id)
         labels = {f"{p.corner_id}.log": p.label for p in grid}
@@ -275,7 +278,7 @@ def _read_campaign(slug: str, record_id: str, repo_root: Path) -> CampaignRun:
             manifest_sha256=manifest_digest,
             fleet_jobs=jobs,
         )
-    return CampaignRun(tb, provenance, logs, returned, _result_rows(text))
+    return CampaignRun(tb, provenance, logs, returned, _result_rows(text), text, frozenset(p.seed for p in grid))
 
 
 def _verified_samples(run: CampaignRun, repo_root: Path, *, corners_dir: Path | None = None) -> dict[str, list[montecarlo.LoadedSample]]:
@@ -393,7 +396,7 @@ def _read_control_run(experiment: str, repo_root: Path) -> CampaignRun:
     run = _read_campaign(slug, record_id, repo_root)
     if not run.stored:
         raise ValueError(f"sim/{slug}/records/{record_id}.md: a control's raw logs must be stored with a manifest")
-    record = (repo_root / run.provenance["record"]).read_text()
+    record = run.record_text
 
     nominal = testbench.load(repo_root / "sim" / experiment)
     campaign = CAMPAIGNS[experiment]
@@ -407,7 +410,9 @@ def _read_control_run(experiment: str, repo_root: Path) -> CampaignRun:
     if any(run.tb.checks[name] != nominal.checks[name] for name in limit_checks):
         raise ValueError(f"{slug}: row limits differ from {experiment}")
     _, _, nominal_grid = _record_grid(nominal, nominal_record)
-    if {p.seed for p in nominal_grid}.intersection(p.seed for p in _record_grid(run.tb, record)[2]):
+    # run.seeds holds every recorded draw, so a draw whose log never came back
+    # still claims its seed.
+    if not run.seeds.isdisjoint(p.seed for p in nominal_grid):
         raise ValueError(f"{slug}: seed range overlaps {experiment}'s")
 
     nominal_pdk = _record_field(nominal_record, _PDK_RE, "nominal open_pdks revision")
@@ -580,7 +585,9 @@ def check_sample_set(experiment: str) -> int:
     """Offline: a stored record's set is verified against its record; one
     whose logs are committed is re-derived from them byte for byte."""
     path = sample_path(experiment)
-    if _stored(REPO_ROOT, experiment, CAMPAIGNS[experiment]["record_id"]):
+    record_id = CAMPAIGNS[experiment]["record_id"]
+    record = REPO_ROOT / "sim" / experiment / "records" / f"{record_id}.md"
+    if _stored(record.read_text(encoding="utf-8"), experiment, record_id):
         load_sample_set(experiment, repo_root=REPO_ROOT)
         print(f"ok   {path.relative_to(REPO_ROOT)}")
         return 0
