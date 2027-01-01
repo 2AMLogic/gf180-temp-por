@@ -6,6 +6,13 @@ the schematic and miss on the extracted netlist. "Existing miss" counts points
 that miss on both. "No reading" counts verified points without the measurement,
 on each side.
 
+The three extracted records ending `-e3ffd9f` (ramp rate, slew and spurious)
+carry the harness's stamp "taken against a dirty working tree ... not citable
+as a clean-tree result". They were re-submitted while records from the first
+submissions were still uncommitted. The testbenches, extracted netlist and
+layout they ran are unchanged between commit `e3ffd9ff` and the commit that
+adds this file. No clean-tree re-run has been made.
+
 | Bench | Schematic record | Extracted record | open_pdks | Unverified, schematic | Unverified, extracted |
 |---|---|---|---|---:|---:|
 | `por-top-vth` | `20261231-042601-8f229ee` | `20270101-032942-e6314ac` | `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` | 0 | 0 |
