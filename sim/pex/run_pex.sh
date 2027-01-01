@@ -54,6 +54,15 @@ chmod +x "$SIMW"
 
 python3 sim/pex/build_requests.py "$STAGE" --dut "$CELL" "${SLUGS[@]}"
 
+# klt pex captures the driver's stderr and drops it when the leg succeeds, so
+# measure.py sends its cache warnings through this FIFO as each request ends.
+# fd 3 keeps the FIFO open between warnings; closing it ends the cat.
+export PEX_WARNINGS="$SCRATCH/warnings.fifo"
+rm -f "$PEX_WARNINGS"
+mkfifo "$PEX_WARNINGS"
+cat "$PEX_WARNINGS" >&2 &
+exec 3> "$PEX_WARNINGS"
+
 rc=0
 "$KLTW" pex "layout/cells/$CELL.gds" \
   --deck gf180mcu --deck-option poly_res=3k --substrate-tie-ohms 0 \
@@ -63,7 +72,9 @@ rc=0
   --backend "$BACKEND" --measure-timeout-s 7200 \
   --measure-command "python3 sim/pex/measure.py --cell $CELL --klt $SIMW --lvs-klt $KLTW --stage-root $STAGE ${SLUGS[*]}" \
   --format json -o "$SCRATCH/extracted.spice" --outdir "$SCRATCH/out" \
-  > "$SCRATCH/pex.json" || rc=$?
+  > "$SCRATCH/pex.json" 3>&- || rc=$?
+exec 3>&-
+wait
 echo "klt pex exit $rc (4 = a delta row errored; see $SCRATCH/pex.json)"
 # only a report (0) or a report with errored delta rows (4) replaces the
 # committed one; any other exit leaves an error payload that must not clobber it

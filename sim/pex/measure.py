@@ -100,6 +100,29 @@ def die(msg: str) -> "NoReturn":  # noqa: F821
     raise SystemExit(2)
 
 
+def warn(msg: str) -> None:
+    """Report a cache miss the operator should see although the run succeeds.
+
+    `klt pex` captures this process's stderr and drops it unless the command
+    fails, so `run_pex.sh` names a FIFO in `PEX_WARNINGS` that it copies to its
+    own stderr. Without a reader there, the message goes to stderr. Each leg
+    submits every request, so the leg is named when `klt pex` gives one.
+    """
+    side = os.environ.get("KLT_PEX_SIDE")
+    if side:
+        msg = f"{side} leg: {msg}"
+    fifo = os.environ.get("PEX_WARNINGS")
+    if fifo:
+        try:
+            # O_NONBLOCK: fail instead of hanging if the launcher is gone.
+            with open(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK), "w") as out:
+                print(msg, file=out)
+            return
+        except OSError:
+            pass
+    print(msg, file=sys.stderr)
+
+
 def logical_cards(text: str) -> list[list[str]]:
     """Physical lines grouped so a `+` continuation stays with its card."""
     groups: list[list[str]] = []
@@ -302,7 +325,7 @@ def model_library_digest(entry: Path) -> str | None:
                     raise ValueError(f"unresolved library path in {path}: {line}")
                 pending.append(path.parent / target)
     except (OSError, RuntimeError, ValueError) as exc:
-        print(f"{entry}: skipping report cache: {exc}", file=sys.stderr)
+        warn(f"{entry}: skipping report cache: {exc}")
         return None
     return digest.hexdigest()
 
@@ -403,8 +426,8 @@ def version_matches(doc: dict, version: str, *, warn_for: str | None = None) -> 
         runner = job.get("runner_klt_version")
         if client != version or runner != version:
             if warn_for is not None:
-                print(f"{warn_for}: not caching fleet report (client klt {client!r}, "
-                      f"runner klt {runner!r}, expected {version!r} for both)", file=sys.stderr)
+                warn(f"{warn_for}: not caching fleet report (client klt {client!r}, "
+                     f"runner klt {runner!r}, expected {version!r} for both)")
             return False
         if job.get("runner_compatibility") != "match":
             return False
@@ -495,7 +518,7 @@ def cached_result(path: Path, slug: str, request: str, req: dict,
     except FileNotFoundError:
         pass
     except (OSError, ValueError, TypeError, AttributeError, KeyError, klt_batch.BatchResultError) as exc:
-        print(f"{slug}/{request}: ignoring unusable cached report: {exc}", file=sys.stderr)
+        warn(f"{slug}/{request}: ignoring unusable cached report: {exc}")
     return None
 
 

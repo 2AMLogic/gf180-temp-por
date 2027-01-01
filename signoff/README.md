@@ -450,7 +450,8 @@ are millivolts or less.
 
 For new runs, `sim/pex/run_pex.sh` defaults to `SIM_KLT_VERSION=0.10.9`.
 The report cache requires an exact version match between the simulation
-client and every fleet runner.
+client and every fleet runner. On a mismatch the launcher prints one line per
+submitted request to stderr, and a re-run submits that request again.
 
 The committed `temp_por_top/pex.json` was collected with the `klt 0.10.0`
 simulation client. It records 351 corners on each leg, extraction with
