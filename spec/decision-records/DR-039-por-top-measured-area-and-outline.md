@@ -23,7 +23,9 @@ the other. It is a preference, not a limit.
    **332.0 × 912.5 µm = 302 950 µm² (0.30295 mm²)**. No area budget is set for
    this variant. The `area` row is unchanged.
 2. **Outline.** The cell is inside the preferred column: 4.0 µm narrower and
-   128.5 µm shorter than 336 × 1041 µm.
+   128.5 µm shorter than 336 × 1041 µm. The reset alone occupies
+   86.6 % of that column (302 950 / 349 776 µm²). This is a large allocation
+   for one function. The fit establishes placement feasibility only.
 3. **Pin sides.** `RESETn` is a Metal2 pad on the **west** long edge, near the
    north end. The `VDD` and `VSS` Metal2 rails on the **east** long edge are
    each 900 µm long, leaving 6.25 µm at each end of the outline.
@@ -55,3 +57,9 @@ The outline is set by `bias_core`'s 286.2 µm height plus the routing band and
 guard ring, with 4 µm to spare against 336 µm. A change that makes `bias_core`
 more than a few microns taller leaves the preferred column. The five-pad
 block and its GDS are unchanged.
+
+The [extracted reset checks](../../design/por_top.md#post-layout-results)
+show lost passes for glitch recovery and spurious assertion. The
+`pinout-por-top` row cites both glitch grids. The ramp-rate, brownout-slew
+and brownout-spurious runs need clean-tree confirmation before they can
+support a bound. All electrical targets remain unchanged.
