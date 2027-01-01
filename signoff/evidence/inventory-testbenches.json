@@ -43,6 +43,10 @@
       "kind": "layout-stat",
       "evidence_file": "layout/reports/temp_por_top/stats.json"
     },
+    "area-por-top": {
+      "kind": "layout-stat",
+      "evidence_file": "layout/reports/por_top/stats.json"
+    },
     "corner-grid": {
       "kind": "condition"
     },
@@ -843,7 +847,8 @@
     },
     "por-top-brownout": {
       "testbench_dirs": [
-        "testbench"
+        "testbench",
+        "testbench-postlayout"
       ],
       "pvt": {
         "corners": [
@@ -858,6 +863,14 @@
         "supply_tolerance": 0.1
       },
       "files": [
+        {
+          "path": "sim/por-top-brownout/testbench-postlayout/tb.json",
+          "sha256": "sha256:cc0c5393f8f6aa657f7415d260ab430f3c33d82d82ba32a4fa1a5557b30bd9a5"
+        },
+        {
+          "path": "sim/por-top-brownout/testbench-postlayout/tb_por_top_brownout_postlayout.spice",
+          "sha256": "sha256:b83b882b1d7fbef6b57c6dfc9c09d83e367cd75f363530f3f412885521b88e20"
+        },
         {
           "path": "sim/por-top-brownout/testbench/stimulus.spice",
           "sha256": "sha256:c9748fcac2c089540d9994219399aee11006f8d919d7f4a5a0bcc278cf49b84a"
@@ -874,7 +887,8 @@
     },
     "por-top-brownout-slew": {
       "testbench_dirs": [
-        "testbench"
+        "testbench",
+        "testbench-postlayout"
       ],
       "pvt": {
         "corners": [
@@ -889,6 +903,14 @@
         "supply_tolerance": 0.1
       },
       "files": [
+        {
+          "path": "sim/por-top-brownout-slew/testbench-postlayout/tb.json",
+          "sha256": "sha256:83a26ebda4f3513504aa555e19904e0073d9f6dfbfe6dd95a79926d58a3be4a1"
+        },
+        {
+          "path": "sim/por-top-brownout-slew/testbench-postlayout/tb_por_top_brownout_slew_postlayout.spice",
+          "sha256": "sha256:e012a895a7bb9b0fd8af039dad56f4e2af19724c26bfc0cdc3f37e4c0125f84b"
+        },
         {
           "path": "sim/por-top-brownout-slew/testbench/stimulus.spice",
           "sha256": "sha256:c658fcd82943a34397fab5743eb9dbe4a02ed356dd96a23297560d663bc9e28a"
@@ -905,7 +927,8 @@
     },
     "por-top-brownout-spurious": {
       "testbench_dirs": [
-        "testbench"
+        "testbench",
+        "testbench-postlayout"
       ],
       "pvt": {
         "corners": [
@@ -920,6 +943,14 @@
         "supply_tolerance": 0.1
       },
       "files": [
+        {
+          "path": "sim/por-top-brownout-spurious/testbench-postlayout/tb.json",
+          "sha256": "sha256:40e64e30f4dce8a3c910d1b69aafc9dd92a6af3be55fe89468d45ec5d19dbd44"
+        },
+        {
+          "path": "sim/por-top-brownout-spurious/testbench-postlayout/tb_por_top_brownout_spurious_postlayout.spice",
+          "sha256": "sha256:03f10ff08d15b38d70a4ee3a6748bb4af5bae0d077e72262baef05ccebf194f0"
+        },
         {
           "path": "sim/por-top-brownout-spurious/testbench/stimulus.spice",
           "sha256": "sha256:626bc60ffe74dae7a287c3abb89ee52df99bd88d1b02183ef9e735e359ab1e10"
@@ -936,7 +967,8 @@
     },
     "por-top-glitch": {
       "testbench_dirs": [
-        "testbench"
+        "testbench",
+        "testbench-postlayout"
       ],
       "pvt": {
         "corners": [
@@ -951,6 +983,14 @@
         "supply_tolerance": 0.1
       },
       "files": [
+        {
+          "path": "sim/por-top-glitch/testbench-postlayout/tb.json",
+          "sha256": "sha256:0da8e6f858045b6e44005105953bbd377c0884752db8a6b11ff454c909e74872"
+        },
+        {
+          "path": "sim/por-top-glitch/testbench-postlayout/tb_por_top_glitch_postlayout.spice",
+          "sha256": "sha256:e1511169bee7c5dde5b131eaf353103552894629751234b7f9177150fea41b10"
+        },
         {
           "path": "sim/por-top-glitch/testbench/stimulus.spice",
           "sha256": "sha256:99f8a4bd61963c5cf7f012e8648ba1152d4f82a1773dd8a21165a90cb3a2e71a"
@@ -998,7 +1038,8 @@
     },
     "por-top-ramp-rate": {
       "testbench_dirs": [
-        "testbench"
+        "testbench",
+        "testbench-postlayout"
       ],
       "pvt": {
         "corners": [
@@ -1013,6 +1054,14 @@
         "supply_tolerance": 0.1
       },
       "files": [
+        {
+          "path": "sim/por-top-ramp-rate/testbench-postlayout/tb.json",
+          "sha256": "sha256:dc921a93fc59832040a2e47e3228c222761d5821b276a927b5384449fade585b"
+        },
+        {
+          "path": "sim/por-top-ramp-rate/testbench-postlayout/tb_por_ramp_rate_postlayout.spice",
+          "sha256": "sha256:ff3d3f99afa51492a69ba8bfa57e9eac3e08a66d2ba95f97361f23ba01eb4e85"
+        },
         {
           "path": "sim/por-top-ramp-rate/testbench/stimulus.spice",
           "sha256": "sha256:bfff6a1abfc184e429b5f01476ef9f11ae697996b960615ada9cb4ebee20a711"
@@ -1029,7 +1078,8 @@
     },
     "por-top-release": {
       "testbench_dirs": [
-        "testbench"
+        "testbench",
+        "testbench-postlayout"
       ],
       "pvt": {
         "corners": [
@@ -1044,6 +1094,14 @@
         "supply_tolerance": 0.1
       },
       "files": [
+        {
+          "path": "sim/por-top-release/testbench-postlayout/tb.json",
+          "sha256": "sha256:154ecce71b96eb4130ddd8d3b97a1526fe04f89c52c62b43bddd154e76553882"
+        },
+        {
+          "path": "sim/por-top-release/testbench-postlayout/tb_por_top_release_postlayout.spice",
+          "sha256": "sha256:9790c69bd47fafd60d22d4859aa9478dbbac68ddce6d354b3f303bedebf9da83"
+        },
         {
           "path": "sim/por-top-release/testbench/stimulus.spice",
           "sha256": "sha256:ed3b05e0a5c9fce4ce490b1c934caa3a3bf948e6e443baf1a6a91fbd15d333b0"
@@ -1060,7 +1118,8 @@
     },
     "por-top-vth": {
       "testbench_dirs": [
-        "testbench"
+        "testbench",
+        "testbench-postlayout"
       ],
       "pvt": {
         "corners": [
@@ -1075,6 +1134,14 @@
         "supply_tolerance": 0.1
       },
       "files": [
+        {
+          "path": "sim/por-top-vth/testbench-postlayout/tb.json",
+          "sha256": "sha256:3e2538c61e9da9f5a3e1ae5a819c7081b834189353c561ccf216b9eb43b4f553"
+        },
+        {
+          "path": "sim/por-top-vth/testbench-postlayout/tb_por_top_vth_postlayout.spice",
+          "sha256": "sha256:a34e386e18b4ca49b55fe4df504682e3327317eed4b19dda642db7435d773034"
+        },
         {
           "path": "sim/por-top-vth/testbench/stimulus.spice",
           "sha256": "sha256:e882f92ebbbdc07ff04b9a938bfb245023b364b5be83f43f80ebacfe754f32d8"

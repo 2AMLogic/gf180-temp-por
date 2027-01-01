@@ -129,6 +129,7 @@ CELLS = (
     "por_output_chain",
     "temp_core",
     "temp_por_top",
+    "por_top",
 )
 
 DECK = "gf180mcu"

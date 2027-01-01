@@ -36,11 +36,8 @@ It reads only committed files and measures nothing itself.
 
 from __future__ import annotations
 
-import hashlib
 import json
-import math
 import re
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -102,22 +99,10 @@ def recorded_checks(text: str) -> dict:
     """Recover the exact limits of a rounded record from its pinned manifest."""
     source = re.search(r"^  - Testbench: .*?, `(sim/[\w./-]+/tb\.json)`$", text, re.M)
     digest = re.search(r"^- Manifest sha256: `([0-9a-f]{64})`$", text, re.M)
-    if not (source and digest) or ".." in Path(source[1]).parts:
+    if not (source and digest):
         return {}
-    root = SIM.parent
-    manifest = root / source[1]
-    data = manifest.read_bytes() if manifest.is_file() else b""
-    if hashlib.sha256(data).hexdigest() != digest[1]:
-        commit = re.search(r"^- git: `([0-9a-f]{40})`", text, re.M)
-        if not commit:
-            return {}
-        # A shallow checkout or a dirty recorded tree may lack these bytes.
-        blob = subprocess.run(["git", "show", f"{commit[1]}:{source[1]}"], cwd=root,
-                              capture_output=True)
-        if blob.returncode or hashlib.sha256(blob.stdout).hexdigest() != digest[1]:
-            return {}
-        data = blob.stdout
-    return json.loads(data)["checks"]
+    data = report.recorded_bytes(SIM.parent, text, Path(source[1]), digest[1])
+    return json.loads(data)["checks"] if data is not None else {}
 
 
 @dataclass
@@ -135,6 +120,7 @@ class Record:
     # False for a batch record whose runner models were not shown to match.
     verified: bool = True
     models: str | None = None
+    dirty: bool = False
 
     def falling(self, corner: str, name: str) -> str:
         """Classify the crossing time, or report missing or unverified evidence."""
@@ -181,51 +167,17 @@ def read_record(path: Path) -> Record:
     build = re.search(r"open_pdks `([0-9a-f]{40})`", text)
     if not build:
         raise SystemExit(f"{path}: names no open_pdks build")
-    names: list[str] = []
-    points: dict[str, dict[str, float]] = {}
-    failures = {}
-    unverified_rows = set()
-    for line in text.splitlines():
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if cells[0] == "corner-id":
-            names = cells[1:-1]
-            if len(names) != len(set(names)):
-                raise SystemExit(f"{path}: duplicate measurement column")
-        elif names and re.fullmatch(r"`\w+_-?\d+c_[\d.]+v`", cells[0]):
-            corner = cells[0].strip("`")
-            if corner in points:
-                raise SystemExit(f"{path}: duplicate corner {corner}")
-            if len(cells) != len(names) + 2:
-                raise SystemExit(f"{path}: malformed measurement row for {corner}")
-            values = {}
-            for name, cell in zip(names, cells[1:-1]):
-                try:
-                    value = float(cell)
-                    if math.isfinite(value):
-                        values[name] = value
-                except ValueError:
-                    pass  # "n/a": the measurement did not resolve
-            status = cells[-1]
-            if status == "PASS" or status.startswith("FAIL — "):
-                failures[corner] = set(re.findall(r"(\w+) (min|max|exclusive_max)=", status))
-            elif status.startswith(report.VERIFIED_PARTIAL_STATUS + " — "):
-                missing = cells[1:-1].count("n/a")
-                if not values or not missing or len(values) + missing != len(names):
-                    raise SystemExit(f"{path}: invalid verified partial measurements for {corner}")
-            elif report.legacy_missing_measurement_error(status):
-                unverified_rows.add(corner)
-                values.clear()
-            else:
-                raise SystemExit(f"{path}: unverified error row, no completed run for {corner}")
-            # Older masks could emit a numeric floor without ever seeing
-            # the switch. Neither that bound nor its timestep is evidence.
-            for rate in ("1vs", "10vs", "100kvs", "1mvs"):
-                if f"switch_rail_{rate}_v" not in values:
-                    for key in (f"held_max_{rate}_mv", f"held_excess_{rate}_v", f"edge_step_{rate}_ns"):
-                        values.pop(key, None)
-            points[corner] = values
-        elif names and points:
-            break
+    try:
+        points, failures, unverified_rows = report.read_point_table(text)
+    except ValueError as exc:
+        raise SystemExit(f"{path}: {exc}") from exc
+    for values in points.values():
+        # Older masks could emit a numeric floor without ever seeing
+        # the switch. Neither that bound nor its timestep is evidence.
+        for rate in ("1vs", "10vs", "100kvs", "1mvs"):
+            if f"switch_rail_{rate}_v" not in values:
+                for key in (f"held_max_{rate}_mv", f"held_excess_{rate}_v", f"edge_step_{rate}_ns"):
+                    values.pop(key, None)
     required = {p.corner_id for p in corners.build_grid(
         corners.resolve_corners(["full"]), corners.DEFAULT_TEMPERATURES_C, corners.supply_points()
     )}
@@ -238,7 +190,8 @@ def read_record(path: Path) -> Record:
     matched = re.search(r"^- PDK the fleet runner read: match \(", text, re.M)
     models = re.search(r"^- PDK model library sha256 \(this host\): `([0-9a-f]{64})`", text, re.M)
     return Record(build[1], points, exact, {} if exact else recorded_checks(text), failures,
-                  unverified_rows, not batch or bool(matched), models and models[1])
+                  unverified_rows, not batch or bool(matched), models and models[1],
+                  dirty=report.DIRTY_STAMP in text)
 
 
 def passes(value: float | None, check: dict) -> bool:

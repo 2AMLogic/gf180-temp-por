@@ -1636,6 +1636,18 @@ respectively) — see DR-022 for the convention and the ratified disposition, an
 [DR-033](../spec/decision-records/DR-033-compact-floorplan-and-lease-whitespace.md)
 for the compaction and the remaining gap.
 
+### `por_top` — the reset-only assembly (#836)
+
+The three always-on cells of `temp_por_top`, without `temp_core`, with the
+three pads of `design/netlist/por_top.spice`. The 332.0 × 912.5 µm footprint
+leaves 4 µm of total width in the preferred 336 µm column. To reach `VDD`
+from the east, cross `VSS` on Metal3 or higher. No LEF abstract is supplied.
+The floorplan, clearances and routing are in
+[`floorplan.md`](floorplan.md#reset-only-top-cell-por_top-836). The LVS
+reference is composed from the three cells' manifests and the golden
+netlist's instance lines. Evidence is under `layout/reports/por_top/`, and
+the post-layout netlist is `layout/postlayout/por_top.spice`.
+
 ### `por_comparator_bias_okb_inv` — the flow's original proof cell (#16)
 
 `por_comparator_bias_okb_inv` — the local inverter that produces `BIAS_OKB`

@@ -365,6 +365,9 @@ class CommittedRecordTests(unittest.TestCase):
         self.assertTrue(
             rr.is_source_record(RECORDS_DIR / f"{self.POST_733_RECORD}-postlayout-delta-x.md")
         )
+        self.assertTrue(
+            rr.is_source_record(RECORDS_DIR / f"{self.POST_733_RECORD}-postlayout-delta-v2-x.md")
+        )
 
 
 def _committed_sources() -> list:
@@ -762,6 +765,18 @@ class DerivedRecordChoiceTests(unittest.TestCase):
         self.assertIn(f"`{chosen}`", derived_from)
         for dropped in CONTESTED_BY_RERUN["schematic"]:
             self.assertNotIn(dropped, derived_from)
+
+    def test_delta_revisions_do_not_change_either_slew_analysis(self):
+        chosen = "20261231-050536-179120c"
+        args = ["--use-record", chosen]
+        before = rr.rungs_of(self.records, "schematic", chosen=[chosen])
+        for revision in (2, 10):
+            delta = f"20261220-043415-d865fa6-postlayout-delta-v{revision}.md"
+            (self.records / delta).write_text("- **Claim**: none of its own.\n")
+        self.assertEqual(rr.rungs_of(self.records, "schematic", chosen=[chosen]), before)
+        for script in (self.BOUNDARY, self.TRANSITION_BAND):
+            with self.subTest(script=script):
+                self.assertEqual(self._run(script, args), 0)
 
     def test_boundary_writes_a_new_record_citing_the_chosen_extracted_rung(self):
         """The record is named after the chronologically last source it

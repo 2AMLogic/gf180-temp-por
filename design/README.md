@@ -73,8 +73,9 @@ shipping. Changing the pinout means changing a decision record first.
 [`por_top`](por_top.md) is the same block without the temperature sensor, for
 an integrator that needs only the reset. It has three pads: `VDD`, `VSS` and
 `RESETn` ([DR-038](../spec/decision-records/DR-038-reset-only-top-cell.md)). It instances
-`bias_core`, `por_comparator` and `por_output_chain` unmodified. There is no
-layout for it yet (#836). `--check` asserts its port list too.
+`bias_core`, `por_comparator` and `por_output_chain` unmodified. Its
+layout and post-layout results are in [`por_top`](por_top.md#post-layout-results).
+`--check` asserts its port list too.
 
 ## Hierarchy
 
