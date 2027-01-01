@@ -10,6 +10,8 @@ record-provisioning / status-to-exit-code helpers below closed the same gap
 for ``sim/run_mc.py`` vs. ``sim/harness/cli.py`` (#168), and
 ``locate_backend_toolchain`` the batch-aware toolchain preamble the four
 ``--backend``-accepting entry points each carried their own copy of (#699).
+``locate_control_backend`` adds the fleet configuration five control scripts
+built identically on top of that preamble (#945).
 """
 
 from __future__ import annotations
@@ -101,6 +103,42 @@ def locate_backend_toolchain(
         print(f"{error_prefix}{exc}", file=sys.stderr)
         return None
     return backend, pdk, engine
+
+
+def locate_control_backend(
+    backend_arg: str | None, klt: str, control_dir: Path
+) -> tuple[str, Pdk, str, "klt_batch.BatchConfig | None"] | None:
+    """:func:`locate_backend_toolchain` plus the fleet configuration, for the
+    control scripts that submit their grid with the stock batch settings.
+
+    Returns ``(backend, pdk, engine, batch)``. ``backend``, ``pdk`` and
+    ``engine`` are exactly what :func:`locate_backend_toolchain` returns for
+    ``(backend_arg, klt)``. ``batch`` is ``None`` under the local backend;
+    under the batch backend it is a ``klt_batch.BatchConfig`` that stages its
+    requests in ``control_dir / "batch"`` and submits through ``klt``, with
+    every other setting left at its ``BatchConfig`` default.
+
+    On an environment error :func:`locate_backend_toolchain` has already
+    printed the bare message to stderr; this returns ``None`` and the caller
+    returns ``EXIT_ENVIRONMENT``.
+
+    An entry point that configures its batch run differently (an evidence
+    directory, ``--batch-set``, a staging root chosen per run, a caller that
+    records no engine) keeps calling :func:`locate_backend_toolchain` and
+    builds its own ``BatchConfig``.
+    """
+    # Local import, as in locate_toolchain above.
+    from . import klt_batch
+
+    toolchain = locate_backend_toolchain(backend_arg, klt)
+    if toolchain is None:
+        return None
+    backend, pdk, engine = toolchain
+    batch = (
+        klt_batch.BatchConfig(pdk=pdk, stage_root=control_dir / "batch", klt=klt)
+        if backend == klt_batch.BACKEND_BATCH else None
+    )
+    return backend, pdk, engine, batch
 
 
 def parse_no_options(argv: list[str] | None, doc: str | None) -> None:
