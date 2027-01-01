@@ -1135,6 +1135,34 @@ class VerbatimBodyNetsTest(unittest.TestCase):
             with self.subTest(cell=cell):
                 self.assertFalse(card_nets(lr.build(cell)) & self.synthetic_nets(cell))
 
+    def test_ports_and_cards_name_the_nets_the_emitted_text_does(self):
+        # #956: postlayout's canonical_case reads the reference's net names
+        # straight off ports_and_cards() instead of formatting a deck and
+        # splitting it back into fields. card_nets() stays an independent read
+        # of the emitted text, so this pins the two together: a card whose
+        # ``nodes`` disagreed with what build() writes, or a port the header
+        # carried that ports_and_cards() dropped, fails here rather than in
+        # some later net_map join.
+        for cell in lr.CELLS:
+            with self.subTest(cell=cell):
+                text = lr.build(cell)
+                ports, cards = lr.ports_and_cards(cell)
+                direct = set(ports)
+                for card in cards:
+                    direct.update(card.nodes)
+                self.assertEqual(
+                    direct, card_nets(text) | set(lr.subckt_ports(text, cell))
+                )
+
+    def test_a_corrupted_reference_does_not_leak_into_the_next_one(self):
+        # build()'s controls rewrite the cards ports_and_cards() handed them,
+        # in place; the next reference built for the same cell must be clean.
+        for cell in lr.CELLS:
+            with self.subTest(cell=cell):
+                clean = lr.build(cell)
+                self.assertNotEqual(lr.build(cell, "device-param"), clean)
+                self.assertEqual(lr.build(cell), clean)
+
     def test_every_schematic_terminal_is_declared_verbatim(self):
         for cell, spec in lr.CELLS.items():
             if "assembly" in spec:
