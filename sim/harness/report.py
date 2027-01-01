@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import getpass
+import math
 import platform
 import re
 import socket
@@ -31,7 +32,7 @@ from pathlib import Path
 
 from . import HARNESS_VERSION, klt_batch
 from .cliutil import fmt as _fmt
-from .corners import PvtPoint
+from .corners import PvtPoint, parse_corner_id
 from .pdk import Pdk
 from .runner import PointResult
 from .testbench import Testbench, inclusive_max
@@ -464,6 +465,7 @@ def _corner_matrix_lines(record: dict) -> list[str]:
     return lines
 
 
+DIRTY_STAMP = "not citable as a clean-tree result"
 VERIFIED_PARTIAL_STATUS = "ERROR (verified partial measurements, engine_exit_code=0)"
 POINT_PRECISION_NOTE = "  Per-corner measurements use round-trip decimal precision."
 
@@ -472,6 +474,59 @@ def legacy_missing_measurement_error(status: str) -> bool:
     """An old row eligible for rechecking its report; the text alone proves no exit code."""
     codes = re.match(r"ERROR — klt corner status 'error' \[([\w, ]+)\]", status)
     return bool(codes) and klt_batch.only_missing_measurements(codes[1].split(", "))
+
+
+def read_point_table(text: str) -> tuple[
+    dict[str, dict[str, float]], dict[str, set[tuple[str, str]]], set[str]
+]:
+    """Read finite outputs, completed rows' failures and unverified corners.
+
+    Only a verified partial row can contribute readings alongside an ERROR.
+    Keep legacy missing-measurement rows in the grid with no usable values.
+    Their diagnostic alone cannot establish that the engine completed.
+    """
+    names: list[str] = []
+    points: dict[str, dict[str, float]] = {}
+    failures = {}
+    unverified_rows = set()
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if cells[0] == "corner-id":
+            names = cells[1:-1]
+            if not names or len(names) != len(set(names)):
+                raise ValueError("duplicate or missing measurement column")
+        elif names and parse_corner_id(cells[0].strip("`")):
+            corner = cells[0].strip("`")
+            if corner in points:
+                raise ValueError(f"duplicate corner {corner}")
+            if len(cells) != len(names) + 2:
+                raise ValueError(f"malformed measurement row for {corner}")
+            values = {}
+            for name, cell in zip(names, cells[1:-1]):
+                try:
+                    value = float(cell)
+                    if math.isfinite(value):
+                        values[name] = value
+                except ValueError:
+                    pass  # "n/a": the measurement did not resolve
+            status = cells[-1]
+            if status == "PASS" or status.startswith("FAIL — "):
+                failures[corner] = set(re.findall(r"(\w+) (min|max|exclusive_max)=", status))
+            elif status.startswith(VERIFIED_PARTIAL_STATUS + " — "):
+                missing = cells[1:-1].count("n/a")
+                if not values or not missing or len(values) + missing != len(names):
+                    raise ValueError(f"invalid verified partial measurements for {corner}")
+            elif legacy_missing_measurement_error(status):
+                unverified_rows.add(corner)
+                values.clear()
+            else:
+                raise ValueError(f"unverified error row, no completed run for {corner}")
+            points[corner] = values
+        elif names and points:
+            break
+    if not points:
+        raise ValueError("no per-corner measurement table")
+    return points, failures, unverified_rows
 
 
 def _result_lines(record: dict) -> list[str]:
@@ -630,7 +685,7 @@ def render_record_document(
     if git["dirty"]:
         provenance += (
             f" — **taken against a dirty working tree** at commit `{git['commit']}`; "
-            "not citable as a clean-tree result"
+            f"{DIRTY_STAMP}"
         )
 
     lines = [

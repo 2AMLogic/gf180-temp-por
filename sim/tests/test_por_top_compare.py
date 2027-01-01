@@ -21,6 +21,7 @@ SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
 import por_top_compare as compare  # noqa: E402
+import por_top_postlayout_compare as postlayout  # noqa: E402
 from harness import corners, report, runner  # noqa: E402
 
 BUILD = "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
@@ -335,6 +336,25 @@ class CompareTest(unittest.TestCase):
         code, out = self.run_main()
         self.assertEqual(code, 0)
         self.assertIn("| 81/81: 90 to 90 | 81/81: 90 to 90 | 0 |", out)
+
+    def test_postlayout_comparison_inherits_either_source_stamp(self):
+        baseline, extracted = "20260101-000000-aaaaaaa", "20260102-000000-bbbbbbb"
+        with mock.patch.object(postlayout, "SIM", self.sim), mock.patch.object(
+                postlayout, "BASELINES", {"new": baseline}):
+            for dirty in ("schematic", "extracted", None):
+                for side, rid in (("schematic", baseline), ("extracted", extracted)):
+                    provenance = side + (f" — {report.DIRTY_STAMP}" if side == dirty else "")
+                    self.write("new", record({}, provenance=provenance), f"{rid}.md")
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(postlayout.main(), 0)
+                text = out.getvalue()
+                if dirty:
+                    self.assertIn("Provisional results and deltas", text)
+                    self.assertIn("dirty working tree", text)
+                    self.assertIn(f"- `new` {dirty} `", text)
+                else:
+                    self.assertNotIn("Provisional", text)
 
 
 if __name__ == "__main__":

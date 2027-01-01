@@ -594,9 +594,9 @@ vias from the `VSS` rail every 25 µm. It is the perimeter.
 `temp_core` from the always-on POR cells, and `por_top` has no `temp_core`, so
 there is only one domain. Each sub-cell keeps its own rings and taps.
 
-**Supplies.** `VDD` (4 µm) and `VSS` (3 µm) are full-length Metal2 rails side
-by side on one long edge. Every cell's supply pin reaches its rail on its own
-Metal3 column, so no cell's supply passes through another.
+**Supplies.** The Metal2 rails on the east edge are each 900 µm long.
+`VDD` is 4 µm wide and `VSS` is 3 µm wide. Each supply pin reaches its rail
+on its own Metal3 column, so no cell's supply passes through another.
 
 **Signals.** `IBIAS`, `VREF`, `BIAS_OK` and `POR_RAW` are Metal2 trunks
 between the cells and the rails, internal to the cell. `RESETn` rises on

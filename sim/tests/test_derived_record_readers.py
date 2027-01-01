@@ -229,6 +229,14 @@ class PostlayoutDeltaTests(unittest.TestCase):
         committed = record.corners / self.SCHEMATIC_ID
         committed.mkdir()
         (committed / "tt_27c_3.30v.log").write_text("m_vptat = 1.2\n")
+        # As in a DR-030 checkout, both records publish completion status
+        # even though only the schematic log lives in the repository.
+        records = record.corners.parent / "records"
+        records.mkdir()
+        for rid, value in ((self.SCHEMATIC_ID, 1.2), (RECORD_ID, 1.3)):
+            (records / f"{rid}.md").write_text(
+                "| corner-id | vptat | pass/fail |\n|---|---|---|\n"
+                f"| `tt_27c_3.30v` | {value} | PASS |\n")
         return record
 
     def run_tool(self, record: StoredRecord, broker: bool = True) -> tuple:
@@ -253,7 +261,8 @@ class PostlayoutDeltaTests(unittest.TestCase):
                 {"tt_27c_3.30v.log": self.EXTRACTED_LOG},
             )
             self.assertFalse((record.corners / RECORD_ID).exists())
-        self.assertEqual(rc, 0)
+        self.assertEqual(rc, 2)  # one corner of the required grid
+        self.assertIn("**Incomplete coverage**", out)
         self.assertIn(f"- **Record ID**: `{RECORD_ID}-postlayout-delta`", out)
         self.assertIn("| `vptat` | 1.2…1.2 | 1.3…1.3 |", out)
 
@@ -264,7 +273,8 @@ class PostlayoutDeltaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             record = self.repo(Path(tmp))
             rc, out, _ = self.run_tool(record)
-        self.assertEqual(rc, 0)
+        self.assertEqual(rc, 2)
+        self.assertIn("1 / 1 / 1", out)
         manifest = evidence_store.manifest_relpath(self.EXPERIMENT, RECORD_ID).as_posix()
         self.assertIn(
             f"  - Extracted source record: `sim/{self.EXPERIMENT}/records/{RECORD_ID}.md` "

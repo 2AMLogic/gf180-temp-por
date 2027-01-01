@@ -2,7 +2,8 @@
 """Schematic-vs-extracted delta for a post-layout corner-sweep re-run (#83).
 
     python3 sim/postlayout_delta.py <experiment-slug> <extracted-record-id> \
-        --against <schematic-record-id> [--high-z NET,NET,...] [--write]
+        --against <schematic-record-id> [--high-z NET,NET,...] \
+        [--from-records] [--revision N] [--write]
 
 WHY THIS EXISTS
 
@@ -14,11 +15,11 @@ going back and editing the delta into either record afterwards.
 
 So the delta is a **derived record**, the idiom ``sim/README.md`` already
 ratifies for ``analyze_derived.py`` / ``analyze_breakdown.py``: it cites its
-two source records, makes no measurement of its own, supersedes nothing, and
-re-running it against the same pair reproduces the identical table. Its
-numbers are computed from the two records' own raw per-corner logs, so no
-number in it is transcribed by hand -- the evidence-hygiene rule
-``sim/README.md`` states for controls, applied to the same job here.
+two source records and makes no measurement of its own. A revision supersedes
+only the previous delta. Complete points come from the raw logs by default.
+Verified partial readings live in the records' per-corner tables even when
+no log was published. Use --from-records to read both tables without fetching
+logs. Rounded readings at a limit cannot be regraded in this mode.
 
 WHAT IT COMPUTES
 
@@ -60,6 +61,10 @@ WHAT IT COMPUTES
    | `MISS -> MISS` | a miss the schematic-level record already carried |
    | `MISS -> ok` | improvement (report it; do not celebrate it) |
 
+   A known violation is a MISS even on a partial grid. Otherwise a missing
+   reading makes that side incomplete. Exit 1 for a regression, 2 for
+   incomplete check coverage or an input error, 0 otherwise.
+
    ``ok -> MISS`` is the row that matters: per CLAUDE.md the spec is not
    relaxed to make it pass, so it routes back to the owning design issue.
 
@@ -71,6 +76,7 @@ and neither should own a private copy of it.
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import sys
 from pathlib import Path
@@ -87,7 +93,6 @@ from harness.cliutil import add_author_arg, fmt, now_iso, write_derived_record  
 from harness.corners import CORNERS, PvtPoint, parse_corner_id  # noqa: E402
 from harness.runner import (  # noqa: E402
     PointResult,
-    RawLogs,
     load_points,
     raw_logs_for,
 )
@@ -263,6 +268,60 @@ def parasitics_by_net(netlist: Path) -> dict[str, dict[str, float]]:
 # --------------------------------------------------------------------------
 
 
+class Source(NamedTuple):
+    """The readings and their provenance, captured together for the delta."""
+
+    record_id: str
+    points: dict[str, dict[str, float]]
+    citation: str
+    dirty: bool = False
+
+
+def load_source(
+    experiment_dir: Path, record_id: str, checks: dict, from_records: bool,
+) -> Source:
+    """Only completed points can supply raw logs. Keep verified partial cells."""
+    path = experiment_dir / report.RECORDS_DIR / f"{record_id}.md"
+    corners = experiment_dir / report.CORNERS_DIR
+    rel = f"sim/{experiment_dir.name}/records/{path.name}"
+
+    # The log alone cannot establish that the engine completed.
+    text = path.read_text()
+    points, completed, unverified = report.read_point_table(text)
+    partial = len(points) - len(completed) - len(unverified)
+    exact = report.POINT_PRECISION_NOTE in text.splitlines()
+    logs = {}
+    if from_records or not completed:
+        precision = "round-trip" if exact else "rounded"
+        citation = f"[`{rel}`]({path.name}) ({precision} per-corner table)"
+    else:
+        logs = load_points(corners, record_id)
+        origin = raw_logs_for(corners, record_id)
+        fetched = ", fetched from the artifact store it names" if origin.stored else ""
+        citation = f"`{rel}` (raw logs `{origin.citation}`{fetched})"
+    if partial or unverified:
+        citation += (f". {len(completed)} complete, {partial} verified partial, "
+                     f"{len(unverified)} unverified.")
+
+    for corner, readings in points.items():
+        # Some derived outputs live only in the table, even on a complete
+        # row. A stray log must never fill an unverified or missing cell.
+        raw = logs.get(corner, {}) if corner in completed else {}
+        for name, value in readings.items():
+            if name in raw:
+                readings[name] = raw[name]
+                continue
+            # A rounded value at a nonzero bound can be on either side of it.
+            # A spread also needs unrounded inputs.
+            if not exact:
+                check = checks.get(name, {})
+                bounds = (check.get("min"), check.get("max"))
+                if ("min_spread_pct" in check or "max_spread_pct" in check
+                        or any(b and value == float(fmt(float(b))) for b in bounds)):
+                    raise ValueError(f"{path}: need unrounded {name} at {corner} to grade this check")
+    return Source(record_id, points, citation, report.DIRTY_STAMP in text)
+
+
 def as_results(points: dict[str, dict[str, float]]) -> list[PointResult]:
     """Raw per-corner measurements -> the harness's own PointResult objects.
 
@@ -283,83 +342,90 @@ def as_results(points: dict[str, dict[str, float]]) -> list[PointResult]:
             PointResult(
                 point=PvtPoint(corner=corner, temp_c=temp_c, vdd=float(supply), index=index),
                 status="ok",
-                measurements=dict(measurements),
+                measurements={n: v for n, v in measurements.items() if math.isfinite(v)},
             )
         )
     return results
 
 
-def verdicts(checks: dict[str, dict], results: list[PointResult]) -> dict[str, list[dict]]:
-    """measurement -> its check failures, using the harness's own evaluator."""
-    summary = report.summarize(results, sorted({n for r in results for n in r.measurements}))
-    failures = report.evaluate_checks(checks, results, summary)
-    by_measurement: dict[str, list[dict]] = {name: [] for name in checks}
-    for failure in failures:
-        by_measurement.setdefault(failure["measurement"], []).append(failure)
-    return by_measurement
+def grade(
+    results: list[PointResult], names: list[str], checks: dict, expected: int,
+) -> tuple[dict, dict]:
+    """Apply point limits to every reading and spread limits to complete grids."""
+    summary = report.summarize(results, names)
+    failures: dict[str, list[dict]] = {name: [] for name in names}
+    for failure in report.evaluate_checks(checks, results, summary):
+        stats = summary[failure["measurement"]]
+        # A subset's spread cannot decide a grid-wide check in either direction.
+        if failure["at"] == "grid" and (not expected or stats["n"] != expected):
+            continue
+        failures[failure["measurement"]].append(failure)
+    return summary, failures
 
 
-def classify(schematic: list[dict], extracted: list[dict]) -> str:
-    if not schematic and not extracted:
-        return "ok -> ok"
-    if not schematic and extracted:
-        return "ok -> MISS"
-    if schematic and not extracted:
-        return "MISS -> ok"
-    return "MISS -> MISS"
+def verdict(failures: list[dict], count: int, expected: int) -> str:
+    if failures:
+        return "MISS"
+    return "ok" if expected and count == expected else "incomplete"
 
 
 def compare(
     schematic_points: dict[str, dict[str, float]],
     extracted_points: dict[str, dict[str, float]],
     checks: dict[str, dict],
+    required_corners: set[str] | None = None,
 ) -> dict:
     schematic_results = as_results(schematic_points)
     extracted_results = as_results(extracted_points)
-    names = sorted(
-        {n for m in schematic_points.values() for n in m}
-        & {n for m in extracted_points.values() for n in m}
-    )
-    shared_corners = sorted(set(schematic_points) & set(extracted_points))
-
-    schematic_summary = report.summarize(schematic_results, names)
-    extracted_summary = report.summarize(extracted_results, names)
-    schematic_verdicts = verdicts(checks, schematic_results)
-    extracted_verdicts = verdicts(checks, extracted_results)
+    schematic = {r.point.corner_id: r.measurements for r in schematic_results}
+    extracted = {r.point.corner_id: r.measurements for r in extracted_results}
+    names = sorted(set(checks) | {n for r in schematic_results + extracted_results
+                                 for n in r.measurements})
+    shared_corners = sorted(schematic.keys() & extracted.keys())
+    expected = len(schematic.keys() | extracted.keys() | (required_corners or set()))
+    schematic_summary, schematic_failures = grade(schematic_results, names, checks, expected)
+    extracted_summary, extracted_failures = grade(extracted_results, names, checks, expected)
 
     rows = []
     for name in names:
-        worst_abs, worst_at, worst_rel = 0.0, None, None
+        before_stats, after_stats = schematic_summary[name], extracted_summary[name]
+        old = verdict(schematic_failures[name], before_stats["n"], expected)
+        new = verdict(extracted_failures[name], after_stats["n"], expected)
+        worst_abs, worst_at, worst_rel = None, None, None
+        paired = 0
         for corner_id in shared_corners:
-            before = schematic_points[corner_id].get(name)
-            after = extracted_points[corner_id].get(name)
+            before = schematic[corner_id].get(name)
+            after = extracted[corner_id].get(name)
             if before is None or after is None:
                 continue
+            paired += 1
             delta = after - before
-            if abs(delta) >= abs(worst_abs):
+            if worst_abs is None or abs(delta) >= abs(worst_abs):
                 worst_abs, worst_at = delta, corner_id
                 worst_rel = (delta / before * 100.0) if before else None
         rows.append(
             {
                 "measurement": name,
-                "schematic": schematic_summary.get(name, {}),
-                "extracted": extracted_summary.get(name, {}),
+                "schematic": before_stats,
+                "extracted": after_stats,
+                "paired": paired,
                 "worst_delta": worst_abs,
                 "worst_delta_at": worst_at,
                 "worst_delta_pct": worst_rel,
                 "checked": name in checks,
-                "transition": classify(
-                    schematic_verdicts.get(name, []), extracted_verdicts.get(name, [])
-                ),
-                "extracted_failures": extracted_verdicts.get(name, []),
-                "schematic_failures": schematic_verdicts.get(name, []),
+                "transition": f"{old} -> {new}",
+                "schematic_failures": schematic_failures[name],
+                "extracted_failures": extracted_failures[name],
             }
         )
     return {
         "rows": rows,
+        "expected": expected,
+        "incomplete": [r["measurement"] for r in rows
+                       if r["checked"] and (not expected or r["paired"] < expected)],
         "shared_corners": shared_corners,
-        "schematic_only": sorted(set(schematic_points) - set(extracted_points)),
-        "extracted_only": sorted(set(extracted_points) - set(schematic_points)),
+        "schematic_only": sorted(schematic.keys() - extracted.keys()),
+        "extracted_only": sorted(extracted.keys() - schematic.keys()),
     }
 
 
@@ -372,18 +438,14 @@ def _fmt_f(value: float | None) -> str:
     return "n/a" if value is None else fmt(value)
 
 
-def _raw_logs_citation(logs: RawLogs) -> str:
-    """A source record's raw logs as its link names them: where they are
-    committed, or the manifest they were fetched through."""
-    return f"`{logs.citation}`" + (
-        ", fetched from the artifact store it names" if logs.stored else ""
-    )
+def delta_id(extracted_id: str, revision: int) -> str:
+    return f"{extracted_id}-postlayout-delta" + (f"-v{revision}" if revision > 1 else "")
 
 
 def render(
     experiment: str,
-    extracted_id: str,
-    schematic_id: str,
+    extracted: Source,
+    schematic: Source,
     delta: dict,
     parasitics: dict[str, dict[str, float]],
     high_z: list[str],
@@ -391,45 +453,35 @@ def render(
     when: str,
     author: str,
     argv: list[str],
+    from_records: bool = False,
+    revision: int = 1,
 ) -> str:
     regressions = [r for r in delta["rows"] if r["transition"] == "ok -> MISS"]
     carried = [r for r in delta["rows"] if r["transition"] == "MISS -> MISS"]
     improved = [r for r in delta["rows"] if r["transition"] == "MISS -> ok"]
-    corners_dir = SIM_DIR / experiment / report.CORNERS_DIR
-    schematic_logs = raw_logs_for(corners_dir, schematic_id)
-    extracted_logs = raw_logs_for(corners_dir, extracted_id)
+    record_id = delta_id(extracted.record_id, revision)
+    prior = delta_id(extracted.record_id, revision - 1)
+    dirty = [src.record_id for src in (schematic, extracted) if src.dirty]
 
     lines = [
-        f"# Record {extracted_id}-postlayout-delta",
+        f"# Record {record_id}",
         "",
-        f"- **Record ID**: `{extracted_id}-postlayout-delta`",
-        f"- **Claim**: none of its own. This is a **derived** record in the sense "
-        f"`sim/README.md` defines: it reduces two existing records' raw per-corner "
-        f"logs, runs no simulation, and substantiates no spec row by itself. It is "
-        f"the schematic-vs-extracted delta summary `sim/README.md` asks a post-layout "
-        f"extracted re-run to carry against the schematic-level record it supersedes. "
-        f"The claims stay with the source records: `{schematic_id}` (schematic) and "
-        f"`{extracted_id}` (extracted).",
-        f"- **Netlist provenance**: derived — no netlist of its own. Compares "
-        f"`{schematic_id}` (schematic, `design/netlist/...`) against `{extracted_id}` "
-        f"(extracted, "
-        + ", ".join(f"`{s}`" for s in sources)
-        + "). Each source record states its own provenance and, for the extracted "
-        "one, the caveat `layout/postlayout/AUDIT.md` puts on it.",
-        f"- **Corner matrix run**: none run here. {len(delta['shared_corners'])} "
-        f"corner-ids are present in both records and are the ones compared below"
-        + (
-            ""
-            if not (delta["schematic_only"] or delta["extracted_only"])
-            else f"; {len(delta['schematic_only'])} only in `{schematic_id}` "
-            f"({', '.join('`' + c + '`' for c in delta['schematic_only'][:8])}"
-            + (", …" if len(delta["schematic_only"]) > 8 else "")
-            + f"), {len(delta['extracted_only'])} only in `{extracted_id}` "
-            f"({', '.join('`' + c + '`' for c in delta['extracted_only'][:8])}"
-            + (", …" if len(delta["extracted_only"]) > 8 else "")
-            + ")"
+        f"- **Record ID**: `{record_id}`",
+        "- **Claim**: none of its own. This derived record runs no simulation "
+        "and makes no independent spec claim.",
+        f"- **Netlist provenance**: derived from `{schematic.record_id}` (schematic) and "
+        f"`{extracted.record_id}` (extracted, subject to `layout/postlayout/AUDIT.md`).",
+    ]
+    if dirty:
+        lines.append(
+            "- **Provisional**. This delta is " + report.DIRTY_STAMP
+            + ". Use it for qualitative findings only. The dirty working tree stamp applies to "
+            + ", ".join(f"`{rid}`" for rid in dirty) + "."
         )
-        + ".",
+    lines += [
+        f"- **Corner matrix run**: none run here. The comparison covers "
+        f"{delta['expected']} expected coordinates. Section 3 counts usable readings "
+        "and pairs for each measurement.",
         "- **Statistical convention**: N/A (a difference of two deterministic "
         "corner-matrix records, not a distribution claim).",
         "",
@@ -484,35 +536,44 @@ def render(
         "",
         "## 2. Verdict transitions",
         "",
-        "Each checked measurement's `tb.json` limits evaluated against both records'",
-        "points, by the harness's own `report.evaluate_checks`:",
+        "The harness applies the testbench limits to each side independently.",
+        "A verified violation is a `MISS` even with gaps. An `ok` requires a reading",
+        "at every expected coordinate. Transitions describe whole checks.",
         "",
-        "| measurement | transition | worst extracted violation |",
-        "|---|---|---|",
+        "| measurement | transition | worst extracted violation | corners missing the limit on both sides |",
+        "|---|---|---|---:|",
     ]
     for row in delta["rows"]:
         if not row["checked"]:
             continue
         worst = ""
-        if row["extracted_failures"]:
+        failures = row["extracted_failures"]
+        if failures:
             f0 = max(
-                row["extracted_failures"],
+                failures,
                 key=lambda f: abs((f["value"] or 0) - (f["limit"] or 0)),
             )
             worst = (
                 f"`{f0['measurement']}` {f0['kind']}={_fmt_f(f0['limit'])}, "
                 f"got {_fmt_f(f0['value'])} at `{f0['at']}` "
-                f"({len(row['extracted_failures'])} point(s))"
+                f"({len(failures)} point(s))"
             )
+        both = ({f["at"] for f in row["schematic_failures"]}
+                & {f["at"] for f in failures}) - {"grid"}
         marker = "**REGRESSION**" if row["transition"] == "ok -> MISS" else row["transition"]
-        lines.append(f"| `{row['measurement']}` | {marker} | {worst or '—'} |")
+        lines.append(f"| `{row['measurement']}` | {marker} | {worst or '—'} | {len(both)} |")
 
+    if delta["incomplete"]:
+        lines += [
+            "",
+            "**Incomplete coverage** for " +
+            ", ".join(f"`{name}`" for name in delta["incomplete"]) + ".",
+        ]
     lines += [
         "",
         f"- **Regressions (`ok -> MISS`): {len(regressions)}**"
         + (
-            " — none. Every check the schematic-level record passed, the "
-            "extracted one passes too."
+            "."
             if not regressions
             else " — "
             + ", ".join(f"`{r['measurement']}`" for r in regressions)
@@ -535,8 +596,14 @@ def render(
         "",
         "## 3. Per-measurement delta",
         "",
-        "| measurement | schematic min…max | extracted min…max | worst per-corner Δ | at |",
-        "|---|---|---|---|---|",
+        "Each range includes every verified reading on that side, including finite",
+        "outputs of verified partial solves. Unverified rows contribute nothing.",
+        "Differences use only coordinates with verified readings on both sides.",
+        ("The inputs are the published per-corner tables at their recorded precision."
+         if from_records else "Complete rows use raw log values where available. Other readings come from the tables."),
+        "",
+        "| measurement | schematic min…max | extracted min…max | schematic / extracted / paired | worst per-corner Δ | at |",
+        "|---|---|---|---|---|---|",
     ]
     for row in delta["rows"]:
         s, e = row["schematic"], row["extracted"]
@@ -545,26 +612,25 @@ def render(
             if row["worst_delta_pct"] is None
             else f" ({row['worst_delta_pct']:+.3g} %)"
         )
+        diff = (f"{row['worst_delta']:+.6g}{pct} | `{row['worst_delta_at']}`"
+                if row["paired"] else "— | —")
         lines.append(
             f"| `{row['measurement']}` | {_fmt_f(s.get('min'))}…{_fmt_f(s.get('max'))} "
             f"| {_fmt_f(e.get('min'))}…{_fmt_f(e.get('max'))} "
-            f"| {row['worst_delta']:+.6g}{pct} | `{row['worst_delta_at']}` |"
+            f"| {s['n']} / {e['n']} / {row['paired']} | {diff} |"
         )
 
     lines += [
         "",
         "- **Links**:",
-        f"  - Schematic-level source record: "
-        f"`sim/{experiment}/records/{schematic_id}.md` "
-        f"(raw logs {_raw_logs_citation(schematic_logs)})",
-        f"  - Extracted source record: `sim/{experiment}/records/{extracted_id}.md` "
-        f"(raw logs {_raw_logs_citation(extracted_logs)})",
+        f"  - Schematic-level source record: {schematic.citation}",
+        f"  - Extracted source record: {extracted.citation}",
         "  - Extracted netlist: " + ", ".join(f"`{s}`" for s in sources),
         f"  - Testbench manifest (the checks re-evaluated above): "
-        f"`sim/{experiment}/testbench/tb.json`",
+        f"`sim/{experiment}/{POSTLAYOUT_TESTBENCH_DIRNAME}/tb.json`",
         f"- **Timestamp / author**: {when}, {author}",
-        "- **Supersedes**: (none — a derived record supersedes nothing; it cites "
-        "the two records it reduces)",
+        (f"- **Supersedes**: [`{prior}`]({prior}.md) (derived delta only)"
+         if revision > 1 else "- **Supersedes**: (none)"),
         "",
         "---",
         "",
@@ -574,8 +640,8 @@ def render(
         "python3 " + " ".join(argv),
         "```",
         "",
-        "Append-only: never edit or delete this file — re-deriving it against a",
-        "different pair of records mints a new derived record (see `sim/README.md`).",
+        "This command exits 1 for a regression or 2 for incomplete coverage.",
+        "For an append-only correction, increment `--revision` and add `--write`.",
         "",
     ]
     return "\n".join(lines)
@@ -601,6 +667,15 @@ def main(argv: list[str] | None = None) -> int:
         "declared here rather than guessed from the extraction)",
     )
     parser.add_argument(
+        "--from-records",
+        action="store_true",
+        help="use the published per-corner tables for both sources without fetching logs",
+    )
+    parser.add_argument(
+        "--revision", type=int, default=1,
+        help="write a correction as -vN, superseding the preceding derived delta only",
+    )
+    parser.add_argument(
         "--write",
         action="store_true",
         help="write records/<record-id>-postlayout-delta.md (default: stdout only)",
@@ -620,7 +695,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     tb = load_testbench(tb_path)
     experiment_dir = tb.experiment_dir
-    corners_dir = experiment_dir / report.CORNERS_DIR
+    records_dir = experiment_dir / report.RECORDS_DIR
+    if args.revision < 1:
+        parser.error("--revision must be positive")
+    if args.revision > 1:
+        prior = records_dir / f"{delta_id(args.record_id, args.revision - 1)}.md"
+        if not prior.is_file() or f"`{args.against}` (schematic" not in prior.read_text():
+            print(f"error: no previous delta for this pair at {prior}", file=sys.stderr)
+            return 2
 
     if tb.mc:
         # A Monte Carlo record's points are per-sample draws
@@ -642,13 +724,6 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    try:
-        extracted_points = load_points(corners_dir, args.record_id)
-        schematic_points = load_points(corners_dir, args.against)
-    except evidence_store.EvidenceStoreError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
-
     if tb.netlist_provenance != "extracted":
         print(
             f"{tb_path}/tb.json: netlist_provenance is "
@@ -656,6 +731,15 @@ def main(argv: list[str] | None = None) -> int:
             "a post-layout record against a schematic-level one",
             file=sys.stderr,
         )
+        return 2
+
+    try:
+        extracted = load_source(
+            experiment_dir, args.record_id, tb.checks, args.from_records)
+        schematic = load_source(
+            experiment_dir, args.against, tb.checks, args.from_records)
+    except (evidence_store.EvidenceStoreError, OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return 2
 
     # The netlist(s) under the extracted record come from the one place that
@@ -700,22 +784,26 @@ def main(argv: list[str] | None = None) -> int:
                 got[key] += value
 
     high_z = [n.strip() for n in args.high_z.split(",") if n.strip()]
-    delta = compare(schematic_points, extracted_points, tb.checks)
+    delta = compare(schematic.points, extracted.points, tb.checks,
+                    {p.corner_id for p in tb.required_grid()})
 
     text = render(
         experiment=tb.experiment,
-        extracted_id=args.record_id,
-        schematic_id=args.against,
+        extracted=extracted,
+        schematic=schematic,
         delta=delta,
         parasitics=parasitics,
         high_z=high_z,
         sources=sources,
         when=now_iso(),
         author=args.author,
+        from_records=args.from_records,
+        revision=args.revision,
         argv=["sim/postlayout_delta.py", args.experiment, args.record_id,
               "--against", args.against]
         + (["--high-z", args.high_z] if args.high_z else [])
-        + ["--write"],
+        + (["--from-records"] if args.from_records else [])
+        + (["--revision", str(args.revision)] if args.revision > 1 else []),
     )
     print(text)
 
@@ -723,8 +811,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             out = write_derived_record(
                 text,
-                experiment_dir / report.RECORDS_DIR,
-                f"{args.record_id}-postlayout-delta.md",
+                records_dir,
+                f"{delta_id(args.record_id, args.revision)}.md",
             )
         except report.RecordExists as exc:
             print(f"error: {exc}", file=sys.stderr)
@@ -732,7 +820,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\nwrote {out.relative_to(REPO_ROOT)}", file=sys.stderr)
 
     regressions = [r for r in delta["rows"] if r["transition"] == "ok -> MISS"]
-    return 1 if regressions else 0
+    return 1 if regressions else (2 if delta["incomplete"] else 0)
 
 
 if __name__ == "__main__":

@@ -112,7 +112,9 @@ stored object's bytes, which CI refuses to see tracked. A fetched copy that
 still matches its manifest entry is reused, so re-running a derivation does
 not fetch again. Without `$KLT_ARTIFACT_BROKER` or a `klt` with `artifact get`
 the readers fail with the same fleet-worker hint as the writers — a plain
-clone cannot derive from a stored record.
+clone cannot fetch the logs. For post-layout comparisons only,
+`sim/postlayout_delta.py --from-records` can instead read the published
+per-corner tables at their recorded precision.
 
 ## Summary record format
 
@@ -479,6 +481,24 @@ measurement:
 | `ok -> MISS` | **a regression** — it passed on the schematic and fails post-layout |
 | `MISS -> MISS` | a miss the schematic-level record already carried |
 | `MISS -> ok` | an improvement |
+| `incomplete` on either side | no observed violation on that side, but at least one required reading is missing |
+
+The delta grades each measurement independently. It uses raw logs for
+completed points and the finite cells of explicitly verified partial rows
+for missing-crossing cases. Unverified rows count toward the expected grid
+but supply no readings. Each range covers all usable readings on its side.
+Each difference requires the same measurement at the same verified corner
+on both sides. The table reports all three counts. One violation establishes
+a `MISS` even with gaps. Only full coverage can establish `ok`.
+
+Use `--from-records` to derive the delta from the committed point tables
+alone. The tool refuses to grade a rounded value at a nonzero limit or to
+infer a spread verdict from rounded values. A dirty-tree stamp on either
+source makes the delta provisional. Exit 1 indicates a regression. Without
+a regression, incomplete check coverage gives exit 2. Input errors also
+give exit 2.
+To correct an existing delta for the same pair, add `--revision 2 --write`.
+The new `-postlayout-delta-v2` record supersedes only the prior delta.
 
 Per CLAUDE.md an `ok -> MISS` row goes back to its owning design issue; the
 target is not relaxed to absorb it, and the tool exits non-zero so the row

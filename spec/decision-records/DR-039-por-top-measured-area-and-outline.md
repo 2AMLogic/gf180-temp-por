@@ -25,8 +25,8 @@ the other. It is a preference, not a limit.
 2. **Outline.** The cell is inside the preferred column: 4.0 µm narrower and
    128.5 µm shorter than 336 × 1041 µm.
 3. **Pin sides.** `RESETn` is a Metal2 pad on the **west** long edge, near the
-   north end. `VDD` and `VSS` are full-length Metal2 rails along the **east**
-   long edge.
+   north end. The `VDD` and `VSS` Metal2 rails on the **east** long edge are
+   each 900 µm long, leaving 6.25 µm at each end of the outline.
 
 Differences from the preference:
 

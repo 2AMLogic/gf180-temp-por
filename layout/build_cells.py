@@ -5598,8 +5598,8 @@ def por_top(b: CellBuilder) -> None:
 
     The three sub-circuit generators are used as they stand. Every pin
     escapes on Metal1 -> Via1 -> Metal2 jog -> Via2 -> Metal3 column, as in
-    :func:`temp_por_top`. Supplies: ``VDD`` and ``VSS`` are full-length
-    Metal2 rails side by side along one long edge, each pin column landing on
+    :func:`temp_por_top`. The 900 µm ``VDD`` and ``VSS`` Metal2 rails run
+    side by side along one long edge, each pin column landing on
     its rail directly. Guard: one closed p+ ring on ``VSS`` around
     everything. There is no domain-seam moat, because the moat isolates
     ``temp_core``, which this cell does not contain. Only ``VDD``, ``VSS``
