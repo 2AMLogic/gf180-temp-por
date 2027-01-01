@@ -774,6 +774,20 @@ class ParseTests(unittest.TestCase):
             runner.parse_measurements(text), {"vout": 1.2003456789, "iq": -4.5e-05}
         )
 
+    def test_unconvertible_value_is_skipped_and_keeps_the_last_valid_one(self):
+        # `.` and `1.2.3` use only characters the pattern's numeric token
+        # allows, so these lines match and reach float(), which rejects them.
+        # Such a line is skipped: it neither raises nor displaces the value
+        # already read for that name.
+        text = "\n".join(["m_vout = 1.5", "m_vout = .", "m_vout = 1.2.3", "m_iq = ."])
+        self.assertEqual(runner.parse_measurements(text), {"vout": 1.5})
+
+    def test_repeated_name_keeps_its_last_value_at_its_first_position(self):
+        text = "\n".join(["m_vout = 1.0", "m_iq = 2.0", "m_vout = 3.0"])
+        self.assertEqual(
+            list(runner.parse_measurements(text).items()), [("vout", 3.0), ("iq", 2.0)]
+        )
+
 
 class LoadPointsTests(unittest.TestCase):
     def setUp(self):
@@ -1017,6 +1031,21 @@ class ParsePrintsTests(unittest.TestCase):
         self.assertEqual(
             runner.parse_prints(text),
             {"@m.xdut.xmoka.m0[id]": 4.728e-09, "V(NOKO)": 1.643330117},
+        )
+
+    def test_unconvertible_value_is_skipped_and_keeps_the_last_valid_one(self):
+        # Same numeric token as parse_measurements: `.` and `1.2.3` match the
+        # pattern and fail in float().
+        text = "\n".join(
+            ["V(NOKO) = 1.5", "V(NOKO) = .", "V(NOKO) = 1.2.3", "@m.xdut.xmoka.m0[id] = ."]
+        )
+        self.assertEqual(runner.parse_prints(text), {"V(NOKO)": 1.5})
+
+    def test_repeated_name_keeps_its_last_value_at_its_first_position(self):
+        text = "\n".join(["V(NOKO) = 1.0", "@m.xdut.xmoka.m0[id] = 2.0", "V(NOKO) = 3.0"])
+        self.assertEqual(
+            list(runner.parse_prints(text).items()),
+            [("V(NOKO)", 3.0), ("@m.xdut.xmoka.m0[id]", 2.0)],
         )
 
     def test_empty_text_yields_no_values(self):
@@ -1378,6 +1407,28 @@ class ParseBareMeasurementsTests(unittest.TestCase):
             ]
         )
         self.assertEqual(runner.parse_bare_measurements(text), {"t_rst": 5.0e-04})
+
+    def test_unconvertible_value_is_skipped_and_keeps_the_last_valid_one(self):
+        # This pattern's numeric token is any run of sign, digit, `.` and
+        # `e`/`E` characters, so `1e`, `--` and `1.2.3` all match and fail in
+        # float() -- unlike `not_a_number` above, which never matches.
+        text = "\n".join(
+            [
+                "t_rst = 5.0e-04",
+                "t_rst = 1e",
+                "t_rst = --",
+                "t_rst = 1.2.3 at= 2.030000e-03",
+                "rst_min = e",
+            ]
+        )
+        self.assertEqual(runner.parse_bare_measurements(text), {"t_rst": 5.0e-04})
+
+    def test_repeated_name_keeps_its_last_value_at_its_first_position(self):
+        text = "\n".join(["t_rst = 1.0", "rst_min = 2.0 at= 2.030000e-03", "t_rst = 3.0"])
+        self.assertEqual(
+            list(runner.parse_bare_measurements(text).items()),
+            [("t_rst", 3.0), ("rst_min", 2.0)],
+        )
 
     def test_empty_text_yields_no_values(self):
         self.assertEqual(runner.parse_bare_measurements(""), {})
