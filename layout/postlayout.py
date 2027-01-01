@@ -107,6 +107,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import subprocess
 import sys
@@ -683,7 +684,32 @@ def _num(text: str) -> float:
     return float(text)
 
 
-def emit_cards(cell: str, cards: list[Card], names: dict[str, str]) -> tuple[
+def mim_dimensions(card: Card, geometry: dict | None) -> tuple[float, float]:
+    """Recover a rectangular plate from its extracted area and perimeter."""
+    capacitance = _num(card.value)
+    if geometry is None:
+        # The schema-2 extractions predate the rectangular timer plates.
+        side = ref.mim_side_um(capacitance)
+        return side, side
+    if card.name not in geometry:
+        raise PostlayoutError(f"{card.name}: missing extracted MiM geometry")
+    area = geometry[card.name]["area_um2"]
+    half_sum = geometry[card.name]["perimeter_um"] / 4
+    # A = W*L and P/4 = (W+L)/2. The GF180 MiM model is symmetric in W and L.
+    delta_sq = half_sum**2 - area
+    if math.isclose(half_sum**2, area, rel_tol=1e-12):
+        delta_sq = 0.0
+    if area <= 0 or half_sum <= 0 or delta_sq < 0:
+        raise PostlayoutError(f"{card.name}: invalid rectangular MiM geometry")
+    delta = math.sqrt(delta_sq)
+    width, length = half_sum - delta, half_sum + delta
+    if not math.isclose(ref.mim_capacitance_f(width, length), capacitance, rel_tol=1e-6):
+        raise PostlayoutError(f"{card.name}: MiM geometry disagrees with extracted capacitance")
+    return width, length
+
+
+def emit_cards(cell: str, cards: list[Card], names: dict[str, str],
+               mim_geometry: dict | None = None) -> tuple[
     list[str], dict[str, int]
 ]:
     """Every extracted card, as a PDK-model card. Also returns a class census."""
@@ -793,21 +819,12 @@ def emit_cards(cell: str, cards: list[Card], names: dict[str, str]) -> tuple[
             model = CAP_MODEL.get(card.klass)
             if model is None:
                 raise PostlayoutError(f"{cell}: unknown cap class {card.klass!r}")
-            # ref.mim_side_um solves the two-term law's quadratic inverse
-            # (single source of truth with ref.mim_capacitance_f, the forward
-            # direction build_cap_cards uses), at that module's *live* pinned
-            # coefficients -- correct here, and only here, because this
-            # module's committed evidence is itself extracted under the klt
-            # layout/toolchain.json pins (#314). Passing an older deck's
-            # coefficients against newer evidence, or the reverse, silently
-            # reconstructs the wrong plate size instead of failing loudly;
-            # see ref.mim_side_um's own docstring.
-            side_um = ref.mim_side_um(_num(card.value))
+            width_um, length_um = mim_dimensions(card, mim_geometry)
             plate_a, plate_b = (node(n) for n in card.nodes)
             devices.append(
                 f"{instance(card.name)} {plate_a} {plate_b} {model} "
-                f"c_width={ref.format_um(side_um).lower()} "
-                f"c_length={ref.format_um(side_um).lower()}"
+                f"c_width={ref.format_um(width_um).lower()} "
+                f"c_length={ref.format_um(length_um).lower()}"
             )
             census[card.klass] = census.get(card.klass, 0) + 1
         else:
@@ -951,7 +968,10 @@ def build_netlist(cell: str) -> tuple[str, dict]:
 
     names = net_map(cell, record["net_correspondence"])
     names.update(parasitic_nodes(cards, names))
-    body_lines, census = emit_cards(cell, cards, names)
+    geometry = record.get("mim_geometry")
+    if record["schema_version"] >= 3 and not isinstance(geometry, dict):
+        raise PostlayoutError(f"{cell}: extraction is missing its MiM geometry")
+    body_lines, census = emit_cards(cell, cards, names, geometry)
     if census != record["device_counts"]:
         raise PostlayoutError(
             f"{cell}: the emitted device census {census} is not the "
@@ -1158,7 +1178,7 @@ def run_extraction(cell: str) -> None:
 
     body = spice_path.read_text()
     record = {
-        "schema_version": 2,
+        "schema_version": 3,
         "cell": cell,
         "note": "recorded by layout/postlayout.py --extract; the committed "
                 "extracted.spice/extract.json of the DRC/LVS flow are not "
@@ -1169,6 +1189,10 @@ def run_extraction(cell: str) -> None:
         "device_count": report["device_count"],
         "device_counts": report["device_counts"],
         "devices": devices,
+        "mim_geometry": {
+            d["name"]: {key: d["params"][key] for key in ("area_um2", "perimeter_um")}
+            for d in report["devices"] if d["class"] in CAP_MODEL
+        },
         "net_count": report["net_count"],
         "pin_count": report["pin_count"],
         "coverage": stats,

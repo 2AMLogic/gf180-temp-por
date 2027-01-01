@@ -122,10 +122,10 @@ M117 xpor.RSTB xpor.PGDG VDD VDD pfet L=0.5U W=4U
 M118 xpor.RSTB RESETn VDD VDD pfet L=10U W=0.5U
 M119 RESETn xpor.RSTB VDD VDD pfet L=1U W=1U
 C120 xpor.NDG VSS 2.512752e-13 cap_mim_2f0_m4m5_noshield A=121P P=44U
-C121 xpor.TIM VSS 1.5868496e-12 cap_mim_2f0_m4m5_noshield A=784P P=112U
-C122 xpor.TIM VSS 1.5868496e-12 cap_mim_2f0_m4m5_noshield A=784P P=112U
-C123 xpor.TIM VSS 1.5868496e-12 cap_mim_2f0_m4m5_noshield A=784P P=112U
-C124 xpor.TIM VSS 1.5868496e-12 cap_mim_2f0_m4m5_noshield A=784P P=112U
+C121 xpor.TIM VSS 1.1934734e-12 cap_mim_2f0_m4m5_noshield A=588P P=98U
+C122 xpor.TIM VSS 1.1934734e-12 cap_mim_2f0_m4m5_noshield A=588P P=98U
+C123 xpor.TIM VSS 1.1934734e-12 cap_mim_2f0_m4m5_noshield A=588P P=98U
+C124 xpor.TIM VSS 1.1934734e-12 cap_mim_2f0_m4m5_noshield A=588P P=98U
 M125 IBIAS xtemp.NBG VSS VSS nfet L=2U W=4U
 M126 IBIAS RESETn xtemp.NBG VSS nfet L=0.5U W=2U
 M127 xtemp.NBG xtemp.ENB VSS VSS nfet L=0.5U W=2U

@@ -760,6 +760,26 @@ class SpiceinitTests(unittest.TestCase):
 
 
 class ParseTests(unittest.TestCase):
+    def test_aborted_transient_rejects_even_a_complete_set_of_printed_values(self):
+        tb = testbench.load(SIM_DIR / "por-output-chain-floor")
+        point = corners.PvtPoint(corners.CORNERS["ss"], -40, 2.97)
+        output = "\n".join(f"m_{name} = 0" for name in tb.measure)
+        diagnostic = "doAnalyses: TRAN: Timestep too small; time = 0.00206628"
+        proc = mock.Mock(stdout=output, stderr=diagnostic + "\ntran simulation(s) aborted", returncode=0)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            work = root / "work"
+            with mock.patch.object(runner.subprocess, "run", return_value=proc):
+                result = runner.run_point(tb, fake_pdk(root / "gf180mcuD"), point, work)
+            self.assertEqual(result.status, "error")
+            self.assertEqual(result.message, diagnostic)
+            self.assertEqual(result.measurements, {})
+            self.assertEqual(result.missing, list(tb.measure))
+            # A later derivation reading this raw log must also drop the values.
+            log = (work / result.log).read_text()
+            self.assertIn("m_iq_ramp_top_na = 0", log)
+            self.assertEqual(runner.parse_measurements(log), {})
+
     def test_parses_print_output(self):
         text = "\n".join(
             [

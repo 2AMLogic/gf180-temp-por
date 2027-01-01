@@ -340,6 +340,9 @@ class PointResult:
 
 
 def parse_measurements(text: str) -> dict[str, float]:
+    # ngspice still evaluates .meas and print on a truncated transient.
+    if klt_batch.NGSPICE_ABORTED in text:
+        return {}
     found: dict[str, float] = {}
     for line in text.splitlines():
         match = _MEAS_RE.match(line)
@@ -1346,19 +1349,20 @@ def run_point_prepared(
     missing = missing_measurements(tb, measurements)
 
     if missing:
-        errors = "; ".join(_ERROR_RE.findall(output)[:3])
-        first_error = next(
-            (line.strip() for line in output.splitlines() if _ERROR_RE.match(line)), ""
+        aborted = klt_batch.NGSPICE_ABORTED in output
+        diagnostic = next(
+            (line.strip() for line in output.splitlines() if _ERROR_RE.match(line)),
+            klt_batch.NGSPICE_ABORTED if aborted else f"ngspice exit {returncode}, missing measurements",
         )
         return PointResult(
             point=point,
-            status="failed",
+            status="error" if aborted else "failed",
             measurements=measurements,
             missing=missing,
             seconds=elapsed,
             deck=deck_path.name,
             log=log_path.name,
-            message=first_error or errors or f"ngspice exit {returncode}, no measurements parsed",
+            message=diagnostic,
         )
 
     return PointResult(

@@ -1,0 +1,98 @@
+
+Note: No compatibility mode selected!
+
+
+Circuit: * #942 control, ff / -40 c / 2.97 v, gf180mcud@f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7
+
+Doing analysis at TEMP = -40.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                          0
+resetn                            -7.32631e-22
+xdut.xbias.na                     -3.57089e-59
+xdut.xbias.pg                      3.35778e-63
+xdut.xbias.nbtop                   6.28022e-61
+xdut.vref                          7.84231e-55
+xdut.xbias.nbg                     1.27855e-20
+xdut.xbias.xrt.11                  6.28022e-61
+xdut.xbias.xrt.21                  6.28022e-61
+xdut.xbias.nb                      6.28022e-61
+xdut.xbias.xr1.11                  6.28022e-61
+xdut.xbias.xr1.21                   6.2802e-61
+xdut.xbias.ec                       6.2802e-61
+xdut.xbias.xr2.11                  7.84231e-55
+xdut.xbias.xr2.21                  7.84227e-55
+xdut.xbias.er                      7.84227e-55
+xdut.xbias.pb                     -1.27855e-20
+xdut.ibias                         4.69306e-35
+xdut.xbias.nt                     -8.23342e-64
+xdut.xbias.n1                      2.52828e-62
+xdut.xbias.n2                      2.33646e-62
+xdut.xbias.nz                      2.33646e-62
+xdut.xbias.xrz.11                  2.33646e-62
+xdut.xbias.xrz.21                  2.33646e-62
+xdut.xbias.ks1                      7.6508e-21
+xdut.xbias.ks2                     4.13768e-33
+xdut.xbias.ks3                     -7.6508e-21
+xdut.xbias.ks4                      7.6508e-21
+xdut.xbias.nkg                    -3.82298e-21
+xdut.xbias.nkm                     1.28229e-20
+xdut.xbias.tok                    -2.46158e-23
+xdut.xbias.noko                   -8.52372e-21
+xdut.xbias.nokl                    1.27844e-20
+xdut.xbias.nokx                              0
+xdut.bias_ok                       3.69136e-23
+xdut.xcmp.bias_okb                 5.67551e-91
+xdut.xcmp.nbg                     -7.20335e-35
+xdut.xcmp.sns                                0
+xdut.xcmp.xrtop.11                           0
+xdut.xcmp.xrtop.21                           0
+xdut.xcmp.snsb                               0
+xdut.xcmp.xrbot.11                           0
+xdut.xcmp.xrbot.21                           0
+xdut.xcmp.xrhys.11                           0
+xdut.xcmp.xrhys.21                           0
+xdut.xcmp.n1                       2.97124e-26
+xdut.xcmp.tn                      -2.18527e-21
+xdut.xcmp.na                       2.86495e-23
+xdut.xcmp.cmpo                     2.21791e-24
+xdut.xcmp.vdda                    -2.49066e-26
+xdut.por_raw                       1.41597e-23
+xdut.xpor.pdn                      2.89925e-23
+xdut.xpor.ndl                      7.17896e-21
+xdut.xpor.ndgp                      1.5126e-24
+xdut.xpor.ndg                      2.15376e-23
+xdut.xpor.ndgn                     -2.5252e-22
+xdut.xpor.pgdg                    -1.57976e-20
+xdut.xpor.pgdgb                   -2.55709e-25
+xdut.xpor.nts                     -1.72807e-23
+xdut.xpor.tim                     -1.52228e-21
+xdut.xpor.nd1                      4.40983e-24
+xdut.xpor.trip                    -1.06157e-74
+xdut.xpor.rstb                     2.45752e-22
+xdut.xpor.nnand                   -9.89932e-22
+vsup#branch                       -2.06395e-33
+
+ Reference value :  4.06030e-04
+ Reference value :  5.05511e-04
+ Reference value :  3.57504e-03
+ Reference value :  1.28901e-02
+ Reference value :  2.00003e-02
+ Reference value :  2.00048e-02
+ Reference value :  2.51948e-02
+ Reference value :  3.91900e-02
+No. of Data Rows : 4021
+ndg_pk              =  8.25561e-01 at=  2.00048e-02
+dis_peak            =  2.97059e+00 at=  2.00048e-02
+tim_min             =  -1.26818e-03 at=  2.00049e-02
+post                =  2.97000e+00
+recovery            =  2.51950e-02
+delay_ms = 5.1946500000e+00
+Note: Simulation executed from .control section 
+

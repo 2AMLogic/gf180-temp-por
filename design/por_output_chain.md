@@ -30,6 +30,34 @@ only. Mismatch is #15's Monte Carlo job. Ramp-rate envelope, brownout on a
 real (non-idealised) bring-up sequence, and top-level interaction with a real
 `bias_core`/`por_comparator` are #14's.
 
+## Timer sizing after #942
+
+A 300 ns deep supply dip can completely discharge `TIM` on the reset-only
+assembly. Reducing each of the four timer plates from 28 × 28 µm to
+21 × 28 µm reduces the charge needed to release reset by one quarter at the
+same voltage swing. The 11 × 11 µm deglitch plate sets the qualification
+time. The 1/1 µm discharge transistor still pulls the timer fully low on
+a qualifying brownout.
+
+At FF / −40 °C / 2.97 V the reset-only assembly reaches 2.8 V in
+5.195 ms after rail return, versus 6.883 ms on the merged design. At
+SF / 2.97 V the five-pad assembly regenerates a 7.734 ms pulse at −40 °C
+and a 6.533 ms pulse at 27 °C. Both release once. The fastest standalone
+schematic pulse on the 81-point local grid is 3.183 ms at nominal bias and
+1.192 ms at triple bias. The long-dip stress control finds a maximum dwell
+of 23.110 µs on the schematic and 19.960 µs after extraction. Both fit the
+ratified 30 µs bound with DR-027's 10% margin.
+[Recovery and brownout controls](../sim/por-top-glitch/control/cdg942/results.md) ·
+[Dwell grid](../sim/por-top-glitch/control/cdg942/dwell_worst.md)
+
+At the binding corner a direct 4.7× bias probe (2.35 µA) gives **0.79719 ms**
+on the schematic and **0.83271 ms** on the extracted cell, both below the
+1 ms floor. The same decks at 3× give **1.19241 ms** and **1.24566 ms**.
+The earlier extrapolation to 4.7× applies only to the 28 × 28 µm plates.
+The six item-5 fleet envelopes cited by signoff were re-run on the resized timer.
+[Bias probe](../sim/por-output-chain-pulse/control/results.md) ·
+[Pulse qualification decision](../spec/decision-records/DR-039-reset-pulse-after-timer-resize.md)
+
 ## What this cell is and is not
 
 - It owns the **time domain**: deglitch dwell, the ≥1 ms one-shot, and the
@@ -69,7 +97,7 @@ replaced the internals only, so `design/por_output_chain.sym` is untouched.
                         │
                      XMG1 ─ PGDG ─ XMG2 ─ PGDGB    two restoring inverters
 
- PGDGB ─ XMTSW ─ TIM ─ CTIM                one-shot: 2.5 nA into 6.27 pF
+ PGDGB ─ XMTSW ─ TIM ─ CTIM                one-shot: 2.5 nA into 4.70 pF
        ─ XMDIS ─┘                          (XMDIS slams TIM to VSS on PGDG↓)
 
  TIM ─ XMDAPI ─ ND1 ─ XMDBNI ─ TRIP        trip detector: two nA-limited
@@ -121,7 +149,7 @@ state (`RESETn` high ⇒ V_gs = 0).
 | `XMPT` | 0.5 µm / 10 µm | 1:4 against `XMPD` → **2.5 nA** timer charge current |
 | `XMTSW` | 2 µm / 1 µm | admits the charge current only while `PGDG` is high |
 | `XMDIS` | 1 µm / 1 µm | discharges `TIM` on `PGDG`↓ — deliberately *narrow* |
-| `CTIM` | 4 × 28 µm × 28 µm MIM | 6.27 pF — the one-shot capacitor |
+| `CTIM` | 4 × 21 µm × 28 µm MIM | 4.70 pF — the one-shot capacitor |
 | `XMDAPI` | 2 µm / 1 µm | trip stage A input PMOS |
 | `XMDANT` | 0.5 µm / 10 µm | 2.5 nA sink for stage A |
 | `XMDBNI` | 1 µm / 1 µm | trip stage B input NMOS |
@@ -140,9 +168,9 @@ one, `XMRLK`, was added by issue #56 and is written up in
 ### The one-shot is a current-starved ramp, and its trip is `VDD − V_sg`
 
 A fixed ≥1 ms pulse inside a sub-µA budget rules out an RC outright: 1 ms
-into a 6 pF capacitor needs ~160 MΩ, which is not buildable here (and the
+into a 4.7 pF capacitor needs ~210 MΩ, which is not buildable here (and the
 resistor's own current would eat the budget). So `XMPT` sources ~2.5 nA into
-`CTIM` = 6.27 pF, `XMTSW` admits it only once the *deglitched* power-good is
+`CTIM` = 4.70 pF, `XMTSW` admits it only once the *deglitched* power-good is
 asserted, and `XMDIS` slams `TIM` back to `VSS` the instant `PGDG` falls —
 which is what regenerates the **full** pulse after a brownout, as
 [`por-brownout`](../spec/target-spec.md#por-brownout) requires.
@@ -705,23 +733,24 @@ quantify its own tolerance to being wrong — see next.
 
 ## Hand-off to #11: the `IBIAS` envelope is the real constraint
 
-Every internal current here is a ratio of `IBIAS`, so both time constants
-scale as 1/`IBIAS`. `bias_core` has not landed, so rather than assert two
-numbers against one idealised 0.5 µA source, each record runs **two identical
-DUTs side by side on the same rail** at different `IBIAS`, chosen to stress
-the target in the direction that can fail it:
+The original hand-off to `bias_core` used the 28 × 28 µm timer plates.
+Every internal current is a ratio of `IBIAS`, so both time constants scale
+approximately as 1/`IBIAS`. Each record below ran **two identical DUTs
+side by side on the same rail** at different currents. The table gives the
+results for that geometry.
 
 | Record | Stress DUT | Why that direction | Result |
 | --- | --- | --- | --- |
 | pulse | **3× nominal** (1.5 µA) | more current ⇒ *faster* timer ⇒ shorter pulse ⇒ threatens the ≥1 ms floor | ≥ **1.580 ms** at every point |
 | deglitch | **0.5× nominal** (0.25 µA) | less current ⇒ *slower* filter ⇒ longer dwell ⇒ threatens the ≤10 µs ceiling | ≤ **8.88 µs** at every point |
 
-So the cell as drawn is proven over an `IBIAS` envelope of **0.5× … 3×
-nominal** across the full PVT grid. That is the number #11 should design
-against, and the two ends are not equally comfortable:
+Those records exercised the original cell across the full PVT grid at
+**0.5× and 3× nominal**. Each stress point bounded a different requirement.
 
-- The ≥1 ms floor has room to spare — it would survive roughly 4.7× nominal
-  `IBIAS` before the fastest corner reached 1 ms.
+- The original 28 × 28 µm timer plates led to an extrapolated limit of
+  roughly 4.7× nominal `IBIAS`. For the 21 × 28 µm plates, the binding
+  corner clears 1 ms at 3× and misses at 4.7×.
+  [High-bias comparison](../sim/por-output-chain-pulse/control/results.md)
 - **The ≤10 µs dwell ceiling is the tighter side**: 8.88 µs at 0.5× leaves
   ~11 %, so `IBIAS` must not fall below about **0.44× nominal** at the
   SS / −40 °C corner. If #11 cannot hold that, the fix here is a *smaller*
@@ -806,8 +835,8 @@ dwell holds while the shared core is collapsed.
 Not a target this issue owns ([`area`](../spec/target-spec.md#area) is
 `[TBD-#17]`), but the number should not be a floorplanning surprise:
 
-- `CTIM` = 4 × 28 µm × 28 µm = **3 136 µm²** of MIM, plus `CDG` at 121 µm² —
-  about **3 260 µm²**, ~0.0033 mm². The transistors are negligible beside it.
+- `CTIM` = 4 × 21 µm × 28 µm = **2 352 µm²** of MIM, plus `CDG` at 121 µm² —
+  **2 473 µm²**, ~0.0025 mm². The transistors are negligible beside it.
 - The driver is the Iq budget again: at 2.5 nA, a 1 ms pulse needs ~2.5 pC,
   and 2 fF/µm² MIM turns that into area directly. Halving `CTIM` means
   halving the charge current to keep the pulse, and 1.25 nA is uncomfortably
@@ -1552,7 +1581,7 @@ check) — not something #199 had to add. Post-layout
 ([`sim/bias-core-designer-check/records/20260811-123635-eb0f4ef.md`](../sim/bias-core-designer-check/records/20260811-123635-eb0f4ef.md),
 unchanged from the schematic record to 4 significant figures):
 
-| | Measured `IBIAS` | vs. 500 nA nominal | vs. this cell's 0.44×–4.7× envelope |
+| | Measured `IBIAS` | vs. 500 nA nominal | vs. the original 28 × 28 µm design's estimated envelope |
 | --- | ---: | ---: | --- |
 | minimum | 297.089 nA (`ss_-40c_2.97v`) | **0.594×** | 35.0 % above the 0.44× low-side bound |
 | maximum | 1117.85 nA (`ff_125c_3.63v`) | **2.236×** | 52.4 % below the 4.7× high-side bound |
@@ -1563,11 +1592,10 @@ cell's own deglitch ceiling — lands at the **same corner**
 (`ss_-40c_2.97v`) as the ceiling's own grid maximum
 ([Whether `CDG` has to grow: measured, and no](#whether-cdg-has-to-grow-measured-and-no)
 above), so the comparison is corner-matched rather than two different grid
-extremes talking past each other. `IBIAS`'s deterministic-corner spread —
-0.594×–2.236×, i.e. 2.5:1 — sits comfortably inside the up to 10.7:1
-(0.44×–4.7×) this cell can tolerate, with no change asked of #11 beyond what
-it has already published. Question 2 is closed: favorable, no ratified value
-moves, no resize follows.
+extremes talking past each other. The #199 comparison placed the 0.594×–2.236× single-load range inside
+the original cell's estimated 0.44×–4.7× interval. DR-024 subsequently
+measured the current at the shared pin. The resized timer's high-bias
+measurement is in [Timer sizing after #942](#timer-sizing-after-942).
 
 > **Correction (issue #221, [DR-024](../spec/decision-records/DR-024-por-output-chain-real-ibias-delivery.md)):
 > the paragraph above is wrong about what `ibias_na` measures.**

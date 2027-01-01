@@ -1,0 +1,90 @@
+
+Note: No compatibility mode selected!
+
+
+Circuit: * #942 control, ss / 125 c / 2.97 v, gf180mcud@f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7
+
+Doing analysis at TEMP = 125.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                          0
+resetn                             2.25698e-18
+xdut.xbias.na                     -2.59081e-19
+xdut.xbias.pg                     -2.96676e-19
+xdut.xbias.nbtop                   5.89149e-19
+xdut.vref                         -8.85161e-19
+xdut.xbias.nbg                    -6.65948e-20
+xdut.xbias.xrt.11                  5.89149e-19
+xdut.xbias.xrt.21                  5.89149e-19
+xdut.xbias.nb                      5.89149e-19
+xdut.xbias.xr1.11                  5.89149e-19
+xdut.xbias.xr1.21                  5.89149e-19
+xdut.xbias.ec                      5.89149e-19
+xdut.xbias.xr2.11                 -8.85161e-19
+xdut.xbias.xr2.21                 -8.85165e-19
+xdut.xbias.er                     -8.85165e-19
+xdut.xbias.pb                      4.69897e-20
+xdut.ibias                        -3.32749e-19
+xdut.xbias.nt                      4.64734e-19
+xdut.xbias.n1                     -9.99223e-21
+xdut.xbias.n2                      2.38649e-21
+xdut.xbias.nz                      2.38649e-21
+xdut.xbias.xrz.11                  2.38649e-21
+xdut.xbias.xrz.21                  2.38649e-21
+xdut.xbias.ks1                     1.05156e-19
+xdut.xbias.ks2                    -1.37782e-19
+xdut.xbias.ks3                     8.27957e-20
+xdut.xbias.ks4                     3.91082e-20
+xdut.xbias.nkg                    -7.17515e-19
+xdut.xbias.nkm                     1.33624e-19
+xdut.xbias.tok                     2.23171e-19
+xdut.xbias.noko                   -7.18585e-22
+xdut.xbias.nokl                   -9.54826e-20
+xdut.xbias.nokx                    3.95973e-20
+xdut.bias_ok                        -5.893e-19
+xdut.xcmp.bias_okb                 8.29499e-20
+xdut.xcmp.nbg                     -1.85893e-18
+xdut.xcmp.sns                     2.00458e-250
+xdut.xcmp.xrtop.11                2.00458e-250
+xdut.xcmp.xrtop.21                1.86124e-256
+xdut.xcmp.snsb                    3.72291e-250
+xdut.xcmp.xrbot.11                3.72291e-250
+xdut.xcmp.xrbot.21                2.00458e-250
+xdut.xcmp.xrhys.11                3.52148e-255
+xdut.xcmp.xrhys.21                3.72287e-250
+xdut.xcmp.n1                      -1.36318e-19
+xdut.xcmp.tn                      -2.33943e-20
+xdut.xcmp.na                      -3.30154e-20
+xdut.xcmp.cmpo                    -1.71486e-20
+xdut.xcmp.vdda                    -9.63662e-20
+xdut.por_raw                      -1.65914e-19
+xdut.xpor.pdn                      3.48631e-22
+xdut.xpor.ndl                     -1.64526e-23
+xdut.xpor.ndgp                    -5.89154e-19
+xdut.xpor.ndg                     -6.00248e-19
+xdut.xpor.ndgn                     5.53987e-19
+xdut.xpor.pgdg                      4.6443e-19
+xdut.xpor.pgdgb                    1.41361e-21
+xdut.xpor.nts                     -1.81556e-20
+xdut.xpor.tim                      6.16115e-19
+xdut.xpor.nd1                     -1.25996e-18
+xdut.xpor.trip                     1.17625e-18
+xdut.xpor.rstb                     2.98213e-18
+xdut.xpor.nnand                   -3.16309e-18
+vsup#branch                       -6.20236e-30
+
+ Reference value :  4.46192e-04
+ Reference value :  9.59958e-04
+ Reference value :  7.69091e-03
+ Reference value :  2.00000e-02
+ Reference value :  2.28152e-02
+No. of Data Rows : 2623
+low                 =  2.97000e+00 at=  2.01152e-02
+Note: Simulation executed from .control section 
+

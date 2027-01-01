@@ -1,0 +1,321 @@
+
+Note: No compatibility mode selected!
+
+
+Circuit: * extracted_4.7x timer bias control at ff / -40 c / 2.97 v
+
+Doing analysis at TEMP = -40.000000 and TNOM = 27.000000
+
+Using SPARSE 1.3 as Direct Linear Solver
+
+Initial Transient Solution
+--------------------------
+
+Node                                   Voltage
+----                                   -------
+vdd                                          0
+por_raw                                      0
+nib1                               6.06477e-85
+ibias1                             6.06477e-85
+nib2                               6.06477e-85
+ibias2                             6.06477e-85
+vdd1                                         0
+vdd2                                         0
+resetn1                            1.57093e-20
+resetn2                            1.43994e-20
+xdut1.pdn__t0                     -2.89912e-23
+xdut1.ibias__t0                    6.06477e-85
+xdut1.vss__t0                     -2.48382e-46
+xdut1.vss__t17                    -8.48581e-35
+xdut1.pgdgb__t2                    7.57106e-73
+xdut1.pgdg__t4                     -9.2061e-56
+xdut1.vss__t1                     -2.89451e-84
+xdut1.vss__t18                     4.63232e-85
+xdut1.nd1__t1                     -3.2669e-169
+xdut1.ndl__t0                       7.1795e-21
+xdut1.vss__t2                    -3.03844e-184
+xdut1.vss__t19                   -3.18875e-181
+xdut1.ndg__t2                      2.64707e-53
+xdut1.por_raw__t1                            0
+xdut1.ndgn__t0                    -2.55773e-53
+xdut1.vss__t20                     6.42236e-67
+xdut1.tim__t4                      1.54883e-52
+xdut1.pgdgb__t3                    7.57106e-73
+xdut1.vss__t3                     -1.99468e-64
+xdut1.vss__t21                     1.01336e-64
+xdut1.trip__t3                               0
+xdut1.nd1__t3                     -3.2669e-169
+xdut1.vss__t16                               0
+xdut1.vss__t22                               0
+xdut1.nd1__t2                     -3.2669e-169
+xdut1.resetn__t2                   1.57093e-20
+xdut1.vss__t15                   -1.51292e-183
+xdut1.vss__t23                   -5.18506e-181
+xdut1.ndl__t1                       7.1795e-21
+xdut1.ndl__t2                       7.1795e-21
+xdut1.vss__t4                     -2.48457e-32
+xdut1.vss__t24                     1.24732e-32
+xdut1.pgdg__t5                     -9.2061e-56
+xdut1.ndg__t4                      2.64707e-53
+xdut1.vss__t5                      1.10302e-67
+xdut1.vss__t25                    -5.56827e-68
+xdut1.rstb__t4                     2.72921e-29
+xdut1.trip__t0                               0
+xdut1.nnand__t1                   -9.39999e-29
+xdut1.vss__t26                     -1.1789e-40
+xdut1.nnand__t0                   -9.39999e-29
+xdut1.pgdg__t3                     -9.2061e-56
+xdut1.vss__t14                     1.59631e-40
+xdut1.vss__t27                    -1.82964e-40
+xdut1.ibias__t1                    6.06477e-85
+xdut1.ibias__t2                    6.06477e-85
+xdut1.vss__t6                     -2.38518e-96
+xdut1.vss__t28                     2.38518e-96
+xdut1.ndgn__t1                    -2.55773e-53
+xdut1.ndl__t3                       7.1795e-21
+xdut1.vss__t7                     -5.12269e-67
+xdut1.vss__t29                    -2.39269e-65
+xdut1.resetn__t0                   1.57093e-20
+xdut1.rstb__t0                     2.72921e-29
+xdut1.vss__t8                     -3.92767e-31
+xdut1.vss__t30                     1.38514e-31
+xdut1.nts__t0                      1.72279e-54
+xdut1.pdn__t1                     -2.89912e-23
+xdut1.vdd__t0                      1.85016e-71
+xdut1.vdd__t1                      4.06594e-66
+xdut1.trip__t2                               0
+xdut1.pdn__t6                     -2.89912e-23
+xdut1.vdd__t25                               0
+xdut1.vdd__t23                               0
+xdut1.pgdg__t0                     -9.2061e-56
+xdut1.ndg__t0                      2.64707e-53
+xdut1.vdd__t2                      5.12927e-70
+xdut1.vdd__t3                     -7.16807e-68
+xdut1.rstb__t5                     2.72921e-29
+xdut1.resetn__t3                   1.57093e-20
+xdut1.vdd__t24                     -6.7033e-44
+xdut1.vdd__t22                     1.09131e-40
+xdut1.ndg__t1                      2.64707e-53
+xdut1.por_raw__t0                            0
+xdut1.ndgp__t0                     -3.9012e-55
+xdut1.vdd__t4                      7.56301e-66
+xdut1.resetn__t1                   1.57093e-20
+xdut1.rstb__t1                     2.72921e-29
+xdut1.vdd__t5                     -3.89712e-34
+xdut1.vdd__t6                      6.68666e-32
+xdut1.pdn__t2                     -2.89912e-23
+xdut1.pdn__t3                     -2.89912e-23
+xdut1.vdd__t7                      4.19519e-34
+xdut1.vdd__t8                      -2.0976e-34
+xdut1.ndl__t4                       7.1795e-21
+xdut1.pdn__t5                     -2.89912e-23
+xdut1.vdd__t21                    -3.25235e-34
+xdut1.vdd__t20                     4.02713e-32
+xdut1.pgdgb__t0                    7.57106e-73
+xdut1.pgdg__t1                     -9.2061e-56
+xdut1.vdd__t9                      2.58612e-84
+xdut1.vdd__t10                      2.4847e-84
+xdut1.tim__t5                      1.54883e-52
+xdut1.pgdgb__t1                    7.57106e-73
+xdut1.nts__t1                      1.72279e-54
+xdut1.vdd__t11                     2.52104e-64
+xdut1.nd1__t0                     -3.2669e-169
+xdut1.tim__t6                      1.54883e-52
+xdut1.vdd__t12                   -2.13258e-180
+xdut1.vdd__t19                    3.55509e-180
+xdut1.rstb__t2                     2.72921e-29
+xdut1.trip__t1                               0
+xdut1.vdd__t13                    -2.53465e-42
+xdut1.vdd__t14                      6.9759e-41
+xdut1.rstb__t3                     2.72921e-29
+xdut1.pgdg__t2                     -9.2061e-56
+xdut1.vdd__t18                    -2.92328e-42
+xdut1.vdd__t17                      8.0455e-41
+xdut1.ndgp__t1                     -3.9012e-55
+xdut1.pdn__t4                     -2.89912e-23
+xdut1.vdd__t15                     -1.0353e-70
+xdut1.vdd__t16                    -1.56629e-66
+xdut1.ndg__t3                      2.64707e-53
+xdut1.vss__t9                       1.1104e-68
+xdut1.tim__t0                      1.54883e-52
+xdut1.vss__t10                     6.89974e-67
+xdut1.tim__t3                      1.54883e-52
+xdut1.vss__t13                      4.9949e-67
+xdut1.tim__t2                      1.54883e-52
+xdut1.vss__t12                     9.08838e-67
+xdut1.tim__t1                      1.54883e-52
+xdut1.vss__t11                     7.74218e-67
+xdut1.ndgn                        -2.55773e-53
+xdut1.pgdg                         -9.2061e-56
+xdut1.tim                          1.54883e-52
+xdut1.trip                                   0
+xdut1.nnand                       -9.39999e-29
+xdut1.ndgp                         -3.9012e-55
+xdut1.rstb                         2.72921e-29
+xdut1.ndg                          2.64707e-53
+xdut1.pdn                         -2.89912e-23
+xdut1.ndl                           7.1795e-21
+xdut1.pgdgb                        7.57106e-73
+xdut1.nd1                         -3.2669e-169
+xdut1.nts                          1.72279e-54
+xdut2.pdn__t0                      2.89912e-23
+xdut2.ibias__t0                    6.06477e-85
+xdut2.vss__t0                      2.48382e-46
+xdut2.vss__t17                     8.48582e-35
+xdut2.pgdgb__t2                    2.52369e-72
+xdut2.pgdg__t4                    -9.33874e-56
+xdut2.vss__t1                     -9.64838e-84
+xdut2.vss__t18                     1.54411e-84
+xdut2.nd1__t1                     -3.2669e-169
+xdut2.ndl__t0                       7.1795e-21
+xdut2.vss__t2                    -3.03844e-184
+xdut2.vss__t19                   -3.18875e-181
+xdut2.ndg__t2                      2.74395e-53
+xdut2.por_raw__t1                            0
+xdut2.ndgn__t0                    -2.65134e-53
+xdut2.vss__t20                     6.65737e-67
+xdut2.tim__t4                       1.5703e-52
+xdut2.pgdgb__t3                    2.52369e-72
+xdut2.vss__t3                     -2.02233e-64
+xdut2.vss__t21                     1.02741e-64
+xdut2.trip__t3                               0
+xdut2.nd1__t3                     -3.2669e-169
+xdut2.vss__t16                               0
+xdut2.vss__t22                               0
+xdut2.nd1__t2                     -3.2669e-169
+xdut2.resetn__t2                   1.43994e-20
+xdut2.vss__t15                   -1.51292e-183
+xdut2.vss__t23                   -5.18506e-181
+xdut2.ndl__t1                       7.1795e-21
+xdut2.ndl__t2                       7.1795e-21
+xdut2.vss__t4                     -2.48457e-32
+xdut2.vss__t24                     1.24732e-32
+xdut2.pgdg__t5                    -9.33874e-56
+xdut2.ndg__t4                      2.74395e-53
+xdut2.vss__t5                      1.11891e-67
+xdut2.vss__t25                     -5.6485e-68
+xdut2.rstb__t4                     2.63572e-29
+xdut2.trip__t0                               0
+xdut2.nnand__t1                   -9.07766e-29
+xdut2.vss__t26                    -1.13846e-40
+xdut2.nnand__t0                   -9.07766e-29
+xdut2.pgdg__t3                    -9.33874e-56
+xdut2.vss__t14                     1.54151e-40
+xdut2.vss__t27                     -1.7669e-40
+xdut2.ibias__t1                    6.06477e-85
+xdut2.ibias__t2                    6.06477e-85
+xdut2.vss__t6                     -2.38518e-96
+xdut2.vss__t28                     2.38518e-96
+xdut2.ndgn__t1                    -2.65134e-53
+xdut2.ndl__t3                       7.1795e-21
+xdut2.vss__t7                     -5.31017e-67
+xdut2.vss__t29                    -2.48026e-65
+xdut2.resetn__t0                   1.43994e-20
+xdut2.rstb__t0                     2.63572e-29
+xdut2.vss__t8                     -3.58211e-31
+xdut2.vss__t30                     1.26964e-31
+xdut2.nts__t0                      1.74667e-54
+xdut2.pdn__t1                      2.89912e-23
+xdut2.vdd__t0                       1.8758e-71
+xdut2.vdd__t1                      4.12229e-66
+xdut2.trip__t2                               0
+xdut2.pdn__t6                      2.89912e-23
+xdut2.vdd__t25                               0
+xdut2.vdd__t23                               0
+xdut2.pgdg__t0                    -9.33874e-56
+xdut2.ndg__t0                      2.74395e-53
+xdut2.vdd__t2                      5.20317e-70
+xdut2.vdd__t3                     -7.27134e-68
+xdut2.rstb__t5                     2.63572e-29
+xdut2.resetn__t3                   1.43994e-20
+xdut2.vdd__t24                    -6.47483e-44
+xdut2.vdd__t22                     1.05393e-40
+xdut2.ndg__t1                      2.74395e-53
+xdut2.por_raw__t0                            0
+xdut2.ndgp__t0                    -4.04398e-55
+xdut2.vdd__t4                      7.83981e-66
+xdut2.resetn__t1                   1.43994e-20
+xdut2.rstb__t1                     2.63572e-29
+xdut2.vdd__t5                     -3.60717e-34
+xdut2.vdd__t6                      6.02582e-32
+xdut2.pdn__t2                      2.89912e-23
+xdut2.pdn__t3                      2.89912e-23
+xdut2.vdd__t7                     -4.19519e-34
+xdut2.vdd__t8                       2.0976e-34
+xdut2.ndl__t4                       7.1795e-21
+xdut2.pdn__t5                      2.89912e-23
+xdut2.vdd__t21                    -3.25235e-34
+xdut2.vdd__t20                     4.02713e-32
+xdut2.pgdgb__t0                    2.52369e-72
+xdut2.pgdg__t1                    -9.33874e-56
+xdut2.vdd__t9                      8.62039e-84
+xdut2.vdd__t10                     8.28234e-84
+xdut2.tim__t5                       1.5703e-52
+xdut2.pgdgb__t1                    2.52369e-72
+xdut2.nts__t1                      1.74667e-54
+xdut2.vdd__t11                     2.55598e-64
+xdut2.nd1__t0                     -3.2669e-169
+xdut2.tim__t6                       1.5703e-52
+xdut2.vdd__t12                   -2.13258e-180
+xdut2.vdd__t19                    3.55509e-180
+xdut2.rstb__t2                     2.63572e-29
+xdut2.trip__t1                               0
+xdut2.vdd__t13                    -2.44837e-42
+xdut2.vdd__t14                     6.73691e-41
+xdut2.rstb__t3                     2.63572e-29
+xdut2.pgdg__t2                    -9.33874e-56
+xdut2.vdd__t18                    -2.82377e-42
+xdut2.vdd__t17                     7.76987e-41
+xdut2.ndgp__t1                    -4.04398e-55
+xdut2.pdn__t4                      2.89912e-23
+xdut2.vdd__t15                    -1.07319e-70
+xdut2.vdd__t16                    -1.62362e-66
+xdut2.ndg__t3                      2.74395e-53
+xdut2.vss__t9                      1.15104e-68
+xdut2.tim__t0                       1.5703e-52
+xdut2.vss__t10                     6.99538e-67
+xdut2.tim__t3                       1.5703e-52
+xdut2.vss__t13                     5.06414e-67
+xdut2.tim__t2                       1.5703e-52
+xdut2.vss__t12                     9.21436e-67
+xdut2.tim__t1                       1.5703e-52
+xdut2.vss__t11                      7.8495e-67
+xdut2.ndgn                        -2.65134e-53
+xdut2.pgdg                        -9.33874e-56
+xdut2.tim                           1.5703e-52
+xdut2.trip                                   0
+xdut2.nnand                       -9.07766e-29
+xdut2.ndgp                        -4.04398e-55
+xdut2.rstb                         2.63572e-29
+xdut2.ndg                          2.74395e-53
+xdut2.pdn                          2.89912e-23
+xdut2.ndl                           7.1795e-21
+xdut2.pgdgb                        2.52369e-72
+xdut2.nd1                         -3.2669e-169
+xdut2.nts                          1.74667e-54
+vib1#branch                                  0
+vd2#branch                        -1.89197e-32
+vd1#branch                        -2.02768e-32
+vib2#branch                                  0
+vpr#branch                                   0
+vsup#branch                        3.91965e-32
+
+ Reference value :  6.24207e-05
+ Reference value :  1.00351e-03
+ Reference value :  1.99158e-03
+ Reference value :  8.97765e-03
+No. of Data Rows : 3572
+iasrt1              =  2.62492e-08 from=  5.00000e-04 to=  9.58242e-04
+iasrt2              =  1.10210e-07 from=  5.00000e-04 to=  9.58242e-04
+vasrt1              =  3.25348e-09
+trel1               =  4.32675e-03
+trel2               =  1.83371e-03
+irel1               =  2.03195e-08 from=  1.80000e-02 to=  1.98077e-02
+vrel1               =  2.97000e+00
+vrel2               =  2.97000e+00
+bias1               =  5.00000e-07
+bias2               =  2.35000e-06
+nominal_ms = 3.3257550000e+00
+stress_ms = 8.3271300000e-01
+Note: Simulation executed from .control section 
+

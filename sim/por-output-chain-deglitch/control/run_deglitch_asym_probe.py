@@ -57,6 +57,7 @@ in the same format (sim/harness/README.md, "Batch backend", #721).
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -217,7 +218,8 @@ def slug(variant: str) -> str:
 
 
 def compose_deck(
-    pdk, variant: str, corner_name: str, temp_c: float, vdd: float, options: list[str], deck_dir: Path
+    pdk, variant: str, corner_name: str, temp_c: float, vdd: float, options: list[str], deck_dir: Path,
+    *, portable: bool = False,
 ) -> str:
     corner = corners_mod.CORNERS[corner_name]
     lines = [
@@ -229,7 +231,7 @@ def compose_deck(
         f".param stop_s={STOP_S!r}",
         "",
     ]
-    lines += runner.deck_preamble(pdk, corner, temp_c, options)
+    lines += runner.deck_preamble(pdk, corner, temp_c, options, portable=portable)
     lines += [
         "",
         *runner.deck_includes(deck_dir, FRAGMENT),
@@ -315,6 +317,10 @@ def main(argv: list[str] | None = None) -> int:
     for d in (deck_dir, trace_dir):
         d.mkdir(exist_ok=True)
 
+    if backend == klt_batch.BACKEND_LOCAL:
+        os.environ["GF180_PDK_PATH"] = str(pdk.path)
+        runner.init_workdir(deck_dir)
+
     for variant, _ in variant_table:
         (deck_dir / f"dut_{slug(variant)}.spice").write_text(dut_netlist(variant, shunts))
 
@@ -327,7 +333,8 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 _, _, rows = runner.run_deck_trace(
                     run_id,
-                    compose_deck(pdk, variant, corner_name, temp_c, vdd, options, deck_dir),
+                    compose_deck(pdk, variant, corner_name, temp_c, vdd, options, deck_dir,
+                                 portable=backend == klt_batch.BACKEND_LOCAL),
                     CONTROL_DIR,
                     deck_dir,
                     "trace.csv",

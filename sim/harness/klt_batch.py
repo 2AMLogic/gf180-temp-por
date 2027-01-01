@@ -197,7 +197,7 @@ ABSENT_MEASUREMENT_CODES = frozenset({"measurement", "no_such_vector"})
 #: klt's follow-on diagnostic for an expression whose input has no value.
 _DERIVED_ABSENT = "derived_input_unavailable"
 #: ngspice's own marker for an analysis that stopped before completing.
-_ABORTED = "simulation(s) aborted"
+NGSPICE_ABORTED = "simulation(s) aborted"
 #: A SHA-256 digest as klt reports it (lowercase hex).
 _SHA256_RE = re.compile(r"\A[0-9a-f]{64}\Z")
 #: The ratified spec row a ``tb.json`` ``checks`` entry substantiates, read
@@ -2536,8 +2536,8 @@ def _judge_deck(u: DeckUnit, entry: dict | None, outdir: Path, job_id: str) -> U
             return fail(f"klt returned no raw {filename} stream for this unit")
         streams.append(path.read_bytes())
     log = streams[0] + b"\n" + streams[1]
-    if _ABORTED in log.decode("utf-8", errors="replace"):
-        return fail(f"the analysis aborted on the fleet (ngspice: '{_ABORTED}'); "
+    if NGSPICE_ABORTED in log.decode("utf-8", errors="replace"):
+        return fail(f"the analysis aborted on the fleet (ngspice: '{NGSPICE_ABORTED}'); "
                     f"see {outdir / entry['stdout']}")
     u.log_path.parent.mkdir(parents=True, exist_ok=True)
     u.log_path.write_bytes(log)
@@ -2627,7 +2627,7 @@ def corner_engine_completed(
     if type(code) is not int or code != 0:
         return False
     if log_text is not None:
-        return _ABORTED not in log_text
+        return NGSPICE_ABORTED not in log_text
     missing = [d for d in errors if d.get("code") in ABSENT_MEASUREMENT_CODES]
     return bool(missing) and all(
         re.search(r"\bstep '[^']+' completed\b", str(d.get("message", ""))) for d in missing
@@ -2712,8 +2712,8 @@ def _judge(u: BatchUnit, c: dict, tolerate_absent: bool, job_id: str) -> UnitOut
         log_text = Path(log).read_text(errors="replace")
     except OSError as exc:
         return fail(f"klt raw log is unreadable: {exc}")
-    if _ABORTED in log_text:
-        return fail(f"the analysis aborted on the fleet (ngspice: '{_ABORTED}'); "
+    if NGSPICE_ABORTED in log_text:
+        return fail(f"the analysis aborted on the fleet (ngspice: '{NGSPICE_ABORTED}'); "
                     f"see {log}" + (f" [{', '.join(codes)}]" if codes else ""))
     if missing_measurements_only or (status == "pass" and tolerate_absent and absent):
         try:

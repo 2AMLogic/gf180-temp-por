@@ -640,28 +640,6 @@ def _verify_sim_closure(root: Path, report: dict, pinned: str) -> testbench.Test
 
 _CURRENT_ROWS = {"por-iq", "temp-iq", "iq-total"}
 
-# These four reviewed, append-only reports predate the in-deck request digest.
-# Keep their original request and report SHA-256s independent of citation pins.
-_LEGACY_SIM_PAIRS = {
-    "sim/por-vth/records/20261225-132634-9a4235b-envelope/report.json": (
-        "69aa8956823139a37beabb2332ab92f3b4470ebe5bce2ebee011ec9cdff24e4a",
-        "3c02e7f0973a5b46c03f1c30764563acd5ece692ecbe279cd7eecd2579fbfc1d",
-    ),
-    "sim/por-ramp-rate/records/20261226-070002-6a24478-envelope/report.json": (
-        "5351d581e9d9673c2acd62bbd9d6cc157ea68d85ffeafce40f47e091b89a0f83",
-        "614ddadaec400c552e9b8b4175ed5c9b8664a53dfc88a6ec006f1aab59dfdbec",
-    ),
-    "sim/por-output-chain-pulse/records/20261226-082618-8dd4e76-envelope/report.json": (
-        "b91aca37f60885978c7c9d25e25ba767c5ec1e0792492fb62c47f9e77f9ccca5",
-        "5ca0f6fee8395f6627b904b61aa81e8e5ba5268627f735f65052c628aa778a37",
-    ),
-    "sim/temp-accuracy-vt/records/20261226-083410-8dd4e76-envelope/report.json": (
-        "5bafe7380d449aced51aa1f3eabdac969274cbd0bcd022b9f943ad3ff0e54552",
-        "f4ae1e342bc9e02e40910498008213c36dbad2f9fe8bfb8f54d397c4e59a4205",
-    ),
-}
-
-
 def _current_ceiling_ua(spec: str, row: str) -> float:
     """Read the strict ceiling from the Target cell, ahead of any historical limit."""
     for line in spec.splitlines():
@@ -673,35 +651,14 @@ def _current_ceiling_ua(spec: str, row: str) -> float:
     raise ValueError(f"{row}: expected a strict µA ceiling in the ratified Target column")
 
 
-def _legacy_host_init(init: list[str], recorded: list[str] | None) -> tuple[str, ...]:
-    """Recover a legacy request's shortest possible host prefix, or use its recorded input."""
-    if not isinstance(init, list) or runner.THREAD_SETTING not in init:
-        raise ValueError("request.json is missing the harness ngspice thread setting")
-    if recorded is not None:
-        if not isinstance(recorded, list) or not all(isinstance(line, str) for line in recorded):
-            raise ValueError("invalid legacy host_ngspice_init")
-        return tuple(recorded)
-    # Before adding bench analyses the legacy composer always emitted these
-    # two commands. Take only the shortest host prefix that could produce this
-    # preamble after deduplication. Later bench commands must still replay.
-    preamble = ("set numdgt=10", "set noaskquit")
-    for size in range(init.index(runner.THREAD_SETTING) + 1, len(init) + 1):
-        prefix = init[:size]
-        remaining = [line for line in preamble if line not in prefix]
-        if init[size:size + len(remaining)] == remaining:
-            return tuple(prefix)
-    raise ValueError("legacy request is missing the harness ngspice control preamble")
-
-
 def _replay_sim_request(
     tb: testbench.Testbench, grid: list[corners.PvtPoint], netlist: Path, request: dict,
-    legacy_init: list[str] | None = None,
 ) -> klt_batch.StagedRequest:
     """Rebuild the envelope with its archived PDK include and submitting host settings."""
     body = netlist.read_text()
     host_init = klt_batch.envelope_host_init(body)
     if host_init is None:
-        host_init = _legacy_host_init(request["options"]["ngspice_init"], legacy_init)
+        raise ValueError(f"{netlist.name} does not record the submitting host's ngspice initialization")
     if runner.THREAD_SETTING not in host_init:
         raise ValueError("missing the harness ngspice thread setting in the host initialization")
     with tempfile.TemporaryDirectory(prefix="signoff-envelope-") as tmp:
@@ -742,7 +699,7 @@ def _verify_sim_request(
     tb: testbench.Testbench, grid: list[corners.PvtPoint],
 ) -> tuple[klt_batch.StagedRequest, list[dict], dict[str, float]]:
     """Verify the archived request's executable deck and measurements against the live bench."""
-    staged = _replay_sim_request(tb, grid, netlist, request, entry.get("host_ngspice_init"))
+    staged = _replay_sim_request(tb, grid, netlist, request)
     live = staged.request
     manifest = (tb.directory / testbench.MANIFEST_NAME).relative_to(root.resolve())
     # An envelope's axes form a Cartesian product. Submitting the same
@@ -943,7 +900,6 @@ def _verify_sim_report(
     if report.get("kind") == "model-run":
         raise ValueError("expected a fleet simulation report")
     rel = path.relative_to(root.resolve()).as_posix()
-    legacy = _LEGACY_SIM_PAIRS.get(rel)
     # A model already binds the source report's bytes. Its deck and request
     # still need the same verification as a directly cited simulation.
     deck_pin = report["provenance"]["input"]["content_hash"] if citation is None else citation["content_hash"]
@@ -955,6 +911,9 @@ def _verify_sim_report(
     request_hash = hashlib.sha256(request_bytes).hexdigest()
     if citation is not None and "sha256:" + request_hash != citation.get("request_content_hash"):
         raise ValueError("request.json disagrees with the citation's request_content_hash")
+    # The deck pin cannot see an edited reading; pin the report's own bytes too.
+    if citation is not None and report_hash != citation.get("report_content_hash"):
+        raise ValueError("report.json disagrees with the citation's report_content_hash")
     request = json.loads(request_bytes)
     netlist = _repo_input(root, report["netlist"])
     if (request_path.parent / request["netlist"]).resolve() != netlist:
@@ -964,10 +923,7 @@ def _verify_sim_report(
     staged, requested, ceilings = _verify_sim_request(root, request, netlist, report, replay_options, tb, grid)
     _verify_cited_measurements(report, indexed, requested, ceilings, tb.checks)
     klt_batch.check_envelope(report, staged, cfg=None)
-    if legacy is None:
-        klt_batch.check_envelope_input(report, netlist.read_bytes(), request_bytes)
-    elif (request_hash, report_hash.removeprefix("sha256:")) != legacy:
-        raise ValueError("request.json and report.json must match the reviewed legacy pair")
+    klt_batch.check_envelope_input(report, netlist.read_bytes(), request_bytes)
     print(f"ok   {rel}: verified deck, request and {len(requested)} requested measurements "
           f"at {len(indexed)} PVT coordinates")
 
@@ -985,8 +941,7 @@ def check_sim_input_freshness(root: Path, entries: list | str | dict) -> bool:
         try:
             report_path = _repo_input(root, {"path": rel, "scope": "repo"})
             report, report_hash = _read_sim_evidence(report_path)
-            report_rel = report_path.relative_to(root.resolve()).as_posix()
-            if report.get("kind") == "model-run" and report_rel not in _LEGACY_SIM_PAIRS:
+            if report.get("kind") == "model-run":
                 source = report["provenance"]["input"]
                 source_path = _repo_input(root, source["path"])
                 model_inputs.setdefault(source_path, []).append((rel, source["content_hash"]))

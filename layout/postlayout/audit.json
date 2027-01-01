@@ -149,14 +149,14 @@
         "cap_mim_2f0_m4m5_noshield": 5
       },
       "device_total": 33,
-      "parasitic_cards": 151,
+      "parasitic_cards": 150,
       "coverage": {
         "nets_total": 18,
         "nets_with_parasitics": 18,
         "fraction": 1.0,
-        "total_resistance_ohm": 64903.9449,
-        "total_capacitance_ff": 901.015197,
-        "coupling_capacitance_ff": 8.238726,
+        "total_resistance_ohm": 64905.2809,
+        "total_capacitance_ff": 890.443966,
+        "coupling_capacitance_ff": 7.359232,
         "distributed_rc": false,
         "critical_nets": []
       },
@@ -183,7 +183,7 @@
       ],
       "provenance": {
         "klt_version": "0.8.0",
-        "klayout_version": "0.30.12",
+        "klayout_version": "0.30.14",
         "deck": {
           "name": "gf180mcu",
           "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
@@ -200,7 +200,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "942e85d7e9acbb954cf449611d3b32b7c4d42008d7e27a0c34ffdb0acf4a69d7"
+        "gds_sha256": "12c551bcad09e0257f03567d612e0fc9a0fd920f5cceae080ce3129ffc3b11f0"
       },
       "lvs_status": "match"
     },
@@ -283,14 +283,14 @@
         "ppolyf_u_1k": 27
       },
       "device_total": 239,
-      "parasitic_cards": 1145,
+      "parasitic_cards": 1144,
       "coverage": {
         "nets_total": 136,
         "nets_with_parasitics": 136,
         "fraction": 1.0,
-        "total_resistance_ohm": 273352.7057,
-        "total_capacitance_ff": 6780.754971,
-        "coupling_capacitance_ff": 12.699348,
+        "total_resistance_ohm": 273354.0416,
+        "total_capacitance_ff": 6770.183739,
+        "coupling_capacitance_ff": 11.819854,
         "distributed_rc": false,
         "critical_nets": []
       },
@@ -332,7 +332,7 @@
       ],
       "provenance": {
         "klt_version": "0.8.0",
-        "klayout_version": "0.30.12",
+        "klayout_version": "0.30.14",
         "deck": {
           "name": "gf180mcu",
           "content_hash": "sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666",
@@ -349,7 +349,7 @@
           },
           "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
         },
-        "gds_sha256": "029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2"
+        "gds_sha256": "8d0040507be9ab843867a78cb14a346694b0692c067e7b1e62ec5d96601cb926"
       },
       "lvs_status": "match"
     }

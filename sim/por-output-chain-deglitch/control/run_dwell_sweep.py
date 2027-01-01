@@ -201,6 +201,8 @@ def compose_deck(
     dip_s: float,
     options: list[str],
     deck_dir: Path,
+    *,
+    portable: bool = False,
 ) -> str:
     corner = corners_mod.CORNERS[corner_name]
     t_lo = T_DIP_S - EDGE_S
@@ -224,7 +226,7 @@ def compose_deck(
         f".param stop_s={stop_s!r}",
         "",
     ]
-    lines += runner.deck_preamble(pdk, corner, temp_c, options)
+    lines += runner.deck_preamble(pdk, corner, temp_c, options, portable=portable)
     lines += [
         "",
         *runner.deck_includes(deck_dir, FRAGMENT),

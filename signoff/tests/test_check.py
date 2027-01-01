@@ -851,7 +851,7 @@ class SimInputFreshnessTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
+        self.root = Path(directory.name).resolve()
         (self.root / MANIFEST).parent.mkdir()
         spec = Path(check.inventories.SPEC)
         (self.root / spec).parent.mkdir()
@@ -878,8 +878,15 @@ class SimInputFreshnessTest(unittest.TestCase):
                 self.tb_path = path.parent / "tb.json"
                 shutil.copy(src.parent / "tb.json", self.tb_path)
 
-    def run_check(self):
-        manifest = json.loads((self.root / MANIFEST).read_bytes())
+    def run_check(self, repin=True):
+        manifest_path = self.root / MANIFEST
+        manifest = json.loads(manifest_path.read_bytes())
+        if repin:
+            # Mutation tests target the checks behind the report's byte pin.
+            for entry in manifest["evidence"]["5"]:
+                if "report_content_hash" in entry:
+                    entry["report_content_hash"] = check.sha256_file(self.root / entry["file"])
+            manifest_path.write_text(json.dumps(manifest))
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             ok = check.check_sim_input_freshness(self.root, manifest["evidence"]["5"])
@@ -948,9 +955,10 @@ class SimInputFreshnessTest(unittest.TestCase):
                 self.assertIn(f"{row} at ff_125c_3.63v", err)
                 self.assertIn(f"<{ceiling:g} µA", err)
 
-                # Exercise the passing boundary without editing the legacy pair.
+                # Exercise the passing boundary; requests encode the strict ceiling
+                # as an inclusive limit one step below it.
                 reading["value"] = rollup["max"]["value"] = below
-                rollup["worst_case"] = {**rollup["max"], "margin": ceiling - below}
+                rollup["worst_case"] = {**rollup["max"], "margin": rollup["limits"]["max"] - below}
                 grid = check.testbench.load(self.tb_path).required_grid()
                 indexed = check.corners.index_envelope_corners(self.report, grid)
                 self.assertEqual(check._verify_measurement(self.report, indexed, rollup, ceiling)["max"],
@@ -1049,7 +1057,7 @@ class SimInputFreshnessTest(unittest.TestCase):
                   for m in c["measurements"] if m["name"] == pulse]
         self.assertEqual(len(values), 80)
         new_min, corner_id = min(values)
-        self.assertEqual(new_min, 4.433078)
+        self.assertEqual(new_min, 3.345024)
         summary["min"] = {"value": new_min, "corner_id": corner_id}
         summary["worst_case"] = {**summary["min"], "margin": new_min - summary["limits"]["min"]}
         self.report_path.write_text(json.dumps(self.report))
@@ -1190,23 +1198,6 @@ class SimInputFreshnessTest(unittest.TestCase):
                                                netlist, submitted.request)
             self.assertNotEqual(replay.request["options"], submitted.request["options"])
 
-    def test_legacy_replay_with_host_commands_after_the_thread_setting(self):
-        self.cite("por-reset-pulse")
-        request = json.loads(self.request_path.read_bytes())
-        init = request["options"]["ngspice_init"]
-        init.insert(1, "set wnflag=1")
-        tb = check.testbench.load(self.tb_path)
-        body = self.root / self.report["netlist"]["path"]
-        replay = check._replay_sim_request(tb, tb.required_grid(), body, request)
-        self.assertEqual(replay.request["options"], request["options"])
-
-        # If the host supplied the entire deck preamble too, its boundary is
-        # ambiguous in the old format. An explicit host input resolves it.
-        init.remove("set wnflag=1")
-        init.append("set wnflag=1")
-        replay = check._replay_sim_request(tb, tb.required_grid(), body, request, legacy_init=init)
-        self.assertEqual(replay.request["options"], request["options"])
-
     def test_live_stimulus_and_solver_options_must_reproduce_the_staged_deck(self):
         self.cite("por-vth-rise")
         tb = json.loads(self.tb_path.read_bytes())
@@ -1234,54 +1225,33 @@ class SimInputFreshnessTest(unittest.TestCase):
         self.assertIn("request_content_hash", err)
 
     def test_repinning_a_restaged_request_cannot_reuse_the_fleet_report(self):
-        for legacy in (True, False):
-            with self.subTest(legacy=legacy):
-                self.cite("por-reset-pulse")
-                manifest_path = self.root / MANIFEST
-                manifest = json.loads(manifest_path.read_bytes())
-                entry = manifest["evidence"]["5"][0]
-                request = json.loads(self.request_path.read_bytes())
-                body = self.root / self.report["netlist"]["path"]
-                tb = check.testbench.load(self.tb_path)
-                grid = tb.required_grid()
-                if not legacy:
-                    # An otherwise identical result in the new archive format.
-                    replay = check._replay_sim_request(tb, grid, body, request)
-                    unit = replay.units[0]
-                    record = body.parent.with_name("request-bound-envelope")
-                    self.request_path = check.klt_batch._write_staged_request(
-                        unit.body, request, record, host_init=unit.host_init)
-                    self.report_path = record / "report.json"
-                    deck_member = next(m for m in self.closure if m["path"] == self.report["netlist"]["path"])
-                    body = record / "body.spice"
-                    deck_member["path"] = self.report["netlist"]["path"] = str(body.relative_to(self.root))
-                    digest = check.sha256_file(body)
-                    deck_member["sha256"] = digest.removeprefix("sha256:")
-                    entry["content_hash"] = self.report["provenance"]["input"]["content_hash"] = digest
-                    entry["file"] = str(self.report_path.relative_to(self.root))
-                    entry["request_content_hash"] = check.sha256_file(self.request_path)
-                    self.report_path.write_text(json.dumps(self.report))
-                    manifest_path.write_text(json.dumps(manifest))
-                self.assertEqual(self.run_check(), (True, ""))
+        self.cite("por-reset-pulse")
+        manifest_path = self.root / MANIFEST
+        manifest = json.loads(manifest_path.read_bytes())
+        entry = manifest["evidence"]["5"][0]
+        request = json.loads(self.request_path.read_bytes())
+        body = self.root / self.report["netlist"]["path"]
+        self.assertEqual(self.run_check(), (True, ""))
 
-                # Change only the sample time. The executable deck still
-                # matches and the replacement request agrees with the bench.
-                analysis = "meas tran vasrt1 find v(resetn1) at=0.9m"
-                self.tb_path.write_text(self.tb_path.read_text().replace(analysis, analysis.replace("0.9m", "19.5m")))
-                replay = check._replay_sim_request(check.testbench.load(self.tb_path), grid, body, request)
-                self.assertNotEqual(request["analysis_steps"], replay.request["analysis_steps"])
-                self.request_path.write_text(json.dumps(replay.request, indent=2) + "\n")
-                entry["request_content_hash"] = check.sha256_file(self.request_path)
-                manifest_path.write_text(json.dumps(manifest))
-                ok, err = self.run_check()
-                self.assertFalse(ok)
-                self.assertIn("reviewed legacy pair" if legacy else "executed request.json digest", err)
-
-    def test_legacy_pair_binds_the_reviewed_report_bytes(self):
-        self.report_path.write_bytes(self.report_path.read_bytes() + b"\n")
+        # Change only the sample time. The executable deck still matches and
+        # the replacement request agrees with the bench.
+        analysis = "meas tran vasrt1 find v(resetn1) at=0.9m"
+        self.tb_path.write_text(self.tb_path.read_text().replace(analysis, analysis.replace("0.9m", "19.5m")))
+        replay = check._replay_sim_request(check.testbench.load(self.tb_path),
+                                           check.testbench.load(self.tb_path).required_grid(), body, request)
+        self.assertNotEqual(request["analysis_steps"], replay.request["analysis_steps"])
+        self.request_path.write_text(json.dumps(replay.request, indent=2) + "\n")
+        entry["request_content_hash"] = check.sha256_file(self.request_path)
+        manifest_path.write_text(json.dumps(manifest))
         ok, err = self.run_check()
         self.assertFalse(ok)
-        self.assertIn("reviewed legacy pair", err)
+        self.assertIn("executed request.json digest", err)
+
+    def test_citation_binds_the_reviewed_report_bytes(self):
+        self.report_path.write_bytes(self.report_path.read_bytes() + b"\n")
+        ok, err = self.run_check(repin=False)
+        self.assertFalse(ok)
+        self.assertIn("report_content_hash", err)
 
     def test_live_sampling_window_and_measurement_expression_must_match(self):
         self.cite("por-iq")
@@ -1321,7 +1291,7 @@ class SimInputFreshnessTest(unittest.TestCase):
         manifest_path.write_text(json.dumps({"evidence": {"5": entries}}))
         fragment = check.testbench.load(self.tb_path).netlist
         for path, diagnostic in (
-            (self.request_path, "reviewed legacy pair"),
+            (self.request_path, "executed request.json digest"),
             (self.report_path, "provenance.input.content_hash"),
             (fragment, f"{fragment.relative_to(self.root)} changed since the simulation"),
         ):

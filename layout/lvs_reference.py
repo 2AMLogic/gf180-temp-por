@@ -1591,8 +1591,7 @@ def mim_side_um(
     """The square MiM plate side, in um, that extracts to ``capacitance_f``.
 
     The inverse of :func:`mim_capacitance_f` for a *square* plate
-    (``width_um == length_um == side_um``, true of every drawn MiM in this
-    block): with area ``side_um**2`` and perimeter ``4 * side_um``,
+    (``width_um == length_um == side_um``): with area ``side_um**2`` and perimeter ``4 * side_um``,
     :func:`mim_capacitance_f`'s law is the quadratic
 
         area_cap_f_um2 * side_um**2 + 4 * perim_cap_f_um * side_um

@@ -522,34 +522,22 @@ class CommittedArtifactTest(unittest.TestCase):
         self.assertTrue(cells, "no committed cell draws a capacitor")
 
     def test_every_committed_mim_plate_reconstructs_to_the_drawn_size(self):
-        # The capacitance law and the evidence have to be the same deck's: the
-        # plate side solved back out of the recorded capacitance must be the
-        # size the extractor itself measured (area_um2 = side^2).
         for cell in pl.CELLS:
-            spice, record = committed(cell)
-            for name, klass in record["devices"].items():
-                if not klass.startswith("cap"):
+            _spice, record = committed(cell)
+            extraction = json.loads((pl.REPORTS_DIR / cell / "extract.json").read_text())
+            emitted = {line.split()[0]: line for line in
+                       (pl.OUT_DIR / f"{cell}.spice").read_text().splitlines() if line.startswith("X")}
+            for device in extraction["devices"]:
+                if device["class"] not in pl.CAP_MODEL:
                     continue
-                card = next(
-                    line for line in spice.splitlines()
-                    if line.split()[:1] == [f"C{name}"]
-                )
-                side_um = lr.mim_side_um(float(card.split()[3]))
-                emitted = next(
-                    line for line in
-                    (pl.OUT_DIR / f"{cell}.spice").read_text().splitlines()
-                    if line.startswith(f"X{name.lstrip('$')} ")
-                )
+                name = device["name"]
                 with self.subTest(cell=cell, device=name):
-                    # Every MiM in this block is drawn at a whole number of
-                    # um, so the law has to land on one -- not merely on a
-                    # self-consistent value. Solving klt 0.6.0's capacitance
-                    # under the v0.2.0 area-only law lands on 6.2193 um for a
-                    # 6 um plate, which this is sized to catch.
-                    self.assertAlmostEqual(side_um, round(side_um), places=6)
-                    self.assertIn(
-                        f"c_width={lr.format_um(side_um).lower()}", emitted
-                    )
+                    self.assertEqual(record["devices"][name], device["class"])
+                    fields = emitted[pl.instance(name)].split()
+                    params = dict(field.split("=") for field in fields if "=" in field)
+                    width, length = (lr.to_um(params[key]) for key in ("c_width", "c_length"))
+                    self.assertAlmostEqual(width * length, device["params"]["area_um2"])
+                    self.assertAlmostEqual(2 * (width + length), device["params"]["perimeter_um"])
 
     def test_device_census_matches_the_extraction(self):
         audit = json.loads((pl.OUT_DIR / "audit.json").read_text())

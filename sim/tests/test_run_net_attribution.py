@@ -508,7 +508,9 @@ class PreviousRunFactsTests(unittest.TestCase):
             cwd=REPO_ROOT, capture_output=True, text=True, check=False,
         ).stdout.split()[-1]
         facts = rna.previous_run_facts(commit, 0)
-        self.assertTrue(facts["sch_same"])
+        # #942 changed CDG, so the schematic netlist no longer matches that
+        # run's. The control's re-run on the new netlists is owed under #913.
+        self.assertFalse(facts["sch_same"])
         self.assertEqual(facts["model_was"], "dangling leg")
         self.assertEqual(facts["model_now"], "star")
         self.assertTrue(any("extracted by klt" in row and "136/159 nets" in row

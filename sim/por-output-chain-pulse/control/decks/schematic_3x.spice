@@ -1,0 +1,36 @@
+* schematic_3x timer bias control at ff / -40 C / 2.97 V
+.param vdd_val=2.97
+.include "$GF180_PDK_PATH/libs.tech/ngspice/design.ngspice"
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" res_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" bjt_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" diode_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" moscap_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" mimcap_ff
+
+.temp -40.0
+.options reltol=1e-5
+.options abstol=1e-15
+.options vntol=1e-8
+.options method=gear
+.include "../../testbench/tb_por_pulse.spice"
+Fextra vdd nib2 vib1 0.00
+.control
+set numdgt=10
+set noaskquit
+tran 10u 20m
+meas tran iasrt1 avg i(vd1) from=0.5m to=0.95m
+meas tran iasrt2 avg i(vd2) from=0.5m to=0.95m
+meas tran vasrt1 find v(resetn1) at=0.9m
+meas tran trel1 when v(resetn1)=1.0 rise=1 td=1.002m
+meas tran trel2 when v(resetn2)=1.0 rise=1 td=1.002m
+meas tran irel1 avg i(vd1) from=18m to=19.8m
+meas tran vrel1 find v(resetn1) at=19.5m
+meas tran vrel2 find v(resetn2) at=19.5m
+meas tran bias1 find i(vib1) at=0.9m
+meas tran bias2 find i(vib2) at=0.9m
+let nominal_ms = (trel1-1.001e-3)*1e3
+let stress_ms = (trel2-1.001e-3)*1e3
+print nominal_ms stress_ms
+.endc
+.end
