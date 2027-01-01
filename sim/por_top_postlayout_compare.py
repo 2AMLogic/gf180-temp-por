@@ -104,13 +104,19 @@ def main() -> int:
                 if c not in old.unverified_rows | new.unverified_rows
                 and (name not in old.points[c] or name not in new.points[c])
             ]
+            unmeasured = "/".join(
+                str(sum(1 for c in record.points
+                        if c not in record.unverified_rows
+                        and name not in record.points[c]))
+                for record in (old, new)
+            )
             lost_any |= bool(lost)
             incomplete |= bool(unknown or missing)
             bound = f"{ptc.limit(check)} {unit(name)}".strip()
             rows.append(
                 f"| `{bench}` | `{name}` | {bound} | {ptc.side(old, name, before)} "
                 f"| {ptc.side(new, name, after)} | {len(lost)} | {len(existing)} "
-                f"| {len(gained)} | {len(unknown)} |"
+                f"| {len(gained)} | {len(unknown)} | {unmeasured} |"
             )
             for title, corners in (
                 ("Lost pass", lost), ("Existing miss", existing),
@@ -131,8 +137,8 @@ def main() -> int:
     print("\n".join(sources))
     print()
     print("| Bench | Check | Limit | Schematic | Extracted | Lost | Existing miss "
-          "| Gained | Not comparable |")
-    print("|---|---|---|---|---|---:|---:|---:|---:|")
+          "| Gained | Not comparable | No reading (sch./ext.) |")
+    print("|---|---|---|---|---|---:|---:|---:|---:|---:|")
     print("\n".join(rows))
     print("\n".join(details))
     return 1 if lost_any else (2 if incomplete else 0)
