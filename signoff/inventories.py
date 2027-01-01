@@ -182,6 +182,10 @@ ROW_BASIS: dict[str, dict] = {
         "kind": "layout-stat",
         "evidence_file": "layout/reports/temp_por_top/stats.json",
     },
+    "area-por-top": {
+        "kind": "layout-stat",
+        "evidence_file": "layout/reports/por_top/stats.json",
+    },
 }
 
 # `sim/` directories that ship no `testbench*/` directory of their own. Each

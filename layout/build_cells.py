@@ -4917,8 +4917,9 @@ class _TopRoutes:
         VIA2: ("Via2", 0.0),
     }
 
-    def __init__(self, builder: CellBuilder) -> None:
+    def __init__(self, builder: CellBuilder, cell: str = "temp_por_top") -> None:
         self.b = builder
+        self.cell = cell
         self.rects: list[tuple[tuple[int, int], str, tuple[float, ...]]] = []
 
     def box(self, spec, net: str, x0: float, y0: float, x1: float, y1: float) -> None:
@@ -5047,7 +5048,7 @@ class _TopRoutes:
 
         if problems:
             raise AssertionError(
-                f"{self.b.cell.name} routing does not realise its own nets:\n  "
+                f"{self.cell} routing does not realise its own nets:\n  "
                 + "\n  ".join(problems[:20])
             )
 
@@ -5604,7 +5605,7 @@ def por_top(b: CellBuilder) -> None:
     ``temp_core``, which this cell does not contain. Only ``VDD``, ``VSS``
     and ``RESETn`` are labelled in this cell.
     """
-    routes = _TopRoutes(b)
+    routes = _TopRoutes(b, "por_top")
     anchors: dict[str, dict[str, tuple[float, float]]] = {}
     placed: dict[str, object] = {}
     for cell_name, inst_name, dx, dy in POR_TOP_PLACEMENT:

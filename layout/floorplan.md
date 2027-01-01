@@ -552,6 +552,57 @@ install. (The gap #72 *did* file is a different one — guard-ring continuity an
 tie, [klayout-tools#303](https://github.com/2AMLogic/klayout-tools/issues/303),
 see "Guard-ring / isolation plan" above.)
 
+## Reset-only top cell (`por_top`, #836)
+
+`por_top` is `bias_core`, `por_comparator` and `por_output_chain` without
+`temp_core` ([DR-038](../spec/decision-records/DR-038-reset-only-top-cell.md)).
+`layout/build_cells.py` uses the three generators unchanged, with the same
+resistor masks as their standalone cells.
+
+**Orientation.** It is drawn lying down, as `temp_por_top`'s POR row
+(`bias_core` beside `por_comparator`, `por_output_chain` under the
+comparator's right end), and turned a quarter turn (R90) as the last step.
+The finished cell is 332.0 µm wide and 912.5 µm tall
+([DR-039](../spec/decision-records/DR-039-por-top-measured-area-and-outline.md)).
+Below, "top" and "bottom" are the lying-down frame; they become the finished
+cell's west and east edges.
+
+**Clearances.** `build_cells.POR_TOP_LEASES` holds each gap to a band, and the
+build fails outside it (`layout/tests/test_por_top_floorplan.py` moves the
+comparator, the output chain and the perimeter out of band).
+
+| Clearance | Band (µm) | Built (µm) |
+|---|---|---|
+| perimeter ring to the tallest cell (top) | 8 to 10 | 8.25 |
+| perimeter ring to the leftmost cell | 3 to 6 | 4.25 |
+| perimeter ring to the rightmost cell | 3 to 6 | 4.25 |
+| `por_comparator` beside `bias_core` | 8 to 18 | 12.9 |
+| `por_output_chain` below `por_comparator` | 8 to 18 | 14.1 |
+| comparator's top edge to `bias_core`'s | -0.5 to 0.5 | 0 |
+| output chain's right edge to the comparator's | -0.5 to 0.5 | 0 |
+| cells above the first trunk | 8 to 14 | 9.83 |
+| last trunk above the `VDD` rail | 3 to 6 | 3.78 |
+| `VDD` rail above the `VSS` rail | 1.5 to 4 | 2.5 |
+| `VSS` rail above the ring's bottom edge | 0.25 to 1.5 | 0.5 |
+| ring's bottom segment above the `VSS` rail | 0.25 to 1.5 | 0.5 |
+| each rail end inside the ring | 1.5 to 3 | 2 |
+
+**Guard.** One closed 4 µm p+ ring, contacted at 1 µm and tied to `VSS` by
+vias from the `VSS` rail every 25 µm. It is the perimeter.
+
+**Domain seam.** There is no seam moat. The moat in `temp_por_top` separates
+`temp_core` from the always-on POR cells, and `por_top` has no `temp_core`, so
+there is only one domain. Each sub-cell keeps its own rings and taps.
+
+**Supplies.** `VDD` (4 µm) and `VSS` (3 µm) are full-length Metal2 rails side
+by side on one long edge. Every cell's supply pin reaches its rail on its own
+Metal3 column, so no cell's supply passes through another.
+
+**Signals.** `IBIAS`, `VREF`, `BIAS_OK` and `POR_RAW` are Metal2 trunks
+between the cells and the rails, internal to the cell. `RESETn` rises on
+Metal3 to a 4 × 3 µm Metal2 pad over the ring's top segment. The only labels
+in the top cell are `VDD`, `VSS` and `RESETn`.
+
 ## Handoff
 
 - **To #16's flow**: each matched structure above becomes one or more cells
