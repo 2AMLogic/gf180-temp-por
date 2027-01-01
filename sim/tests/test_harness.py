@@ -2458,6 +2458,108 @@ class LocateBackendToolchainTests(unittest.TestCase):
         self.assertEqual(sorted(homes), ["harness/cliutil.py"])
 
 
+class LocateControlBackendTests(unittest.TestCase):
+    """cliutil.locate_control_backend (#945): ``locate_backend_toolchain``
+    plus the fleet configuration the control scripts with a stock batch run
+    each built for themselves -- staged under the control directory, submitted
+    through the ``klt`` the caller named, ``None`` under the local backend.
+    Same print-and-return-``None`` contract on an environment error."""
+
+    PROVENANCE = LocateBackendToolchainTests.PROVENANCE
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.pdk = fake_pdk(Path(tmp.name) / "pdk")
+        self.control = Path(tmp.name) / "control"
+
+    def test_local_backend_returns_the_toolchain_and_no_batch_config(self):
+        with mock.patch.object(cliutil, "find_pdk", return_value=self.pdk), \
+                mock.patch.object(runner, "ngspice_version", return_value="ngspice-45"), \
+                mock.patch.object(klt_batch, "klt_version", side_effect=AssertionError("probed")):
+            self.assertEqual(
+                cliutil.locate_control_backend("local", "klt", self.control),
+                ("local", self.pdk, "ngspice-45", None),
+            )
+
+    def test_batch_backend_stages_under_the_control_directory_through_the_given_klt(self):
+        with mock.patch.object(cliutil, "find_pdk", return_value=self.pdk), \
+                mock.patch.object(runner, "ngspice_version", side_effect=AssertionError("probed")), \
+                mock.patch.object(klt_batch, "klt_version", return_value="klt 0.9.3"):
+            backend, pdk, engine, batch = cliutil.locate_control_backend(
+                "batch", "/opt/klt-fleet", self.control
+            )
+        self.assertEqual((backend, pdk, engine), ("batch", self.pdk, self.PROVENANCE))
+        self.assertIs(batch.pdk, self.pdk)
+        self.assertEqual(batch.stage_root, self.control / "batch")
+        self.assertEqual(batch.klt, "/opt/klt-fleet")
+        # Every other setting is the BatchConfig default: this is the config
+        # each control script used to spell out for itself.
+        self.assertEqual(
+            batch,
+            klt_batch.BatchConfig(
+                pdk=self.pdk, stage_root=self.control / "batch", klt="/opt/klt-fleet"
+            ),
+        )
+        # Locating the toolchain stages nothing; the first submission does.
+        self.assertFalse(self.control.exists())
+
+    def test_the_batch_config_follows_the_resolved_backend_not_the_raw_argument(self):
+        """A dispatch worker selects the fleet through ``$KLT_SIM_BACKEND``
+        with no ``--backend`` on the command line, and an explicit
+        ``--backend local`` must still override that environment."""
+        with mock.patch.object(cliutil, "find_pdk", return_value=self.pdk), \
+                mock.patch.object(runner, "ngspice_version", return_value="ngspice-45"), \
+                mock.patch.object(klt_batch, "klt_version", return_value="klt 0.9.3"), \
+                mock.patch.dict("os.environ", {klt_batch.ENV_BACKEND: "batch"}):
+            for backend_arg in (None, "auto"):
+                with self.subTest(backend_arg=backend_arg):
+                    backend, _, engine, batch = cliutil.locate_control_backend(
+                        backend_arg, "klt", self.control
+                    )
+                    self.assertEqual((backend, engine), ("batch", self.PROVENANCE))
+                    self.assertEqual(batch.stage_root, self.control / "batch")
+            self.assertEqual(
+                cliutil.locate_control_backend("local", "klt", self.control),
+                ("local", self.pdk, "ngspice-45", None),
+            )
+
+    def test_an_environment_error_prints_the_bare_message_and_returns_none(self):
+        missing_klt = klt_batch.KltMissing("'klt' not found on PATH")
+        cases = (
+            # (label, backend_arg, find_pdk, ngspice_version, klt_version, stderr)
+            ("missing pdk", "batch", dict(side_effect=PdkNotFound("no pdk")),
+             dict(return_value="ngspice-45"), dict(return_value="klt 0.9.3"), "no pdk\n"),
+            ("missing ngspice", "local", dict(return_value=self.pdk),
+             dict(side_effect=runner.NgspiceMissing("no ngspice")),
+             dict(return_value="klt 0.9.3"), "no ngspice\n"),
+            ("missing klt", "batch", dict(return_value=self.pdk),
+             dict(side_effect=AssertionError("fell back")), dict(side_effect=missing_klt),
+             "'klt' not found on PATH\n"),
+        )
+        for label, backend_arg, find_pdk, ngspice_version, klt_version, expected in cases:
+            with self.subTest(label):
+                err = io.StringIO()
+                with mock.patch.object(cliutil, "find_pdk", **find_pdk), \
+                        mock.patch.object(runner, "ngspice_version", **ngspice_version), \
+                        mock.patch.object(klt_batch, "klt_version", **klt_version), \
+                        mock.patch.object(
+                            klt_batch, "BatchConfig", side_effect=AssertionError("built")), \
+                        mock.patch.object(sys, "stderr", err):
+                    self.assertIsNone(
+                        cliutil.locate_control_backend(backend_arg, "klt", self.control)
+                    )
+                self.assertEqual(err.getvalue(), expected)
+
+    def test_an_unsupported_backend_returns_none_before_the_pdk_is_consulted(self):
+        err = io.StringIO()
+        with mock.patch.object(cliutil, "find_pdk", side_effect=AssertionError("looked")), \
+                mock.patch.object(klt_batch, "BatchConfig", side_effect=AssertionError("built")), \
+                mock.patch.object(sys, "stderr", err):
+            self.assertIsNone(cliutil.locate_control_backend("grid", "klt", self.control))
+        self.assertIn("unsupported sim backend 'grid'", err.getvalue())
+
+
 class DefaultJobsTests(unittest.TestCase):
     """Issue #184: the -j/--jobs default must leave headroom, not claim every
     core -- and must never regress back to a fixed 8 or to unbounded
