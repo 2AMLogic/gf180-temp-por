@@ -40,7 +40,8 @@ def main() -> int:
     bias = dict(sweep.BIASES)[sweep.PIN_BIAS]
     jobs = [(f"{variant}__{pid}",
              sweep.compose_deck(pdk, variant, corner, temp, vdd, bias,
-                                sweep.PROBE_DIP_S, options, deck_dir))
+                                sweep.PROBE_DIP_S, options, deck_dir,
+                                portable=True))
             for variant, _ in sweep.VARIANTS
             for pid, corner, temp, vdd in POINTS]
     results = runner.run_decks(jobs, work, workers=2)
