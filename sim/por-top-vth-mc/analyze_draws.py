@@ -26,6 +26,11 @@ valid pairs, graded against the unchanged spec windows. Yield is given
 twice: against the valid pairs and against all attempted draws, where a
 draw without a valid pair counts as outside the window.
 
+The bench reads ``VREF`` on every draw. The release threshold of the valid
+pairs is also fitted against it by least squares, so the record shows how
+much of the threshold's spread arrives through the reference and how much
+is left once that line is removed.
+
 It is a derivation from recorded evidence and makes no measurement. The
 logs are read through ``runner.log_dir_for``, so a record whose logs are in
 the artifact store is fetched through its manifest.
@@ -36,6 +41,7 @@ Stdlib only.
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import sys
 from dataclasses import dataclass, field
@@ -204,6 +210,42 @@ def _limits(name: str, checks: dict[str, dict]) -> tuple[float | None, float | N
     return spec.get("min"), inclusive_max(spec)
 
 
+#: ``VREF`` as the bench reads it at the end of the primary hold.
+VREF_READING = "vref_settle_late_v"
+
+
+def vref_fit(valid: list[Draw], name: str = "vpor_rise_v") -> dict | None:
+    """Least-squares line of one threshold on ``VREF`` over the valid pairs.
+
+    ``None`` when there are fewer than three pairs or either reading does
+    not vary, where a line says nothing.
+    """
+    x = [d.measurements[VREF_READING] for d in valid]
+    y = [d.measurements[name] for d in valid]
+    n = len(x)
+    if n < 3:
+        return None
+    mean_x, mean_y = sum(x) / n, sum(y) / n
+    sxx = sum((a - mean_x) ** 2 for a in x)
+    syy = sum((b - mean_y) ** 2 for b in y)
+    sxy = sum((a - mean_x) * (b - mean_y) for a, b in zip(x, y))
+    if sxx <= 0 or syy <= 0:
+        return None
+    slope = sxy / sxx
+    residual = sum((b - mean_y - slope * (a - mean_x)) ** 2 for a, b in zip(x, y))
+    return {
+        "n": n,
+        "vref_mean": mean_x,
+        "vref_stdev": math.sqrt(sxx / (n - 1)),
+        "vref_min": min(x),
+        "vref_max": max(x),
+        "stdev": math.sqrt(syy / (n - 1)),
+        "r": sxy / math.sqrt(sxx * syy),
+        "slope": slope,
+        "residual_stdev": math.sqrt(residual / (n - 2)),
+    }
+
+
 def summarize_point(draws: list[Draw], checks: dict[str, dict]) -> dict:
     """Counts by class, and the three rows' statistics on the valid pairs."""
     valid = [d for d in draws if d.cause == VALID]
@@ -234,6 +276,7 @@ def summarize_point(draws: list[Draw], checks: dict[str, dict]) -> dict:
         "by_cause": by_cause,
         "rows": rows,
         "all_rows_in_window": len(all_inside),
+        "vref_fit": vref_fit(valid),
     }
 
 
@@ -410,6 +453,28 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
     ]
     for label, p in points.items():
         out.append(f"- `{label}`: {_share(p['all_rows_in_window'], p['attempted'])}")
+    out += [
+        "",
+        "### Release threshold against `VREF` on the valid pairs",
+        "",
+        "`VREF` is read at 10.9 ms on every draw. The line is the least-squares "
+        "fit of `vpor_rise_v` on it. The residual σ is the spread of "
+        "`vpor_rise_v` left once the line is removed.",
+        "",
+        "| binding point | valid n | `VREF` mean (V) | `VREF` σ (mV) | `VREF` min (V) | `VREF` max (V) | "
+        "correlation r | slope (V/V) | `vpor_rise_v` σ (mV) | residual σ (mV) |",
+        "|---|---:|---|---|---|---|---|---|---|---|",
+    ]
+    for label, p in points.items():
+        fit = p["vref_fit"]
+        if fit is None:
+            out.append(f"| `{label}` | {p['valid']} | no fit | | | | | | | |")
+            continue
+        out.append(
+            f"| `{label}` | {fit['n']} | {fmt(fit['vref_mean'])} | {fmt(fit['vref_stdev'] * 1e3)} | "
+            f"{fmt(fit['vref_min'])} | {fmt(fit['vref_max'])} | {fit['r']:.4f} | {fit['slope']:.4f} | "
+            f"{fmt(fit['stdev'] * 1e3)} | {fmt(fit['residual_stdev'] * 1e3)} |"
+        )
     out += [
         "",
         "### 3σ excursions among the valid pairs",

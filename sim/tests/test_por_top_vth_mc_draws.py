@@ -218,6 +218,28 @@ class AccountingTests(DrawAccountingFixture):
         for key in ("n", "mean", "stdev", "sigma3_lo", "sigma3_hi", "parametric_3sigma_pass"):
             self.assertEqual(rise[key], expected[key])
 
+    def test_the_release_threshold_is_fitted_against_vref_on_the_valid_pairs(self):
+        label = self.bindings[0].label
+        vref = [1.17 + 0.01 * s for s in range(N - 1)]
+        rise = [2.0 * v + 0.2 + (0.001 if s % 2 else -0.001) for s, v in enumerate(vref)]
+        special = {
+            (label, s): log_text(without(vref_settle_early_v=vref[s], vref_settle_late_v=vref[s], vpor_rise_v=rise[s]))
+            for s in range(N - 1)
+        }
+        special[(label, N - 1)] = log_text(without(*PAIR, *SECOND, *GUARD_PAIR, vref_settle_late_v=0.3))
+        campaign, points = self.derive(special)
+        fit = points[label]["vref_fit"]
+        self.assertEqual(fit["n"], N - 1)
+        self.assertAlmostEqual(fit["vref_mean"], sum(vref) / len(vref))
+        self.assertAlmostEqual(fit["stdev"], points[label]["rows"]["vpor_rise_v"]["stdev"])
+        self.assertAlmostEqual(fit["slope"], 2.0, delta=0.05)
+        self.assertGreater(fit["r"], 0.99)
+        self.assertLess(fit["residual_stdev"], 0.002)
+        self.assertIsNone(points[self.bindings[1].label]["vref_fit"])
+        text = self.mod.render(RECORD_ID, campaign, points, "2027-01-01T00:00:00+00:00", "tester")
+        self.assertIn("### Release threshold against `VREF` on the valid pairs", text)
+        self.assertIn(f"| `{self.bindings[1].label}` | {N} | no fit |", text)
+
     def test_a_valid_pair_beyond_three_sigma_is_listed_with_its_seed(self):
         many = 30
         self.points = montecarlo.build_mc_grid(self.bindings, many, SEED_BASE, enforce_min=False)
