@@ -258,5 +258,58 @@ class AccountingTests(DrawAccountingFixture):
         self.assertIn("sim/por-top-vth-mc/corners/" + RECORD_ID, text)
 
 
+class SeedReplayControlTests(unittest.TestCase):
+    """The committed replay logs carry the diagnosis ``design/por_top.md``
+    quotes, without rerunning ngspice."""
+
+    def setUp(self):
+        control = SIM_DIR / "por-top-vth-mc" / "control"
+        spec = importlib.util.spec_from_file_location("seed_replay_under_test", control / "run_seed_replay.py")
+        self.control = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = self.control
+        spec.loader.exec_module(self.control)
+        self.mod = self.control.load_classifier()
+        self.tb = testbench.load(SIM_DIR / "por-top-vth-mc")
+        self.logs = control / "logs"
+
+    def test_the_replayed_draws_are_the_reported_seeds(self):
+        runs = self.control.replay_points(self.tb)
+        self.assertEqual(sorted({(p.label.split(".")[0], p.sample, p.seed) for _, p, _ in runs}),
+                         sorted(self.control.REPORTED))
+        self.assertEqual(len(runs), 2 * len(self.control.REPORTED))
+
+    def test_both_solves_of_each_draw_give_the_same_class_and_a_circuit_cause(self):
+        from harness import runner
+
+        by_draw: dict[tuple[str, int], dict] = {}
+        for name, point, variant in self.control.replay_points(self.tb):
+            text = (self.logs / f"{name}.log").read_text(errors="replace")
+            by_draw.setdefault((point.label.split(".")[0], point.sample), {})[variant] = (
+                self.mod.classify(point, text, self.tb.checks), runner.parse_bare_measurements(text))
+        expected = {("vth-rise-max", 1): self.mod.MISSING, ("vth-fall-max", 0): self.mod.CHATTER}
+        self.assertEqual(set(by_draw), set(expected))
+        for key, cause in expected.items():
+            with self.subTest(draw=key):
+                (c, c_probes), (t, t_probes) = by_draw[key]["campaign"], by_draw[key]["tight"]
+                self.assertEqual((c.cause, t.cause), (cause, cause))
+                verdict, _ = self.control.judge(cause, c_probes, t_probes, True, self.mod)
+                self.assertEqual(verdict, "circuit")
+
+    def test_a_draw_whose_solves_disagree_is_left_unresolved(self):
+        self.assertEqual(self.control.judge(self.mod.MISSING, {}, {}, False, self.mod)[0], "unresolved")
+        self.assertEqual(self.control.judge(self.mod.MISSING, {}, {}, True, self.mod)[0], "unresolved")
+        self.assertEqual(self.control.judge(self.mod.CHATTER, {}, {}, True, self.mod)[0], "unresolved")
+
+    def test_the_tight_variant_changes_only_the_solver_settings(self):
+        tight = self.control.variant_tb(self.tb, "tight")
+        self.assertEqual(tight.analyses[1:], self.tb.analyses[1:])
+        self.assertEqual(tight.analyses[0], self.tb.analyses[0] + " 0 2u")
+        changed = [(a, b) for a, b in zip(self.tb.options, tight.options) if a != b]
+        self.assertEqual(changed, [("reltol=1e-5", "reltol=1e-6")])
+        self.assertEqual((tight.measure, tight.checks, tight.netlist),
+                         (self.tb.measure, self.tb.checks, self.tb.netlist))
+        self.assertIs(self.control.variant_tb(self.tb, "campaign"), self.tb)
+
+
 if __name__ == "__main__":
     unittest.main()

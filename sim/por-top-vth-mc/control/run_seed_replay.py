@@ -75,7 +75,13 @@ NODE_PROBES = {
 #: the primary segment, an early extra edge and the guard segment.
 EDGE_PROBES = {"ok": ("v(xdut.bias_ok)", "1.0"), "praw": ("v(xdut.por_raw)", "1.5")}
 EDGES = tuple((kind, i) for kind in ("rise", "fall") for i in (1, 2, 3))
-#: How close a POR_RAW edge has to be to a BIAS_OK edge to be called its consequence.
+#: For a draw that chatters: the POR_RAW edge and the BIAS_OK edge it is
+#: compared with. BIAS_OK rises once at power-up, so its first fall and its
+#: second rise are the ones after the hold.
+CHATTER_PAIRS = {"fall1": "fall1", "rise2": "rise2"}
+#: How close in time a POR_RAW edge has to be to a BIAS_OK edge to be attributed
+#: to it. The two are read at different levels (1.5 V and 1.0 V), so their
+#: order inside this window says nothing.
 FOLLOW_S = 50e-6
 
 
@@ -92,11 +98,11 @@ def probe_lines() -> list[str]:
 def variant_tb(tb: testbench.Testbench, variant: str) -> testbench.Testbench:
     if variant == "campaign":
         return tb
-    options = [
+    options = type(tb.options)(
         next((new for key, new in TIGHT_OPTIONS.items() if option.startswith(key + "=")), option)
         for option in tb.options
-    ]
-    analyses = [f"{tb.analyses[0]} 0 {TIGHT_MAX_STEP}", *tb.analyses[1:]]
+    )
+    analyses = type(tb.analyses)((f"{tb.analyses[0]} 0 {TIGHT_MAX_STEP}", *tb.analyses[1:]))
     return dataclasses.replace(tb, options=options, analyses=analyses)
 
 
@@ -146,11 +152,15 @@ def _edges(d: dict[str, float], signal: str, kind: str) -> str:
     return "; ".join(found) or "none"
 
 
-def _follows(d: dict[str, float], praw_edge: str, ok_edges: tuple[str, ...]) -> bool:
-    t = d.get(f"d_praw_{praw_edge}_s")
-    return t is not None and any(
-        f"d_ok_{e}_s" in d and 0.0 <= t - d[f"d_ok_{e}_s"] <= FOLLOW_S for e in ok_edges
-    )
+def _gap_us(d: dict[str, float], praw_edge: str, ok_edge: str) -> float | None:
+    """Microseconds from a ``BIAS_OK`` edge to a ``POR_RAW`` edge, if both exist."""
+    t, t_ok = d.get(f"d_praw_{praw_edge}_s"), d.get(f"d_ok_{ok_edge}_s")
+    return None if t is None or t_ok is None else (t - t_ok) * 1e6
+
+
+def _follows(d: dict[str, float], praw_edge: str, ok_edge: str) -> bool:
+    gap = _gap_us(d, praw_edge, ok_edge)
+    return gap is not None and abs(gap) <= FOLLOW_S * 1e6
 
 
 def judge(cause: str, campaign: dict, tight: dict, same: bool, mod) -> tuple[str, str]:
@@ -168,16 +178,17 @@ def judge(cause: str, campaign: dict, tight: dict, same: bool, mod) -> tuple[str
         return "unresolved", "`BIAS_OK` is not low through the hold"
     if cause == mod.CHATTER:
         ok = all(
-            _follows(d, "fall1", ("fall1", "fall2")) and _follows(d, "rise2", ("rise2", "rise3"))
+            _follows(d, "fall1", CHATTER_PAIRS["fall1"]) and _follows(d, "rise2", CHATTER_PAIRS["rise2"])
             for d in (campaign, tight)
         )
         if ok:
             return "circuit", (
-                "the first `POR_RAW` fall and the early second rise each follow a `BIAS_OK` edge "
-                f"within {FOLLOW_S * 1e6:.0f} µs, so the flag gates the comparator off and on; "
-                "the readings are real edges but not a threshold pair"
+                "the first `POR_RAW` fall and the early second rise each lie within "
+                f"{FOLLOW_S * 1e6:.0f} µs of a `BIAS_OK` edge in the same direction, so the flag "
+                "gates the comparator off and on; the readings are real edges but not a "
+                "threshold pair"
             )
-        return "unresolved", "the extra `POR_RAW` edges do not follow `BIAS_OK`"
+        return "unresolved", "the extra `POR_RAW` edges do not coincide with `BIAS_OK` edges"
     return "unresolved", f"class `{cause}` is not one this control explains"
 
 
@@ -249,6 +260,10 @@ def results_md(tb, pdk, engine, backend, runs, logs, mod) -> str:
         for signal, title in (("ok", "`BIAS_OK` through 1.0 V"), ("praw", "`POR_RAW` through 1.5 V")):
             for kind in ("rise", "fall"):
                 row(f"{title}, {kind}s", lambda v, s=signal, k=kind: _edges(parsed[v], s, k))
+        for praw_edge, ok_edge in CHATTER_PAIRS.items():
+            row(f"`POR_RAW` {praw_edge[:-1]} {praw_edge[-1]} after `BIAS_OK` {ok_edge[:-1]} {ok_edge[-1]} (µs)",
+                lambda v, a=praw_edge, b=ok_edge: (
+                    "n/a" if _gap_us(parsed[v], a, b) is None else f"{_gap_us(parsed[v], a, b):+.2f}"))
         out += ["", f"**{verdict}**: {reason}.", ""]
     out += [
         "## Classification",
