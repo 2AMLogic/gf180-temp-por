@@ -1435,8 +1435,9 @@ golden netlist has.
 All four sub-circuits instanced into one cell, with the two guard rings, the
 `VDD`/`VSS` rails and the ratified 5-pad pinout (`VDD`, `VSS`, `PTAT`, `CTAT`,
 `RESETn`). The assembly retains the #851 resistor masks. The
-[committed PEX grid](reports/temp_por_top/pex-receipts.md) measures this
-assembly, GDS `029d3c25…`.
+[committed PEX grid](reports/temp_por_top/pex-receipts.md) measures GDS
+`029d3c25…`, the assembly before the #852 Metal1 extension. #881 tracks the run
+on the committed GDS, `91f1e968…`.
 The standalone `bias_core` and `por_comparator` layouts include the #849 HRES
 redraw. The #856 PNP redraw is present in both the standalone cells and the
 assembly. Their extracted device values match the assembly revisions, but
@@ -2243,7 +2244,7 @@ This repo had neither the spec nor the report until #300; both now exist —
   below).
 - [`layout/reports/temp_por_top/erc_supply.json`](reports/temp_por_top/erc_supply.json)
   — the committed run, `provenance.input.content_hash ==
-  sha256:029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2`,
+  sha256:91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9`,
   matching the committed `layout/cells/temp_por_top.gds` (`shasum -a 256`),
   and `provenance.spec.content_hash ==
   sha256:ad967752c9fa993ce03e9025030c1dcf20b660b2eb8593ec0873929a6b39d043`,

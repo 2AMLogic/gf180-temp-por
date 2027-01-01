@@ -31,7 +31,7 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 | 4 | LVS clean | met | `layout/reports/temp_por_top/lvs.json`, `status: match`; three `device.geometry_not_compared` warnings disclosed in `signoff/README.md` |
 | 5 | Corner verification | met | Six `klt sim` and two `model-run` envelopes cover all 14 measured or derived rows, including the 108-corner fixed-strap check (DR-037) |
 | 6 | Monte Carlo | unmet, `check_failed` | Temperature rows miss yield (#415). The N=1400 POR campaign meets the sample requirement (#416). |
-| 7 | Post-layout | unmet, `check_failed` | The top-level PEX run on the committed GDS (`029d3c25…`, #949) has 72 errored `por-brownout` rows at 8 corners. |
+| 7 | Post-layout | unmet, `check_failed` | The top-level PEX run (#949) measured the previous GDS (`029d3c25…`) and has 72 errored `por-brownout` rows at 8 corners. #881 tracks the run on the committed GDS (`91f1e968…`). |
 | 8 | Characterization report | met | `spec/target-spec.md`, 30 rows; two temperature rows recorded not met (DR-029) |
 | 9 | Testbenches shipped | met | 33 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
@@ -64,17 +64,17 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 
 1. **Integrate the standalone resistor geometry into `temp_por_top` ([#849](https://github.com/2AMLogic/gf180-temp-por/issues/849)).**
    The standalone `bias_core` and `por_comparator` cells carry the HRES redraw;
-   `bias_core` also carries the PNP redraw. The assembly (`029d3c25…`) uses the
-   #851 resistor masks together with the #856 PNP redraw; its
-   [PEX grid](../layout/reports/temp_por_top/pex-receipts.md) was measured
-   for #949.
+   `bias_core` also carries the PNP redraw. The assembly (`91f1e968…`) uses the
+   #851 resistor masks, the #856 PNP redraw and the #852 Metal1 extension. The
+   [PEX grid](../layout/reports/temp_por_top/pex-receipts.md) measured for
+   #949 predates #852; #881 tracks its re-run.
    Remove both `hres=False` overrides in `layout/build_cells.py` when staging
    the combined layout. On the assembled GDS, verify 0.2 µm Pplus enclosure
    at all 14 contacts and the 0.1 µm head overlap at all seven resistors.
    Regenerate native DRC (zero HRES.1–10 and HRES.12a markers), curated DRC,
    LVS, net attribution (#913) and the full 78-request PEX grid before
    updating the signoff pins. The committed PEX report is bound to the
-   current `029d3c25…` GDS; a further layout change needs its own run.
+   previous `029d3c25…` GDS; every layout change needs its own run.
 2. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
    full-grid PVT records for the revised (two-pole filter) schematic:
    designer check, startup, loop stability and top-level reset release.
@@ -145,10 +145,10 @@ Direction, each with the question to answer first.
   question can be put?
 - **DRC coverage.** The curated deck skips 32 rules and does not model 97
   upstream rule ids (`signoff/README.md`, item 3). The PDK's own deck was run
-  for #845. Eight rules still show real defects (#849, #850 and #852–#855).
-  The resistor redraw cleared four `PRES` rules and the PNP redraw cleared
-  `BJT.2`. Eight die-level density rules and two deck artifacts also remain.
-  Of the 97 and 32, only `MSLOT.6` is checked by neither
+  for #845. Seven rules still show real defects (#849, #850 and #853–#855).
+  The resistor redraw cleared four `PRES` rules, the PNP redraw cleared
+  `BJT.2` and the Metal1 extension cleared `CO.6a`. Eight die-level density
+  rules and two deck artifacts also remain. Of the 97 and 32, only `MSLOT.6` is checked by neither
   deck ([triage](../layout/native-drc-triage.md)). Open: should item 3 cite
   the native report once those are fixed?
 - **5.0 V rail.** `docs/chipalooza/challenge-3-proposal.md` marks its rows
