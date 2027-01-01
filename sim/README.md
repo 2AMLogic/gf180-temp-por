@@ -157,19 +157,15 @@ fields:
   the 21 hand-written copies this replaced had done, so that new append-only
   records were being stamped with stale counts.
 
-  **Mechanism** (issues #86, #84): add the experiment to
-  `sim/build_tb.py`'s `POSTLAYOUT_FRAGMENTS` dict (the post-layout sibling of
-  `FRAGMENTS`). `python3 sim/build_tb.py` then builds that entry's fragment
-  from `layout/postlayout/<cell>.spice` instead of
-  `design/netlist/<cell>.spice`, into a sibling
-  `<experiment-slug>/testbench-postlayout/` directory rather than
-  `testbench/` — so a post-layout re-run's evidence sits beside the original
-  schematic-level testbench and record rather than replacing them, and the
-  schematic-level `testbench/tb.json` / fragment stay untouched. (The
-  stimulus is *shared*, read from the schematic sibling's
-  `testbench/stimulus.spice`: same DUT ports, so the same stimulus drives
-  either netlist unedited.) That directory's own hand-authored `tb.json` sets
-  `"netlist_provenance": "extracted"` and names the fragment in `"netlist"`;
+  **Mechanism** (issues #86, #84) — In `sim/build_tb.py`, map the experiment
+  slug to its extracted fragment filename in `POSTLAYOUT_FRAGMENTS`. Both
+  variants use the ordered DUT cells from the slug's `FRAGMENTS` entry and
+  the same `testbench/stimulus.spice`. `python3 sim/build_tb.py` reads the
+  extracted cells from `layout/postlayout/<cell>.spice` and writes the
+  fragment to `<experiment-slug>/testbench-postlayout/`. This keeps the
+  schematic testbench and its evidence intact even when both fragments
+  share a filename. The post-layout directory's hand-authored `tb.json` sets
+  `"netlist_provenance": "extracted"` and names the fragment in `"netlist"`.
   `sim/harness/testbench.py` derives the caveat above from the fragment's
   citations. An optional `"netlist_provenance_note"` is an experiment-specific
   **addendum** appended after the derived caveat — for what the fragment does

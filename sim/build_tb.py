@@ -119,25 +119,18 @@ MATCHED_BENCHES = {
     "por-brownout-slew": ("testbench-hold", "por-top-brownout-slew"),
 }
 
-#: experiment slug -> (generated fragment name, DUT cells inlined after the
-#: stimulus) for the POST-LAYOUT (extracted, #86) sibling of a FRAGMENTS
-#: entry. Written to a separate ``testbench-postlayout/`` subdirectory of
-#: the same experiment (never ``testbench/``, which stays the schematic
-#: fragment FRAGMENTS builds) so a schematic-level re-run and an
-#: extracted-level re-run can both be re-generated and --check'd without
-#: either overwriting the other -- see sim/README.md's "Netlist provenance"
-#: field and issue #86. Each entry here also needs a hand-written
-#: ``testbench-postlayout/tb.json`` (this script only assembles the netlist
-#: fragment, not the manifest): set ``"netlist_provenance": "extracted"`` and
-#: ``"netlist"`` naming the fragment below. No provenance note: the harness
-#: derives the record's caveat from layout/postlayout/audit.json for the
-#: cells the generated "Sources:" header cites (#709).
-#: The stimulus is shared with the schematic sibling (same DUT ports), read
-#: from FRAGMENTS' own ``testbench/stimulus.spice`` rather than duplicated.
-POSTLAYOUT_FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "por-output-chain-pulse": ("tb_por_pulse_postlayout.spice", ("por_output_chain",)),
-    "por-output-chain-deglitch": ("tb_por_deglitch_postlayout.spice", ("por_output_chain",)),
-    "por-output-chain-floor": ("tb_por_floor_postlayout.spice", ("por_output_chain",)),
+#: Experiment slug -> generated post-layout fragment name (#86). Each entry
+#: uses the ordered DUT cells in FRAGMENTS[slug] and the schematic sibling's
+#: testbench/stimulus.spice. Read the cells from layout/postlayout/.
+#: Write to testbench-postlayout/ so both variants can coexist. Hand-author
+#: that directory's tb.json with "netlist_provenance": "extracted" and
+#: "netlist" naming the fragment below. The harness derives the record's
+#: caveat from layout/postlayout/audit.json for the cells cited in the
+#: generated "Sources:" header (#709).
+POSTLAYOUT_FRAGMENTS: dict[str, str] = {
+    "por-output-chain-pulse": "tb_por_pulse_postlayout.spice",
+    "por-output-chain-deglitch": "tb_por_deglitch_postlayout.spice",
+    "por-output-chain-floor": "tb_por_floor_postlayout.spice",
     # #84's bias_core-domain post-layout re-runs. These three fragment names
     # deliberately do NOT carry the ``_postlayout`` suffix the por-output-chain
     # rows above use: their records under sim/bias-core-*/records/ (and the
@@ -147,57 +140,45 @@ POSTLAYOUT_FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
     # file that does not exist. The ``testbench-postlayout/`` directory is
     # what distinguishes the two fragments, not the file name; the suffix on
     # the #86 rows is belt-and-braces, not a load-bearing convention.
-    "bias-core-designer-check": ("tb_bias_core.spice", ("bias_core",)),
-    "bias-core-startup": ("tb_bias_core_startup.spice", ("bias_core",)),
-    "bias-core-ibias-sharing": (
-        "tb_ibias_sharing.spice",
-        ("bias_core", "temp_core", "por_comparator"),
-    ),
+    "bias-core-designer-check": "tb_bias_core.spice",
+    "bias-core-startup": "tb_bias_core_startup.spice",
+    "bias-core-ibias-sharing": "tb_ibias_sharing.spice",
     # #221's post-layout re-run of the four-way splice above.
-    "por-output-chain-ibias-sharing": (
-        "tb_por_ibias_sharing.spice",
-        ("bias_core", "temp_core", "por_comparator", "por_output_chain"),
-    ),
+    "por-output-chain-ibias-sharing": "tb_por_ibias_sharing.spice",
     # #85's por_comparator/threshold-domain post-layout re-runs.
-    "por-comparator-designer-check": (
-        "tb_por_comparator_postlayout.spice",
-        ("por_comparator",),
-    ),
-    "por-threshold-mc": ("tb_por_threshold_mc_postlayout.spice", ("por_comparator",)),
-    "por-vth": ("tb_por_vth_postlayout.spice", ("temp_por_top",)),
+    "por-comparator-designer-check": "tb_por_comparator_postlayout.spice",
+    "por-threshold-mc": "tb_por_threshold_mc_postlayout.spice",
+    "por-vth": "tb_por_vth_postlayout.spice",
     # #83's temp-sensing-domain post-layout re-runs. temp-accuracy-vt is the
     # whole four-cell assembly (temp_por_top.spice already carries every
     # sub-circuit definition it instantiates); the other three are the
     # temp_core cell on its own. temp-accuracy-mc is a Monte Carlo experiment
     # -- sim/run_mc.py, not sim/run_corners.py -- but the fragment it sweeps
     # is assembled here exactly like any other.
-    "temp-core-designer-check": ("tb_temp_core_postlayout.spice", ("temp_core",)),
-    "temp-core-startup": ("tb_temp_core_startup_postlayout.spice", ("temp_core",)),
-    "temp-accuracy-vt": ("tb_temp_accuracy_vt_postlayout.spice", ("temp_por_top",)),
-    "temp-accuracy-mc": ("tb_temp_accuracy_mc_postlayout.spice", ("temp_core",)),
+    "temp-core-designer-check": "tb_temp_core_postlayout.spice",
+    "temp-core-startup": "tb_temp_core_startup_postlayout.spice",
+    "temp-accuracy-vt": "tb_temp_accuracy_vt_postlayout.spice",
+    "temp-accuracy-mc": "tb_temp_accuracy_mc_postlayout.spice",
     # #87's full-assembly POR dynamic-behaviour suite. One cell each, because
     # layout/postlayout/temp_por_top.spice is a FLAT extraction of the whole
     # four-cell assembly -- it carries no sub-.subckt to inline separately, and
     # its internal net names are the schematic's (xbias__*, xcmp__*, xpor__*,
     # xtemp__*) restored through klt lvs's net correspondence.
-    "por-ramp-rate": ("tb_por_ramp_rate_postlayout.spice", ("temp_por_top",)),
-    "por-brownout": ("tb_por_brownout_postlayout.spice", ("temp_por_top",)),
-    "por-brownout-slew": ("tb_por_brownout_slew_postlayout.spice", ("temp_por_top",)),
-    "por-brownout-spurious": ("tb_por_brownout_spurious_postlayout.spice", ("temp_por_top",)),
-    "por-glitch": ("tb_por_glitch_postlayout.spice", ("temp_por_top",)),
-    "temp-por-top-release": ("tb_temp_por_top_postlayout.spice", ("temp_por_top",)),
+    "por-ramp-rate": "tb_por_ramp_rate_postlayout.spice",
+    "por-brownout": "tb_por_brownout_postlayout.spice",
+    "por-brownout-slew": "tb_por_brownout_slew_postlayout.spice",
+    "por-brownout-spurious": "tb_por_brownout_spurious_postlayout.spice",
+    "por-glitch": "tb_por_glitch_postlayout.spice",
+    "temp-por-top-release": "tb_temp_por_top_postlayout.spice",
     # #836's reset-only layout: the seven #835 schematic benches on the flat
     # extraction of layout/cells/por_top.gds.
-    "por-top-vth": ("tb_por_top_vth_postlayout.spice", ("por_top",)),
-    "por-top-ramp-rate": ("tb_por_ramp_rate_postlayout.spice", ("por_top",)),
-    "por-top-brownout": ("tb_por_top_brownout_postlayout.spice", ("por_top",)),
-    "por-top-brownout-slew": ("tb_por_top_brownout_slew_postlayout.spice", ("por_top",)),
-    "por-top-brownout-spurious": (
-        "tb_por_top_brownout_spurious_postlayout.spice",
-        ("por_top",),
-    ),
-    "por-top-glitch": ("tb_por_top_glitch_postlayout.spice", ("por_top",)),
-    "por-top-release": ("tb_por_top_release_postlayout.spice", ("por_top",)),
+    "por-top-vth": "tb_por_top_vth_postlayout.spice",
+    "por-top-ramp-rate": "tb_por_ramp_rate_postlayout.spice",
+    "por-top-brownout": "tb_por_top_brownout_postlayout.spice",
+    "por-top-brownout-slew": "tb_por_top_brownout_slew_postlayout.spice",
+    "por-top-brownout-spurious": "tb_por_top_brownout_spurious_postlayout.spice",
+    "por-top-glitch": "tb_por_top_glitch_postlayout.spice",
+    "por-top-release": "tb_por_top_release_postlayout.spice",
 }
 
 
@@ -240,7 +221,10 @@ def build_postlayout(slug: str) -> str:
     The stimulus is the schematic sibling's -- same DUT port list, so the
     same stimulus fragment drives either DUT unchanged.
     """
-    return _assemble(slug, POSTLAYOUT_FRAGMENTS[slug], POSTLAYOUT_DIR, "layout/postlayout")
+    _, cells = FRAGMENTS[slug]
+    return _assemble(
+        slug, (POSTLAYOUT_FRAGMENTS[slug], cells), POSTLAYOUT_DIR, "layout/postlayout"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -280,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
                 _assemble(slug, (fragment_name, cells), NETLIST_DIR, "design/netlist", directory),
             ))
         if slug in POSTLAYOUT_FRAGMENTS:
-            fragment_name, _ = POSTLAYOUT_FRAGMENTS[slug]
+            fragment_name = POSTLAYOUT_FRAGMENTS[slug]
             jobs.append(
                 (SIM / slug / "testbench-postlayout" / fragment_name, build_postlayout(slug))
             )
