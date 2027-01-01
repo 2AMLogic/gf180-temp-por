@@ -436,14 +436,26 @@ these records. Use the marked rows for qualitative findings only, as described i
 | `por-top-brownout-slew` **(provisional)** | Every check passes at 81/81 on both. Hold after recovery 4.89 to 16.67 ms. |
 | `por-top-release` | Every check passes at 81/81 on both. `por-iq` 0.655 to 2.374 µA against < 3.0 µA. Cold-start hold 4.89 to 16.67 ms. |
 | `por-top-brownout` (diagnostic, 1 µs edge outside the guaranteed slew) | No lost pass. `t_reassert_us` (51.6 to 52.0 µs, limit 50 µs) and the in-dip floor miss as they did on the schematic. Pad-low width 4.91 to 17.19 ms at 81 points. The schematic record's one unverified completion, `ss_-40c_2.97v`, stays not comparable. |
-| `por-top-brownout-spurious` (diagnostic, **provisional**) | **Lost passes** on the 300 µs falling edge (`vdd_at_praw_b1_v`): 3 points against 2.73 V and 1 against 2.63 V. Existing misses remain on all three edges. On the same edge 39 points have no crossing reading. The schematic record's five unverified completions stay not comparable. |
+| `por-top-brownout-spurious` (diagnostic, **provisional**) | All **3 lost passes** against 2.73 V occurred on the 300 µs fall (`vdd_at_praw_b1_v`). `POR_RAW` asserted after the fall at two of those corners. The third had no recorded crossing. One of the late assertions also accounts for the only lost pass against 2.63 V. Early assertions decreased on all three edges. |
 | `por-top-glitch` (300 ns to 0.20 V) | `resetn_min_after_glitch_v` misses at 81/81 on both. `resetn_post_glitch_v` passes at 9/81, from 20/81: **11 lost passes**. |
 
+The 300 µs fall spans 6.6–8.8 mV/µs, faster than the
+[guaranteed maximum of 2.30 mV/µs](../spec/target-spec.md#por-brownout).
+Of 81 extracted corners, 12 had a late crossing and 39 had no recorded
+crossing on this branch. The provisional comparison excludes five unverified
+schematic completions. Among the 76 verified pairs,
+[early assertions](../spec/decision-records/DR-013-por-brownout-spurious-assert.md)
+(`POR_RAW` asserting above 2.73 V during the fall) decreased from 44 to 18
+at 300 µs, 74 to 46 at 1 ms and 15 to 6 at 3 ms.
+
 The [corrected spurious-crossing delta](../sim/por-top-brownout-spurious/records/20270101-035956-e3ffd9f-postlayout-delta-v2.md)
-includes the 1 ms and 3 ms readings from all 39 verified solves missing the
-300 µs crossing. In the provisional extracted results, 50 readings at 1 ms
-and 10 at 3 ms exceed 2.73 V. The 3 ms check is `MISS -> MISS`. Of the 76
-verified pairs, six exceed the limit on both sides. The
+applies the 2.73 V limit to every verified reading regardless of timing.
+Of the 19 extracted readings above 2.73 V on the 300 µs branch, one came
+after the fall (`ss_27c_2.97v` at 626 µs). The 1 ms and 3 ms checks include
+all 39 verified solves missing the 300 µs crossing. Across all 81 provisional
+extracted points, 50 readings at 1 ms and 10 at 3 ms exceed 2.73 V.
+The 3 ms check is `MISS -> MISS`. Of the 76 verified pairs, six exceed
+the limit on both sides. The
 [corrected fast-brownout delta](../sim/por-top-brownout/records/20270101-032942-e6314ac-postlayout-delta-v2.md)
 uses the 80 verified pairs for differences. These deltas apply the
 manifest limits. The comparison also checks the falling-edge timing window

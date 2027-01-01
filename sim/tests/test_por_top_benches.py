@@ -234,6 +234,36 @@ class QualificationRecordTests(unittest.TestCase):
                     misses = [c for c in record.points if record.grade(c, name, check) is not True]
                     self.assertEqual(misses, [], name)
 
+    def test_postlayout_brownout_losses_are_late_or_unmeasured(self):
+        records = SIM_DIR / "por-top-brownout-spurious" / "records"
+        schematic = compare.read_record(records / "20261231-124245-2b7ab6c.md")
+        extracted = compare.read_record(records / "20270101-035956-e3ffd9f.md")
+        paired = schematic.points.keys() - schematic.unverified_rows - extracted.unverified_rows
+        self.assertEqual(len(paired), 76)
+
+        # DR-013 counts only assertions above 2.73 V while the rail is falling.
+        for name, before, after in (
+            ("vdd_at_praw_b1_v", 44, 18),
+            ("vdd_at_praw_b3_v", 74, 46),
+            ("vdd_at_praw_b6_v", 15, 6),
+        ):
+            for record, expected in ((schematic, before), (extracted, after)):
+                early = sum(record.falling(c, name) == "during" and record.points[c][name] > 2.73
+                            for c in paired)
+                self.assertEqual(early, expected, name)
+
+        def lost(ceiling: float) -> dict[str, str]:
+            name, check = "vdd_at_praw_b1_v", {"max": ceiling}
+            return {c: extracted.falling(c, name) for c in paired
+                    if schematic.grade(c, name, check) and extracted.grade(c, name, check) is False}
+
+        self.assertEqual(lost(2.73), {
+            "fs_27c_2.97v": "after",
+            "res_ss_27c_2.97v": "after",
+            "res_ff_-40c_2.97v": "unmeasured",
+        })
+        self.assertEqual(lost(2.63), {"res_ss_27c_2.97v": "after"})
+
     def test_published_corrections_cite_and_resolve_to_their_source_artifacts(self):
         for slug, correction, source in (
             ("por-brownout", "124239", "050537"),

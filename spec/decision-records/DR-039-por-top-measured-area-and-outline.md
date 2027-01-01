@@ -59,7 +59,11 @@ more than a few microns taller leaves the preferred column. The five-pad
 block and its GDS are unchanged.
 
 The [extracted reset checks](../../design/por_top.md#post-layout-results)
-show lost passes for glitch recovery and spurious assertion. The
-`pinout-por-top` row cites both glitch grids. The ramp-rate, brownout-slew
+show lost passes for glitch recovery and for comparator assertion during
+the 300 µs fall. At the affected brownout corners, `POR_RAW` asserted after
+the fall or had no recorded crossing. [Early assertions](DR-013-por-brownout-spurious-assert.md)
+above 2.73 V during the fall decreased on all three edges.
+
+The `pinout-por-top` row cites both glitch grids. The ramp-rate, brownout-slew
 and brownout-spurious runs need clean-tree confirmation before they can
 support a bound. All electrical targets remain unchanged.
