@@ -69,3 +69,20 @@ class DipAssertionTests(unittest.TestCase):
                                  case != "early")
                 self.assertEqual(readings["resetn_before_recovery_us"] >= 0, case != "late")
                 self.assertEqual(readings["min_pad_margin_in_dip_v"] < 0, case != "late")
+
+
+class CrossingEdgeTests(unittest.TestCase):
+    def test_recorded_fast_edge_crossings_are_split_by_edge(self):
+        sys.path.insert(0, str(EXPERIMENT / "control"))
+        import crossing_edge
+
+        self.assertEqual(crossing_edge.edge(350.0), "dip")
+        self.assertEqual(crossing_edge.edge(350.01), "recovery")
+        self.assertEqual(crossing_edge.edge(None), "no crossing")
+        table, lost_reset = crossing_edge.classify()
+        self.assertEqual(sum(table.values()), 81)
+        on_recovery = sum(n for (check, edge, _, _), n in table.items()
+                          if check == "pass" and edge == "recovery")
+        self.assertEqual(on_recovery, 28)
+        self.assertEqual(table[("pass", "recovery", "unmeasured", "no crossing")], 19)
+        self.assertEqual(len(lost_reset), 20)

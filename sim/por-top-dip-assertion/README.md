@@ -24,6 +24,56 @@ python3 sim/por-top-dip-assertion/control/matched.py sim/.work/dr013/before.spic
 | Baseline top netlist SHA-256 | `2810dc04bb17ac55f87d5d64bffd6858e6b12c42869c9118b50435ac3b7b5b2f` |
 | Candidate top netlist SHA-256 | `f966573078b40a56e0d893306e6aa78fd5320a3bed838c0026c44b2ca825be7c` |
 
+## The 0.3 ms edge
+
+The 0.3 ms edge falls at 6.57 to 8.77 mV/µs, outside the 2.30 mV/µs envelope, so these readings are diagnostics. **On this edge the DR-039 pad never crosses half rail at 20 coordinates where the DR-038 schematic asserted POR_RAW on the recovery edge.** One of the 20 is replayed below: DR-038 holds the pad low for 10.93 ms there, and DR-039 gives no reset pulse.
+
+Two single-point replays compare the schematics. Times are from the start of the dip, which falls for 300 µs and sits at 1.00 V until 350 µs.
+
+| TT / 27 °C / 3.63 V | DR-038 | DR-039 |
+|---|---|---|
+| VREF before the dip / at valley end | 1.199 / 0.378 V | 1.199 / 0.378 V |
+| BIAS_OK below half rail during the dip | no | no |
+| First BIAS_OK crossing | 470.2 µs at 2.054 V, recovery | 470.3 µs at 2.054 V, recovery |
+| First POR_RAW crossing | 470.5 µs at 2.056 V, recovery | 554.5 µs at 2.793 V, recovery |
+| POR_RAW low for | 54.7 µs | 36.1 µs |
+| First RESETn crossing | 559.4 µs at 2.835 V, recovery | 558.8 µs at 2.830 V, recovery |
+| RESETn low for | 10.11 ms | 10.11 ms |
+
+| TT / −40 °C / 3.30 V | DR-038 | DR-039 |
+|---|---|---|
+| VREF before the dip / at valley end | 1.198 / 0.560 V | 1.198 / 0.560 V |
+| BIAS_OK below half rail during the dip | no | no |
+| First BIAS_OK crossing | 510.5 µs at 2.231 V, recovery | 510.5 µs at 2.231 V, recovery |
+| First POR_RAW crossing | 510.8 µs at 2.233 V, recovery | none |
+| POR_RAW low for | 89.2 µs | n/a |
+| First RESETn crossing | 614.4 µs at 3.027 V, recovery | none |
+| RESETn low for | 10.93 ms | no reset pulse |
+
+At both points the reference has collapsed by the valley while BIAS_OK still reads high, and neither schematic asserts during the dip. BIAS_OK first falls on the recovery edge. DR-038 passes that fall to POR_RAW. DR-039 ignores BIAS_OK while the pad is released. At the warm point the pad asserts at the same instant either way. At the cold point only DR-038 resets.
+
+The `vdd_at_praw_b1_v` check in `por-top-brownout-spurious` compares the rail at the first POR_RAW crossing with 2.73 V, whichever edge the crossing is on. The two fleet records split as follows over the 81 coordinates. A crossing by 350 µs counts as in the dip.
+
+| DR-038 check | DR-038 crossing | DR-039 check | DR-039 crossing | Coordinates |
+|---|---|---|---|---:|
+| fail | dip | fail | recovery | 2 |
+| fail | dip | pass | dip | 20 |
+| fail | dip | pass | recovery | 22 |
+| fail | recovery | unmeasured | no crossing | 1 |
+| pass | dip | fail | recovery | 1 |
+| pass | dip | pass | recovery | 2 |
+| pass | recovery | fail | recovery | 8 |
+| pass | recovery | pass | recovery | 1 |
+| pass | recovery | unmeasured | no crossing | 19 |
+| unmeasured | no crossing | unmeasured | no crossing | 5 |
+
+Of the 31 DR-038 passes, 28 are recovery-edge crossings. The nine passes DR-039 loses are the 8 + 1 rows graded fail on DR-039. On DR-039 the pad record has no crossing at 25 coordinates. DR-038 asserted POR_RAW at 20 of them: 18 at −40 °C, plus `ss_27c_3.30v` and `ss_27c_3.63v`. The DR-038 pad is measured only at the cold point above.
+
+```sh
+python3 sim/por-top-dip-assertion/control/fast_edge.py sim/.work/dr013/before.spice design/netlist/por_top.spice --corner tt --temp -40 --supply 3.30
+python3 sim/por-top-dip-assertion/control/crossing_edge.py
+```
+
 ## Deterministic PVT grids
 
 The grid decks start the dip at 20 ms after the initial 1 ms power ramp. Each checks the released pad and comparator at onset. The report gives times in µs from dip onset and the actual falling slew in mV/µs, measured 100 µs into the linear edge.
