@@ -1434,14 +1434,14 @@ golden netlist has.
 
 All four sub-circuits instanced into one cell, with the two guard rings, the
 `VDD`/`VSS` rails and the ratified 5-pad pinout (`VDD`, `VSS`, `PTAT`, `CTAT`,
-`RESETn`). The assembly retains the resistor masks measured by the
-[committed PEX grid](reports/temp_por_top/pex-receipts.md) on GDS `7e5ca12d…`.
+`RESETn`). The assembly retains the #851 resistor masks. The
+[committed PEX grid](reports/temp_por_top/pex-receipts.md) measures this
+assembly, GDS `029d3c25…`.
 The standalone `bias_core` and `por_comparator` layouts include the #849 HRES
 redraw. The #856 PNP redraw is present in both the standalone cells and the
 assembly. Their extracted device values match the assembly revisions, but
 resistor parasitics differ. Use the assembly's own reports for block-level
-results. The committed PEX report predates the PNP redraw; its re-run is
-owed under #861. The [integration step](../docs/ROADMAP.md#now) requires a
+results. The [integration step](../docs/ROADMAP.md#now) requires a
 new PEX grid.
 
 **Routing.** This is the first cell in the repo to route above Metal1, and it

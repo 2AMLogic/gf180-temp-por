@@ -31,7 +31,7 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 | 4 | LVS clean | met | `layout/reports/temp_por_top/lvs.json`, `status: match`; three `device.geometry_not_compared` warnings disclosed in `signoff/README.md` |
 | 5 | Corner verification | met | Six `klt sim` and two `model-run` envelopes cover all 14 measured or derived rows, including the 108-corner fixed-strap check (DR-037) |
 | 6 | Monte Carlo | unmet, `check_failed` | Temperature rows miss yield (#415). The N=1400 POR campaign meets the sample requirement (#416). |
-| 7 | Post-layout | unmet, `check_failed` | The retained top-level PEX run (`7e5ca12d…`, #869) had 72 errored `por-brownout` rows at 8 corners. It predates the PNP redraw (`029d3c25…`); the re-run is declared owed under #861. |
+| 7 | Post-layout | unmet, `check_failed` | The top-level PEX run on the committed GDS (`029d3c25…`, #949) has 72 errored `por-brownout` rows at 8 corners. |
 | 8 | Characterization report | met | `spec/target-spec.md`, 30 rows; two temperature rows recorded not met (DR-029) |
 | 9 | Testbenches shipped | met | 33 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
@@ -64,16 +64,17 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 
 1. **Integrate the standalone resistor geometry into `temp_por_top` ([#849](https://github.com/2AMLogic/gf180-temp-por/issues/849)).**
    The standalone `bias_core` and `por_comparator` cells carry the HRES redraw;
-   `bias_core` also carries the PNP redraw. The assembly uses the #851 resistor
-   masks measured in [PR #893](../layout/reports/temp_por_top/pex-receipts.md)
-   for #869 (`7e5ca12d…`) together with the #856 PNP redraw (`029d3c25…`).
+   `bias_core` also carries the PNP redraw. The assembly (`029d3c25…`) uses the
+   #851 resistor masks together with the #856 PNP redraw; its
+   [PEX grid](../layout/reports/temp_por_top/pex-receipts.md) was measured
+   for #949.
    Remove both `hres=False` overrides in `layout/build_cells.py` when staging
    the combined layout. On the assembled GDS, verify 0.2 µm Pplus enclosure
    at all 14 contacts and the 0.1 µm head overlap at all seven resistors.
    Regenerate native DRC (zero HRES.1–10 and HRES.12a markers), curated DRC,
-   LVS, net attribution (#913) and the full 78-request PEX grid (#861) before
-   updating the signoff pins. The existing PEX waiver is pinned to the
-   current `029d3c25…` GDS; it does not cover a further layout change.
+   LVS, net attribution (#913) and the full 78-request PEX grid before
+   updating the signoff pins. The committed PEX report is bound to the
+   current `029d3c25…` GDS; a further layout change needs its own run.
 2. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
    full-grid PVT records for the revised (two-pole filter) schematic:
    designer check, startup, loop stability and top-level reset release.
