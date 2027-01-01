@@ -298,6 +298,7 @@ COPY_PATHS = [
     "spec/target-spec.md",
     ".github/workflows/ci.yml",
     "layout/reports/temp_por_top/stats.json",
+    "layout/reports/por_top/stats.json",
     "signoff/block-manifest.json",
     "signoff/evidence",
 ]
