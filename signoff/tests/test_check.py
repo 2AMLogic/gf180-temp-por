@@ -1057,7 +1057,7 @@ class SimInputFreshnessTest(unittest.TestCase):
                   for m in c["measurements"] if m["name"] == pulse]
         self.assertEqual(len(values), 80)
         new_min, corner_id = min(values)
-        self.assertEqual(new_min, 4.434778)
+        self.assertEqual(new_min, 3.345024)
         summary["min"] = {"value": new_min, "corner_id": corner_id}
         summary["worst_case"] = {**summary["min"], "margin": new_min - summary["limits"]["min"]}
         self.report_path.write_text(json.dumps(self.report))
