@@ -20,7 +20,7 @@
     "method=gear"
   ],
   "analyses": [
-    "tran 2u 7m",
+    "tran 500n 7m",
     "meas tran itop avg i(vd1) from=6.5m to=6.95m"
   ],
   "measure": {
