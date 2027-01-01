@@ -25,12 +25,14 @@ requalification against that floor.
 
 The 4.2172 ms cell minimum and 4.74–16.28 ms assembly range in the spec
 identify measurements of the four 28 × 28 µm plates. Keep them as the history
-of the cited runs. Qualifying the smaller timer requires clean-tree fleet
-evidence from the resized circuit. The standalone cell starts its clock at
+of the cited runs. For the 21 × 28 µm timer, the 81-corner fleet pulse envelope
+measures minima of **3.182776 ms at nominal bias** and **1.192410 ms at triple
+bias**, both at FF / −40 °C / 2.97 V. The standalone cell starts its clock at
 the stepped release input. On the assembled path, use the final joint
 `BIAS_OK` and `POR_RAW` decision after startup or a rated-slew brownout.
 The fast-edge brownout diagnostic times from reset reassertion and measures
 a different interval.
+[Fleet pulse envelope](../../sim/por-output-chain-pulse/records/20270101-033711-9d69c2c-envelope/report.json) ·
 [Cell pulse bench](../../sim/por-output-chain-pulse/testbench/tb.json) ·
 [Assembly recovery bench](../../sim/por-brownout-slew/testbench-hold/tb.json)
 
@@ -47,9 +49,9 @@ two currents remains uncharacterized.
 
 ## Consequences
 
-The fleet pulse envelope must cover all 81 corners at nominal and triple
-bias. Both assemblies also need their startup and rated-slew recovery hold
-checks. The 1 µs-edge brownout bench separately checks preservation of
-regenerated pulses and chatter at the previously passing points. The
+The fleet pulse envelope covers all 81 corners at nominal and triple
+bias. Assembly qualification also requires startup and rated-slew recovery
+hold checks on both tops. The 1 µs-edge brownout bench checks regenerated
+pulses and chatter at the previously passing points. The
 binding-corner probe explains the loss of high-bias margin. Grid-wide
 signoff comes from the refreshed records and envelopes.

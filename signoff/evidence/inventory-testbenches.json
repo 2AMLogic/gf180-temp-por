@@ -541,19 +541,19 @@
         },
         {
           "path": "sim/por-glitch/testbench-postlayout/tb_por_glitch_postlayout.spice",
-          "sha256": "sha256:a15c1b0628cc9fd20acce9094e021ccb3838f570c85dfad6ae5288329bdb4880"
+          "sha256": "sha256:f4c9bfc1704ea72d50038a9dc78f747286c13715c478c3bdf21146188066118e"
         },
         {
           "path": "sim/por-glitch/testbench/stimulus.spice",
-          "sha256": "sha256:380dcbffc46fc9f0613a23c2c7c7728cf9cc7e2df9c7656326130f4b125f49d9"
+          "sha256": "sha256:dbc13d40984e8f935dfe1ad09a2659fcb85d2ef779ad6c53c1ed91e3c145146b"
         },
         {
           "path": "sim/por-glitch/testbench/tb.json",
-          "sha256": "sha256:005ba7f3fabbfb189ea96eb57bb7f55b90eb633854f7741839ba895947630246"
+          "sha256": "sha256:176cc8cf91d83d9c44583ff742fd53877e4d8863651a87ad956c7e41483125bd"
         },
         {
           "path": "sim/por-glitch/testbench/tb_por_glitch.spice",
-          "sha256": "sha256:83878ce1e378162bcb091d26e3d51ea17029b48144cf9a188afb376bae310869"
+          "sha256": "sha256:5d7901f8bd760583fedc24db5b4192c1629f86c7efa29bdc31d7c45d7aa65443"
         }
       ]
     },
@@ -957,7 +957,7 @@
         },
         {
           "path": "sim/por-top-glitch/testbench/tb.json",
-          "sha256": "sha256:ea7d54b7f65b44c44a60673430fee4d2f72aa6879d9237e47685c288a84913ec"
+          "sha256": "sha256:e0c8b7fa028341b76cdbff47bb3b8b69671b84503db21e0eb0c27e22928d3a81"
         },
         {
           "path": "sim/por-top-glitch/testbench/tb_por_top_glitch.spice",

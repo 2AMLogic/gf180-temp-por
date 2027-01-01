@@ -243,6 +243,13 @@ after VDD returns, versus 6.883 ms on the merged schematic. The pad reads
 valley classifications are preserved at all three control corners.
 [Paired recovery and depth controls](../sim/por-top-glitch/control/cdg942/results.md)
 
+Both schematic glitch benches observe RESETn through 45 ms so that each
+corner record can report recovery beyond the 25.5 ms sample. The
+`resetn_recovery_ms` reading times the last 2.8 V rise after the trough
+relative to rail return at 20.0003 ms. The `resetn_final_v` reading shows
+whether RESETn was still high at 45 ms. The immunity check covers its
+original 20.1–26 ms window.
+
 In local 81-corner schematic runs on open_pdks `f6eeac7d`, the 25.5 ms
 sample passes at 44 points on `por_top` (20 on the merged design) and
 45 on `temp_por_top` (21 on the merged design). Each assembly retains all

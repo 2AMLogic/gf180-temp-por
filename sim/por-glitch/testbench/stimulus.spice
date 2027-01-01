@@ -52,7 +52,7 @@
 * checked, so the evidence trail carries the number without pretending it is
 * a pass/fail criterion.
 *
-* TIMESTEP: the manifest asks for `tran 20u 26m`, i.e. a 20 us ceiling on the
+* TIMESTEP: both manifests set a 20 us ceiling on the
 * step in QUIET regions only. The 300 ns glitch is a set of PWL breakpoints,
 * which ngspice always lands on exactly, and the rail slews 3.4 V in 100 ns
 * there, so local truncation error drives the step into the sub-nanosecond
@@ -98,7 +98,9 @@
 *                    (measured 4.22-17.0 ms) reset pulse, so it would be
 *                    plainly visible in this window; a deglitch REJECTION
 *                    has no recovery transient to wait out, unlike
-*                    sim/por-brownout/'s qualifying-dip case.
+*                    sim/por-brownout/'s qualifying-dip case. The schematic
+*                    bench continues to 45 ms to time any regenerated pulse.
+*                    The PWL source holds its final value after 26 ms.
 
 vsup vdd 0 PWL(
 + 0          0

@@ -254,6 +254,34 @@ class QualificationRecordTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("ngspice"), "requires ngspice, no PDK")
 class QualificationTests(unittest.TestCase):
+    def test_glitch_recovery_times_the_final_rise_after_a_brief_rebound(self):
+        tb = testbench.load(SIM_DIR / "por-top-glitch")
+        # RESETn briefly follows the returning rail, then stays low through
+        # the 25.5 ms sample and the end of the original 26 ms transient.
+        lines = [
+            "Glitch with a late release",
+            "Vrail vdd 0 PWL(0 3.3 20m 3.3 20.0001m 0.2 20.0002m 0.2 20.0003m 3.3)",
+            "Vrst resetn 0 PWL(0 3.3 20m 3.3 20.0001m 0.2 20.0002m 0.2",
+            "+ 20.0003m 3.3 20.02m 0 29m 0 29.033m 3.3)",
+            ".subckt por_probe rail",
+            "Eraw por_raw 0 rail 0 1",
+            ".ends",
+            "Xdut vdd por_probe",
+        ]
+        cards = list(tb.analyses)
+        for name, expr in tb.measure.items():
+            cards.extend([f"let m_{name} = {expr}", f"print m_{name}"])
+        with tempfile.TemporaryDirectory() as tmp:
+            deck = Path(tmp) / "rebound.spice"
+            deck.write_text("\n".join(lines + runner.deck_control_block(cards)))
+            run = subprocess.run(["ngspice", "-b", deck.name], cwd=tmp, capture_output=True,
+                                 text=True, check=True)
+        values = runner.parse_measurements(run.stdout + "\n" + run.stderr)
+        self.assertAlmostEqual(values["resetn_recovery_ms"], 29.028 - 20.0003, places=4)
+        self.assertEqual(values["resetn_post_glitch_v"], 0)
+        self.assertEqual(values["resetn_min_after_glitch_v"], 0)
+        self.assertEqual(values["resetn_final_v"], 3.3)
+
     def test_missing_nand_switch_leaves_a_required_measurement_unresolved(self):
         tb = testbench.load(SIM_DIR / "por-top-ramp-rate")
         peak, excess = "held_max_1vs_mv", "held_excess_1vs_v"

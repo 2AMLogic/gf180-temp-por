@@ -19,13 +19,15 @@
     "vntol=1e-9"
   ],
   "analyses": [
-    "tran 20u 26m",
+    "tran 20u 45m",
     "meas tran vrst_pre find v(resetn) at=19.9m",
     "meas tran vdd_glitch find v(vdd) at=20.00015m",
     "meas tran vrst_droop min v(resetn) from=20m to=20.0005m",
     "meas tran vrst_min min v(resetn) from=20.1m to=26m",
     "meas tran vrst_post find v(resetn) at=25.5m",
-    "meas tran vpor_min min v(xdut.por_raw) from=20.1m to=26m"
+    "meas tran vpor_min min v(xdut.por_raw) from=20.1m to=26m",
+    "meas tran trecovered when v(resetn)=2.8 rise=last td=20.0002m",
+    "meas tran rfinal find v(resetn) at=45m"
   ],
   "measure": {
     "resetn_pre_glitch_v": "vrst_pre",
@@ -33,7 +35,9 @@
     "resetn_droop_during_glitch_v": "vrst_droop",
     "resetn_min_after_glitch_v": "vrst_min",
     "resetn_post_glitch_v": "vrst_post",
-    "por_raw_min_after_glitch_v": "vpor_min"
+    "por_raw_min_after_glitch_v": "vpor_min",
+    "resetn_recovery_ms": "(trecovered-20.0003m)*1e3",
+    "resetn_final_v": "rfinal"
   },
   "checks": {
     "resetn_pre_glitch_v": {
@@ -55,6 +59,8 @@
   },
   "unchecked_measurement_notes": {
     "resetn_droop_during_glitch_v": "RESETn follows its own supply during the glitch; that is not a deglitch result.",
-    "por_raw_min_after_glitch_v": "Whether the comparator itself re-asserted after the glitch."
+    "por_raw_min_after_glitch_v": "Whether the comparator itself re-asserted after the glitch.",
+    "resetn_recovery_ms": "Time of the last 2.8 V rising crossing after the supply trough, relative to rail return at 20.0003 ms. A brief rebound before reset reasserts is excluded by taking the last rise. Read together with the final voltage.",
+    "resetn_final_v": "RESETn at the end of the extended recovery observation. The 25.5 ms sample and the minimum through 26 ms retain their original windows."
   }
 }
