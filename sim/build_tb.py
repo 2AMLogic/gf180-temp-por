@@ -186,6 +186,18 @@ POSTLAYOUT_FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "por-brownout-spurious": ("tb_por_brownout_spurious_postlayout.spice", ("temp_por_top",)),
     "por-glitch": ("tb_por_glitch_postlayout.spice", ("temp_por_top",)),
     "temp-por-top-release": ("tb_temp_por_top_postlayout.spice", ("temp_por_top",)),
+    # #836's reset-only layout: the seven #835 schematic benches on the flat
+    # extraction of layout/cells/por_top.gds.
+    "por-top-vth": ("tb_por_top_vth_postlayout.spice", ("por_top",)),
+    "por-top-ramp-rate": ("tb_por_ramp_rate_postlayout.spice", ("por_top",)),
+    "por-top-brownout": ("tb_por_top_brownout_postlayout.spice", ("por_top",)),
+    "por-top-brownout-slew": ("tb_por_top_brownout_slew_postlayout.spice", ("por_top",)),
+    "por-top-brownout-spurious": (
+        "tb_por_top_brownout_spurious_postlayout.spice",
+        ("por_top",),
+    ),
+    "por-top-glitch": ("tb_por_top_glitch_postlayout.spice", ("por_top",)),
+    "por-top-release": ("tb_por_top_release_postlayout.spice", ("por_top",)),
 }
 
 

@@ -911,6 +911,23 @@ CELLS["temp_por_top"] = {
 }
 
 
+#: por_top: the reset-only assembly (#836), composed the same way from the
+#: three always-on cells and design/netlist/por_top.spice's instance lines.
+CELLS["por_top"] = {
+    "source": "por_top.spice",
+    "subckt": "por_top",
+    "assembly": [
+        ("xbias", "bias_core"),
+        ("xcmp", "por_comparator"),
+        ("xpor", "por_output_chain"),
+    ],
+    # The three proposed pads (spec/target-spec.md#pinout-por-top, DR-038).
+    # No substrate port, as on temp_por_top.
+    "ports": ["VDD", "VSS", "RESETn"],
+    "internal": ["IBIAS", "VREF", "BIAS_OK", "POR_RAW"],
+}
+
+
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "file": "layout/cells/por_top.gds",
+  "dbu_um": 0.001,
+  "top_cell": "por_top",
+  "bbox_um": {
+    "left": -288.75,
+    "bottom": -14.25,
+    "right": 43.25,
+    "top": 898.25,
+    "width": 332.0,
+    "height": 912.5
+  },
+  "total": {
+    "area_um2": 307711.76790000004,
+    "density": 1.015717999339825,
+    "merged_area_um2": 307067.86230000004,
+    "merged_density": 1.013592547615118,
+    "polygon_count": 11158,
+    "vertex_count": 44656,
+    "flattened_polygon_count": 11158,
+    "flattened_vertex_count": 44656
+  },
+  "layers": null,
+  "density_windows": null,
+  "provenance": {
+    "gds_sha256": "5f41c33e754b28c4b59f6ab4665910064c52775af1efee550c6d3450501f02dc"
+  }
+}

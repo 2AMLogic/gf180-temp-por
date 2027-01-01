@@ -5047,7 +5047,7 @@ class _TopRoutes:
 
         if problems:
             raise AssertionError(
-                "temp_por_top routing does not realise its own nets:\n  "
+                f"{self.b.cell.name} routing does not realise its own nets:\n  "
                 + "\n  ".join(problems[:20])
             )
 
@@ -5483,6 +5483,189 @@ def temp_por_top(
         routes_sink.append(routes)
 
 
+#: The reset-only assembly (#836): ``bias_core``, ``por_comparator`` and
+#: ``por_output_chain`` without ``temp_core``. It is drawn lying down, in the
+#: frame below, and turned a quarter turn (R90) as the last step, so the
+#: finished cell is tall: the frame's top edge (``RESETn``) becomes the west
+#: long edge and its bottom edge (the supplies) the east one. The band is the
+#: one ``temp_por_top`` uses for its POR row (``layout/floorplan.md`` ->
+#: "Reset-only top cell").
+POR_TOP_PLACEMENT = (
+    ("bias_core", "por_top_bias_core", 0.0, 0.0),
+    ("por_comparator", "por_top_por_comparator", 450.0, 120.5),
+    ("por_output_chain", "por_top_por_output_chain", 669.7, 0.0),
+)
+#: ``(sub-circuit, pin)`` on each net, per ``design/netlist/por_top.spice``.
+POR_TOP_NET_PINS = {
+    net: tuple(pin for pin in pins if pin[0] != "temp_core")
+    for net, pins in TOP_NET_PINS.items()
+}
+#: Internal nets' horizontal Metal2 trunks, below the cells.
+POR_TOP_TRUNK_Y = {
+    "POR_RAW": -20.0,
+    "BIAS_OK": -23.0,
+    "VREF": -26.0,
+    "IBIAS": -29.0,
+}
+#: Perimeter guard ring (outer edges), in the lying-down frame.
+POR_TOP_PERIM = (-14.0, -43.0, 898.0, 288.5)
+POR_TOP_RAIL_X0, POR_TOP_RAIL_X1 = -8.0, 892.0
+POR_TOP_VDD_RAIL_Y = -35.0
+POR_TOP_VSS_RAIL_Y = -41.0
+#: ``RESETn``'s pad, over the ring's top segment (Metal2 over Metal1).
+POR_TOP_PAD_Y = 286.5
+POR_TOP_PAD_HALF_X, POR_TOP_PAD_HALF_Y = 2.0, 1.5
+#: ``(what is measured, least, most)`` in um, as :data:`TOP_LEASES`.
+POR_TOP_LEASES: tuple[tuple[str, float, float], ...] = (
+    ("perimeter ring above the tallest cell", 8.0, 10.0),
+    ("perimeter ring left of the leftmost cell", 3.0, 6.0),
+    ("perimeter ring right of the rightmost cell", 3.0, 6.0),
+    ("por_comparator beside bias_core", 8.0, 18.0),
+    ("por_output_chain below por_comparator", 8.0, 18.0),
+    ("por_comparator's top edge beside bias_core's", -0.5, 0.5),
+    ("por_output_chain's right edge beside por_comparator's", -0.5, 0.5),
+    ("cells above the first trunk", 8.0, 14.0),
+    ("last trunk above the VDD rail", 3.0, 6.0),
+    ("VDD rail above the VSS rail", 1.5, 4.0),
+    ("VSS rail above the ring's bottom edge", 0.25, 1.5),
+    ("ring's bottom segment above the VSS rail", 0.25, 1.5),
+    ("rail's left end inside the perimeter ring", 1.5, 3.0),
+    ("rail's right end inside the perimeter ring", 1.5, 3.0),
+)
+
+
+def _por_top_clearances(placed: dict[str, object]) -> dict[str, float]:
+    """The clearances of :data:`POR_TOP_LEASES`, as :func:`_top_clearances`."""
+    um = DBU_UM
+    left = {name: box.left * um for name, box in placed.items()}
+    right = {name: box.right * um for name, box in placed.items()}
+    bottom = {name: box.bottom * um for name, box in placed.items()}
+    top = {name: box.top * um for name, box in placed.items()}
+    x0, y0, x1, y1 = POR_TOP_PERIM
+    trunks = list(POR_TOP_TRUNK_Y.values())
+    half = TOP_WIRE_W / 2.0
+    return {
+        "perimeter ring above the tallest cell": y1 - TOP_RING_W - max(top.values()),
+        "perimeter ring left of the leftmost cell": min(left.values()) - (x0 + TOP_RING_W),
+        "perimeter ring right of the rightmost cell": x1 - TOP_RING_W - max(right.values()),
+        "por_comparator beside bias_core": left["por_comparator"] - right["bias_core"],
+        "por_output_chain below por_comparator": (
+            bottom["por_comparator"] - top["por_output_chain"]
+        ),
+        "por_comparator's top edge beside bias_core's": (
+            top["bias_core"] - top["por_comparator"]
+        ),
+        "por_output_chain's right edge beside por_comparator's": (
+            right["por_comparator"] - right["por_output_chain"]
+        ),
+        "cells above the first trunk": min(bottom.values()) - (max(trunks) + half),
+        "last trunk above the VDD rail": (
+            (min(trunks) - half) - (POR_TOP_VDD_RAIL_Y + TOP_RAIL_HALF)
+        ),
+        "VDD rail above the VSS rail": (
+            (POR_TOP_VDD_RAIL_Y - TOP_RAIL_HALF)
+            - (POR_TOP_VSS_RAIL_Y + TOP_VSS_RAIL_HALF)
+        ),
+        "VSS rail above the ring's bottom edge": (
+            POR_TOP_VSS_RAIL_Y - TOP_VSS_RAIL_HALF - y0
+        ),
+        "ring's bottom segment above the VSS rail": (
+            (y0 + TOP_RING_W) - (POR_TOP_VSS_RAIL_Y + TOP_VSS_RAIL_HALF)
+        ),
+        "rail's left end inside the perimeter ring": POR_TOP_RAIL_X0 - (x0 + TOP_RING_W),
+        "rail's right end inside the perimeter ring": x1 - TOP_RING_W - POR_TOP_RAIL_X1,
+    }
+
+
+def _por_top_assert_leased(placed: dict[str, object]) -> None:
+    """Fail unless every clearance of :data:`POR_TOP_LEASES` is in its band."""
+    measured = _por_top_clearances(placed)
+    problems = [
+        f"{name}: {measured[name]:.3f} um, leased [{least:g}, {most:g}]"
+        for name, least, most in POR_TOP_LEASES
+        if not least - 1e-9 <= measured[name] <= most + 1e-9
+    ]
+    if problems:
+        raise AssertionError(
+            "por_top's floorplan is outside its whitespace leases "
+            "(POR_TOP_LEASES):\n  " + "\n  ".join(problems)
+        )
+
+
+def por_top(b: CellBuilder) -> None:
+    """The reset-only assembly (#836), ``design/netlist/por_top.spice``.
+
+    The three sub-circuit generators are used as they stand. Every pin
+    escapes on Metal1 -> Via1 -> Metal2 jog -> Via2 -> Metal3 column, as in
+    :func:`temp_por_top`. Supplies: ``VDD`` and ``VSS`` are full-length
+    Metal2 rails side by side along one long edge, each pin column landing on
+    its rail directly. Guard: one closed p+ ring on ``VSS`` around
+    everything. There is no domain-seam moat, because the moat isolates
+    ``temp_core``, which this cell does not contain. Only ``VDD``, ``VSS``
+    and ``RESETn`` are labelled in this cell.
+    """
+    routes = _TopRoutes(b)
+    anchors: dict[str, dict[str, tuple[float, float]]] = {}
+    placed: dict[str, object] = {}
+    for cell_name, inst_name, dx, dy in POR_TOP_PLACEMENT:
+        child = b.instance(inst_name, CELLS[cell_name], dx, dy)
+        placed[cell_name] = _placed_box(b, child, dx, dy)
+        anchors[cell_name] = {
+            net: (points[0][0] + dx, points[0][1] + dy)
+            for net, points in b.labels_in(child).items()
+        }
+    # Checked before routing: a misplaced cell should be reported as that.
+    _por_top_assert_leased(placed)
+
+    target = dict(POR_TOP_TRUNK_Y)
+    target.update(
+        VDD=POR_TOP_VDD_RAIL_Y, VSS=POR_TOP_VSS_RAIL_Y, RESETn=POR_TOP_PAD_Y
+    )
+    pins: list[dict] = []
+    for net in sorted(POR_TOP_NET_PINS):
+        for cell_name, pin_name in POR_TOP_NET_PINS[net]:
+            px, py = anchors[cell_name][pin_name]
+            pins.append({"net": net, "px": px, "py": py, "ty": target[net]})
+    _top_escape_columns(pins)
+    columns: dict[str, list[float]] = {}
+    for pin in pins:
+        _top_escape(routes, pin["net"], pin["px"], pin["py"], pin["xe"], pin["ty"])
+        columns.setdefault(pin["net"], []).append(pin["xe"])
+
+    for net, y in POR_TOP_TRUNK_Y.items():
+        routes.hwire(net, y, min(columns[net]), max(columns[net]))
+    for net, y, half in (
+        ("VDD", POR_TOP_VDD_RAIL_Y, TOP_RAIL_HALF),
+        ("VSS", POR_TOP_VSS_RAIL_Y, TOP_VSS_RAIL_HALF),
+    ):
+        routes.box(
+            METAL2, net, POR_TOP_RAIL_X0, y - half, POR_TOP_RAIL_X1, y + half
+        )
+    (reset_x,) = columns["RESETn"]
+    reset_x = _snap(reset_x)
+    routes.box(
+        METAL2,
+        "RESETn",
+        reset_x - POR_TOP_PAD_HALF_X,
+        POR_TOP_PAD_Y - POR_TOP_PAD_HALF_Y,
+        reset_x + POR_TOP_PAD_HALF_X,
+        POR_TOP_PAD_Y + POR_TOP_PAD_HALF_Y,
+    )
+
+    _top_guard_ring(routes, *POR_TOP_PERIM)
+    for x in _span(POR_TOP_RAIL_X0 + 5.0, POR_TOP_RAIL_X1 - 5.0, 25.0):
+        routes.via1("VSS", x, POR_TOP_VSS_RAIL_Y)
+
+    b.label("RESETn", reset_x, POR_TOP_PAD_Y, METAL2_LABEL)
+    b.label("VDD", 0.0, POR_TOP_VDD_RAIL_Y, METAL2_LABEL)
+    b.label("VSS", 0.0, POR_TOP_VSS_RAIL_Y, METAL2_LABEL)
+
+    routes.check()
+    _top_assert_connected(b)
+    # The quarter turn: lying-down frame -> the tall finished cell.
+    b.cell.transform(b._kdb.Trans(b._kdb.Trans.R90))
+
+
 def _top_assert_connected(b: CellBuilder) -> None:
     """Every Via1/Via2 this cell's hierarchy drew lands inside metal on both
     of its levels (Via3/Via4 -- the MiM caps' vias -- are not covered; see
@@ -5510,7 +5693,7 @@ def _top_assert_connected(b: CellBuilder) -> None:
             stranded = layers[via] - layers[level]
             if not stranded.is_empty():
                 raise AssertionError(
-                    f"temp_por_top: {stranded.count()} via shape(s) on "
+                    f"{b.cell.name}: {stranded.count()} via shape(s) on "
                     f"{via} are not covered by {level}"
                 )
 
@@ -5817,6 +6000,7 @@ CELLS = {
     "temp_core": temp_core,
     "por_output_chain": por_output_chain,
     "temp_por_top": temp_por_top,
+    "por_top": por_top,
 }
 
 
