@@ -57,8 +57,11 @@ python3 sim/pex/build_requests.py "$STAGE" --dut "$CELL" "${SLUGS[@]}"
 # klt pex captures the driver's stderr and drops it when the leg succeeds, so
 # measure.py sends its cache warnings through this FIFO as each request ends.
 # fd 3 keeps the FIFO open between warnings; closing it ends the cat.
-export PEX_WARNINGS="$SCRATCH/warnings.fifo"
-rm -f "$PEX_WARNINGS"
+# Launches of one cell share $SCRATCH, and klt pex rejects an overlapping one
+# only after this point, so each launch has its own FIFO.
+WARN_DIR="$(mktemp -d "$SCRATCH/warnings.XXXXXX")"
+trap 'rm -rf "$WARN_DIR"' EXIT
+export PEX_WARNINGS="$WARN_DIR/fifo"
 mkfifo "$PEX_WARNINGS"
 cat "$PEX_WARNINGS" >&2 &
 exec 3> "$PEX_WARNINGS"

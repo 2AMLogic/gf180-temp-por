@@ -76,6 +76,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -105,8 +106,8 @@ def warn(msg: str) -> None:
 
     `klt pex` captures this process's stderr and drops it unless the command
     fails, so `run_pex.sh` names a FIFO in `PEX_WARNINGS` that it copies to its
-    own stderr. Without a reader there, the message goes to stderr. Each leg
-    submits every request, so the leg is named when `klt pex` gives one.
+    own stderr. Unless that is a FIFO with a reader, the message goes to stderr.
+    Each leg submits every request, so the leg is named when `klt pex` gives one.
     """
     side = os.environ.get("KLT_PEX_SIDE")
     if side:
@@ -116,8 +117,9 @@ def warn(msg: str) -> None:
         try:
             # O_NONBLOCK: fail instead of hanging if the launcher is gone.
             with open(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK), "w") as out:
-                print(msg, file=out)
-            return
+                if stat.S_ISFIFO(os.fstat(out.fileno()).st_mode):
+                    print(msg, file=out)
+                    return
         except OSError:
             pass
     print(msg, file=sys.stderr)
