@@ -1813,13 +1813,30 @@ def build_assembly(cell: str) -> list[Card]:
     return cards
 
 
-def build(cell: str, corrupt: str | None = None) -> str:
+def ports_and_cards(cell: str) -> tuple[list[str], list[Card]]:
+    """The reference's ports and device cards, before any control or formatting.
+
+    The one place that chooses between a leaf cell's own cards and an
+    assembly's renamed ones. :func:`build` perturbs and formats this;
+    ``layout/postlayout.py``'s ``canonical_case`` reads the net names straight
+    off it (#956), so a new card format has only the emitter to maintain and
+    not a second, text-parsing copy of its terminal count.
+
+    Both lists are fresh on every call: a caller that corrupts its cards
+    cannot leak that into the next caller's reference.
+    """
     spec = CELLS[cell]
     ports = list(spec["ports"])
     if "assembly" in spec:
         cards = build_assembly(cell)
     else:
         cards = build_cards(cell)
+    return ports, cards
+
+
+def build(cell: str, corrupt: str | None = None) -> str:
+    spec = CELLS[cell]
+    ports, cards = ports_and_cards(cell)
 
     # Both controls perturb the first two cards, which are always MOS: every
     # manifest lists its schematic MOS devices first and the passives are
