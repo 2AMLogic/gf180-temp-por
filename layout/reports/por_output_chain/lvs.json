@@ -124,8 +124,8 @@
     "engine": "klayout",
     "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "a75a584a13a5e16980defb5d192bfe32577415ea9f882b7c96e3a577e338ffd0",
-    "reference_sha256": "adaade51a9050320f3635041b0f437b0492aa3b3e7115b8fc1939ed515d066c5",
+    "layout_sha256": "12c551bcad09e0257f03567d612e0fc9a0fd920f5cceae080ce3129ffc3b11f0",
+    "reference_sha256": "b1df7c20b8c228dc9b286ca96f64d3f3f3ee4f0be6f6fb258310ef0bcd8a0129",
     "extracted_netlist": null
   },
   "provenance": {
@@ -149,7 +149,7 @@
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
     "input": {
-      "content_hash": "sha256:a75a584a13a5e16980defb5d192bfe32577415ea9f882b7c96e3a577e338ffd0",
+      "content_hash": "sha256:12c551bcad09e0257f03567d612e0fc9a0fd920f5cceae080ce3129ffc3b11f0",
       "role": "layout"
     },
     "klayout_version_mismatch": true
@@ -213,7 +213,7 @@
       "pin": false
     },
     {
-      "layout": "\\$11",
+      "layout": "\\$18",
       "reference": "NDG",
       "pin": false
     },
@@ -223,7 +223,7 @@
       "pin": false
     },
     {
-      "layout": "\\$16",
+      "layout": "\\$15",
       "reference": "NDGP",
       "pin": false
     },
@@ -233,7 +233,7 @@
       "pin": false
     },
     {
-      "layout": "\\$15",
+      "layout": "\\$14",
       "reference": "NNAND",
       "pin": false
     },
@@ -248,7 +248,7 @@
       "pin": false
     },
     {
-      "layout": "\\$12",
+      "layout": "\\$11",
       "reference": "PGDG",
       "pin": false
     },
@@ -268,17 +268,17 @@
       "pin": true
     },
     {
-      "layout": "\\$17",
+      "layout": "\\$16",
       "reference": "RSTB",
       "pin": false
     },
     {
-      "layout": "\\$13",
+      "layout": "\\$12",
       "reference": "TIM",
       "pin": false
     },
     {
-      "layout": "\\$14",
+      "layout": "\\$13",
       "reference": "TRIP",
       "pin": false
     },

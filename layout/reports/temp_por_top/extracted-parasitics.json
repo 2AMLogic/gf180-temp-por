@@ -1,9 +1,9 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "cell": "temp_por_top",
   "note": "recorded by layout/postlayout.py --extract; the committed extracted.spice/extract.json of the DRC/LVS flow are not touched by this run",
   "netlist_path": "layout/reports/temp_por_top/extracted-parasitics.spice",
-  "netlist_sha256": "bfccbf9de63b55325016bdfcd590a824552274a3f2b5b6b36a51099cd7984ade",
+  "netlist_sha256": "f6a6dd2374b89d52451bf74f167762ac1176bed249308dc88cc4a811c4aefe05",
   "top_cell_pins": true,
   "device_count": 239,
   "device_counts": {
@@ -255,15 +255,49 @@
     "$98": "pfet",
     "$99": "pfet"
   },
+  "mim_geometry": {
+    "$155": {
+      "area_um2": 121.0,
+      "perimeter_um": 44.0
+    },
+    "$156": {
+      "area_um2": 588.0,
+      "perimeter_um": 98.0
+    },
+    "$157": {
+      "area_um2": 588.0,
+      "perimeter_um": 98.0
+    },
+    "$158": {
+      "area_um2": 36.0,
+      "perimeter_um": 24.0
+    },
+    "$159": {
+      "area_um2": 400.0,
+      "perimeter_um": 80.0
+    },
+    "$160": {
+      "area_um2": 588.0,
+      "perimeter_um": 98.0
+    },
+    "$161": {
+      "area_um2": 588.0,
+      "perimeter_um": 98.0
+    },
+    "$162": {
+      "area_um2": 144.0,
+      "perimeter_um": 48.0
+    }
+  },
   "net_count": 136,
   "pin_count": 5,
   "coverage": {
     "nets_total": 136,
     "nets_with_parasitics": 136,
     "fraction": 1.0,
-    "total_resistance_ohm": 273352.7961,
-    "total_capacitance_ff": 6781.246312,
-    "coupling_capacitance_ff": 12.754439,
+    "total_resistance_ohm": 273354.0416,
+    "total_capacitance_ff": 6770.183739,
+    "coupling_capacitance_ff": 11.819854,
     "distributed_rc": false,
     "critical_nets": []
   },
@@ -294,7 +328,7 @@
       },
       "options_hash": "sha256:6a7dc7660a470994263c5ca8ace6d8ac8c605d77e6876a9c5490949de6e7cb05"
     },
-    "gds_sha256": "904499af188f4c77f3cf428cc0a419c66731424e5fd78f7d411f2258ecc89a10"
+    "gds_sha256": "8d0040507be9ab843867a78cb14a346694b0692c067e7b1e62ec5d96601cb926"
   },
   "lvs": {
     "status": "match",
@@ -333,29 +367,29 @@
     "$17": "XBIAS_NOKO",
     "$19": "XBIAS_NOKX",
     "$11": "XBIAS_NT",
-    "$40": "XBIAS_NZ",
+    "$39": "XBIAS_NZ",
     "$9": "XBIAS_PB",
     "$5": "XBIAS_PG",
     "$16": "XBIAS_TOK",
     "$61": "XBIAS_XR1_1",
     "$66": "XBIAS_XR2_1",
-    "$44": "XBIAS_XR2_10",
+    "$43": "XBIAS_XR2_10",
     "$68": "XBIAS_XR2_11",
-    "$43": "XBIAS_XR2_12",
+    "$42": "XBIAS_XR2_12",
     "$67": "XBIAS_XR2_13",
-    "$42": "XBIAS_XR2_14",
+    "$41": "XBIAS_XR2_14",
     "$71": "XBIAS_XR2_15",
-    "$48": "XBIAS_XR2_2",
+    "$47": "XBIAS_XR2_2",
     "$65": "XBIAS_XR2_3",
-    "$47": "XBIAS_XR2_4",
+    "$46": "XBIAS_XR2_4",
     "$64": "XBIAS_XR2_5",
-    "$46": "XBIAS_XR2_6",
+    "$45": "XBIAS_XR2_6",
     "$70": "XBIAS_XR2_7",
-    "$45": "XBIAS_XR2_8",
+    "$44": "XBIAS_XR2_8",
     "$69": "XBIAS_XR2_9",
     "$51": "XBIAS_XRT_1",
     "$63": "XBIAS_XRZ_1",
-    "$41": "XBIAS_XRZ_2",
+    "$40": "XBIAS_XRZ_2",
     "$62": "XBIAS_XRZ_3",
     "BIAS_OKB": "XCMP_BIAS_OKB",
     "$54": "XCMP_CMPO",
@@ -366,19 +400,19 @@
     "$60": "XCMP_SNSB",
     "$57": "XCMP_TN",
     "$52": "XCMP_VDDA",
-    "$33": "XPOR_ND1",
-    "$29": "XPOR_NDG",
+    "$32": "XPOR_ND1",
+    "$48": "XPOR_NDG",
     "$28": "XPOR_NDGN",
-    "$36": "XPOR_NDGP",
+    "$35": "XPOR_NDGP",
     "$27": "XPOR_NDL",
-    "$35": "XPOR_NNAND",
-    "$37": "XPOR_NTS",
+    "$34": "XPOR_NNAND",
+    "$36": "XPOR_NTS",
     "$26": "XPOR_PDN",
-    "$30": "XPOR_PGDG",
-    "$31": "XPOR_PGDGB",
-    "$38": "XPOR_RSTB",
-    "$32": "XPOR_TIM",
-    "$34": "XPOR_TRIP",
+    "$29": "XPOR_PGDG",
+    "$30": "XPOR_PGDGB",
+    "$37": "XPOR_RSTB",
+    "$31": "XPOR_TIM",
+    "$33": "XPOR_TRIP",
     "ENB": "XTEMP_ENB",
     "M1D": "XTEMP_M1D",
     "M2D": "XTEMP_M2D",

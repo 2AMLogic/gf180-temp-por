@@ -797,10 +797,10 @@ class PorOutputChainManifestTest(
     ``XMBD`` is it."""
 
     CELL = "por_output_chain"
-    # XCDG's extracted value (12 x 12 um), as emitted by build() -- the
+    # XCDG's extracted value (11 x 11 um), as emitted by build() -- the
     # real number MimCapManifestTests pins for this cell.
     MIM_ARRAYS = bc.POC_MIM_ARRAYS
-    MIM_EXPECTED_VALUE = "2.979984e-13"
+    MIM_EXPECTED_VALUE = "2.512752e-13"
 
     def test_every_mos_device_in_the_schematic_is_in_the_manifest(self):
         # Every MOS the deck can model must be present, or the layout is being
