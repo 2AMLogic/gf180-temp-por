@@ -12,7 +12,8 @@
 .options reltol=1e-5
 .options abstol=1e-15
 .options vntol=1e-9
-.include "tb_cdg12.spice"
+.include "../../../testbench/stimulus.spice"
+.include "../../../../../design/netlist/por_top.spice"
 .control
 set numdgt=10
 set noaskquit

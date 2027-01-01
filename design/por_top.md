@@ -233,27 +233,22 @@ passes at 21 points on `temp_por_top` and 20 on `por_top`. The matched-waveform
 comparison and the outstanding operator disposition are documented in the
 [ratification evidence](../ratification/market-key/comps/por-top-dips.md).
 
-#### Repaired in #942
+#### Timer recharge after #942
 
-The text above describes `CDG` = 11 µm. After the dip, `POR_RAW` falls for a
-few microseconds while the comparator re-settles. On `por_top` that carried
-`NDG` to 0.827 V, past the restoring inverter's trip, so `XMDIS` emptied the
-timer. `temp_por_top` peaked at 0.70 V and rode through. `CDG` is now
-12 µm × 12 µm. On the same waveform and load, `NDG` peaks at 0.707 V, `TIM`
-keeps 1.03 V, and `RESETn` reaches 2.8 V 3.9358 ms after VDD returns
-(6.8829 ms before), so the 25.5 ms sample reads 2.97 V.
-[Paired control](../sim/por-top-glitch/control/cdg942/results.md), which also
-finds the reset-regeneration result unchanged at the DR-017 valleys of 0.50
-and 0.65 V at three PVT points.
+The filter retains its original 11 × 11 µm plate. A short dip can still
+empty the timer on `por_top`. Four 21 × 28 µm timer plates allow it to
+recharge sooner. At FF / −40 °C / 2.97 V it returns to 2.8 V in 5.195 ms
+after VDD returns, versus 6.883 ms on the merged schematic. The pad reads
+2.97 V at the existing 25.5 ms sample. The measured 0.50 V and 0.65 V
+valley classifications are preserved at all three control corners.
+[Paired recovery and depth controls](../sim/por-top-glitch/control/cdg942/results.md)
 
-On the 81-point grid `resetn_post_glitch_v` goes from 20 to 21 passing points
-with none lost
-([`por-top-glitch` record](../sim/por-top-glitch/records/20261231-221603-f169f88.md),
-stamped as run against a dirty working tree: the uncommitted files were other
-benches' outputs, and the netlists are those of commit `f169f88b`);
-`por-glitch` on `temp_por_top` goes from 21 to 22, also with none lost.
-The dip immunity itself is unchanged: `resetn_min_after_glitch_v` still fails
-at all 81 points on both tops, as DR-014 and DR-017 record.
+In local 81-corner schematic runs on open_pdks `f6eeac7d`, the 25.5 ms
+sample passes at 44 points on `por_top` (20 on the merged design) and
+45 on `temp_por_top` (21 on the merged design). Each assembly retains all
+of its earlier passing samples. The separate minimum-after-glitch check
+continues to miss at all 81 points on both assemblies. The append-only
+fleet records for this timer revision are pending.
 
 ### Existing misses
 

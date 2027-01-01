@@ -30,6 +30,31 @@ only. Mismatch is #15's Monte Carlo job. Ramp-rate envelope, brownout on a
 real (non-idealised) bring-up sequence, and top-level interaction with a real
 `bias_core`/`por_comparator` are #14's.
 
+## Timer sizing after #942
+
+A 300 ns deep supply dip can completely discharge `TIM` on the reset-only
+assembly. Reducing each of the four timer plates from 28 × 28 µm to
+21 × 28 µm reduces the charge needed to release reset by one quarter at the
+same voltage swing. The 11 × 11 µm deglitch plate sets the qualification
+time. The 1/1 µm discharge transistor still pulls the timer fully low on
+a qualifying brownout.
+
+At FF / −40 °C / 2.97 V the reset-only assembly reaches 2.8 V in
+5.195 ms after rail return, versus 6.883 ms on the merged design. At
+SF / 2.97 V the five-pad assembly regenerates a 7.734 ms pulse at −40 °C
+and a 6.533 ms pulse at 27 °C. Both release once. The fastest standalone
+schematic pulse on the 81-point local grid is 3.183 ms at nominal bias and
+1.192 ms at triple bias. The long-dip stress control finds a maximum dwell
+of 23.110 µs on the schematic and 19.960 µs after extraction. Both fit the
+ratified 30 µs bound with DR-027's 10% margin.
+[Recovery and brownout controls](../sim/por-top-glitch/control/cdg942/results.md) ·
+[Dwell grid](../sim/por-top-glitch/control/cdg942/dwell_worst.md)
+
+Earlier pulse-width records and the 4.7× bias extrapolation below describe
+the four 28 × 28 µm timer plates. The six item-5 fleet envelopes cited by
+signoff still describe the earlier 12 µm deglitch experiment. They require
+new runs for these timer dimensions.
+
 ## What this cell is and is not
 
 - It owns the **time domain**: deglitch dwell, the ≥1 ms one-shot, and the
@@ -65,11 +90,11 @@ replaced the internals only, so `design/por_output_chain.sym` is untouched.
         └────────  NDL ─ XMND       1:1   → 10 nA NMOS reference leg
 
  POR_RAW ─┬─ XMDGPI ─┐                    deglitch: 50 nA tails,
-          └─ XMDGNI ─┴─ NDG ─ CDG         NDG traverses 288 fF at I/C
+          └─ XMDGNI ─┴─ NDG ─ CDG         NDG traverses 242 fF at I/C
                         │
                      XMG1 ─ PGDG ─ XMG2 ─ PGDGB    two restoring inverters
 
- PGDGB ─ XMTSW ─ TIM ─ CTIM                one-shot: 2.5 nA into 6.27 pF
+ PGDGB ─ XMTSW ─ TIM ─ CTIM                one-shot: 2.5 nA into 4.70 pF
        ─ XMDIS ─┘                          (XMDIS slams TIM to VSS on PGDG↓)
 
  TIM ─ XMDAPI ─ ND1 ─ XMDBNI ─ TRIP        trip detector: two nA-limited
@@ -115,13 +140,13 @@ state (`RESETn` high ⇒ V_gs = 0).
 | `XMND` | 2 µm / 10 µm | 10 nA NMOS reference leg |
 | `XMDGPT`, `XMDGNT` | 10 µm / 10 µm | deglitch tails, 5× the 10 nA legs → ~50 nA each |
 | `XMDGPI`, `XMDGNI` | 1 µm / 0.5 µm | deglitch input pair (switches, not gain devices) |
-| `CDG` | 12 µm × 12 µm MIM | 288 fF (11 µm / 242 fF before #942) — **the dwell-setting capacitor**, see below |
+| `CDG` | 11 µm × 11 µm MIM | 242 fF — **the dwell-setting capacitor**, see below |
 | `XMG1P` / `XMG1N` | 0.5/2 µm, 2/0.5 µm | restoring inverter, skewed **NMOS-strong** |
 | `XMG2P` / `XMG2N` | 2/0.5 µm, 0.5/2 µm | restoring inverter, skewed **PMOS-strong** (mirror image) |
 | `XMPT` | 0.5 µm / 10 µm | 1:4 against `XMPD` → **2.5 nA** timer charge current |
 | `XMTSW` | 2 µm / 1 µm | admits the charge current only while `PGDG` is high |
 | `XMDIS` | 1 µm / 1 µm | discharges `TIM` on `PGDG`↓ — deliberately *narrow* |
-| `CTIM` | 4 × 28 µm × 28 µm MIM | 6.27 pF — the one-shot capacitor |
+| `CTIM` | 4 × 21 µm × 28 µm MIM | 4.70 pF — the one-shot capacitor |
 | `XMDAPI` | 2 µm / 1 µm | trip stage A input PMOS |
 | `XMDANT` | 0.5 µm / 10 µm | 2.5 nA sink for stage A |
 | `XMDBNI` | 1 µm / 1 µm | trip stage B input NMOS |
@@ -140,9 +165,9 @@ one, `XMRLK`, was added by issue #56 and is written up in
 ### The one-shot is a current-starved ramp, and its trip is `VDD − V_sg`
 
 A fixed ≥1 ms pulse inside a sub-µA budget rules out an RC outright: 1 ms
-into a 6 pF capacitor needs ~160 MΩ, which is not buildable here (and the
+into a 4.7 pF capacitor needs ~210 MΩ, which is not buildable here (and the
 resistor's own current would eat the budget). So `XMPT` sources ~2.5 nA into
-`CTIM` = 6.27 pF, `XMTSW` admits it only once the *deglitched* power-good is
+`CTIM` = 4.70 pF, `XMTSW` admits it only once the *deglitched* power-good is
 asserted, and `XMDIS` slams `TIM` back to `VSS` the instant `PGDG` falls —
 which is what regenerates the **full** pulse after a brownout, as
 [`por-brownout`](../spec/target-spec.md#por-brownout) requires.
@@ -179,30 +204,6 @@ a note for #14 and for any later re-ratification of that parenthetical; it is
 is met with margin at every point.
 
 ### Deglitch dwell — `CDG` is bounded on *both* sides
-
-> **`CDG` is 12 µm × 12 µm (288 fF) since #942.** At 11 µm, a 300 ns VDD dip to
-> 0.2 V at FF / −40 °C / 2.97 V left `POR_RAW` low for long enough afterwards to
-> empty the timer on `por_top`, and recovery took 6.88 ms
-> ([paired control](../sim/por-top-glitch/control/cdg942/results.md)). The
-> upper bound in force is DR-027's 30 µs `T_dip,min`. **The margin under it is
-> thinner now:** the slowest dwell at the stress bias is 27.88 µs
-> (`ss_-40c_3.63v`, schematic; 24.42 µs post-layout), 7.6 % under 30 µs against
-> 29.8 % at 11 µm. It is below the 10 % that DR-027's selection rule asks for;
-> applied to this value the rule would give 35 µs. The ratified 30 µs is met and
-> is not changed here. Those are probes of the three slowest points of the
-> 11 µm sweep, not a new 81-point sweep
-> ([`dwell_worst.md`](../sim/por-top-glitch/control/cdg942/dwell_worst.md));
-> `control/dwell_results.md` still describes 11 µm. The other dwell and width
-> figures in the rest of this document were also measured at 11 µm.
->
-> **Known regression at 12 µm (open).** On `temp_por_top`, `por-brownout` (a
-> 50 µs dip to 1.0 V) no longer regenerates reset at `sf_-40c_2.97v` and
-> `sf_27c_2.97v`; at 11 µm `RESETn` fell at 66 and 60 µs, already past the
-> 50 µs check limit, and regenerated. `t_pulse_regen_ms` and
-> `release_chatter_us` go from 73 to 71 of 81 passing. `por_top` keeps both
-> points. Record
-> [`20261231-233619-f169f88`](../sim/por-brownout/records/20261231-233619-f169f88.md),
-> stamped as run against a dirty working tree (other benches' outputs).
 
 `NDG` has to traverse `CDG` at I/C before `XMG1` flips, so a `POR_RAW`
 excursion shorter than the dwell never reaches `PGDG`. The dwell that matters
@@ -830,8 +831,8 @@ dwell holds while the shared core is collapsed.
 Not a target this issue owns ([`area`](../spec/target-spec.md#area) is
 `[TBD-#17]`), but the number should not be a floorplanning surprise:
 
-- `CTIM` = 4 × 28 µm × 28 µm = **3 136 µm²** of MIM, plus `CDG` at 121 µm² —
-  about **3 260 µm²**, ~0.0033 mm². The transistors are negligible beside it.
+- `CTIM` = 4 × 21 µm × 28 µm = **2 352 µm²** of MIM, plus `CDG` at 121 µm² —
+  **2 473 µm²**, ~0.0025 mm². The transistors are negligible beside it.
 - The driver is the Iq budget again: at 2.5 nA, a 1 ms pulse needs ~2.5 pC,
   and 2 fF/µm² MIM turns that into area directly. Halving `CTIM` means
   halving the charge current to keep the pulse, and 1.25 nA is uncomfortably

@@ -14,7 +14,7 @@ Initial Transient Solution
 Node                                   Voltage
 ----                                   -------
 vdd                                          0
-resetn                            -1.83999e-18
+resetn                             2.25698e-18
 xdut.xbias.na                     -2.59081e-19
 xdut.xbias.pg                     -2.96676e-19
 xdut.xbias.nbtop                   5.89149e-19
@@ -71,21 +71,20 @@ xdut.xpor.ndg                     -6.00248e-19
 xdut.xpor.ndgn                     5.53987e-19
 xdut.xpor.pgdg                      4.6443e-19
 xdut.xpor.pgdgb                    1.41361e-21
-xdut.xpor.nts                      6.92573e-20
-xdut.xpor.tim                     -2.21314e-19
-xdut.xpor.nd1                     -7.69967e-19
-xdut.xpor.trip                     1.47701e-18
-xdut.xpor.rstb                     1.54988e-18
-xdut.xpor.nnand                   -1.26416e-18
-vsup#branch                       -2.98854e-29
+xdut.xpor.nts                     -1.81556e-20
+xdut.xpor.tim                      6.16115e-19
+xdut.xpor.nd1                     -1.25996e-18
+xdut.xpor.trip                     1.17625e-18
+xdut.xpor.rstb                     2.98213e-18
+xdut.xpor.nnand                   -3.16309e-18
+vsup#branch                       -6.20236e-30
 
  Reference value :  4.46192e-04
- Reference value :  9.60751e-04
- Reference value :  9.47113e-03
+ Reference value :  9.59958e-04
+ Reference value :  7.69091e-03
  Reference value :  2.00000e-02
- Reference value :  2.00014e-02
- Reference value :  2.88556e-02
-No. of Data Rows : 2874
-low                 =  -4.50205e-06 at=  2.50612e-02
+ Reference value :  2.28152e-02
+No. of Data Rows : 2623
+low                 =  2.97000e+00 at=  2.01152e-02
 Note: Simulation executed from .control section 
 

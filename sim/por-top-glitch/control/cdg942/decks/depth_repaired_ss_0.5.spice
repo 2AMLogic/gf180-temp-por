@@ -1,5 +1,6 @@
 * #942 control, ss / 125 C / 2.97 V, gf180mcuD@f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7
 .param vdd_val=2.97
+.param valley=0.5
 .include "$GF180_PDK_PATH/libs.tech/ngspice/design.ngspice"
 .lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" ss
 .lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" res_ss
@@ -12,7 +13,8 @@
 .options reltol=1e-5
 .options abstol=1e-15
 .options vntol=1e-9
-.include "tb_cdg12_ss_0.65.spice"
+.include "../../depth.spice"
+.include "../../../../../design/netlist/por_top.spice"
 .control
 set numdgt=10
 set noaskquit

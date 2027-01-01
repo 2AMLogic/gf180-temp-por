@@ -14,7 +14,7 @@ Initial Transient Solution
 Node                                   Voltage
 ----                                   -------
 vdd                                          0
-resetn                              6.2021e-22
+resetn                            -7.32631e-22
 xdut.xbias.na                     -3.57089e-59
 xdut.xbias.pg                      3.35778e-63
 xdut.xbias.nbtop                   6.28022e-61
@@ -71,18 +71,28 @@ xdut.xpor.ndg                      2.15376e-23
 xdut.xpor.ndgn                     -2.5252e-22
 xdut.xpor.pgdg                    -1.57976e-20
 xdut.xpor.pgdgb                   -2.55709e-25
-xdut.xpor.nts                     -1.68167e-23
-xdut.xpor.tim                     -1.47602e-21
-xdut.xpor.nd1                     -5.62743e-25
-xdut.xpor.trip                    -1.06115e-74
-xdut.xpor.rstb                     2.72522e-22
-xdut.xpor.nnand                   -1.05835e-21
-vsup#branch                       -6.04332e-34
+xdut.xpor.nts                     -1.72807e-23
+xdut.xpor.tim                     -1.52228e-21
+xdut.xpor.nd1                      4.40983e-24
+xdut.xpor.trip                    -1.06157e-74
+xdut.xpor.rstb                     2.45752e-22
+xdut.xpor.nnand                   -9.89932e-22
+vsup#branch                       -2.06395e-33
 
- Reference value :  4.64990e-04
- Reference value :  7.78500e-03
- Reference value :  2.00002e-02
-No. of Data Rows : 2845
-low                 =  2.97000e+00 at=  2.01679e-02
+ Reference value :  4.06030e-04
+ Reference value :  5.05511e-04
+ Reference value :  3.57504e-03
+ Reference value :  1.28901e-02
+ Reference value :  2.00003e-02
+ Reference value :  2.00048e-02
+ Reference value :  2.51948e-02
+ Reference value :  3.91900e-02
+No. of Data Rows : 4021
+ndg_pk              =  8.25561e-01 at=  2.00048e-02
+dis_peak            =  2.97059e+00 at=  2.00048e-02
+tim_min             =  -1.26818e-03 at=  2.00049e-02
+post                =  2.97000e+00
+recovery            =  2.51950e-02
+delay_ms = 5.1946500000e+00
 Note: Simulation executed from .control section 
 

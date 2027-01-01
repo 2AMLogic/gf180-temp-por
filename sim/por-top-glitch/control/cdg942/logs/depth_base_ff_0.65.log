@@ -79,11 +79,12 @@ xdut.xpor.rstb                     2.72522e-22
 xdut.xpor.nnand                   -1.05835e-21
 vsup#branch                       -6.04332e-34
 
- Reference value :  4.11147e-04
- Reference value :  6.96430e-04
- Reference value :  4.55478e-03
- Reference value :  1.49823e-02
+ Reference value :  4.06195e-04
+ Reference value :  9.18409e-04
+ Reference value :  4.95478e-03
+ Reference value :  1.54623e-02
  Reference value :  2.00025e-02
+ Reference value :  2.95835e-02
 No. of Data Rows : 2803
 low                 =  2.97000e+00 at=  2.01035e-02
 Note: Simulation executed from .control section 

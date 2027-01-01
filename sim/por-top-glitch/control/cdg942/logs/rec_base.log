@@ -79,14 +79,14 @@ xdut.xpor.rstb                     2.72522e-22
 xdut.xpor.nnand                   -1.05835e-21
 vsup#branch                       -6.04332e-34
 
- Reference value :  4.06054e-04
- Reference value :  9.19832e-04
- Reference value :  5.73478e-03
- Reference value :  1.53423e-02
+ Reference value :  4.06753e-04
+ Reference value :  9.16430e-04
+ Reference value :  4.57478e-03
+ Reference value :  1.45023e-02
  Reference value :  2.00003e-02
  Reference value :  2.00049e-02
- Reference value :  2.68864e-02
- Reference value :  4.19841e-02
+ Reference value :  2.68833e-02
+ Reference value :  4.15241e-02
 No. of Data Rows : 4018
 ndg_pk              =  8.26944e-01 at=  2.00048e-02
 dis_peak            =  2.97055e+00 at=  2.00048e-02

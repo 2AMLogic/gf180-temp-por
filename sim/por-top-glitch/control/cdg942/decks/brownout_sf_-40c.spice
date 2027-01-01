@@ -1,0 +1,33 @@
+* #942 control, sf / -40 C / 2.97 V, gf180mcuD@f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7
+.param vdd_val=2.97
+.include "$GF180_PDK_PATH/libs.tech/ngspice/design.ngspice"
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" sf
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" res_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" bjt_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" diode_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" moscap_typical
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" mimcap_typical
+
+.temp -40
+.options reltol=1e-4
+.options abstol=1e-13
+.options vntol=1e-8
+.options method=gear
+.include "../../../../por-brownout/testbench/tb_por_brownout.spice"
+.control
+set numdgt=10
+set noaskquit
+tran 20u 55m
+meas tran vrst_pre find v(resetn) at=19.9m
+meas tran vdd_dip find v(vdd) at=20.03m
+meas tran vrst_dip find v(resetn) at=20.045m
+meas tran treassert when v(resetn)=0.3 fall=1 td=20m
+meas tran trel2 when v(resetn)=1.0 rise=1 td=20.052m
+meas tran trel2_last when v(resetn)=1.0 rise=last td=20.052m
+meas tran vrst_final find v(resetn) at=54.5m
+let t_pulse_regen_ms = (trel2-treassert)*1e3
+let release_chatter_us = (trel2_last-trel2)*1e6
+print t_pulse_regen_ms
+print release_chatter_us
+.endc
+.end

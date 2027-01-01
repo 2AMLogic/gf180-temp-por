@@ -15,175 +15,175 @@ Node                                   Voltage
 ----                                   -------
 vdd                                          0
 por_raw                                      0
-nib                                1.94885e-54
-ibias                              1.94885e-54
+nib                                1.94733e-54
+ibias                              1.94733e-54
 vddd                                         0
-resetn                            -1.92705e-22
+resetn                             4.69244e-22
 xdut.pdn__t0                      -6.07903e-25
-xdut.ibias__t0                     1.94885e-54
-xdut.vss__t0                       3.70702e-36
-xdut.vss__t17                     -1.85352e-36
-xdut.pgdgb__t2                    -3.12667e-26
-xdut.pgdg__t3                     -7.08926e-23
-xdut.vss__t1                       8.85185e-40
-xdut.vss__t18                     -1.95093e-38
-xdut.nd1__t1                      -5.37405e-22
-xdut.ndl__t0                       1.22738e-43
-xdut.vss__t2                      -1.76501e-36
-xdut.vss__t19                     -4.97441e-34
-xdut.ndg__t2                       1.13264e-23
+xdut.ibias__t0                     1.94733e-54
+xdut.vss__t0                       3.55869e-36
+xdut.vss__t17                     -1.77935e-36
+xdut.pgdgb__t2                     -3.1266e-26
+xdut.pgdg__t4                       -7.089e-23
+xdut.vss__t1                       8.67969e-40
+xdut.vss__t18                     -1.91299e-38
+xdut.nd1__t1                      -8.15261e-22
+xdut.ndl__t0                       1.21685e-43
+xdut.vss__t2                       1.57983e-36
+xdut.vss__t19                      -7.9576e-34
+xdut.ndg__t2                       1.13121e-23
 xdut.por_raw__t1                             0
-xdut.ndgn__t0                     -4.41995e-23
-xdut.vss__t20                     -2.56252e-35
-xdut.tim__t4                       3.54837e-31
-xdut.pgdgb__t3                    -3.12667e-26
-xdut.vss__t3                      -1.21425e-44
-xdut.vss__t21                      2.24965e-43
-xdut.trip__t3                      1.24563e-30
-xdut.nd1__t3                      -5.37405e-22
-xdut.vss__t16                     -1.83186e-43
-xdut.vss__t22                      1.65735e-42
-xdut.nd1__t2                      -5.37405e-22
-xdut.resetn__t2                   -1.92705e-22
-xdut.vss__t15                     -6.90269e-36
-xdut.vss__t23                     -8.22785e-34
-xdut.ndl__t1                       1.22738e-43
-xdut.ndl__t2                       1.22738e-43
-xdut.vss__t4                      -1.47494e-56
-xdut.vss__t24                      2.25948e-55
-xdut.pgdg__t4                     -7.08926e-23
-xdut.ndg__t3                       1.13264e-23
-xdut.vss__t5                       1.03348e-35
-xdut.vss__t25                     -4.59672e-35
-xdut.rstb__t4                     -1.68304e-25
-xdut.trip__t1                      1.24563e-30
-xdut.nnand__t1                     5.06838e-27
-xdut.vss__t26                     -2.79402e-37
-xdut.nnand__t0                     5.06838e-27
-xdut.pgdg__t5                     -7.08926e-23
-xdut.vss__t14                     -1.18707e-40
-xdut.vss__t27                      9.59107e-39
-xdut.ibias__t1                     1.94885e-54
-xdut.ibias__t2                     1.94885e-54
-xdut.vss__t6                      -7.93055e-66
-xdut.vss__t28                      7.93055e-66
-xdut.ndgn__t1                     -4.41995e-23
-xdut.ndl__t3                       1.22738e-43
-xdut.vss__t7                       6.92819e-35
-xdut.vss__t29                     -4.54321e-35
-xdut.resetn__t0                   -1.92705e-22
-xdut.rstb__t0                     -1.68304e-25
-xdut.vss__t8                       9.44262e-33
-xdut.vss__t30                     -1.70572e-33
-xdut.nts__t0                       1.30936e-29
+xdut.ndgn__t0                     -4.41989e-23
+xdut.vss__t20                     -2.36411e-35
+xdut.tim__t4                      -1.41462e-30
+xdut.pgdgb__t3                     -3.1266e-26
+xdut.vss__t3                       4.93644e-44
+xdut.vss__t21                     -9.25552e-43
+xdut.trip__t3                      1.37684e-30
+xdut.nd1__t3                      -8.15261e-22
+xdut.vss__t16                     -2.11903e-43
+xdut.vss__t22                      1.90982e-42
+xdut.nd1__t2                      -8.15261e-22
+xdut.resetn__t2                    4.69244e-22
+xdut.vss__t15                       1.6605e-35
+xdut.vss__t23                     -1.29394e-33
+xdut.ndl__t1                       1.21685e-43
+xdut.ndl__t2                       1.21685e-43
+xdut.vss__t4                      -1.38003e-56
+xdut.vss__t24                      2.11408e-55
+xdut.pgdg__t5                       -7.089e-23
+xdut.ndg__t4                       1.13121e-23
+xdut.vss__t5                       9.64015e-36
+xdut.vss__t25                     -4.28776e-35
+xdut.rstb__t4                     -1.75363e-25
+xdut.trip__t0                      1.37684e-30
+xdut.nnand__t1                     5.29421e-27
+xdut.vss__t26                     -3.00557e-37
+xdut.nnand__t0                     5.29421e-27
+xdut.pgdg__t3                       -7.089e-23
+xdut.vss__t14                     -1.53175e-40
+xdut.vss__t27                      1.03048e-38
+xdut.ibias__t1                     1.94733e-54
+xdut.ibias__t2                     1.94733e-54
+xdut.vss__t6                      -7.65846e-66
+xdut.vss__t28                      7.65846e-66
+xdut.ndgn__t1                     -4.41989e-23
+xdut.ndl__t3                       1.21685e-43
+xdut.vss__t7                       6.30529e-35
+xdut.vss__t29                     -4.13468e-35
+xdut.resetn__t0                    4.69244e-22
+xdut.rstb__t0                     -1.75363e-25
+xdut.vss__t8                       1.06562e-32
+xdut.vss__t30                      4.13747e-33
+xdut.nts__t0                      -8.04697e-30
 xdut.pdn__t1                      -6.07903e-25
-xdut.vdd__t0                      -9.21801e-46
-xdut.vdd__t1                       1.13123e-41
-xdut.trip__t2                      1.24563e-30
+xdut.vdd__t0                       5.66558e-46
+xdut.vdd__t1                      -6.95129e-42
+xdut.trip__t2                      1.37684e-30
 xdut.pdn__t6                      -6.07903e-25
-xdut.vdd__t25                     -8.20148e-47
-xdut.vdd__t23                     -8.20397e-43
-xdut.pgdg__t0                     -7.08926e-23
-xdut.ndg__t0                       1.13264e-23
-xdut.vdd__t2                       2.54222e-38
-xdut.vdd__t3                       4.32838e-35
-xdut.rstb__t5                     -1.68304e-25
-xdut.resetn__t3                   -1.92705e-22
-xdut.vdd__t24                      1.49499e-41
-xdut.vdd__t22                     -3.58906e-37
-xdut.ndg__t1                       1.13264e-23
+xdut.vdd__t25                     -9.06338e-47
+xdut.vdd__t23                     -9.06384e-43
+xdut.pgdg__t0                       -7.089e-23
+xdut.ndg__t0                       1.13121e-23
+xdut.vdd__t2                       2.54213e-38
+xdut.vdd__t3                       4.32822e-35
+xdut.rstb__t5                     -1.75363e-25
+xdut.resetn__t3                    4.69244e-22
+xdut.vdd__t24                      1.55768e-41
+xdut.vdd__t22                     -3.73965e-37
+xdut.ndg__t1                       1.13121e-23
 xdut.por_raw__t0                             0
-xdut.ndgp__t0                     -2.09017e-24
-xdut.vdd__t4                       2.41387e-36
-xdut.resetn__t1                   -1.92705e-22
-xdut.rstb__t1                     -1.68304e-25
-xdut.vdd__t5                       -1.2113e-36
-xdut.vdd__t6                      -3.44956e-33
+xdut.ndgp__t0                     -1.16902e-24
+xdut.vdd__t4                       2.61212e-36
+xdut.resetn__t1                    4.69244e-22
+xdut.rstb__t1                     -1.75363e-25
+xdut.vdd__t5                      -7.51467e-37
+xdut.vdd__t6                      -1.08727e-32
 xdut.pdn__t2                      -6.07903e-25
 xdut.pdn__t3                      -6.07903e-25
 xdut.vdd__t7                      -3.15287e-44
 xdut.vdd__t8                      -4.39835e-36
-xdut.ndl__t4                       1.22738e-43
+xdut.ndl__t4                       1.21685e-43
 xdut.pdn__t5                      -6.07903e-25
-xdut.vdd__t21                      1.00662e-56
-xdut.vdd__t20                     -6.53588e-55
-xdut.pgdgb__t0                    -3.12667e-26
-xdut.pgdg__t1                     -7.08926e-23
-xdut.vdd__t9                       -2.0554e-41
-xdut.vdd__t10                      3.81096e-38
-xdut.tim__t5                       3.54837e-31
-xdut.pgdgb__t1                    -3.12667e-26
-xdut.nts__t1                       1.30936e-29
-xdut.vdd__t11                      -8.7653e-42
-xdut.nd1__t0                      -5.37405e-22
-xdut.tim__t6                       3.54837e-31
-xdut.vdd__t12                     -1.91029e-37
-xdut.vdd__t19                      2.34964e-33
-xdut.rstb__t2                     -1.68304e-25
-xdut.trip__t0                      1.24563e-30
-xdut.vdd__t13                      7.04852e-40
-xdut.vdd__t14                       3.2196e-37
-xdut.rstb__t3                     -1.68304e-25
-xdut.pgdg__t2                     -7.08926e-23
-xdut.vdd__t18                      8.12925e-40
-xdut.vdd__t17                      3.71326e-37
-xdut.ndgp__t1                     -2.09017e-24
+xdut.vdd__t21                     -1.36415e-57
+xdut.vdd__t20                     -6.36635e-55
+xdut.pgdgb__t0                     -3.1266e-26
+xdut.pgdg__t1                       -7.089e-23
+xdut.vdd__t9                      -2.05535e-41
+xdut.vdd__t10                      3.81087e-38
+xdut.tim__t5                      -1.41462e-30
+xdut.pgdgb__t1                     -3.1266e-26
+xdut.nts__t1                      -8.04697e-30
+xdut.vdd__t11                      7.33022e-42
+xdut.nd1__t0                      -8.15261e-22
+xdut.tim__t6                      -1.41462e-30
+xdut.vdd__t12                      1.26633e-37
+xdut.vdd__t19                      3.51666e-33
+xdut.rstb__t2                     -1.75363e-25
+xdut.trip__t1                      1.37684e-30
+xdut.vdd__t13                      7.34403e-40
+xdut.vdd__t14                      3.35449e-37
+xdut.rstb__t3                     -1.75363e-25
+xdut.pgdg__t2                       -7.089e-23
+xdut.vdd__t18                      8.47007e-40
+xdut.vdd__t17                      3.86883e-37
+xdut.ndgp__t1                     -1.16902e-24
 xdut.pdn__t4                      -6.07903e-25
-xdut.vdd__t15                      1.22225e-39
-xdut.vdd__t16                      5.98485e-36
-xdut.ndg__t4                       1.13264e-23
-xdut.vss__t9                       5.32441e-39
-xdut.tim__t0                       3.54837e-31
-xdut.vss__t10                      2.07792e-45
-xdut.tim__t3                       3.54837e-31
-xdut.vss__t13                      1.36967e-45
-xdut.tim__t2                       3.54837e-31
-xdut.vss__t12                      2.76949e-45
-xdut.tim__t1                       3.54837e-31
-xdut.vss__t11                      2.28655e-45
-xdut.ndgn                         -4.41995e-23
-xdut.ndg                           1.13264e-23
-xdut.pgdg                         -7.08926e-23
-xdut.tim                           3.54837e-31
-xdut.trip                          1.24563e-30
-xdut.nnand                         5.06838e-27
-xdut.ndgp                         -2.09017e-24
-xdut.rstb                         -1.68304e-25
+xdut.vdd__t15                      6.83431e-40
+xdut.vdd__t16                      3.34533e-36
+xdut.ndg__t3                       1.13121e-23
+xdut.vss__t9                       4.74522e-39
+xdut.tim__t0                      -1.41462e-30
+xdut.vss__t10                     -6.30186e-45
+xdut.tim__t3                      -1.41462e-30
+xdut.vss__t13                     -4.56208e-45
+xdut.tim__t2                      -1.41462e-30
+xdut.vss__t12                     -8.30085e-45
+xdut.tim__t1                      -1.41462e-30
+xdut.vss__t11                      -7.0713e-45
+xdut.ndgn                         -4.41989e-23
+xdut.pgdg                           -7.089e-23
+xdut.tim                          -1.41462e-30
+xdut.trip                          1.37684e-30
+xdut.nnand                         5.29421e-27
+xdut.ndgp                         -1.16902e-24
+xdut.rstb                         -1.75363e-25
+xdut.ndg                           1.13121e-23
 xdut.pdn                          -6.07903e-25
-xdut.ndl                           1.22738e-43
-xdut.pgdgb                        -3.12667e-26
-xdut.nd1                          -5.37405e-22
-xdut.nts                           1.30936e-29
-vd#branch                         -4.64048e-34
+xdut.ndl                           1.21685e-43
+xdut.pgdgb                         -3.1266e-26
+xdut.nd1                          -8.15261e-22
+xdut.nts                          -8.04697e-30
+vd#branch                          4.64382e-34
 vib#branch                                   0
 vpr#branch                                   0
-vsup#branch                        4.64048e-34
+vsup#branch                       -4.64382e-34
 
- Reference value :  1.32175e-03
-No. of Data Rows : 2306
+ Reference value :  8.55452e-04
+No. of Data Rows : 2318
 
   Measurements for Transient Analysis
 
 pgdg_pre            =  3.30000e+00
-ndg_pre             =  4.87075e-06
-t_trip              =   2.02419e-03
-pgdg_min            =  6.18367e-09 at=  2.12076e-03
-ndg_max             =  3.29999e+00 at=  2.30652e-03
-pgdg_end            =  6.20161e-09
+ndg_pre             =  4.87129e-06
+t_trip              =   2.01963e-03
+pgdg_min            =  6.18323e-09 at=  2.10415e-03
+ndg_max             =  3.29999e+00 at=  2.12761e-03
+pgdg_end            =  6.20147e-09
 
 
-Total analysis time (seconds) = 0.712397
+Total analysis time (seconds) = 0.771405
 
-Total elapsed time (seconds) = 0.922 
+Total elapsed time (seconds) = 1.233 
 
 Total DRAM available = 31549.395 MB.
-DRAM currently available = 5374.082 MB.
-Maximum ngspice program size =   26.277 MB.
-Current ngspice program size =   18.285 MB.
+DRAM currently available = 2411.605 MB.
+Maximum ngspice program size =   25.391 MB.
+Current ngspice program size =   17.090 MB.
 
-Shared ngspice pages =    9.473 MB.
-Text (code) pages =    6.375 MB.
+Shared ngspice pages =    9.277 MB.
+Text (code) pages =    6.379 MB.
 Stack = 0 bytes.
-Library pages =    8.910 MB.
+Library pages =    8.020 MB.
 
 

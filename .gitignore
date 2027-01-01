@@ -14,7 +14,7 @@ __pycache__/
 # document's numbers are transcribed from, not scratch.
 !sim/*/control/logs/*.log
 
-# The nested CDG 12 um recovery and dwell controls (#942): same evidence role,
+# The nested timer recovery and dwell controls (#942): same evidence role,
 # one directory deeper than the pattern above reaches.
 !sim/por-top-glitch/control/cdg942/logs/*.log
 !sim/por-top-glitch/control/cdg942/dwell/logs/*.log
