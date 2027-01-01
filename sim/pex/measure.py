@@ -76,6 +76,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -98,6 +99,30 @@ from harness.pdk import Pdk, PdkNotFound, find_pdk  # noqa: E402
 def die(msg: str) -> "NoReturn":  # noqa: F821
     print(f"measure.py: {msg}", file=sys.stderr)
     raise SystemExit(2)
+
+
+def warn(msg: str) -> None:
+    """Report a cache miss the operator should see although the run succeeds.
+
+    `klt pex` captures this process's stderr and drops it unless the command
+    fails, so `run_pex.sh` names a FIFO in `PEX_WARNINGS` that it copies to its
+    own stderr. Unless that is a FIFO with a reader, the message goes to stderr.
+    Each leg submits every request, so the leg is named when `klt pex` gives one.
+    """
+    side = os.environ.get("KLT_PEX_SIDE")
+    if side:
+        msg = f"{side} leg: {msg}"
+    fifo = os.environ.get("PEX_WARNINGS")
+    if fifo:
+        try:
+            # O_NONBLOCK: fail instead of hanging if the launcher is gone.
+            with open(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK), "w") as out:
+                if stat.S_ISFIFO(os.fstat(out.fileno()).st_mode):
+                    print(msg, file=out)
+                    return
+        except OSError:
+            pass
+    print(msg, file=sys.stderr)
 
 
 def logical_cards(text: str) -> list[list[str]]:
@@ -302,7 +327,7 @@ def model_library_digest(entry: Path) -> str | None:
                     raise ValueError(f"unresolved library path in {path}: {line}")
                 pending.append(path.parent / target)
     except (OSError, RuntimeError, ValueError) as exc:
-        print(f"{entry}: skipping report cache: {exc}", file=sys.stderr)
+        warn(f"{entry}: skipping report cache: {exc}")
         return None
     return digest.hexdigest()
 
@@ -393,13 +418,22 @@ def local_report_matches(doc: dict, work: Path, version: str, engine_digest: str
         return False
 
 
-def version_matches(doc: dict, version: str) -> bool:
+def version_matches(doc: dict, version: str, *, warn_for: str | None = None) -> bool:
+    """Require exact versions on every job. Warn only for a fresh, validated report."""
     remote = (doc.get("environment") or {}).get("remote") or {}
-    return (remote.get("runner_compatibility", "match") == "match"
-            and all(job.get("runner_compatibility") == "match"
-                    and job.get("client_klt_version") == version
-                    and job.get("runner_klt_version") == version
-                    for job in klt_batch._remote_jobs(remote)))
+    if remote.get("runner_compatibility", "match") != "match":
+        return False
+    for job in klt_batch._remote_jobs(remote):
+        client = job.get("client_klt_version")
+        runner = job.get("runner_klt_version")
+        if client != version or runner != version:
+            if warn_for is not None:
+                warn(f"{warn_for}: not caching fleet report (client klt {client!r}, "
+                     f"runner klt {runner!r}, expected {version!r} for both)")
+            return False
+        if job.get("runner_compatibility") != "match":
+            return False
+    return True
 
 
 def expected_corner_ids(req: dict) -> set[str]:
@@ -486,7 +520,7 @@ def cached_result(path: Path, slug: str, request: str, req: dict,
     except FileNotFoundError:
         pass
     except (OSError, ValueError, TypeError, AttributeError, KeyError, klt_batch.BatchResultError) as exc:
-        print(f"{slug}/{request}: ignoring unusable cached report: {exc}", file=sys.stderr)
+        warn(f"{slug}/{request}: ignoring unusable cached report: {exc}")
     return None
 
 
@@ -531,9 +565,9 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
             digest = model_library_digest(pdk.model_lib)
             engine = local_engine_digest(req, w) if request_backend == "local" else None
             if digest is not None and (cfg is not None or engine is not None):
-                def matches(doc):
+                def matches(doc, *, warn_for=None):
                     if cfg is not None:
-                        return version_matches(doc, version)
+                        return version_matches(doc, version, warn_for=warn_for)
                     return local_report_matches(doc, w, version, engine, pdk.model_lib)
 
                 # Older local entries could bind another install's dependencies,
@@ -559,7 +593,7 @@ def run_leg(slug_dir: Path, work: Path, dut_text: str, backend: str | None, klt:
                 rows = measurement_rows(doc, slug_dir.name, w.name, req, cfg)
             except (ValueError, KeyError, TypeError, AttributeError, klt_batch.BatchResultError) as exc:
                 die(str(exc))
-            if (cache_path is not None and matches(doc)
+            if (cache_path is not None and matches(doc, warn_for=f"{slug_dir.name}/{w.name}")
                     and model_library_digest(pdk.model_lib) == digest
                     and (cfg is not None or local_engine_digest(req, w) == engine)):
                 save_report(cache_path, doc)
@@ -589,7 +623,7 @@ def main() -> int:
                     help="print --cell's schematic pin order as the `klt pex --pins` value "
                          "(comma-separated) and exit")
     ap.add_argument("--klt", default=os.environ.get("KLT", "klt"),
-                    help="klt used for `klt sim` (must match the batch fleet runner's build)")
+                    help="klt used for `klt sim` (match the runner's exact version for batch caching)")
     ap.add_argument("--lvs-klt", help="klt used for `klt lvs` (default: --klt)")
     # The last positional is the netlist klt appends to the measure command.
     ap.add_argument("positionals", nargs="*", metavar="slug ... netlist")

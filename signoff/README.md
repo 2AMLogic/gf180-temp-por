@@ -450,10 +450,15 @@ large relative deltas are on near-zero rows (`vref_settle_drift_mv`,
 `por_raw_hi_droop_mv`, `v_hys_rate_guard_delta_mv`), where the absolute values
 are millivolts or less.
 
-The committed `pex.json` records 351 corners on each leg, extraction with
+For new runs, `sim/pex/run_pex.sh` defaults to `SIM_KLT_VERSION=0.10.9`.
+The report cache requires an exact version match between the simulation
+client and every fleet runner. On a mismatch the launcher prints one line per
+submitted request to stderr, and a re-run submits that request again.
+
+The committed `temp_por_top/pex.json` was collected with the `klt 0.10.0`
+simulation client. It records 351 corners on each leg, extraction with
 `klt 0.8.0` and KLayout 0.30.14, and the extraction PDK build. The staged
-grid contains 39 requests per leg. The simulation client pin is
-`SIM_KLT_VERSION=0.10.0` in `run_pex.sh`. [`pex-receipts.md`](../layout/reports/temp_por_top/pex-receipts.md)
+grid contains 39 requests per leg. [`pex-receipts.md`](../layout/reports/temp_por_top/pex-receipts.md)
 is written from the per-request reports the driver retained on the builder
 host, one job ID for each of the 78 requests (351 of 351 corners per leg),
 with client `klt 0.10.0`, runner `klt 0.10.0` on 32 jobs and `0.10.9` on 46,

@@ -21,12 +21,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 CELL=temp_por_top
 if [ "${1:-}" = "--cell" ]; then CELL="${2:?--cell needs a cell name}"; shift 2; fi
-# klt pex / klt lvs run at KLT_VERSION; the legs' `klt sim` runs at SIM_KLT_VERSION,
-# which must equal the batch fleet runner's build (a different client is refused
-# with batch_runner_version_mismatch). The runner was re-baked at 0.10.0
-# (2026-12-15); re-probe with one request before moving either pin.
+# KLT_VERSION selects klt pex and klt lvs. The legs use SIM_KLT_VERSION
+# for klt sim, which refuses a batch runner with a different major.minor.
+# The measure.py cache requires an exact match with every runner.
+# The 2027-01-01 probe in #953 reported runner 0.10.9. Probe one request
+# again before changing the sim pin.
 KLT_VERSION="${KLT_VERSION:-0.8.0}"
-SIM_KLT_VERSION="${SIM_KLT_VERSION:-0.10.0}"
+SIM_KLT_VERSION="${SIM_KLT_VERSION:-0.10.9}"
 BACKEND="${PEX_BACKEND:-batch}"
 SLUGS=("$@")
 case "$CELL" in
@@ -53,6 +54,18 @@ chmod +x "$SIMW"
 
 python3 sim/pex/build_requests.py "$STAGE" --dut "$CELL" "${SLUGS[@]}"
 
+# klt pex captures the driver's stderr and drops it when the leg succeeds, so
+# measure.py sends its cache warnings through this FIFO as each request ends.
+# fd 3 keeps the FIFO open between warnings; closing it ends the cat.
+# Launches of one cell share $SCRATCH, and klt pex rejects an overlapping one
+# only after this point, so each launch has its own FIFO.
+WARN_DIR="$(mktemp -d "$SCRATCH/warnings.XXXXXX")"
+trap 'rm -rf "$WARN_DIR"' EXIT
+export PEX_WARNINGS="$WARN_DIR/fifo"
+mkfifo "$PEX_WARNINGS"
+cat "$PEX_WARNINGS" >&2 &
+exec 3> "$PEX_WARNINGS"
+
 rc=0
 "$KLTW" pex "layout/cells/$CELL.gds" \
   --deck gf180mcu --deck-option poly_res=3k --substrate-tie-ohms 0 \
@@ -62,7 +75,9 @@ rc=0
   --backend "$BACKEND" --measure-timeout-s 7200 \
   --measure-command "python3 sim/pex/measure.py --cell $CELL --klt $SIMW --lvs-klt $KLTW --stage-root $STAGE ${SLUGS[*]}" \
   --format json -o "$SCRATCH/extracted.spice" --outdir "$SCRATCH/out" \
-  > "$SCRATCH/pex.json" || rc=$?
+  > "$SCRATCH/pex.json" 3>&- || rc=$?
+exec 3>&-
+wait
 echo "klt pex exit $rc (4 = a delta row errored; see $SCRATCH/pex.json)"
 # only a report (0) or a report with errored delta rows (4) replaces the
 # committed one; any other exit leaves an error payload that must not clobber it
