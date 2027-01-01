@@ -194,6 +194,15 @@ is met with margin at every point.
 > ([`dwell_worst.md`](../sim/por-top-glitch/control/cdg942/dwell_worst.md));
 > `control/dwell_results.md` still describes 11 µm. The other dwell and width
 > figures in the rest of this document were also measured at 11 µm.
+>
+> **Known regression at 12 µm (open).** On `temp_por_top`, `por-brownout` (a
+> 50 µs dip to 1.0 V) no longer regenerates reset at `sf_-40c_2.97v` and
+> `sf_27c_2.97v`; at 11 µm `RESETn` fell at 66 and 60 µs, already past the
+> 50 µs check limit, and regenerated. `t_pulse_regen_ms` and
+> `release_chatter_us` go from 73 to 71 of 81 passing. `por_top` keeps both
+> points. Record
+> [`20261231-233619-f169f88`](../sim/por-brownout/records/20261231-233619-f169f88.md),
+> stamped as run against a dirty working tree (other benches' outputs).
 
 `NDG` has to traverse `CDG` at I/C before `XMG1` flips, so a `POR_RAW`
 excursion shorter than the dwell never reaches `PGDG`. The dwell that matters
