@@ -113,7 +113,7 @@ one branch current. The sensor-enabled `iq-total` row does not apply to
 ## Results
 
 <!-- results:begin -->
-Measured on the fleet on 2026-12-31: schematic netlists, open_pdks `f6eeac7d`
+Measured on the fleet on 2026-12-31: schematic netlists (the [extracted re-run](#post-layout-results) is below), open_pdks `f6eeac7d`
 on both tops, 81 PVT points per bench, deterministic corners. `RESETn`
 has a 5 pF load and no DC load. In these records, `por-glitch` loses
 one passing corner on `por_top`.
@@ -406,10 +406,52 @@ used the narrower 0.3 × VDD input gate. The new `held_max_*` and
 distinct names so those records cannot supply a pass for the new interval.
 <!-- results:end -->
 
+## Post-layout results
+
+The reset-only cell has a layout, `layout/cells/por_top.gds` (#836,
+[floorplan](../layout/floorplan.md#reset-only-top-cell-por_top-836), area in
+[`area-por-top`](../spec/target-spec.md#area-por-top)). The seven reset-row
+benches were re-run on its extracted netlist,
+[`layout/postlayout/por_top.spice`](../layout/postlayout/por_top.spice), with
+the same stimulus, loads and limits, at the same 81 PVT points, on open_pdks
+`f6eeac7d`. What is drawn and what is tied from the schematic is in the
+[extraction audit](../layout/postlayout/AUDIT.md). The one change to a bench
+is a probe name: the ramp bench reads the release NAND output as `xpor__RSTB`.
+
+The [comparison](por_top_postlayout.md) gives the record IDs of each pair, the
+pass counts of every check, and every miss and lost pass with both readings.
+Regenerate it with `python3 sim/por_top_postlayout_compare.py`.
+
+@@RAMP@@
+| Bench | Post-layout result, against the schematic record |
+|---|---|
+| `por-top-vth` | Every check passes at 81/81 on both. Rise 2.582 to 2.629 V, fall 2.401 to 2.446 V, hysteresis 167 to 211 mV. |
+| `por-top-ramp-rate` | @@RAMPROW@@ |
+| `por-top-brownout-slew` | Every check passes at 81/81 on both. Hold after recovery 4.89 to 16.67 ms. |
+| `por-top-release` | Every check passes at 81/81 on both. `por-iq` 0.655 to 2.374 µA against < 3.0 µA. Cold-start hold 4.89 to 16.67 ms. |
+| `por-top-brownout` (diagnostic, 1 µs edge outside the guaranteed slew) | No lost pass. `t_reassert_us` (51.6 to 52.0 µs, limit 50 µs) and the in-dip floor miss as they did on the schematic. Pad-low width 4.91 to 17.19 ms at 81 points. The schematic record's one unverified completion, `ss_-40c_2.97v`, stays not comparable. |
+| `por-top-brownout-spurious` (diagnostic) | **Lost passes** on the 1 V/300 µs edge, and existing misses remain. Many points have no crossing reading on one or more edges; the comparison counts them. The schematic record's five unverified completions stay not comparable. |
+| `por-top-glitch` (300 ns to 0.20 V) | `resetn_min_after_glitch_v` misses at 81/81 on both. `resetn_post_glitch_v` passes at 9/81, from 20/81: **11 lost passes**. |
+
+The lost glitch points are findings and are not fixed here. At each, `RESETn`
+is still low at the sample 5.5 ms after the excursion. The schematic record
+already had this check close to the release time (see
+[the point that got worse](#the-point-that-got-worse)), and the other benches
+measure post-layout holds about 3 % longer. The glitch run itself does not
+measure when `RESETn` releases, so that cause is an inference.
+
+The deep dip still leaves the minimum 30 µs qualification open, and no
+minimum-dip or glitch-depth sweep was run on the extracted netlist. The
+schematic-only controls above (shallow dip, glitch depth, `IBIAS` split) have
+not been repeated.
+
+Some first submissions were refused in part by the fleet's shared vCPU budget.
+Their incomplete records are committed and are not used; the comparison takes
+the newest extracted record of each bench.
+
 ## Not covered
 
-- **Layout.** There is none, so there is no area, LVS or post-layout result
-  (#836).
+- **LEF.** The layout has no LEF abstract.
 - **Mismatch.** `por-top-vth` has `sw_stat_mismatch=0`. The
   [comparator campaign](../sim/por-threshold-mc/testbench/tb.json) uses
   ideal bias sources. [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
