@@ -1366,7 +1366,7 @@ class TraceTests(BatchTestCase):
     def test_run_deck_trace_on_the_batch_backend(self):
         deck_dir = self.control / "decks"
         output, text, rows = runner.run_deck_trace(
-            "t1", self.deck(TRACE_DECK), self.control, deck_dir, "trace.csv", 3,
+            "t1", self.deck(TRACE_DECK), self.control, "trace.csv", 3,
             backend="batch", batch=self.cfg())
         self.assertEqual(rows, self.ROWS)
         self.assertEqual(text.splitlines()[1], " 1.0000000000e-03  5.0000000000e-01"
@@ -1379,8 +1379,7 @@ class TraceTests(BatchTestCase):
     def test_run_deck_trace_on_the_batch_backend_without_a_rawfile_raises(self):
         self.mode("no_raw")
         with self.assertRaises(klt_batch.BatchError):
-            runner.run_deck_trace("t2", self.deck(TRACE_DECK), self.control,
-                                  self.control / "decks", "trace.csv", 3,
+            runner.run_deck_trace("t2", self.deck(TRACE_DECK), self.control, "trace.csv", 3,
                                   backend="batch", batch=self.cfg())
         self.assertFalse((self.control / "decks" / "trace.csv").exists())
         self.assertNoLocalNgspice()

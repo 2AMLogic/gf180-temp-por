@@ -211,7 +211,6 @@ def main(argv: list[str] | None = None) -> int:
                         pdk, corner_name, temp_c, vdd, rate, stop_s, options, deck_dir, dut_path.name, arm_id
                     ),
                     CONTROL_DIR,
-                    deck_dir,
                     "trace.csv",
                     len(PROBES),
                     timeout_s=1800,

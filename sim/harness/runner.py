@@ -1173,21 +1173,23 @@ def run_deck_trace(
     name: str,
     text: str,
     control_dir: Path,
-    deck_dir: Path,
     trace_name: str,
     n_probes: int,
     timeout_s: int | None = None,
     backend: str = klt_batch.BACKEND_LOCAL,
     batch: "klt_batch.BatchConfig | None" = None,
 ) -> tuple[str, str, list[tuple[float, ...]]]:
-    """Run a deck that ``wrdata``-writes ``<deck_dir>/<trace_name>`` and
-    return ``(raw_output, trace_text, rows)``.
+    """Run a deck that ``wrdata``-writes ``<control_dir>/decks/<trace_name>``
+    and return ``(raw_output, trace_text, rows)``.
 
     Shared home for the scratch-file handling that four controls used to
-    repeat around :func:`run_deck_raw`. The scratch path is cleared *before*
-    the launch, so a waveform left behind by an interrupted earlier run can
-    never satisfy the existence check of a run that failed to write its own;
-    it is removed again after use. Raises :class:`TraceError` (message
+    repeat around :func:`run_deck_raw`. The scratch path is derived from
+    ``control_dir`` because that is where both backends write: the local
+    ngspice runs in ``<control_dir>/decks``, and the batch path recovers the
+    trace into that same directory. It is cleared *before* the launch, so a
+    waveform left behind by an interrupted earlier run can never satisfy the
+    existence check of a run that failed to write its own; it is removed
+    again after use. Raises :class:`TraceError` (message
     includes the tail of the ngspice output) when no waveform was written or
     it holds no parseable rows. Timeouts propagate as for ``run_deck_raw``.
 
@@ -1200,7 +1202,7 @@ def run_deck_trace(
     failure (including a corner that came back without a usable rawfile)
     raises ``klt_batch.BatchError``, as for ``run_deck_raw``.
     """
-    scratch = deck_dir / trace_name
+    scratch = control_dir / "decks" / trace_name
     scratch.unlink(missing_ok=True)
     try:
         output = run_deck_raw(name, text, control_dir, timeout_s=timeout_s,

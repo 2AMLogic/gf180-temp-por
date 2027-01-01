@@ -1060,7 +1060,7 @@ class RunDeckTraceTests(unittest.TestCase):
             return mock.Mock(stdout="out", stderr="err", returncode=rc)
 
         with mock.patch.object(runner.subprocess, "run", side_effect=fake):
-            return runner.run_deck_trace("d", ".end\n", control, deck_dir, "t.csv", 3)
+            return runner.run_deck_trace("d", ".end\n", control, "t.csv", 3)
 
     def test_fresh_waveform_is_returned_and_scratch_removed(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1096,7 +1096,7 @@ class RunDeckTraceTests(unittest.TestCase):
             control = Path(tmp)
             (control / "decks").mkdir()
             with mock.patch.object(runner, "run_deck_raw", side_effect=fake):
-                result = runner.run_deck_trace("d", ".end\n", control, control / "decks", "t.csv", 3, **kw)
+                result = runner.run_deck_trace("d", ".end\n", control, "t.csv", 3, **kw)
         return seen, result
 
     def test_default_backend_is_local_with_no_batch_config(self):
