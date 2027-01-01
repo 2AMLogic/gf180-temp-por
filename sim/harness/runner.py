@@ -339,16 +339,32 @@ class PointResult:
         return record
 
 
-def parse_measurements(text: str) -> dict[str, float]:
+def _parse_name_value_lines(pattern: re.Pattern[str], text: str) -> dict[str, float]:
+    """The loop the three log parsers below share: every line ``pattern``
+    matches contributes ``group(1)`` (the name) mapped to ``float(group(2))``.
+
+    Each parser keeps its own ``pattern`` -- the grammars differ on purpose --
+    but they agree on everything else, which is therefore decided here, once:
+
+    - A name printed more than once keeps its last value that converted, at
+      the position of its first one.
+    - A value ``pattern`` accepts but ``float()`` rejects is skipped, leaving
+      any earlier value for that name in place. None of the three patterns
+      guarantees a parseable number: ``m_a = .`` matches ``_MEAS_RE``.
+    """
     found: dict[str, float] = {}
     for line in text.splitlines():
-        match = _MEAS_RE.match(line)
+        match = pattern.match(line)
         if match:
             try:
                 found[match.group(1)] = float(match.group(2))
-            except ValueError:  # pragma: no cover - regex already constrains this
+            except ValueError:
                 continue
     return found
+
+
+def parse_measurements(text: str) -> dict[str, float]:
+    return _parse_name_value_lines(_MEAS_RE, text)
 
 
 def missing_measurements(tb: Testbench, measurements: dict[str, float]) -> list[str]:
@@ -483,15 +499,7 @@ def parse_prints(text: str) -> dict[str, float]:
     be redefined in sim/bias-core-startup/control/run_gmin_control.py and
     sim/temp-accuracy-mc/control/run_mismatch_switch.py.
     """
-    found: dict[str, float] = {}
-    for line in text.splitlines():
-        match = _PRINT_RE.match(line)
-        if match:
-            try:
-                found[match.group(1)] = float(match.group(2))
-            except ValueError:  # pragma: no cover - regex already constrains this
-                continue
-    return found
+    return _parse_name_value_lines(_PRINT_RE, text)
 
 
 def parse_bare_measurements(text: str) -> dict[str, float]:
@@ -504,15 +512,7 @@ def parse_bare_measurements(text: str) -> dict[str, float]:
     sim/por-brownout/control/run_dip_rootcause.py (inlined in ``run_deck()``)
     and sim/por-brownout-slew/control/run_band_mechanism.py.
     """
-    found: dict[str, float] = {}
-    for line in text.splitlines():
-        match = _BARE_MEAS_RE.match(line)
-        if match:
-            try:
-                found[match.group(1)] = float(match.group(2))
-            except ValueError:
-                continue
-    return found
+    return _parse_name_value_lines(_BARE_MEAS_RE, text)
 
 
 def read_bare_logs(
