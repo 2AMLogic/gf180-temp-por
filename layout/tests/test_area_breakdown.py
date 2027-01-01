@@ -72,6 +72,34 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(out.getvalue().strip(), f"{ab.AREA_BUDGET_MM2 * 1e6:g}")
 
 
+class DrawnAreaFiguresTest(unittest.TestCase):
+    """The drawn area quoted in prose is the one ``stats.json`` records.
+
+    A metal-only edit leaves the bounding box alone, so these figures are the
+    only ones in the ``area`` write-ups that it makes stale (#852).
+    """
+
+    def setUp(self):
+        stats = LAYOUT_DIR / "reports" / "temp_por_top" / "stats.json"
+        self.total = json.loads(stats.read_text())["total"]
+        self.mm2 = f"{self.total['area_um2'] / 1e6:.6f} mm²"
+
+    def test_layout_readme_quotes_the_recorded_stats(self):
+        readme = (LAYOUT_DIR / "README.md").read_text()
+        um2 = f"{self.total['area_um2']:,.1f}".replace(",", " ")
+        for quoted in (
+            f"\narea_um2: {self.total['area_um2']}\n",
+            f"\ndensity: {self.total['density']}\n",
+            f"| {um2} µm² ≈ {self.mm2} |",
+        ):
+            self.assertIn(quoted, readme)
+
+    def test_area_row_quotes_the_recorded_drawn_area(self):
+        spec = (REPO_ROOT / "spec" / "target-spec.md").read_text()
+        row = next(line for line in spec.splitlines() if '<a id="area"></a>' in line)
+        self.assertIn(f"`klt stats` reports {self.mm2} of polygon area", row)
+
+
 @unittest.skipUnless(kdb is not None, "klayout python module not available")
 class CellPartitionTest(unittest.TestCase):
     """``cell_partition`` on a synthetic sub-cell with one of each class."""
