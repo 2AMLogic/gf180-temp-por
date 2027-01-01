@@ -1336,6 +1336,11 @@ def _same(a: float, b: float) -> bool:
     return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
 
 
+def _same_row(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
+    """Do two parameter rows name the same point of the parameter axis?"""
+    return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+
+
 def request_measurements(unit: BatchUnit) -> list[dict]:
     """``measurements[]`` for a request: each measurement plus the ratified
     bounds (and spec row) klt should grade it against, where there are any."""
@@ -1379,20 +1384,26 @@ def request_analysis(unit: BatchUnit) -> dict:
 
 def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
     first = units[0]
-    process_names: list[str] = []
+    # One pass over the units. `bundles` is the process axis: each process's
+    # sections, in first-seen order. `param_rows` is the parameter axis:
+    # first-seen rows, nearly equal ones folded into the first. `wanted` keeps
+    # every unit's row as it asked for it, under its own process (`None` for
+    # a deck without a process axis).
     bundles: dict[str, tuple[str, ...]] = {}
     param_rows: list[tuple[float, ...]] = []
+    wanted: dict[str | None, list[tuple[float, ...]]] = {}
     for u in units:
-        if u.process is not None and u.process_name not in bundles:
-            bundles[u.process_name] = u.process
-            process_names.append(u.process_name)
+        name = u.process_name
+        if name is not None:
+            bundles.setdefault(name, u.process)
         row = tuple(v for _, v in u.lifted)
-        if not any(len(row) == len(r) and all(_same(a, b) for a, b in zip(row, r)) for r in param_rows):
+        wanted.setdefault(name, []).append(row)
+        if not any(_same_row(row, r) for r in param_rows):
             param_rows.append(row)
 
     corners: dict = {"temperature_c": [first.temp_c]}
-    if process_names:
-        corners["process"] = [{"name": n, "sections": list(bundles[n])} for n in process_names]
+    if bundles:
+        corners["process"] = [{"name": n, "sections": list(s)} for n, s in bundles.items()]
     # The lifted values ride klt's parameter axis, not its supply axis: a
     # `.param` name on `corners.supply_v` is an `alter` of a voltage source
     # that does not exist, which klt refuses outright (#464).
@@ -1401,12 +1412,13 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
         corners["params"] = {k: [r[i] for r in param_rows] for i, k in enumerate(param_keys)}
 
     # Sparse grids: exclude every (process, params) combination not requested.
-    wanted = {(u.process_name, tuple(v for _, v in u.lifted)) for u in units}
+    # A cell is tested against the rows its own process asked for, not the
+    # folded axis: `_same` is not transitive, so a row can match an axis point
+    # other than the one it was folded into.
     exclude = []
-    for n in process_names or [None]:
+    for n in list(bundles) or [None]:
         for row in param_rows:
-            if not any(n == wn and len(row) == len(wr) and all(_same(a, b) for a, b in zip(row, wr))
-                       for wn, wr in wanted):
+            if not any(_same_row(row, r) for r in wanted[n]):
                 spec: dict = {}
                 if n is not None:
                     spec["process"] = n
@@ -1438,7 +1450,7 @@ def _build_request(units: list[BatchUnit], pdk: Pdk, cfg: BatchConfig) -> dict:
         "options": options,
         **request_analysis(first),
     }
-    if process_names:
+    if bundles:
         # No `models.pdk_root` here, deliberately (#464). Pinning the root the
         # harness resolved is what klt's own multiple-installs warning asks
         # for, but on this backend klt refuses it: the field is forwarded to
