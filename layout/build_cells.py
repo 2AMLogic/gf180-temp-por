@@ -741,11 +741,14 @@ def _resistor_bank_extent(card: dict) -> tuple[float, float, list[float]]:
 
 def _draw_resistor_bank(
     b: CellBuilder, x0: float, y0: float, card: dict, *, hres: bool
-) -> tuple[float, float]:
+) -> tuple[tuple[float, float], float, float]:
     """One folded poly resistor from ``card``, its lower-left leg corner at
-    ``x0, y0``: the body and its two head pads. Returns the heads' centre x in
-    the golden card's own ``(a, b)`` node order."""
-    _w, _h, segments = _resistor_bank_extent(card)
+    ``x0, y0``: the body and its two head pads. Returns ``(heads, width,
+    height)``: the heads' centre x in the golden card's own ``(a, b)`` node
+    order, then the bank's extent exactly as :func:`_resistor_bank_extent`
+    gives it, so a caller that places the next thing beside this bank does
+    not have to fold the card a second time to learn how big it was."""
+    bank_w, bank_h, segments = _resistor_bank_extent(card)
     width = lvsref.to_um(card["params"]["r_width"])
     heads = _poly_resistor(b, x0, y0, width, segments[0], len(segments), hres=hres)
     for x in heads:
@@ -756,7 +759,7 @@ def _draw_resistor_bank(
             x + PNP_ESCAPE_W_UM,
             y0 - RES_HEAD_UM / 2.0 + 0.4,
         )
-    return heads
+    return heads, bank_w, bank_h
 
 
 def _golden_devices(source: str, subckt: str) -> dict[str, dict]:
@@ -2265,7 +2268,9 @@ def _bias_core_passives(
     block_y1 = max(array_y1, mim_y1)
     for name in BIAS_CORE_RESISTOR_ORDER:
         card = resistors[name]
-        heads = _draw_resistor_bank(b, bank_x, PASSIVE_BASE_Y_UM, card, hres=hres)
+        heads, bank_w, bank_h = _draw_resistor_bank(
+            b, bank_x, PASSIVE_BASE_Y_UM, card, hres=hres
+        )
         for x, net in zip(heads, card["nodes"][:2]):
             b.box(
                 METAL1,
@@ -2275,7 +2280,6 @@ def _bias_core_passives(
                 PASSIVE_BASE_Y_UM - RES_HEAD_UM / 2.0 + 0.4,
             )
             b.contact(x, track_y[net])
-        bank_w, bank_h, _segments = _resistor_bank_extent(card)
         bank_x += bank_w + RES_BANK_GAP_UM
         block_y1 = max(block_y1, PASSIVE_BASE_Y_UM + bank_h)
 
@@ -2442,7 +2446,6 @@ def bias_core(b: CellBuilder, *, hres: bool = True) -> None:
     # crosses that track -- asserted here, since an anchor on another net's
     # Metal1 is a short DRC cannot see.
     tap = resistors[BIAS_CORE_RELOCATED_RESISTOR]
-    tap_w, _tap_h, _tap_s = _resistor_bank_extent(tap)
     tap_body_w = lvsref.to_um(tap["params"]["r_width"])
     beside = by_name[SETTLE_TAP_BESIDE]
     # First head: as near the gate's own riser as it can be with its landing
@@ -2454,7 +2457,7 @@ def bias_core(b: CellBuilder, *, hres: bool = True) -> None:
         - tap_body_w / 2.0
     )
     tap_y0 = vdd_y1 + SETTLE_TAP_RAIL_CLEAR_UM + RES_HEAD_UM
-    tap_heads = _draw_resistor_bank(b, tap_x0, tap_y0, tap, hres=hres)
+    tap_heads, _tap_w, _tap_h = _draw_resistor_bank(b, tap_x0, tap_y0, tap, hres=hres)
     if tap["nodes"][0] != BIAS_CORE_SETTLE_TAP_NET:
         raise ValueError(
             f"{BIAS_CORE_RELOCATED_RESISTOR}'s first terminal is {tap['nodes'][0]}, "
