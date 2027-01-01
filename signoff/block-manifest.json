@@ -62,6 +62,7 @@
         "file": "sim/por-vth/records/20261231-221601-f169f88-envelope/report.json",
         "content_hash": "sha256:57dd980508a26cd59f8cc06f7d19ac7d9729accc5a7f799fab95a627ce9b2a8c",
         "request_content_hash": "sha256:69aa8956823139a37beabb2332ab92f3b4470ebe5bce2ebee011ec9cdff24e4a",
+        "report_content_hash": "sha256:c81a6bcdeb6557de41eff802d54395d5d810f049ad4e031744b3bc21b3d12845",
         "rows": [
           "por-hysteresis",
           "por-vth-fall",
@@ -72,6 +73,7 @@
         "file": "sim/por-ramp-rate/records/20261231-213700-f169f88-envelope/report.json",
         "content_hash": "sha256:e8ece4864ca5de1637e3c9fed65361f6b85d118b66021685ab3a1e02590b5327",
         "request_content_hash": "sha256:5351d581e9d9673c2acd62bbd9d6cc157ea68d85ffeafce40f47e091b89a0f83",
+        "report_content_hash": "sha256:16eeab4acf4f1696a8b56003dc3cbe02e8d5b47441d6aa1cca83ce2605b53fc7",
         "rows": [
           "por-ramp-rate"
         ]
@@ -80,6 +82,7 @@
         "file": "sim/por-output-chain-pulse/records/20261231-213700-f169f88-envelope/report.json",
         "content_hash": "sha256:f48563c598f159e4902e4bab0230e7f3d408732b3b0e4da7de9ab985579ee56a",
         "request_content_hash": "sha256:b91aca37f60885978c7c9d25e25ba767c5ec1e0792492fb62c47f9e77f9ccca5",
+        "report_content_hash": "sha256:939d0c96817f1fd19525a95f15f6c2a71242a84facc384b45d61b3595e29a59b",
         "rows": [
           "por-reset-pulse"
         ]
@@ -88,6 +91,7 @@
         "file": "sim/temp-accuracy-vt/records/20261231-213700-f169f88-envelope/report.json",
         "content_hash": "sha256:d55079ea70f0b297f71ab15a0f402b37774c01df1d447cb985d0ee78c57ba545",
         "request_content_hash": "sha256:6ad69fd16ce64ae63111c91b0d29d0c4dcb6a3f5be9c8964b60ee35471033176",
+        "report_content_hash": "sha256:a5c0c8fb40ad7f87f777be167d320348707a3a0c34d76ef5eeaa598616601062",
         "rows": [
           "iq-total",
           "por-iq",
@@ -100,6 +104,7 @@
         "file": "sim/por-brownout-slew/records/20261231-221940-f169f88-envelope/report.json",
         "content_hash": "sha256:605073218ae288e01e21804a2c109015241700b01375e5ff40cf8c800b9d0d73",
         "request_content_hash": "sha256:0961262de24a408226ba7b5aaf84c09daac4dc285ea07faf1453f7ff6e5a68ee",
+        "report_content_hash": "sha256:808aa12ab315c8cb6d51ce152de3b0874bd42f4ced0444651784c9cd462412cd",
         "rows": [
           "por-brownout"
         ]
@@ -108,6 +113,7 @@
         "file": "sim/por-output-chain-floor/records/20261231-213700-f169f88-envelope/report.json",
         "content_hash": "sha256:18a4bebb022f443f1a5185984a26b476da1cee3b377d4bc6acb66bf63b28d521",
         "request_content_hash": "sha256:fb20c5c72197e7a7030227ff00f1d4c5bb3523ea3f4747f06ad882a69bb476b8",
+        "report_content_hash": "sha256:55ddffe0ef8da17614ab3c80dccb4dca5dd00bdc52681ad65e7b6402cbf58bd9",
         "rows": [
           "por-reset-valid-floor"
         ]

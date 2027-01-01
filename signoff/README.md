@@ -700,18 +700,17 @@ testbench in `environment.netlist_closure` against the recorded digests.
 Each direct simulation citation pins the sibling `request.json` bytes in
 `request_content_hash`. New envelopes also embed the finalized request's
 SHA-256 in `body.spice`, binding the request to the deck digest in the fleet
-report. The four records listed below predate this format. The gate checks
-them against the reviewed request/report pairs using independent byte
-digests. The gate rebuilds the envelope from the live `tb.json`
-with the same harness code as `--envelope` and the PDK settings embedded
+report. Each direct citation also pins the `report.json` bytes in
+`report_content_hash`, so an edited reading is rejected; a model-cited report
+is bound by the model run's source digest. A report without the embedded
+request digest is not accepted. The gate rebuilds the envelope from the live
+`tb.json` with the same harness code as `--envelope` and the PDK settings embedded
 in the archived deck. Both the read-only gate and `--regen` compare the
 executable SPICE cards, including stimulus parameters and solver options,
 and the request's solves, sampling cards and measurement expressions.
-New envelopes record the submitting host's ngspice initialization in a
-comment in the hash-bound deck, before the producer combines it with the
-bench commands and removes duplicates. Older envelopes with ambiguous
-host settings can supply the original list in the citation's
-`host_ngspice_init` field.
+Envelopes record the submitting host's ngspice initialization in a comment
+in the hash-bound deck, before the producer combines it with the bench
+commands and removes duplicates.
 
 The gate matches the distinct coordinates in each report to the full process,
 temperature and supply grid, including the four passive corners, the ratified
