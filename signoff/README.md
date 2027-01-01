@@ -746,8 +746,13 @@ measurement. All are schematic netlists.
 
 The six envelopes below were measured with the 11 × 11 µm deglitch plate
 and the 21 × 28 µm timer plates of the #942 revision. The reset-floor bench
-uses a 500 ns transient step: with 2 µs, ngspice aborted at ss/−40 °C/2.97 V
-(timestep too small).
+averages `itop` over 6.50–6.95 ms of a 7 ms transient. A local ngspice 47
+replay on the same GF180 PDK (`f6eeac7d`) varied only the transient step.
+
+| Floor-bench corner | 2 µs step | 500 ns step used for signoff |
+|---|---:|---:|
+| TT / 27 °C / 3.30 V | 27.77018 nA | 27.77017 nA |
+| SS / −40 °C / 2.97 V | Aborted at 2.06628 ms, before the averaging window | 24.96297 nA |
 
 | Envelope | Grid | Rows covered |
 |---|---|---|
