@@ -845,6 +845,35 @@ class ReportCache(unittest.TestCase):
         self.assertEqual(self.submits(klt), 0)
         self.assertTrue((self.tmp / "again" / "T27C_V2.97" / "report.json").exists())
 
+    def test_fresh_version_mismatch_warns_but_keeps_measurements(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            rows = self.leg(self.klt(fleet_doc(runner_klt_version="0.10.9")))
+        self.assertEqual(rows[0]["measurements"][0]["value"], 1.0)
+        self.assertEqual(list(self.cache.iterdir()), [])
+        warning, = stderr.getvalue().splitlines()
+        self.assertIn("slug/T27C_V2.97", warning)
+        self.assertIn("not caching", warning)
+        self.assertIn("client klt '0.10.0'", warning)
+        self.assertIn("runner klt '0.10.9'", warning)
+
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(self.leg(self.klt(fleet_doc())), rows)
+        self.assertEqual(stderr.getvalue(), "")
+        self.assertEqual(len(list(self.cache.glob("*.json"))), 1)
+
+    def test_fresh_split_report_warns_once_for_mismatched_shards(self):
+        doc = self.split_report()
+        for job in doc["environment"]["remote"]["fleet"]:
+            job["runner_klt_version"] = "0.10.9"
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertEqual(len(self.leg(self.klt(doc))), 2)
+        warning, = stderr.getvalue().splitlines()
+        self.assertIn("0.10.9", warning)
+        self.assertEqual(list(self.cache.iterdir()), [])
+
     def local_doc(self, engine, dut="dut", value=1.0):
         def digest(data):
             return hashlib.sha256(data).hexdigest()

@@ -21,12 +21,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 CELL=temp_por_top
 if [ "${1:-}" = "--cell" ]; then CELL="${2:?--cell needs a cell name}"; shift 2; fi
-# klt pex / klt lvs run at KLT_VERSION; the legs' `klt sim` runs at SIM_KLT_VERSION,
-# which must equal the batch fleet runner's build (a different client is refused
-# with batch_runner_version_mismatch). The runner was re-baked at 0.10.0
-# (2026-12-15); re-probe with one request before moving either pin.
+# KLT_VERSION selects klt pex and klt lvs. The legs use SIM_KLT_VERSION
+# for klt sim, which refuses a batch runner with a different major.minor.
+# The measure.py cache requires an exact match with every runner.
+# The 2027-01-01 probe in #953 reported runner 0.10.9. Probe one request
+# again before changing the sim pin.
 KLT_VERSION="${KLT_VERSION:-0.8.0}"
-SIM_KLT_VERSION="${SIM_KLT_VERSION:-0.10.0}"
+SIM_KLT_VERSION="${SIM_KLT_VERSION:-0.10.9}"
 BACKEND="${PEX_BACKEND:-batch}"
 SLUGS=("$@")
 case "$CELL" in
