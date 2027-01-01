@@ -4,13 +4,13 @@
 .param vdd_val=3.63
 .param stop_s=0.00102
 
-.include "/home/ubuntu/.ciel/gf180mcuD/libs.tech/ngspice/design.ngspice"
-.lib "/home/ubuntu/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" ff
-.lib "/home/ubuntu/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" res_ff
-.lib "/home/ubuntu/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" bjt_ff
-.lib "/home/ubuntu/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" diode_ff
-.lib "/home/ubuntu/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" moscap_ff
-.lib "/home/ubuntu/.ciel/gf180mcuD/libs.tech/ngspice/sm141064.ngspice" mimcap_ff
+.include "$GF180_PDK_PATH/libs.tech/ngspice/design.ngspice"
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" res_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" bjt_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" diode_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" moscap_ff
+.lib "$GF180_PDK_PATH/libs.tech/ngspice/sm141064.ngspice" mimcap_ff
 
 .temp 125.0
 .options reltol=1e-5
