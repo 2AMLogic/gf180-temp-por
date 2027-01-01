@@ -1,8 +1,0 @@
-{
-  "report": "layout/reports/temp_por_top/pex.json",
-  "report_input_hash": "sha256:7e5ca12d1d5c3bc32c6b70a2e1dd4a3852bbe00f6c2079aa2ec316e5ffe5b04a",
-  "gds": "layout/cells/temp_por_top.gds",
-  "gds_hash": "sha256:029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2",
-  "issue": "https://github.com/2AMLogic/gf180-temp-por/issues/861",
-  "reason": "The PNP redraw (DR-035) changed the top-cell GDS. The committed PEX report was measured on the previous layout and is not evidence for this one. Delete this file when the re-run lands."
-}
