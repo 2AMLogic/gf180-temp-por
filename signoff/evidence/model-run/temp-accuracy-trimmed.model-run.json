@@ -3,16 +3,16 @@
   "kind": "model-run",
   "status": "pass",
   "method": "sim/temp-accuracy-vt/analyze_derived.py derive_trimmed: at every point of the source envelope's 108-point grid, the signed error V(PTAT, T) / K0 - T of the shipped code-32 metal strap, through the published transfer K0 = 4.308842 mV/K (spec/target-spec.md#temp-vt-transfer). No per-corner gain calibration and no trim-step allowance (DR-037). The systematic/corner share of the row; the [3 sigma] local-mismatch share is sim/temp-accuracy-mc/'s (DR-029). klt does not execute this model.",
-  "source": "sim/temp-accuracy-vt/records/20261231-213700-f169f88-envelope/report.json",
-  "source_kind": "klt sim envelope klt-sim-9f1e1a958f1b8ebbdf8094aa297e",
+  "source": "sim/temp-accuracy-vt/records/20270101-033711-9d69c2c-envelope/report.json",
+  "source_kind": "klt sim envelope klt-sim-895bbea210645b032e252681c30e",
   "spec_row": "temp-accuracy-trimmed",
   "provenance": {
     "input": {
       "path": {
-        "path": "sim/temp-accuracy-vt/records/20261231-213700-f169f88-envelope/report.json",
+        "path": "sim/temp-accuracy-vt/records/20270101-033711-9d69c2c-envelope/report.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:a5c0c8fb40ad7f87f777be167d320348707a3a0c34d76ef5eeaa598616601062"
+      "content_hash": "sha256:e75982b0da57dec77ce5a7bf2f4f64a3fe8a07a3e7e50bf2ce37ab43d25fbcd1"
     }
   },
   "measurements": [
@@ -525,8 +525,8 @@
     {
       "corner_id": "sf_-40c_3.63v",
       "status": "pass",
-      "value": -0.15979056553939586,
-      "vptat_v": 1.003918
+      "value": -0.16002264645581477,
+      "vptat_v": 1.003917
     },
     {
       "corner_id": "sf_25c_3.63v",

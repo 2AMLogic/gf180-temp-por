@@ -16,7 +16,7 @@
     },
     {
       "path": "design/por_output_chain.sch",
-      "sha256": "sha256:c1cffce74e9f859bace7edc7970241cc1a40dbed809b22a987e1068e3723ccf3"
+      "sha256": "sha256:5366ae382d2939429761548337cd21146e097d73ff94af1fab99783115f1c874"
     },
     {
       "path": "design/por_top.sch",
@@ -42,11 +42,11 @@
     },
     {
       "path": "design/netlist/por_output_chain.spice",
-      "sha256": "sha256:4892e1fc906e1984456fd26c2d9c57e137b96e27a8f190ff9a3197adbe9b7daf"
+      "sha256": "sha256:8f36a833656b0641f5f6120d62606e2a4ae2808c3c0818580735fb3b7e2a3fbf"
     },
     {
       "path": "design/netlist/por_top.spice",
-      "sha256": "sha256:a8a8cd8f84ced4681cee21fe1d8f8f9867bb025b2308aea95164f75df258c1af"
+      "sha256": "sha256:71d65a699ecc677f6aafa873ed16020274182c48171ea63404260d68adbafc78"
     },
     {
       "path": "design/netlist/temp_core.spice",
@@ -54,7 +54,7 @@
     },
     {
       "path": "design/netlist/temp_por_top.spice",
-      "sha256": "sha256:b60945966a6d35a41693007c3e12cc4577c06cfb1ace17b85304915275767cc5"
+      "sha256": "sha256:91a84f69fbf00ae1b9fc7aa95293ccb278dc708e128eb53687d93f52c101c018"
     }
   ]
 }

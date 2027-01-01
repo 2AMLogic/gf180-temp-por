@@ -31,10 +31,8 @@ is the thing that is wrong.
 
 ## The committed verdict
 
-The table summarizes the last graded design. For the revised timer in #942,
-DRC, LVS and ERC have been rerun on the new GDS. The six item-5 envelopes
-still describe the previous circuit. The source and layout envelopes and
-the tier report await regeneration after those fleet measurements.
+For the revised timer in #942, DRC, LVS, ERC and the six item-5 envelopes
+have been rerun on the new design.
 
 Rendered by `klt 0.9.1` against its bundled `docs/design-evidence-tiers.md`.
 Block `kind` is **`analog`**: a single analog partition with no synthesized
@@ -746,19 +744,19 @@ committed under `sim/<experiment>/records/<record-id>-envelope/` as
 records the command, the fleet job and the binding corner of each tagged
 measurement. All are schematic netlists.
 
-The six envelopes below were measured with a 12 × 12 µm deglitch plate.
-The #942 timer revision restores the 11 × 11 µm plate and changes the four
-timer plates to 21 × 28 µm. The item-5 freshness check rejects these
-citations on the revised decks pending new fleet measurements.
+The six envelopes below were measured with the 11 × 11 µm deglitch plate
+and the 21 × 28 µm timer plates of the #942 revision. The reset-floor bench
+uses a 500 ns transient step: with 2 µs, ngspice aborted at ss/−40 °C/2.97 V
+(timestep too small).
 
 | Envelope | Grid | Rows covered |
 |---|---|---|
-| `sim/por-vth/records/20261231-221601-f169f88-envelope/` (re-run for #942; the [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388) bench) | 9 × 3 × 3 | `por-vth-rise`, `por-vth-fall`, `por-hysteresis` |
-| `sim/por-ramp-rate/records/20261231-213700-f169f88-envelope/` | 9 × 3 × 3 | `por-ramp-rate` |
-| `sim/temp-accuracy-vt/records/20261231-213700-f169f88-envelope/` | 9 × 3 × 4 (the 81 points plus the 25 °C plane) | `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-vt-transfer` |
-| `sim/por-output-chain-pulse/records/20261231-213700-f169f88-envelope/` | 9 × 3 × 3 | `por-reset-pulse` |
-| `sim/por-brownout-slew/records/20261231-221940-f169f88-envelope/` | 9 × 3 × 3 | `por-brownout` |
-| `sim/por-output-chain-floor/records/20261231-213700-f169f88-envelope/` | 9 × 3 × 3 | `por-reset-valid-floor` |
+| `sim/por-vth/records/20270101-033426-9d69c2c-envelope/` (re-run for #942; the [#388](https://github.com/2AMLogic/gf180-temp-por/issues/388) bench) | 9 × 3 × 3 | `por-vth-rise`, `por-vth-fall`, `por-hysteresis` |
+| `sim/por-ramp-rate/records/20270101-033711-9d69c2c-envelope/` | 9 × 3 × 3 | `por-ramp-rate` |
+| `sim/temp-accuracy-vt/records/20270101-033711-9d69c2c-envelope/` | 9 × 3 × 4 (the 81 points plus the 25 °C plane) | `iq-total`, `por-iq`, `temp-accuracy-untrimmed`, `temp-iq`, `temp-vt-transfer` |
+| `sim/por-output-chain-pulse/records/20270101-033711-9d69c2c-envelope/` | 9 × 3 × 3 | `por-reset-pulse` |
+| `sim/por-brownout-slew/records/20270101-033711-9d69c2c-envelope/` | 9 × 3 × 3 | `por-brownout` |
+| `sim/por-output-chain-floor/records/20270101-035055-622c0b2-envelope/` | 9 × 3 × 3 | `por-reset-valid-floor` |
 | `signoff/evidence/model-run/temp-accuracy-trimmed.model-run.json` | 108 | `temp-accuracy-trimmed` |
 | `signoff/evidence/model-run/temp-supply-sensitivity.model-run.json` | 36 process/temperature groups × 3 rails | `temp-supply-sensitivity` |
 
@@ -769,8 +767,8 @@ the source deck and request against the live testbench, including when the
 fleet report is cited only through a model. These commands reproduce the files.
 
 ```bash
-python3 sim/temp-accuracy-vt/build_trimmed_model_run.py 20261231-213700-f169f88 --write
-python3 sim/temp-accuracy-vt/build_trimmed_model_run.py 20261231-213700-f169f88 --row temp-supply-sensitivity --write
+python3 sim/temp-accuracy-vt/build_trimmed_model_run.py 20270101-033711-9d69c2c --write
+python3 sim/temp-accuracy-vt/build_trimmed_model_run.py 20270101-033711-9d69c2c --row temp-supply-sensitivity --write
 ```
 
 For `temp-accuracy-trimmed`, `analyze_derived.derive_trimmed` grades the

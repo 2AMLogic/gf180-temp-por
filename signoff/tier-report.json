@@ -33,7 +33,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:d005be29a32504862fb41441b44a1df6c68dd9653902eed10febf425dd7a4f86",
+        "content_hash": "sha256:542327689e0deb8bfaabbb462ff56d873b230486ecc92672914262c4a5454d2a",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -42,7 +42,7 @@
             "path": "signoff/evidence/inventory-design-sources.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:d005be29a32504862fb41441b44a1df6c68dd9653902eed10febf425dd7a4f86",
+          "content_hash": "sha256:542327689e0deb8bfaabbb462ff56d873b230486ecc92672914262c4a5454d2a",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 1 (Design sources): 6 xschem schematics and 6 derived netlists, regeneration gate 'python3 design/netlist.py --check'. Every member file is listed with its sha256 and signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-design-sources.json"
@@ -64,7 +64,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:904499af188f4c77f3cf428cc0a419c66731424e5fd78f7d411f2258ecc89a10",
+        "content_hash": "sha256:8d0040507be9ab843867a78cb14a346694b0692c067e7b1e62ec5d96601cb926",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -73,7 +73,7 @@
             "path": "layout/cells/temp_por_top.gds",
             "scope": "repo"
           },
-          "content_hash": "sha256:904499af188f4c77f3cf428cc0a419c66731424e5fd78f7d411f2258ecc89a10",
+          "content_hash": "sha256:8d0040507be9ab843867a78cb14a346694b0692c067e7b1e62ec5d96601cb926",
           "input_verified": true,
           "summary": "Layout for gf180-temp-por: the assembled top cell layout/cells/temp_por_top.gds (bound by hash; the same hash T1 items 3, 4 and 11 pin) plus the other cell layouts layout/cells/bias_core.gds, layout/cells/por_comparator.gds, layout/cells/por_comparator_bias_okb_inv.gds, layout/cells/por_output_chain.gds, layout/cells/temp_core.gds. Reproducibility gate: python3 layout/build_cells.py --check. This asserts the layout artifact exists and is the one the DRC, LVS and supply-ERC reports describe; it does not assert that the layout meets the area budget.",
           "source": "layout/cells/temp_por_top.gds"
@@ -95,7 +95,7 @@
         "command": null,
         "kind": "drc",
         "check_status": "clean",
-        "content_hash": "sha256:904499af188f4c77f3cf428cc0a419c66731424e5fd78f7d411f2258ecc89a10",
+        "content_hash": "sha256:8d0040507be9ab843867a78cb14a346694b0692c067e7b1e62ec5d96601cb926",
         "input_verified": true,
         "exit_status": 0,
         "coverage": {
@@ -173,7 +173,7 @@
         "command": null,
         "kind": "lvs",
         "check_status": "match",
-        "content_hash": "sha256:904499af188f4c77f3cf428cc0a419c66731424e5fd78f7d411f2258ecc89a10",
+        "content_hash": "sha256:8d0040507be9ab843867a78cb14a346694b0692c067e7b1e62ec5d96601cb926",
         "input_verified": true,
         "exit_status": 0
       }
@@ -191,7 +191,7 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "sim/por-vth/records/20261231-221601-f169f88-envelope/report.json",
+        "file": "sim/por-vth/records/20270101-033426-9d69c2c-envelope/report.json",
         "command": null,
         "kind": "sim",
         "check_status": "pass",
@@ -201,7 +201,7 @@
       },
       "citations_graded": [
         {
-          "citation": "sim/por-vth/records/20261231-221601-f169f88-envelope/report.json",
+          "citation": "sim/por-vth/records/20270101-033426-9d69c2c-envelope/report.json",
           "rows": [
             "por-hysteresis",
             "por-vth-fall",
@@ -211,7 +211,7 @@
           "reason": null
         },
         {
-          "citation": "sim/por-ramp-rate/records/20261231-213700-f169f88-envelope/report.json",
+          "citation": "sim/por-ramp-rate/records/20270101-033711-9d69c2c-envelope/report.json",
           "rows": [
             "por-ramp-rate"
           ],
@@ -219,7 +219,7 @@
           "reason": null
         },
         {
-          "citation": "sim/por-output-chain-pulse/records/20261231-213700-f169f88-envelope/report.json",
+          "citation": "sim/por-output-chain-pulse/records/20270101-033711-9d69c2c-envelope/report.json",
           "rows": [
             "por-reset-pulse"
           ],
@@ -227,7 +227,7 @@
           "reason": null
         },
         {
-          "citation": "sim/temp-accuracy-vt/records/20261231-213700-f169f88-envelope/report.json",
+          "citation": "sim/temp-accuracy-vt/records/20270101-033711-9d69c2c-envelope/report.json",
           "rows": [
             "iq-total",
             "por-iq",
@@ -239,7 +239,7 @@
           "reason": null
         },
         {
-          "citation": "sim/por-brownout-slew/records/20261231-221940-f169f88-envelope/report.json",
+          "citation": "sim/por-brownout-slew/records/20270101-033711-9d69c2c-envelope/report.json",
           "rows": [
             "por-brownout"
           ],
@@ -247,7 +247,7 @@
           "reason": null
         },
         {
-          "citation": "sim/por-output-chain-floor/records/20261231-213700-f169f88-envelope/report.json",
+          "citation": "sim/por-output-chain-floor/records/20270101-035055-622c0b2-envelope/report.json",
           "rows": [
             "por-reset-valid-floor"
           ],
@@ -295,7 +295,7 @@
       },
       "citations": [
         {
-          "file": "sim/por-vth/records/20261231-221601-f169f88-envelope/report.json",
+          "file": "sim/por-vth/records/20270101-033426-9d69c2c-envelope/report.json",
           "command": null,
           "kind": "sim",
           "check_status": "pass",
@@ -304,7 +304,7 @@
           "exit_status": 0
         },
         {
-          "file": "sim/por-ramp-rate/records/20261231-213700-f169f88-envelope/report.json",
+          "file": "sim/por-ramp-rate/records/20270101-033711-9d69c2c-envelope/report.json",
           "command": null,
           "kind": "sim",
           "check_status": "pass",
@@ -313,7 +313,7 @@
           "exit_status": 0
         },
         {
-          "file": "sim/por-output-chain-pulse/records/20261231-213700-f169f88-envelope/report.json",
+          "file": "sim/por-output-chain-pulse/records/20270101-033711-9d69c2c-envelope/report.json",
           "command": null,
           "kind": "sim",
           "check_status": "pass",
@@ -322,7 +322,7 @@
           "exit_status": 0
         },
         {
-          "file": "sim/temp-accuracy-vt/records/20261231-213700-f169f88-envelope/report.json",
+          "file": "sim/temp-accuracy-vt/records/20270101-033711-9d69c2c-envelope/report.json",
           "command": null,
           "kind": "sim",
           "check_status": "pass",
@@ -331,7 +331,7 @@
           "exit_status": 0
         },
         {
-          "file": "sim/por-brownout-slew/records/20261231-221940-f169f88-envelope/report.json",
+          "file": "sim/por-brownout-slew/records/20270101-033711-9d69c2c-envelope/report.json",
           "command": null,
           "kind": "sim",
           "check_status": "pass",
@@ -340,11 +340,11 @@
           "exit_status": 0
         },
         {
-          "file": "sim/por-output-chain-floor/records/20261231-213700-f169f88-envelope/report.json",
+          "file": "sim/por-output-chain-floor/records/20270101-035055-622c0b2-envelope/report.json",
           "command": null,
           "kind": "sim",
           "check_status": "pass",
-          "content_hash": "sha256:18a4bebb022f443f1a5185984a26b476da1cee3b377d4bc6acb66bf63b28d521",
+          "content_hash": "sha256:689ca149730a6bd7efa18c81052ea08661fa2c6acf1abd975f0574da9a117c7d",
           "input_verified": true,
           "exit_status": 0
         },
@@ -353,7 +353,7 @@
           "command": null,
           "kind": "model-run",
           "check_status": "pass",
-          "content_hash": "sha256:a5c0c8fb40ad7f87f777be167d320348707a3a0c34d76ef5eeaa598616601062",
+          "content_hash": "sha256:e75982b0da57dec77ce5a7bf2f4f64a3fe8a07a3e7e50bf2ce37ab43d25fbcd1",
           "input_verified": true,
           "exit_status": 0,
           "method": "sim/temp-accuracy-vt/analyze_derived.py derive_trimmed: at every point of the source envelope's 108-point grid, the signed error V(PTAT, T) / K0 - T of the shipped code-32 metal strap, through the published transfer K0 = 4.308842 mV/K (spec/target-spec.md#temp-vt-transfer). No per-corner gain calibration and no trim-step allowance (DR-037). The systematic/corner share of the row; the [3 sigma] local-mismatch share is sim/temp-accuracy-mc/'s (DR-029). klt does not execute this model.",
@@ -364,7 +364,7 @@
           "command": null,
           "kind": "model-run",
           "check_status": "pass",
-          "content_hash": "sha256:a5c0c8fb40ad7f87f777be167d320348707a3a0c34d76ef5eeaa598616601062",
+          "content_hash": "sha256:e75982b0da57dec77ce5a7bf2f4f64a3fe8a07a3e7e50bf2ce37ab43d25fbcd1",
           "input_verified": true,
           "exit_status": 0,
           "method": "sim/temp-accuracy-vt/analyze_derived.py derive_supply_window: for each (process, temperature), divide the span of the three recorded PTAT voltages at 2.97, 3.30 and 3.63 V by the nominal PTAT slope K0.",
@@ -477,7 +477,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:002df6b65d2eb49159bd8629b6b2a5dfa4d23b2f7079e00e5a053f54e72635bb",
+        "content_hash": "sha256:0c81e4eae8cd3c8ce135cff70f7d5bd20210b3efaafab237cf563aaddd148ea7",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -486,7 +486,7 @@
             "path": "signoff/evidence/inventory-testbenches.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:002df6b65d2eb49159bd8629b6b2a5dfa4d23b2f7079e00e5a053f54e72635bb",
+          "content_hash": "sha256:0c81e4eae8cd3c8ce135cff70f7d5bd20210b3efaafab237cf563aaddd148ea7",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 9 (Testbenches shipped): the committed testbench files of 33 sim/ experiments mapped to all 30 spec rows, the cold-start invocation and the pinned PDK revision. Every member file is listed, each with its sha256 except these documentation members, listed by path only: sim/harness/README.md, sim/por-brownout-slew/testbench/README.md. Those are checked for presence and for the text the inventory quotes from them, not byte for byte, so a wording edit leaves the inventory unchanged. signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the hashed files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-testbenches.json"
@@ -542,7 +542,7 @@
         "command": null,
         "kind": "erc",
         "check_status": "not_checked",
-        "content_hash": "sha256:904499af188f4c77f3cf428cc0a419c66731424e5fd78f7d411f2258ecc89a10",
+        "content_hash": "sha256:8d0040507be9ab843867a78cb14a346694b0692c067e7b1e62ec5d96601cb926",
         "input_verified": true,
         "exit_status": 0,
         "parts": [
@@ -551,7 +551,7 @@
             "command": null,
             "kind": "erc",
             "check_status": "not_checked",
-            "content_hash": "sha256:904499af188f4c77f3cf428cc0a419c66731424e5fd78f7d411f2258ecc89a10",
+            "content_hash": "sha256:8d0040507be9ab843867a78cb14a346694b0692c067e7b1e62ec5d96601cb926",
             "input_verified": true,
             "exit_status": 0
           },
@@ -560,7 +560,7 @@
             "command": null,
             "kind": "lvs",
             "check_status": "match",
-            "content_hash": "sha256:904499af188f4c77f3cf428cc0a419c66731424e5fd78f7d411f2258ecc89a10",
+            "content_hash": "sha256:8d0040507be9ab843867a78cb14a346694b0692c067e7b1e62ec5d96601cb926",
             "input_verified": true,
             "exit_status": 0
           }

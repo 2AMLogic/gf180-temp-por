@@ -3,16 +3,16 @@
   "kind": "model-run",
   "status": "pass",
   "method": "sim/temp-accuracy-vt/analyze_derived.py derive_supply_window: for each (process, temperature), divide the span of the three recorded PTAT voltages at 2.97, 3.30 and 3.63 V by the nominal PTAT slope K0.",
-  "source": "sim/temp-accuracy-vt/records/20261231-213700-f169f88-envelope/report.json",
-  "source_kind": "klt sim envelope klt-sim-9f1e1a958f1b8ebbdf8094aa297e",
+  "source": "sim/temp-accuracy-vt/records/20270101-033711-9d69c2c-envelope/report.json",
+  "source_kind": "klt sim envelope klt-sim-895bbea210645b032e252681c30e",
   "spec_row": "temp-supply-sensitivity",
   "provenance": {
     "input": {
       "path": {
-        "path": "sim/temp-accuracy-vt/records/20261231-213700-f169f88-envelope/report.json",
+        "path": "sim/temp-accuracy-vt/records/20270101-033711-9d69c2c-envelope/report.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:a5c0c8fb40ad7f87f777be167d320348707a3a0c34d76ef5eeaa598616601062"
+      "content_hash": "sha256:e75982b0da57dec77ce5a7bf2f4f64a3fe8a07a3e7e50bf2ce37ab43d25fbcd1"
     }
   },
   "measurements": [
@@ -212,7 +212,7 @@
     {
       "corner_id": "sf_-40c",
       "status": "pass",
-      "value": 0.023208091640396417,
+      "value": 0.022976010723959987,
       "lo_at": "2.97",
       "hi_at": "3.63"
     },

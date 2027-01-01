@@ -54,7 +54,7 @@ At the binding corner a direct 4.7× bias probe (2.35 µA) gives **0.79719 ms**
 on the schematic and **0.83271 ms** on the extracted cell, both below the
 1 ms floor. The same decks at 3× give **1.19241 ms** and **1.24566 ms**.
 The earlier extrapolation to 4.7× applies only to the 28 × 28 µm plates.
-The six item-5 fleet envelopes still require new runs for the resized timer.
+The six item-5 fleet envelopes cited by signoff were re-run on the resized timer.
 [Bias probe](../sim/por-output-chain-pulse/control/results.md) ·
 [Pulse qualification decision](../spec/decision-records/DR-039-reset-pulse-after-timer-resize.md)
 
