@@ -1143,18 +1143,23 @@ class RequestTests(BatchTestCase):
         self.assertTrue((self.root / "stage" / "d1" / rel).resolve().samefile(self.control / "frag.spice"))
         self.assertNoLocalNgspice()
 
-    def test_points_sharing_a_body_become_one_matrix_request_with_sparse_excludes(self):
+    def sparse_units(self, points):
+        """One unit per ``(section, vdd)`` point, all sharing a body."""
         units = []
-        for sections, vdd in ((("ss",), 2.97), (("ss",), 3.63), (("ff",), 2.97)):
+        for section, vdd in points:
             u = klt_batch.translate_deck(
                 self.deck(CONTROL_DECK).replace(".lib \"%s\" ss" % self.pdk.model_lib, "")
                 .replace(".lib \"%s\" res_ss" % self.pdk.model_lib, "")
                 .replace(".param vdd_val=3.3", f".param vdd_val={vdd}")
-                + f'\n.lib "{self.pdk.model_lib}" {sections[0]}\n',
-                key=f"{sections[0]}_{vdd}", log_path=self.control / "logs" / f"{sections[0]}_{vdd}.log",
+                + f'\n.lib "{self.pdk.model_lib}" {section}\n',
+                key=f"{section}_{vdd}", log_path=self.control / "logs" / f"{section}_{vdd}.log",
                 pdk=self.pdk, deck_dir=self.control / "decks", lift_params=("vdd_val",),
             )
             units.append(u)
+        return units
+
+    def test_points_sharing_a_body_become_one_matrix_request_with_sparse_excludes(self):
+        units = self.sparse_units((("ss", 2.97), ("ss", 3.63), ("ff", 2.97)))
         outs = klt_batch.run_units(units, self.cfg(), tolerate_absent=True)
         self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
         self.assertEqual(len(self.calls()), 1)
@@ -1163,6 +1168,33 @@ class RequestTests(BatchTestCase):
         self.assertNotIn("supply_v", req["corners"])
         self.assertEqual(req["exclude"], [{"process": "ff", "params": {"vdd_val": 3.63}}])
         self.assertEqual([o.unit.key for o in outs], ["ss_2.97", "ss_3.63", "ff_2.97"])
+
+    def test_a_nearly_equal_row_folds_into_the_first_seen_axis_point(self):
+        """`ff` asks for a supply within `_same` of the one `ss` asked for
+        first. The axis carries the first-seen value once, each process keeps
+        the cell it asked for, and the only cell excluded is the one nobody
+        asked for."""
+        near = 3.30 + 1e-10
+        self.assertNotEqual(near, 3.30)
+        units = self.sparse_units((("ss", 3.30), ("ss", 3.63), ("ff", near)))
+        self.assertEqual([u.lifted for u in units],
+                         [(("vdd_val", 3.30),), (("vdd_val", 3.63),), (("vdd_val", near),)])
+        outs = klt_batch.run_units(units, self.cfg(), tolerate_absent=True)
+        self.assertTrue(all(o.ok for o in outs), [o.message for o in outs])
+        self.assertEqual(len(self.calls()), 1)
+        req = json.loads((self.state / "req-0.json").read_text())
+        self.assertEqual(req["corners"]["process"], [{"name": "ss", "sections": ["ss"]},
+                                                     {"name": "ff", "sections": ["ff"]}])
+        self.assertEqual(req["corners"]["params"], {"vdd_val": [3.30, 3.63]})
+        self.assertEqual(req["exclude"], [{"process": "ff", "params": {"vdd_val": 3.63}}])
+        self.assertEqual([o.unit.key for o in outs], [u.key for u in units])
+
+        # First-seen, not sorted or canonical: with `ff` first, its value is
+        # the axis point and `ss` at 3.30 is the row that folds into it.
+        req = klt_batch._build_request([units[2], units[1], units[0]], self.pdk, self.cfg())
+        self.assertEqual([p["name"] for p in req["corners"]["process"]], ["ff", "ss"])
+        self.assertEqual(req["corners"]["params"], {"vdd_val": [near, 3.63]})
+        self.assertEqual(req["exclude"], [{"process": "ff", "params": {"vdd_val": 3.63}}])
 
     def test_lifted_param_rides_the_params_axis_with_a_declaration_kept(self):
         """#464: klt's `supply_v` axis is an `alter` of a voltage *source*, so a
