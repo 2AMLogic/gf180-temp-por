@@ -287,6 +287,31 @@ class HresTest(unittest.TestCase):
                     self.assertTrue(covered(strip, r.sab), f"{name}: SAB does not run {ov} past {body}")
 
 
+class ResistorBankReturnTest(unittest.TestCase):
+    """What ``_draw_resistor_bank`` hands back to the cell placing the bank."""
+
+    def test_draw_returns_its_heads_and_the_extent_it_drew(self):
+        # bias_core advances its bank row and sizes its passive block by the
+        # width and height the draw returns, while the vacant slot closing
+        # that row is sized from _resistor_bank_extent directly. Both are one
+        # fold of one card, so they agree exactly -- on all four cards, the
+        # relocated tap included.
+        cards = bc._golden_resistors("bias_core.spice", "bias_core")
+        names = sorted(set(bc.BIAS_CORE_RESISTOR_ORDER) | {bc.BIAS_CORE_RELOCATED_RESISTOR})
+        self.assertEqual(len(names), 4)
+        for name in names:
+            card = cards[name]
+            with self.subTest(name=name):
+                want_w, want_h, segments = bc._resistor_bank_extent(card)
+                heads, bank_w, bank_h = bc._draw_resistor_bank(
+                    RecordingBuilder(), 87.78, 68.3, card, hres=True)
+                self.assertEqual((bank_w, bank_h), (want_w, want_h))
+                width = bc.lvsref.to_um(card["params"]["r_width"])
+                self.assertEqual(heads, bc._poly_resistor(
+                    RecordingBuilder(), 87.78, 68.3, width, segments[0], len(segments),
+                    hres=True))
+
+
 @unittest.skipUnless(kdb is not None, "klayout python module not available")
 class StandaloneBiasGeometryTest(unittest.TestCase):
     def test_committed_bias_core_has_both_layout_redraws(self):
