@@ -286,6 +286,31 @@ class NegativeControlTest(unittest.TestCase):
             self.assertRegex(prov["fleet_jobs"][0], r"^klt-sim-[0-9a-f]+$")
             self.assertEqual(hashlib.sha256((REPO_ROOT / prov["manifest"]).read_bytes()).hexdigest(), prov["manifest_sha256"])
 
+    def test_control_record_is_opened_once_and_each_grid_built_once(self):
+        """Extraction and the offline check share one control reader. The
+        text it hashes is the text every later check reads, and the grid
+        that places the manifest's logs supplies the seeds compared with the
+        nominal's own grid, which is still built from the nominal record."""
+        real_open = Path.open
+        for experiment in ys.CAMPAIGNS:
+            opened = []
+
+            def counting_open(path, *args, **kwargs):
+                opened.append(path.name)
+                return real_open(path, *args, **kwargs)
+
+            with self.subTest(experiment=experiment):
+                with mock.patch.object(Path, "open", counting_open), mock.patch.object(
+                    ys.montecarlo, "build_mc_grid", wraps=ys.montecarlo.build_mc_grid
+                ) as build:
+                    control = ys.load_control_set(experiment)["provenance"]
+                nominal = json.loads(ys.sample_path(experiment).read_text())["provenance"]
+                self.assertEqual(opened.count(f"{control['record_id']}.md"), 1)
+                self.assertCountEqual(
+                    [call.args[1:] for call in build.call_args_list],
+                    [(p["draws_per_population"], p["seed"]) for p in (control, nominal)],
+                )
+
     def test_a_drifted_control_document_is_refused(self):
         doc = ys.load_control_set("por-threshold-mc")
         with tempfile.TemporaryDirectory() as tmp:
@@ -531,9 +556,21 @@ class ControlExtractionTest(unittest.TestCase):
             self.extract()
 
     def test_a_control_sharing_the_nominal_seeds_is_refused(self):
-        self.record.write_text(self.record.read_text().replace("40123456", "20260802"))
-        with self.assertRaisesRegex(ValueError, "seed range overlaps"):
-            self.extract()
+        """A recorded draw holds its seed whether or not its log came back.
+        Seven below the nominal base, only this fixture's last draw (sample
+        7, whose log is missing at every binding point) lands on a nominal
+        seed. One lower, the two ranges are adjacent and share nothing."""
+        recorded = self.record.read_text()
+        nominal_seed = 20260802
+        for seed in (nominal_seed, nominal_seed - 7):
+            with self.subTest(seed=seed):
+                self.record.write_text(recorded.replace("40123456", str(seed)))
+                with self.assertRaisesRegex(ValueError, "seed range overlaps"):
+                    self.extract()
+        self.record.write_text(recorded.replace("40123456", str(nominal_seed - 8)))
+        doc = self.extract()
+        self.assertEqual(doc["provenance"]["seed"], nominal_seed - 8)
+        self.assertTrue(all(m["errored"] == 1 for m in doc["measurements"]))
 
 
 if __name__ == "__main__":
