@@ -24,19 +24,13 @@ logs. Rounded readings at a limit cannot be regraded in this mode.
 WHAT IT COMPUTES
 
 1. **Parasitic loading on the high-impedance nodes.** Issue #18's acceptance
-   criteria ask for this explicitly, "not just pass/fail". Read straight out
-   of the extracted netlist(s) ``sim/build_tb.py``'s ``POSTLAYOUT_FRAGMENTS``
-   entry for this experiment names -- the same single source of truth that
-   assembled the fragment, so the table cannot describe a different netlist
-   than the one that ran. For an experiment with no ``POSTLAYOUT_FRAGMENTS``
-   entry (a hand-maintained fragment that edits ports *inside* a subcircuit
-   body, e.g. #274/#298's loop-break testbenches -- ``build_tb.py``'s
-   verbatim-copy mechanism cannot produce those, so registering one there
-   would make ``build_tb.py --check`` overwrite the hand edits), the source
-   list is instead recovered from the fragment's own "Forked from
-   ``layout/postlayout/<cell>.spice``" header line. ``layout/postlayout.py``
-   models each net's interconnect as one resistive **star** -- the net's own
-   name is the hub, each device terminal on it is a ``<net>__t<k>`` node, and
+   criteria ask for this explicitly. Verify the testbench fragment against
+   the extracted record's SHA-256, then each DUT netlist against the digest
+   in that fragment. This works for generated and hand-forked benches alike.
+   Unverifiable inputs stop the comparison before it writes a record.
+   ``layout/postlayout.py`` models each net's interconnect as one resistive
+   **star** -- the net's own name is the hub, each device terminal on it
+   is a ``<net>__t<k>`` node, and
    the net's single lumped series resistance is split across the arms joining
    them, with the net's lumped C on the hub -- so per-net ΣC and ΣR are
    directly recoverable, and the loading a named high-impedance node actually
@@ -87,7 +81,7 @@ REPO_ROOT = SIM_DIR.parent
 
 sys.path.insert(0, str(SIM_DIR))
 
-from build_tb import POSTLAYOUT_DIR, POSTLAYOUT_FRAGMENTS  # noqa: E402
+from build_tb import POSTLAYOUT_FRAGMENTS  # noqa: E402
 from harness import evidence_store, report  # noqa: E402
 from harness.cliutil import add_author_arg, fmt, now_iso, write_derived_record  # noqa: E402
 from harness.corners import CORNERS, PvtPoint, parse_corner_id  # noqa: E402
@@ -96,7 +90,7 @@ from harness.runner import (  # noqa: E402
     load_points,
     raw_logs_for,
 )
-from harness.testbench import TESTBENCH_DIRNAME  # noqa: E402
+from harness.testbench import TESTBENCH_DIRNAME, cited_postlayout_sources  # noqa: E402
 from harness.testbench import load as load_testbench  # noqa: E402
 
 #: Where ``sim/build_tb.py`` writes a post-layout fragment and where its
@@ -160,7 +154,7 @@ class ParasiticCard(NamedTuple):
     value: float              # ohms or farads
 
 
-def parasitic_cards(netlist: Path) -> list[ParasiticCard]:
+def parasitic_cards(netlist: Path | bytes) -> list[ParasiticCard]:
     """Every parasitic card of ``netlist``, attributed to its net(s).
 
     The one parser for ``layout/postlayout.py``'s emitted parasitic network, so
@@ -179,7 +173,8 @@ def parasitic_cards(netlist: Path) -> list[ParasiticCard]:
     Raises :class:`ParasiticCardError` on anything else rather than skipping it.
     """
     cards: list[ParasiticCard] = []
-    for raw in netlist.read_text().splitlines():
+    text = netlist.decode() if isinstance(netlist, bytes) else netlist.read_text()
+    for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith(("*", ".")):
             continue
@@ -226,7 +221,7 @@ def _star_hub(name: str, a: str, b: str) -> str:
     )
 
 
-def parasitics_by_net(netlist: Path) -> dict[str, dict[str, float]]:
+def parasitics_by_net(netlist: Path | bytes) -> dict[str, dict[str, float]]:
     """Per-net interconnect ΣR / ΣC from an extracted netlist.
 
     Keyed on the *schematic* net name, because that is the name the design
@@ -268,25 +263,85 @@ def parasitics_by_net(netlist: Path) -> dict[str, dict[str, float]]:
 # --------------------------------------------------------------------------
 
 
+class Record(NamedTuple):
+    path: Path
+    text: str
+    fragment: Path
+    build: str
+
+
+def read_record(experiment_dir: Path, record_id: str, role: str) -> Record:
+    """Check the role and build on the simulation itself before reading any logs."""
+    if Path(record_id).name != record_id:
+        raise ValueError(f"invalid record id {record_id!r}")
+    path = experiment_dir / report.RECORDS_DIR / f"{record_id}.md"
+    text = path.read_text()
+    provenance = re.search(
+        r"^- \*\*Netlist provenance\*\*: (\w+) \(`([^`\n]+)`\)", text, re.MULTILINE
+    )
+    if not provenance or provenance[1] != role:
+        raise ValueError(f"{path}: expected {role} netlist provenance")
+    fragment = Path(provenance[2])
+    if fragment.parts[:2] != ("sim", experiment_dir.name) or ".." in fragment.parts:
+        raise ValueError(f"{path}: testbench {fragment} belongs to a different experiment")
+    build = re.search(r"^- PDK: \S+ @ open_pdks `([0-9a-f]{40})`", text, re.MULTILINE)
+    if not build:
+        raise ValueError(f"{path}: missing open_pdks build")
+    return Record(path, text, fragment, build[1])
+
+
+def recorded_parasitics(record: Record) -> tuple[dict[str, dict[str, float]], dict[Path, str]]:
+    """Read only the DUT bytes cited by the measured testbench fragment."""
+    expected = re.search(
+        r"^- Testbench netlist sha256: `([0-9a-f]{64})`$", record.text, re.MULTILINE
+    )
+    if not expected:
+        raise ValueError(f"{record.path}: missing testbench sha256")
+    fragment = report.recorded_bytes(REPO_ROOT, record.text, record.fragment, expected[1])
+    if fragment is None:
+        raise ValueError(f"{record.path}: cannot verify {record.fragment} sha256 {expected[1]}")
+    cited = cited_postlayout_sources(fragment.decode())
+    if not cited:
+        raise ValueError(f"{record.path}: fragment lacks an extracted DUT sha256")
+
+    bodies = []
+    sources = {record.fragment: expected[1]}
+    for cell, digest in cited.items():
+        relative = Path("layout/postlayout") / f"{cell}.spice"
+        data = report.recorded_bytes(REPO_ROOT, record.text, relative, digest)
+        if data is None:
+            raise ValueError(f"{record.path}: cannot verify {relative} sha256 {digest}")
+        bodies.append(data)
+        sources[relative] = digest
+    netlist = b"\n".join(bodies)
+    # Generated fragments append every source verbatim. The hand-forked
+    # loop-break bench edits ports inside the cited subcircuit (#298).
+    experiment = record.path.parent.parent.name
+    if experiment in POSTLAYOUT_FRAGMENTS:
+        _, cells = POSTLAYOUT_FRAGMENTS[experiment]
+        if tuple(cited) != cells or not fragment.endswith(netlist):
+            raise ValueError(f"{record.path}: inlined DUTs differ from the cited netlists")
+    return parasitics_by_net(netlist), sources
+
+
 class Source(NamedTuple):
     """The readings and their provenance, captured together for the delta."""
 
     record_id: str
     points: dict[str, dict[str, float]]
     citation: str
+    build: str
     dirty: bool = False
 
 
-def load_source(
-    experiment_dir: Path, record_id: str, checks: dict, from_records: bool,
-) -> Source:
+def load_source(record: Record, checks: dict, from_records: bool) -> Source:
     """Only completed points can supply raw logs. Keep verified partial cells."""
-    path = experiment_dir / report.RECORDS_DIR / f"{record_id}.md"
+    path, text = record.path, record.text
+    experiment_dir, record_id = path.parent.parent, path.stem
     corners = experiment_dir / report.CORNERS_DIR
     rel = f"sim/{experiment_dir.name}/records/{path.name}"
 
     # The log alone cannot establish that the engine completed.
-    text = path.read_text()
     points, completed, unverified = report.read_point_table(text)
     partial = len(points) - len(completed) - len(unverified)
     exact = report.POINT_PRECISION_NOTE in text.splitlines()
@@ -319,7 +374,7 @@ def load_source(
                 if ("min_spread_pct" in check or "max_spread_pct" in check
                         or any(b and value == float(fmt(float(b))) for b in bounds)):
                     raise ValueError(f"{path}: need unrounded {name} at {corner} to grade this check")
-    return Source(record_id, points, citation, report.DIRTY_STAMP in text)
+    return Source(record_id, points, citation, record.build, report.DIRTY_STAMP in text)
 
 
 def as_results(points: dict[str, dict[str, float]]) -> list[PointResult]:
@@ -449,7 +504,7 @@ def render(
     delta: dict,
     parasitics: dict[str, dict[str, float]],
     high_z: list[str],
-    sources: list[str],
+    sources: dict[Path, str],
     when: str,
     author: str,
     argv: list[str],
@@ -470,8 +525,14 @@ def render(
         "- **Claim**: none of its own. This derived record runs no simulation "
         "and makes no independent spec claim.",
         f"- **Netlist provenance**: derived from `{schematic.record_id}` (schematic) and "
-        f"`{extracted.record_id}` (extracted, subject to `layout/postlayout/AUDIT.md`).",
+        f"`{extracted.record_id}` (extracted). The extraction caveats in that record apply.",
+        f"- **open_pdks**: schematic `{schematic.build}`, extracted `{extracted.build}`.",
     ]
+    if schematic.build != extracted.build:
+        lines.append(
+            "- **Cross-build comparison (DR-032)**. Differences can reflect both "
+            "the model change and the extraction."
+        )
     if dirty:
         lines.append(
             "- **Provisional**. This delta is " + report.DIRTY_STAMP
@@ -625,8 +686,9 @@ def render(
         "- **Links**:",
         f"  - Schematic-level source record: {schematic.citation}",
         f"  - Extracted source record: {extracted.citation}",
-        "  - Extracted netlist: " + ", ".join(f"`{s}`" for s in sources),
-        f"  - Testbench manifest (the checks re-evaluated above): "
+        "  - Verified post-layout fragment and DUT sources (SHA-256)",
+        *(f"    - `{path}` — `{digest}`" for path, digest in sources.items()),
+        f"  - Current testbench manifest (checks applied to both records): "
         f"`sim/{experiment}/{POSTLAYOUT_TESTBENCH_DIRNAME}/tb.json`",
         f"- **Timestamp / author**: {when}, {author}",
         (f"- **Supersedes**: [`{prior}`]({prior}.md) (derived delta only)"
@@ -693,7 +755,11 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    tb = load_testbench(tb_path)
+    try:
+        tb = load_testbench(tb_path)
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     experiment_dir = tb.experiment_dir
     records_dir = experiment_dir / report.RECORDS_DIR
     if args.revision < 1:
@@ -734,54 +800,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        extracted = load_source(
-            experiment_dir, args.record_id, tb.checks, args.from_records)
-        schematic = load_source(
-            experiment_dir, args.against, tb.checks, args.from_records)
-    except (evidence_store.EvidenceStoreError, OSError, ValueError) as exc:
+        after = read_record(experiment_dir, args.record_id, "extracted")
+        before = read_record(experiment_dir, args.against, "schematic")
+        parasitics, sources = recorded_parasitics(after)
+        extracted = load_source(after, tb.checks, args.from_records)
+        schematic = load_source(before, tb.checks, args.from_records)
+    except (evidence_store.EvidenceStoreError, OSError, ParasiticCardError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-
-    # The netlist(s) under the extracted record come from the one place that
-    # assembled its fragment, so the parasitic table below cannot end up
-    # describing a netlist other than the one that ran.
-    if args.experiment in POSTLAYOUT_FRAGMENTS:
-        _, cells = POSTLAYOUT_FRAGMENTS[args.experiment]
-        sources = [
-            str((POSTLAYOUT_DIR / f"{cell}.spice").relative_to(REPO_ROOT)) for cell in cells
-        ]
-    else:
-        # Hand-maintained fragment outside sim/build_tb.py's mechanism (#274/
-        # #298: a loop-break testbench edits ports *inside* the subcircuit
-        # body, which build_tb.py's verbatim-copy can't do, so it is
-        # deliberately not a POSTLAYOUT_FRAGMENTS entry -- registering it
-        # there would make `build_tb.py --check` overwrite the hand edits).
-        # Its own header names the extracted netlist(s) it was forked from
-        # ("Forked from layout/postlayout/<cell>.spice"), the same
-        # provenance convention every hand-maintained fragment carries, so
-        # recover the source list from there instead.
-        header = tb.netlist.read_text()
-        found = sorted(set(re.findall(r"layout/postlayout/(\S+?\.spice)", header)))
-        if not found:
-            print(
-                f"{tb.netlist}: {args.experiment!r} is not in POSTLAYOUT_FRAGMENTS "
-                "and its header does not cite a 'layout/postlayout/<cell>.spice' "
-                "source to fall back to -- add a 'Forked from "
-                "layout/postlayout/<cell>.spice' provenance line to the fragment's "
-                "header",
-                file=sys.stderr,
-            )
-            return 2
-        sources = [f"layout/postlayout/{name}" for name in found]
-
-    parasitics: dict[str, dict[str, float]] = {}
-    for source in sources:
-        for net, entry in parasitics_by_net(REPO_ROOT / source).items():
-            got = parasitics.setdefault(
-                net, {"r_ohm": 0.0, "c_f": 0.0, "c_coupling_f": 0.0}
-            )
-            for key, value in entry.items():
-                got[key] += value
 
     high_z = [n.strip() for n in args.high_z.split(",") if n.strip()]
     delta = compare(schematic.points, extracted.points, tb.checks,

@@ -17,6 +17,7 @@ than a ``corners/<record-id>/`` directory that does not exist (#769).
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import shutil
@@ -233,23 +234,28 @@ class PostlayoutDeltaTests(unittest.TestCase):
         # even though only the schematic log lives in the repository.
         records = record.corners.parent / "records"
         records.mkdir()
-        for rid, value in ((self.SCHEMATIC_ID, 1.2), (RECORD_ID, 1.3)):
+        dut = root / "layout/postlayout/temp_core.spice"
+        dut.parent.mkdir(parents=True)
+        shutil.copy(SIM_DIR.parent / "layout/postlayout" / dut.name, dut)
+        for rid, value, role, directory in (
+            (self.SCHEMATIC_ID, 1.2, "schematic", "testbench"),
+            (RECORD_ID, 1.3, "extracted", "testbench-postlayout"),
+        ):
+            deck, = (SIM_DIR / self.EXPERIMENT / directory).glob("tb_*.spice")
             (records / f"{rid}.md").write_text(
+                f"- **Netlist provenance**: {role} (`{deck.relative_to(SIM_DIR.parent)}`)\n"
+                "- PDK: gf180mcuD @ open_pdks `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`\n"
+                f"- Testbench netlist sha256: `{hashlib.sha256(deck.read_bytes()).hexdigest()}`\n"
                 "| corner-id | vptat | pass/fail |\n|---|---|---|\n"
                 f"| `tt_27c_3.30v` | {value} | PASS |\n")
         return record
 
     def run_tool(self, record: StoredRecord, broker: bool = True) -> tuple:
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(pld, "SIM_DIR", record.root / "sim"):
-            with mock.patch.object(
-                evidence_store, "fetch_logs", record.fetch_logs(broker)
-            ):
-                with contextlib.redirect_stdout(out):
-                    with contextlib.redirect_stderr(err):
-                        rc = pld.main(
-                            [self.EXPERIMENT, RECORD_ID, "--against", self.SCHEMATIC_ID]
-                        )
+        with mock.patch.multiple(pld, SIM_DIR=record.root / "sim", REPO_ROOT=record.root), \
+                mock.patch.object(evidence_store, "fetch_logs", record.fetch_logs(broker)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = pld.main([self.EXPERIMENT, RECORD_ID, "--against", self.SCHEMATIC_ID])
         return rc, out.getvalue(), err.getvalue()
 
     def test_the_delta_renders_with_the_extracted_logs_fetched_from_the_store(self):

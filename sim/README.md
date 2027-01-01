@@ -500,6 +500,18 @@ give exit 2.
 To correct an existing delta for the same pair, add `--revision 2 --write`.
 The new `-postlayout-delta-v2` record supersedes only the prior delta.
 
+Both modes check each record's netlist provenance and report both
+`open_pdks` builds. A cross-build comparison is flagged under
+[DR-032](../spec/decision-records/DR-032-open-pdks-revision-for-sim-evidence.md)
+because a difference can also reflect a model change. The current post-layout
+`tb.json` supplies the checks for both sides.
+
+The parasitic table uses the extracted record's testbench SHA-256 and
+the DUT hashes in that fragment. The reader looks for matching bytes in
+the checkout and then in the recorded Git commit. If either the fragment
+or a cited netlist cannot be verified, the command exits 2 without writing
+a delta. A shallow clone may need the run commit to replay an older pair.
+
 Per CLAUDE.md an `ok -> MISS` row goes back to its owning design issue; the
 target is not relaxed to absorb it, and the tool exits non-zero so the row
 cannot be scrolled past. Distinguishing it from `MISS -> MISS` is the whole

@@ -178,20 +178,26 @@ def flattened(path: Path) -> str:
     return _join_continuations(path.read_text())
 
 
-def cited_postlayout_cells(text: str) -> list[str]:
-    """The extracted cells a fragment ``text``'s header cites, in first-citation order.
+def cited_postlayout_sources(text: str) -> dict[str, str]:
+    """Extracted cell names and SHA-256 digests in first-citation order.
 
     Each ``layout/postlayout/<cell>.spice (sha256 <64 hex>)`` citation
     contributes ``<cell>``; a plain mention of the path without a digest
     (``see layout/postlayout/AUDIT.md``, "if ... is regenerated") is not a
     citation and contributes nothing.
     """
-    cells: list[str] = []
+    sources: dict[str, str] = {}
     for match in POSTLAYOUT_CITATION.finditer(_join_continuations(text)):
         cell = match.group("cell")[: -len(".spice")]
-        if cell not in cells:
-            cells.append(cell)
-    return cells
+        digest = match.group("digest")
+        if sources.setdefault(cell, digest) != digest:
+            raise ValueError(f"conflicting sha256 citations for {cell}.spice")
+    return sources
+
+
+def cited_postlayout_cells(text: str) -> list[str]:
+    """The cells a fragment cites for its audit caveat."""
+    return list(cited_postlayout_sources(text))
 
 
 def _cell_caveat(entry: dict) -> str:

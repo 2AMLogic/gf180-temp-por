@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import getpass
+import hashlib
 import math
 import platform
 import re
@@ -249,6 +250,30 @@ def source_provenance(experiment_dir: Path, record_id: str) -> str:
         if line.startswith(_PROVENANCE_FIELD):
             return line[len(_PROVENANCE_FIELD):].strip()
     return f"unknown — {path} states no **Netlist provenance** field"
+
+
+def recorded_bytes(root: Path, record: str, relative: Path, digest: str) -> bytes | None:
+    """Return only the bytes pinned by a record, from the checkout or its run commit.
+
+    A dirty run can still have an unchanged input. Neither a matching path
+    nor a commit alone establishes that, so verify both candidates by hash.
+    """
+    if relative.is_absolute() or ".." in relative.parts:
+        return None
+    path = root / relative
+    if path.is_file():
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() == digest:
+            return data
+    commit = re.search(r"^- git: `([0-9a-f]{40})`", record, re.MULTILINE)
+    if commit:
+        blob = subprocess.run(
+            ["git", "cat-file", "blob", f"{commit[1]}:{relative.as_posix()}"],
+            cwd=root, capture_output=True, check=False,
+        )
+        if not blob.returncode and hashlib.sha256(blob.stdout).hexdigest() == digest:
+            return blob.stdout
+    return None
 
 
 def environment(

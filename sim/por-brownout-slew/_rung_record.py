@@ -9,7 +9,7 @@ read the same full-81-point-grid ``records/*.md`` "rung" records, produced by
 place that grammar is parsed, rather than two independently-maintained
 copies.
 
-Exports ``CLAIM_RE``, ``ROW_RE``, ``TIMESTAMP_RE``, ``DERIVED_SUFFIXES``,
+Exports ``CLAIM_RE``, ``ROW_RE``, ``TIMESTAMP_RE``, ``DERIVED_SUFFIX_RE``,
 ``is_source_record()``, ``Rung``, ``parse_record()``, ``rungs_of()`` and --
 the reductions both derived records start from (#720) -- ``CornerBracket``,
 ``corner_brackets()``, ``band_extent()`` and ``derived_from_lines()``.
@@ -17,10 +17,11 @@ Nothing here runs a simulation or makes a measurement of its own; it only
 reduces the ``pass/fail`` column and Claim text already written into each
 source record.
 
-``DERIVED_SUFFIXES`` / ``is_source_record()`` are the one shared place that
+``DERIVED_SUFFIX_RE`` / ``is_source_record()`` are the one shared place that
 knows which ``records/*.md`` filename stems are themselves derived records
 (``analyze_boundary.py``'s ``-boundary``, ``analyze_transition_band.py``'s
-``-transition-band`` and ``sim/postlayout_delta.py``'s ``-postlayout-delta``)
+``-transition-band`` and ``sim/postlayout_delta.py``'s ``-postlayout-delta``
+and its numeric revisions)
 rather than a raw ladder "rung" record ``parse_record`` can actually parse.
 Both scripts glob the same ``records/`` directory and must skip every
 derived-record kind, not just their own, or they crash trying to parse a
@@ -74,7 +75,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
-DERIVED_SUFFIXES = ("-boundary", "-transition-band", "-postlayout-delta")
+DERIVED_SUFFIX_RE = re.compile(r"-(?:boundary|transition-band|postlayout-delta(?:-v[0-9]+)?)\Z")
 
 
 def is_source_record(path: Path) -> bool:
@@ -85,7 +86,7 @@ def is_source_record(path: Path) -> bool:
     mid-string (not as its own filename suffix) is still a source record and
     must be parsed.
     """
-    if path.stem.endswith(DERIVED_SUFFIXES):
+    if DERIVED_SUFFIX_RE.search(path.stem):
         return False
     # The matched reset-pulse bench uses this same dip and records directory.
     # Its verdict also grades the subsequent hold, outside the rung criterion.

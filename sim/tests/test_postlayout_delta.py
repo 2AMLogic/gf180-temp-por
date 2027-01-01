@@ -15,12 +15,15 @@ manufacture a false alarm.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
+import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
@@ -29,6 +32,7 @@ import postlayout_delta as pld  # noqa: E402
 from harness import report  # noqa: E402
 
 CHECKS = {"vout": {"min": 0.0, "max": 1.0}}
+BUILD = "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
 
 
 def _points(values: dict[str, float]) -> dict[str, dict[str, float]]:
@@ -198,7 +202,7 @@ class PartialReadingTests(unittest.TestCase):
             logs.mkdir(parents=True)
             (logs / "tt_27c_3.30v.log").write_text("m_vout = 0.5\n")
             with self.assertRaises(FileNotFoundError):
-                pld.load_source(experiment, "run", CHECKS, False)
+                pld.read_record(experiment, "run", "extracted")
 
     def test_missing_crossing_does_not_hide_another_checks_violation(self):
         a, b, c = "tt_27c_3.30v", "ss_-40c_2.97v", "ff_125c_3.63v"
@@ -207,6 +211,8 @@ class PartialReadingTests(unittest.TestCase):
             experiment = Path(tmp)
             (experiment / "records").mkdir()
             (experiment / "records/run.md").write_text(
+                f"- **Netlist provenance**: extracted (`sim/{experiment.name}/testbench-postlayout/tb.spice`)\n"
+                f"- PDK: gf180mcuD @ open_pdks `{BUILD}`\n"
                 f"{report.POINT_PRECISION_NOTE}\n"
                 "| corner-id | fast | slow | pass/fail |\n|---|---|---|---|\n"
                 f"| `{a}` | 0.5 | 0.4 | PASS |\n"
@@ -219,9 +225,10 @@ class PartialReadingTests(unittest.TestCase):
             logs.mkdir(parents=True)
             (logs / f"{a}.log").write_text("m_fast = 0.5\nm_slow = 0.4\n")
             (logs / f"{c}.log").write_text("m_fast = 9\nm_slow = 9\n")
+            record = pld.read_record(experiment, "run", "extracted")
             for from_records in (False, True):
                 with self.subTest(from_records=from_records):
-                    after = pld.load_source(experiment, "run", checks, from_records).points
+                    after = pld.load_source(record, checks, from_records).points
                     before = {k: {"fast": 0.5, "slow": 0.5} for k in (a, b, c)}
                     fast, slow = pld.compare(before, after, checks)["rows"]
                     self.assertEqual(fast["transition"], "ok -> incomplete")
@@ -235,14 +242,17 @@ class PartialReadingTests(unittest.TestCase):
             experiment = Path(tmp)
             (experiment / "records").mkdir()
             (experiment / "records/run.md").write_text(
+                f"- **Netlist provenance**: schematic (`sim/{experiment.name}/testbench/tb.spice`)\n"
+                f"- PDK: gf180mcuD @ open_pdks `{BUILD}`\n"
                 "| corner-id | vout | pass/fail |\n|---|---|---|\n"
                 "| `tt_27c_3.30v` | 1 | FAIL — vout max=1 (got 1) |\n")
             logs = experiment / "corners/run"
             logs.mkdir(parents=True)
             (logs / "tt_27c_3.30v.log").write_text("m_vout = 1.0000001\n")
+            record = pld.read_record(experiment, "run", "schematic")
             with self.assertRaisesRegex(ValueError, "need unrounded vout"):
-                pld.load_source(experiment, "run", CHECKS, True)
-            source = pld.load_source(experiment, "run", CHECKS, False)
+                pld.load_source(record, CHECKS, True)
+            source = pld.load_source(record, CHECKS, False)
             self.assertGreater(source.points["tt_27c_3.30v"]["vout"], 1)
 
     def test_brownout_spurious_delta_uses_all_verified_readings(self):
@@ -264,6 +274,77 @@ class PartialReadingTests(unittest.TestCase):
                                    rf".*\({misses} point\(s\)\) \| {both} \|")
         self.assertIn("76 / 81 / 76", text)
         self.assertIn("76 / 42 / 42", text)
+
+
+class DeltaProvenanceTests(unittest.TestCase):
+    def test_historical_revision_uses_recorded_extraction_and_names_both_builds(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = pld.main(["por-brownout-slew", "20261220-043415-d865fa6",
+                           "--against", "20260811-211339-551a860",
+                           "--from-records", "--revision", "2"])
+        self.assertEqual(rc, 0)
+        text = out.getvalue()
+        self.assertIn("Cell total: 6717.5 fF", text)
+        self.assertIn("45fc4c467b58ec541059c7dcb5ea682e3f2d9f37aa109df9003c53a641971d33", text)
+        self.assertIn("289152546834414f364c03c59f05e7f2e9e5750b8db8b9398c11b279b550d09c", text)
+        self.assertIn("Cross-build", text)
+        self.assertIn("schematic `c6d73a35f524070e85faff4a6a9eef49553ebc2b`", text)
+        self.assertIn("extracted `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`", text)
+
+    EXTRACTED = "20270101-032942-e6314ac"
+    SCHEMATIC = "20261231-112146-6a5e7f9"
+
+    def _refused(self, reason, extracted=EXTRACTED, schematic=SCHEMATIC):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch.object(pld, "write_derived_record") as write:
+            rc = pld.main(["por-top-release", extracted, "--against", schematic,
+                           "--from-records", "--write"])
+        write.assert_not_called()
+        self.assertEqual(rc, 2)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn(reason, err.getvalue())
+
+    def test_role_comes_from_each_record(self):
+        self._refused("expected extracted", extracted=self.SCHEMATIC)
+        self._refused("expected schematic", schematic=self.EXTRACTED)
+
+    def test_unverifiable_sources_cannot_publish_a_delta(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bench = root / "sim/por-top-release"
+            for subdir in ("records", "testbench-postlayout"):
+                shutil.copytree(SIM_DIR / bench.name / subdir, bench / subdir)
+            record = bench / "records" / f"{self.EXTRACTED}.md"
+            fragment, = (bench / "testbench-postlayout").glob("*.spice")
+            dut = root / "layout/postlayout/por_top.spice"
+            dut.parent.mkdir(parents=True)
+            shutil.copy(SIM_DIR.parent / "layout/postlayout" / dut.name, dut)
+            # Pin the fixture to the copied fragment and remove the Git fallback.
+            original = fragment.read_bytes()
+            old_hash = hashlib.sha256(original).hexdigest()
+            text = (
+                f"- **Netlist provenance**: extracted (`{fragment.relative_to(root)}`)\n"
+                f"- PDK: gf180mcuD @ open_pdks `{BUILD}`\n"
+                f"- Testbench netlist sha256: `{old_hash}`\n"
+            )
+            with mock.patch.multiple(pld, SIM_DIR=root / "sim", REPO_ROOT=root):
+                record.write_text(text.replace(BUILD, "unknown"))
+                self._refused("missing open_pdks build")
+                record.write_text(text)
+                fragment.write_bytes(original + b"* changed\n")
+                self._refused("cannot verify sim/por-top-release/testbench-postlayout/")
+                fragment.write_bytes(original)
+                dut.write_bytes(dut.read_bytes() + b"* changed\n")
+                self._refused("cannot verify layout/postlayout/por_top.spice sha256")
+                # Even a matching fragment hash cannot vouch for a stale
+                # citation when the generated body differs from that DUT.
+                shutil.copy(SIM_DIR.parent / "layout/postlayout" / dut.name, dut)
+                changed = original + b"* edited body\n"
+                fragment.write_bytes(changed)
+                record.write_text(text.replace(old_hash, hashlib.sha256(changed).hexdigest()))
+                self._refused("inlined DUTs differ")
 
 
 class MonteCarloRefusalTests(unittest.TestCase):
@@ -289,14 +370,14 @@ class RenderingTests(unittest.TestCase):
     def _render(self, schematic, extracted, high_z=("OUT",)) -> str:
         return pld.render(
             experiment="an-experiment",
-            extracted=pld.Source("20260811-000000-abcdef1", extracted, "extracted logs"),
-            schematic=pld.Source("20260801-000000-1234567", schematic, "schematic logs"),
+            extracted=pld.Source("20260811-000000-abcdef1", extracted, "extracted logs", BUILD),
+            schematic=pld.Source("20260801-000000-1234567", schematic, "schematic logs", BUILD),
             delta=pld.compare(schematic, extracted, CHECKS),
             parasitics={
                 "OUT": {"c_f": 1e-14, "r_ohm": 200.0, "c_coupling_f": 2e-16}
             },
             high_z=list(high_z),
-            sources=["layout/postlayout/cell.spice"],
+            sources={Path("layout/postlayout/cell.spice"): "a" * 64},
             when="2026-08-11T00:00:00+00:00",
             author="tests",
             argv=["sim/postlayout_delta.py"],

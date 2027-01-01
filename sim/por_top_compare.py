@@ -36,10 +36,8 @@ It reads only committed files and measures nothing itself.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -101,22 +99,10 @@ def recorded_checks(text: str) -> dict:
     """Recover the exact limits of a rounded record from its pinned manifest."""
     source = re.search(r"^  - Testbench: .*?, `(sim/[\w./-]+/tb\.json)`$", text, re.M)
     digest = re.search(r"^- Manifest sha256: `([0-9a-f]{64})`$", text, re.M)
-    if not (source and digest) or ".." in Path(source[1]).parts:
+    if not (source and digest):
         return {}
-    root = SIM.parent
-    manifest = root / source[1]
-    data = manifest.read_bytes() if manifest.is_file() else b""
-    if hashlib.sha256(data).hexdigest() != digest[1]:
-        commit = re.search(r"^- git: `([0-9a-f]{40})`", text, re.M)
-        if not commit:
-            return {}
-        # A shallow checkout or a dirty recorded tree may lack these bytes.
-        blob = subprocess.run(["git", "show", f"{commit[1]}:{source[1]}"], cwd=root,
-                              capture_output=True)
-        if blob.returncode or hashlib.sha256(blob.stdout).hexdigest() != digest[1]:
-            return {}
-        data = blob.stdout
-    return json.loads(data)["checks"]
+    data = report.recorded_bytes(SIM.parent, text, Path(source[1]), digest[1])
+    return json.loads(data)["checks"] if data is not None else {}
 
 
 @dataclass
