@@ -50,10 +50,13 @@ ratified 30 µs bound with DR-027's 10% margin.
 [Recovery and brownout controls](../sim/por-top-glitch/control/cdg942/results.md) ·
 [Dwell grid](../sim/por-top-glitch/control/cdg942/dwell_worst.md)
 
-Earlier pulse-width records and the 4.7× bias extrapolation below describe
-the four 28 × 28 µm timer plates. The six item-5 fleet envelopes cited by
-signoff still describe the earlier 12 µm deglitch experiment. They require
-new runs for these timer dimensions.
+At the binding corner a direct 4.7× bias probe (2.35 µA) gives **0.79719 ms**
+on the schematic and **0.83271 ms** on the extracted cell, both below the
+1 ms floor. The same decks at 3× give **1.19241 ms** and **1.24566 ms**.
+The earlier extrapolation to 4.7× applies only to the 28 × 28 µm plates.
+The six item-5 fleet envelopes still require new runs for the resized timer.
+[Bias probe](../sim/por-output-chain-pulse/control/results.md) ·
+[Pulse qualification decision](../spec/decision-records/DR-039-reset-pulse-after-timer-resize.md)
 
 ## What this cell is and is not
 
@@ -745,8 +748,10 @@ So the cell as drawn is proven over an `IBIAS` envelope of **0.5× … 3×
 nominal** across the full PVT grid. That is the number #11 should design
 against, and the two ends are not equally comfortable:
 
-- The ≥1 ms floor has room to spare — it would survive roughly 4.7× nominal
-  `IBIAS` before the fastest corner reached 1 ms.
+- The original 28 × 28 µm timer plates led to an extrapolated limit of
+  roughly 4.7× nominal `IBIAS`. For the 21 × 28 µm plates, the binding
+  corner clears 1 ms at 3× and misses at 4.7×.
+  [High-bias comparison](../sim/por-output-chain-pulse/control/results.md)
 - **The ≤10 µs dwell ceiling is the tighter side**: 8.88 µs at 0.5× leaves
   ~11 %, so `IBIAS` must not fall below about **0.44× nominal** at the
   SS / −40 °C corner. If #11 cannot hold that, the fix here is a *smaller*
@@ -1577,7 +1582,7 @@ check) — not something #199 had to add. Post-layout
 ([`sim/bias-core-designer-check/records/20260811-123635-eb0f4ef.md`](../sim/bias-core-designer-check/records/20260811-123635-eb0f4ef.md),
 unchanged from the schematic record to 4 significant figures):
 
-| | Measured `IBIAS` | vs. 500 nA nominal | vs. this cell's 0.44×–4.7× envelope |
+| | Measured `IBIAS` | vs. 500 nA nominal | vs. the original 28 × 28 µm design's estimated envelope |
 | --- | ---: | ---: | --- |
 | minimum | 297.089 nA (`ss_-40c_2.97v`) | **0.594×** | 35.0 % above the 0.44× low-side bound |
 | maximum | 1117.85 nA (`ff_125c_3.63v`) | **2.236×** | 52.4 % below the 4.7× high-side bound |
