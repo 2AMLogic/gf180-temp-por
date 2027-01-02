@@ -78,12 +78,14 @@ measured and not inferred:
 2. **A falling flag sets the 3σ misses of the fall and hysteresis rows.**
    18 valid pairs read an assert above their release (negative hysteresis),
    at 2.955 to 2.964 V on a 2.97 V rail and 3.619 to 3.621 V on a 3.63 V
-   rail. In all 18, `BIAS_OK` is already below 90 % of the rail when
-   `POR_RAW` falls, so the flag dropped first. Without those 18, mean ± 3σ of both rows is inside
-   the window at all five points. They are all of the pairs outside the
-   hysteresis window, but not all of those outside the fall window: 20
-   valid pairs assert above 2.63 V. The other two keep the flag at the rail
-   and their hysteresis in window:
+   rail. In all 18, `BIAS_OK` is at 1.240 to 1.501 V (41 to 44 % of the
+   rail) when `POR_RAW` falls. The flag had already begun falling, but had
+   not yet reached the 1.0 V level at which the `bias_core` bench reads a
+   dropout. Without those 18, mean ± 3σ of both rows is inside the window at
+   all five points. They are all of the pairs outside the hysteresis window,
+   but not all of those outside the fall window: 20 valid pairs assert above
+   2.63 V. The other two keep the flag at the rail and their hysteresis in
+   window:
 
    | Point | Seed | VPOR↑ | VPOR↓ | V_hys | `VREF` in the hold |
    |---|---:|---:|---:|---:|---:|
@@ -154,9 +156,11 @@ decide the flag. The detector's own offset is not measured here.
    `pending #1`, the tag the spec already uses for a measured miss
    ([DR-029](DR-029-temp-accuracy-mismatch-not-met.md)). Per row:
    - `por-vth-rise`: not met at all five binding points.
-   - `por-vth-fall` and `por-hysteresis`: not met at four binding points.
-     At `vth-rise-max` the 293 valid pairs are inside the window at 3σ.
-     That is fewer than 500 pairs, so the claim at that point stays open.
+   - `por-vth-fall` and `por-hysteresis`: mean ± 3σ of the valid pairs is
+     outside the window at four binding points. At `vth-rise-max` it is
+     inside, on 293 pairs. That is fewer than 500, so the claim at that
+     point stays open. The yield over attempted draws is short at all five
+     points, 58.6 to 82.2 % for either row.
 3. **A draw without a valid pair counts against the row.** Yield is stated
    over attempted draws as well as over valid pairs. A die whose `POR_RAW`
    never rises does not release reset.
