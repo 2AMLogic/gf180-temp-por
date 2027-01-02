@@ -439,6 +439,16 @@ own `*_chatter_guard_ms` checks use a fixed 16 ms at every supply, and at
 3.63 V the primary falling ramp runs until 20.443 ms, so a second crossing on
 it passes them; the derived record counts those draws separately.
 
+The two benches' seed bases differ by one (`bias-core-mc` 20270102,
+`por-vth-mc` 20270103), and both seed draw `s` of binding point `b` with
+`seed_base + 100000*b + s`. Five-pad draw `s` and `bias_core` draw `s + 1`
+therefore run on one seed. `sim/por-vth-mc/pair_bias_draws.py` joins the two
+`-draws.csv` files on that seed and writes `records/<record-id>-bias-pairs.md`:
+how far the two benches' hold readings of `bias_core` agree on a shared seed,
+and the class of the cell alone against the class of the assembly. It does
+not assume that a shared seed means the same cell; it counts the seeds on
+which the readings differ.
+
 ## Batch backend (`--backend batch`)
 
 Local `ngspice -b` stays the default. `klt_batch.py` adds an explicit, fail-closed
