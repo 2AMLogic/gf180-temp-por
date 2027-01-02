@@ -107,6 +107,11 @@ sets the release row's.
 - `por_top` cannot be offered with the three threshold rows at **[3σ]**.
   Between 19 and 46 % of draws, by binding point, do not have all three
   readings inside their windows.
+- The five binding points are §2's, set for the five-pad assembly. On the
+  [deterministic grid](../../sim/por-top-vth/records/20261231-042601-8f229ee.md)
+  `por_top` has its highest release threshold at BJT SS / 27 °C / 2.97 V and
+  its lowest assert threshold at RES SS / 125 °C / 2.97 V. The campaign ran
+  neither point, so a later run that claims these rows are met has to add both.
 - The finding is in a cell that `temp_por_top` shares. Until #971 runs,
   the five-pad rows' mismatch evidence covers the comparator and not the
   assembled bias path.
