@@ -15,7 +15,7 @@ Against the ≤ 0.05 mm² planning budget
 **fail**, margin -525,086.2 µm²
 (`layout/reports/temp_por_top/economy.json`).
 
-GDS sha256: `029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2`
+GDS sha256: `91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9`
 
 ## Footprint by contributor
 
@@ -128,7 +128,7 @@ sums to 100 %.
   `utilization`), and the other 76.4 % is
   empty. That emptiness counts the spacing *inside* sub-cells too, where
   the `whitespace` row above counts only the assembly's own.
-- `klt stats`' `total.area_um2` (398,414.8 µm²) is a
+- `klt stats`' `total.area_um2` (398,415.9 µm²) is a
   third quantity: every layer's own area added up, stacked layers counted
   once each. The `density` it reports is that sum over the footprint, not
   the fraction of the block that is covered.

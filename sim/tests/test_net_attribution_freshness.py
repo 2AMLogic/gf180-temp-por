@@ -10,9 +10,11 @@ EXTRACTED = "layout/postlayout/temp_por_top.spice"
 LOGS = ROOT / "sim/por-brownout-slew/control/logs"
 
 # (measured, current). Retire this pair when #913 publishes the new campaign.
+# `current` is the CO.6a Metal1 extension on the #864 resistor and #856 PNP
+# redraws (#852), which regenerates layout/postlayout/temp_por_top.spice.
 DEFERRED = (
     "289152546834414f364c03c59f05e7f2e9e5750b8db8b9398c11b279b550d09c",
-    "13a7639d4f041fd20c7f243cca24c85a0b64d148cc0a925dea4c8e4bec1872fe",
+    "179303f775cde03b3870d26330d783ffefa6843e0324d758cb85aa6c1b477876",
 )
 
 

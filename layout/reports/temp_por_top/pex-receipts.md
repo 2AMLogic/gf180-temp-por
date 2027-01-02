@@ -5,149 +5,153 @@ Every row is read from the `report.json` that `sim/pex/measure.py` stored for
 that staged request during the driver run that produced `pex.json`. Start
 times come from each job's `status.json` in the fleet job store.
 
-**Measured revision.** `1f91a7b539a4d275aa5aa3ae8a7f0e7a059aa0d1` (`main`),
-`layout/cells/temp_por_top.gds` SHA-256 `029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2`. The report's
+**Measured revision.** `8fc8c678a4da1ad786825ead0d04a5f8959473a6` (`feature/issue-852`, PR #865, which
+contains `main` at `08538a1b`),
+`layout/cells/temp_por_top.gds` SHA-256 `91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9`. The report's
 `provenance.input.content_hash` and the item 7 manifest pin both carry that
 digest with the `sha256:` prefix. Reference netlist `design/netlist/temp_por_top.spice`
-SHA-256 `ae7021b9e44f38c5b0d14cfc73e0e2eaec23ae2f0498bfcbe09849b40f67526e`; extraction netlist SHA-256 `c7ea664d3d58d8bc8401936ea24f8b7240392f9b39c712b5843f6a28b51dadf5`
-(239 devices, 136 nets). The previous report, taken before the PNP redraw, had
-extraction netlist `ede9094f…`.
+SHA-256 `ae7021b9e44f38c5b0d14cfc73e0e2eaec23ae2f0498bfcbe09849b40f67526e`; extraction netlist SHA-256 `b4a882c57d383ae1a64d854ddc41cfea83c89a9e270fd4ccfc6473286caec4e5`
+(239 devices, 136 nets). The previous report, taken on `main` before the #852
+Metal1 extension (GDS `029d3c25…`), had extraction netlist `c7ea664d…`.
 
 **Tools.** Extractor klt `0.8.0`, KLayout `0.30.14`,
 gf180mcuD `open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7` (--pdk-root flag), deck
-`gf180mcu` (metal_top=9K, mim_cap=cap_mim_2f0_m4m5_noshield, poly_res=3k, deck hash `sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666`). Simulation client klt 0.10.0 for every request. Runner klt 0.10.0 on 32 jobs (image ami-001472b34c8e75632) and 0.10.9 on 46 (image ami-00f5f0a43cd344b55): the fleet image changed on 2026-12-29. `runner_compatibility` is `match` on every job, the runner model library SHA-256 is `f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24` on every job, and the worker PDK is open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7 (`pdk_stamp_comparison` match). ngspice-47 on c6i.4xlarge, c7i.4xlarge, m6i.4xlarge spot.
+`gf180mcu` (metal_top=9K, mim_cap=cap_mim_2f0_m4m5_noshield, poly_res=3k, deck hash `sha256:0eb6df1bafc5106ec50bd58479dbd7cda36bb685f1ef18cd3a2244a6e7e48666`). Simulation client klt 0.10.9 for every request. Runner klt 0.10.9 on 17 jobs (image ami-00f5f0a43cd344b55) and 0.10.15 on 61 (image ami-04c35181d1241a5fa): the fleet image changed on 2027-01-01 between 19:50 and 20:11 UTC, while the grid was being launched. `runner_compatibility` is `match` on every job, the runner model library SHA-256 is `f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24` on every job, and the worker PDK is open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7 (`pdk_stamp_comparison` match). ngspice-47 on c6i.4xlarge, c7i.4xlarge, m6i.4xlarge spot.
 
-**Result.** All 39 schematic and 39 extracted requests have a job, covering 351 of 351 corners on each leg. Delta rows: 13887 pass, 0 fail, 72 error (13959 total). The previous report (GDS `7e5ca12d…`) had 13,887 / 0 / 72: no row changed status, and the 72 errored rows are the same rows, all `por-brownout` at the same 8 corners, with a schematic error and an extracted pass. The schematic value is identical in every row. The extracted value differs in 7,510 rows, because the PNP redraw changed the extraction. The moves are small: at most 1 µV on `vpor_rise_v` and `vpor_fall_v`, 0.001 mV on `v_hys_mv` and 0.0016 °C on `terr_untrim_c`. One `t_reassert_us` row moved by more (`fs`, 2.97 V, −40 °C): 62.70 µs before and 52.33 µs now, against 61.09 µs on the schematic. Fleet state per job: done (75), failed (3); runner exit codes 0, 4 (4 = a corner reported a no-value `.meas`, the known `por-brownout` rows); job wall time 17–171 s once launched.
+**Result.** All 39 schematic and 39 extracted requests have a job, covering 351 of 351 corners on each leg. Delta rows: 13887 pass, 0 fail, 72 error (13959 total). The previous report (`main`, GDS `029d3c25…`) had 13,887 / 0 / 72: no row changed status, and the 72 errored rows are the same rows, all `por-brownout` at the same 8 corners, with a schematic error and an extracted pass. The schematic value is identical in every row. The extracted value differs in 4,805 rows, because the Metal1 extension changed the extraction. The moves are small: at most 1 µV on `vpor_rise_v` and `vpor_fall_v`, 0.001 mV on `v_hys_mv` and 0.00024 °C on `terr_untrim_c`. One `t_reassert_us` row moved by more (`fs`, 2.97 V, −40 °C): 52.33 µs before and 62.71 µs now, against 61.09 µs on the schematic. The next largest moves are on the release times of `por-ramp-rate`: at most 0.22 ms on a 2587 ms `t_release_1vs_ms` and 0.21 ms on a 267 ms `t_release_10vs_ms`. Fleet state per job: done (75), failed (3); runner exit codes 0, 4 (4 = a corner reported a no-value `.meas`, the known `por-brownout` rows); job wall time 17–155 s once launched.
 
-**Where the jobs come from.** 75 of the 78 jobs were not launched for this
-commit. They were launched on 2026-12-29 (47) and 2026-12-30 (28) by earlier
-runs of this driver, among them issue #861's grid on GDS `685d1341…` (the PNP
-redraw before it was combined with the #864 resistor redraw), which was
-never collected into a report. They are used here because they simulated
-exactly what this commit would submit. A fleet job consists of
-three uploaded files, the request, the testbench body and the DUT netlist; the
-GDS is not one of them. `klt pex 0.8.0` extracts main's GDS `029d3c25…` to the
-same netlist as `685d1341…` (`c7ea664d…`, byte-identical), so the patched
-extracted DUT is the same file (SHA-256 `61d2829db05371f58c8744cbd7d69ee3ef8d36fff732478afc083fb37c526447`).
-The schematic DUT has not changed, and `build_requests.py` regenerates
-`pex-requests/` byte-identical to the committed files.
+**Where the jobs come from.** All 78 jobs were launched for this layout, between
+2027-01-01 18:39 and 2027-01-02 03:04 UTC, by four builder passes of issue
+#881 on two hosts: 43 on 2027-01-01 before 21:00 UTC, 23 between 22:53 and
+01:01 UTC, and the last 12 on 2027-01-02 from 02:45 UTC. The first passes
+ran at the merge commit `f8b73145` and the later ones at `8fc8c678`. The two
+commits do not differ in `layout/cells/`, `design/netlist/`, `sim/pex/`, the
+four bench directories or `pex-requests/`, so they stage the same files. Each
+request was submitted with `klt sim --submit-only --wait-for-capacity 600`.
+The fleet refused many submissions for capacity (`batch_no_capacity`) during
+the first three passes; issue #881 lists them. A refused upload never started
+an instance and is not a job. The last 12 were each admitted on the first
+attempt, after 5 to 11 minutes.
 
 How each job was matched and checked:
 
-1. A read-only scan of the fleet job store compared every job's uploaded
-   `netlist.cir`, `dut.spice` and `request.json` with the staged files. The
-   netlist and DUT match byte for byte. The request matches in every field
-   except the three the client rewrites on upload (`netlist`, `backend`,
-   `options.waveforms`), and the three jobs launched for this commit differ
-   from the staged request in the same three fields and no other.
-2. For each request the newest matching job was collected with
-   `klt sim --attach`, which launches nothing, re-stages the request and
-   refuses a runner netlist digest that differs from it. In every report the
-   worker's own digests (`environment.remote.runner_netlist_closure`,
+1. A read-only comparison of each job's uploaded `netlist.cir`, `dut.spice`
+   and `request.json` in the fleet job store with the files staged at the
+   measured commit. The netlist and DUT match byte for byte on all 78. The
+   request matches in every field except the three the client rewrites on
+   upload (`netlist`, `backend`, `options.waveforms`). The schematic DUT is
+   the reference netlist above; the extracted DUT is the patched extraction
+   (SHA-256 `0aeed5007be4c1c0f15c221f9ff4e62cd0049c5dd7def647419754dd1c7b257b`).
+2. Each job was collected with `klt sim --attach`, which launches nothing,
+   re-stages the request and refuses a runner netlist digest that differs
+   from it. In every report the worker's own digests
+   (`environment.remote.runner_netlist_closure`,
    `netlist_closure_verified_by: worker`) equal the SHA-256 of the staged body
-   and of that leg's DUT.
-3. Three extracted requests had no completed job (`por-ramp-rate` at `T125C`).
-   They were launched on 2027-01-01 from the measured commit with
-   `klt sim --submit-only --wait-for-capacity 600`: `klt-sim-56d46fda0945`,
-   `klt-sim-c1cca3d586f6` and `klt-sim-bc4f29cd9828`.
+   and of that leg's DUT. As a control, attaching an extracted-leg job to the
+   schematic staging of the same request was refused
+   (`batch_netlist_digest_mismatch`).
+3. `sim/pex/build_requests.py` regenerates `pex-requests/` byte-identical to
+   the committed files.
 
 `bash sim/pex/run_pex.sh` then ran unchanged at the measured commit. A scratch
 `uvx` shim, first on `PATH`, added `--attach <job id>` to the driver's
 `klt sim` call for each request and dropped `--wait-for-capacity`, which
-`--attach` refuses. The driver applied the checks it applies to a job it
+`--attach` refuses. The shim cannot submit: a request with no job in its
+ledger is refused. The driver applied the checks it applies to a job it
 launches itself: fleet identity, `runner_compatibility`, the model-library
-digest, the corner set and the measurement names. Its report cache could not
-serve these reports, because a cache hit needs runner and client klt to be
-equal and 46 jobs ran on runner 0.10.9 with the 0.10.0 client. No request
-was run on local ngspice, and no threshold, bench or request was changed.
+digest, the corner set and the measurement names. Its report cache was empty
+on this host and served no request. No request was run on local ngspice, and
+no threshold, bench or request was changed.
 
-Not in the table: `klt-sim-28b14bb599ff`, a one-request probe of the fleet
-runner version on 2027-01-01 (runner klt 0.10.9). An attempt the same day to
-launch all 78 requests afresh was stopped after 30 minutes without an
-admission, the fleet being at capacity. None of those uploads started an
-instance.
+Not in the table: `klt-sim-1e67aefc41d7`, launched on 2027-01-01 for extracted
+`por-vth` `T-40C_V3.63` with the unpatched extraction as its DUT. It failed in
+ngspice and is void; that request is `klt-sim-583b2032e36d` below, whose
+uploaded DUT is the patched one. Two uploads whose client gave up on the
+launch never started an instance (`klt-sim-905f96c8448d` and
+`klt-sim-c113c792f095`, still `pending` on 2027-01-02 03:10 UTC); their
+requests are `klt-sim-8005c38e1ec8` and `klt-sim-9154dde07182` below.
 
 ## Receipt table
 
 | Leg | Bench | Request | Job ID (corners) | Started (UTC) | Runner / client | State (exit) |
 |---|---|---|---|---|---|---|
-| schematic | `por-vth` | `T-40C_V2.97` | `klt-sim-e72953529424` (9) | 2026-12-30 14:08 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `por-vth` | `T-40C_V3.30` | `klt-sim-87448462a272` (9) | 2026-12-30 13:50 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `por-vth` | `T-40C_V3.63` | `klt-sim-fd186d5e0814` (9) | 2026-12-29 12:11 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-vth` | `T27C_V2.97` | `klt-sim-332a1a81d2fd` (9) | 2026-12-30 15:20 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `por-vth` | `T27C_V3.30` | `klt-sim-aa8379937b89` (9) | 2026-12-29 12:40 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-vth` | `T27C_V3.63` | `klt-sim-393237d6000b` (9) | 2026-12-29 12:41 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-vth` | `T125C_V2.97` | `klt-sim-4d19c582fa4f` (9) | 2026-12-29 12:51 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-vth` | `T125C_V3.30` | `klt-sim-ed6c6d7be776` (9) | 2026-12-29 12:09 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-vth` | `T125C_V3.63` | `klt-sim-89582cf960d2` (9) | 2026-12-30 15:20 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `por-brownout` | `T-40C_V2.97` | `klt-sim-e487160a3400` (9) | 2026-12-30 13:45 | 0.10.9 / 0.10.0 | failed (4) |
-| schematic | `por-brownout` | `T-40C_V3.30` | `klt-sim-a45c9b4e0c3b` (9) | 2026-12-30 13:50 | 0.10.9 / 0.10.0 | failed (4) |
-| schematic | `por-brownout` | `T-40C_V3.63` | `klt-sim-982920acecab` (9) | 2026-12-29 12:59 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-brownout` | `T27C_V2.97` | `klt-sim-416f33588e7a` (9) | 2026-12-29 13:08 | 0.10.0 / 0.10.0 | failed (4) |
-| schematic | `por-brownout` | `T27C_V3.30` | `klt-sim-16501d30b7bf` (9) | 2026-12-29 09:42 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-brownout` | `T27C_V3.63` | `klt-sim-ef34a1b04115` (9) | 2026-12-29 09:27 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-brownout` | `T125C_V2.97` | `klt-sim-0841600bb081` (9) | 2026-12-29 09:32 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-brownout` | `T125C_V3.30` | `klt-sim-a5981cfcefd6` (9) | 2026-12-30 15:22 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `por-brownout` | `T125C_V3.63` | `klt-sim-be7d91be0922` (9) | 2026-12-29 10:01 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-ramp-rate` | `T-40C_V2.97` | `klt-sim-d688ff49767d` (9) | 2026-12-30 13:45 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `por-ramp-rate` | `T-40C_V3.30` | `klt-sim-40668b2e23fb` (9) | 2026-12-30 13:51 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `por-ramp-rate` | `T-40C_V3.63` | `klt-sim-f70c0d33da44` (9) | 2026-12-29 09:45 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-ramp-rate` | `T27C_V2.97` | `klt-sim-75fd3a40a3b2` (9) | 2026-12-29 10:07 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-ramp-rate` | `T27C_V3.30` | `klt-sim-97e32f801323` (9) | 2026-12-29 13:14 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-ramp-rate` | `T27C_V3.63` | `klt-sim-71c6b822c47c` (9) | 2026-12-30 07:30 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `por-ramp-rate` | `T125C_V2.97` | `klt-sim-57e484fed1c2` (9) | 2026-12-30 15:20 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `por-ramp-rate` | `T125C_V3.30` | `klt-sim-0ca5038f7095` (9) | 2026-12-29 13:08 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `por-ramp-rate` | `T125C_V3.63` | `klt-sim-6e13acb42580` (9) | 2026-12-29 13:05 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `temp-accuracy-vt` | `T-40C_V2.97` | `klt-sim-8efa153fd6f8` (9) | 2026-12-30 14:00 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `temp-accuracy-vt` | `T-40C_V3.30` | `klt-sim-8ab05ea821a9` (9) | 2026-12-30 13:50 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `temp-accuracy-vt` | `T-40C_V3.63` | `klt-sim-f2770aaaf8b7` (9) | 2026-12-30 07:29 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `temp-accuracy-vt` | `T25C_V2.97` | `klt-sim-233fe1d64ed0` (9) | 2026-12-30 07:29 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `temp-accuracy-vt` | `T25C_V3.30` | `klt-sim-13612a869bb6` (9) | 2026-12-30 07:29 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `temp-accuracy-vt` | `T25C_V3.63` | `klt-sim-aaa5559ec705` (9) | 2026-12-30 07:30 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `temp-accuracy-vt` | `T27C_V2.97` | `klt-sim-944feb076601` (9) | 2026-12-30 05:25 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `temp-accuracy-vt` | `T27C_V3.30` | `klt-sim-f43ea554ba30` (9) | 2026-12-30 05:20 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `temp-accuracy-vt` | `T27C_V3.63` | `klt-sim-6bffe1163ab7` (9) | 2026-12-30 04:40 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `temp-accuracy-vt` | `T125C_V2.97` | `klt-sim-dce3c8568f8a` (9) | 2026-12-29 13:59 | 0.10.0 / 0.10.0 | done (0) |
-| schematic | `temp-accuracy-vt` | `T125C_V3.30` | `klt-sim-fe076cffe42f` (9) | 2026-12-30 15:22 | 0.10.9 / 0.10.0 | done (0) |
-| schematic | `temp-accuracy-vt` | `T125C_V3.63` | `klt-sim-dc027e497dea` (9) | 2026-12-30 07:29 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-vth` | `T-40C_V2.97` | `klt-sim-ec463f330c59` (9) | 2026-12-30 05:39 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-vth` | `T-40C_V3.30` | `klt-sim-380db1b88064` (9) | 2026-12-30 05:40 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-vth` | `T-40C_V3.63` | `klt-sim-7fbb0fedb4c8` (9) | 2026-12-30 05:34 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-vth` | `T27C_V2.97` | `klt-sim-52d083d12679` (9) | 2026-12-29 18:42 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-vth` | `T27C_V3.30` | `klt-sim-35b472884ce3` (9) | 2026-12-29 18:43 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-vth` | `T27C_V3.63` | `klt-sim-86c7318ebbf7` (9) | 2026-12-29 18:35 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-vth` | `T125C_V2.97` | `klt-sim-e631c03f8f0d` (9) | 2026-12-29 16:10 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-vth` | `T125C_V3.30` | `klt-sim-4580f02752f3` (9) | 2026-12-29 16:10 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-vth` | `T125C_V3.63` | `klt-sim-763aac5d0cdf` (9) | 2026-12-30 05:34 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-brownout` | `T-40C_V2.97` | `klt-sim-48bbc4bd51f5` (9) | 2026-12-29 19:47 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-brownout` | `T-40C_V3.30` | `klt-sim-61fd80308002` (9) | 2026-12-29 15:23 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-brownout` | `T-40C_V3.63` | `klt-sim-ed9b634cea2c` (9) | 2026-12-29 14:51 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-brownout` | `T27C_V2.97` | `klt-sim-49e933f8b9de` (9) | 2026-12-29 15:25 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-brownout` | `T27C_V3.30` | `klt-sim-2c437f74d304` (9) | 2026-12-29 15:15 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-brownout` | `T27C_V3.63` | `klt-sim-148ed2c09e12` (9) | 2026-12-29 15:42 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-brownout` | `T125C_V2.97` | `klt-sim-978c2c3fae43` (9) | 2026-12-30 07:39 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-brownout` | `T125C_V3.30` | `klt-sim-69958095b3b8` (9) | 2026-12-29 14:44 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `por-brownout` | `T125C_V3.63` | `klt-sim-75cb44ce5ee2` (9) | 2026-12-30 07:39 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-ramp-rate` | `T-40C_V2.97` | `klt-sim-c95dbebf018d` (9) | 2026-12-29 19:03 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-ramp-rate` | `T-40C_V3.30` | `klt-sim-bf78bfd5a42d` (9) | 2026-12-29 19:48 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-ramp-rate` | `T-40C_V3.63` | `klt-sim-e9b1d21a853f` (9) | 2026-12-29 15:48 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-ramp-rate` | `T27C_V2.97` | `klt-sim-952b5aeec124` (9) | 2026-12-29 19:17 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-ramp-rate` | `T27C_V3.30` | `klt-sim-7a7e2ec298da` (9) | 2026-12-29 12:52 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `por-ramp-rate` | `T27C_V3.63` | `klt-sim-63e78b58aaca` (9) | 2026-12-29 12:54 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `por-ramp-rate` | `T125C_V2.97` | `klt-sim-56d46fda0945` (9) | 2027-01-01 05:17 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-ramp-rate` | `T125C_V3.30` | `klt-sim-c1cca3d586f6` (9) | 2027-01-01 05:25 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `por-ramp-rate` | `T125C_V3.63` | `klt-sim-bc4f29cd9828` (9) | 2027-01-01 05:17 | 0.10.9 / 0.10.0 | done (0) |
-| extracted | `temp-accuracy-vt` | `T-40C_V2.97` | `klt-sim-51f04449ec20` (9) | 2026-12-29 12:53 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `temp-accuracy-vt` | `T-40C_V3.30` | `klt-sim-c30c39e42fc3` (9) | 2026-12-29 12:56 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `temp-accuracy-vt` | `T-40C_V3.63` | `klt-sim-c3044949e11e` (9) | 2026-12-29 12:21 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `temp-accuracy-vt` | `T25C_V2.97` | `klt-sim-4ef792b09586` (9) | 2026-12-29 12:54 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `temp-accuracy-vt` | `T25C_V3.30` | `klt-sim-5c9761d97033` (9) | 2026-12-29 12:01 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `temp-accuracy-vt` | `T25C_V3.63` | `klt-sim-f5a7b5296c5a` (9) | 2026-12-29 12:01 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `temp-accuracy-vt` | `T27C_V2.97` | `klt-sim-3a0934ef3135` (9) | 2026-12-29 11:56 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `temp-accuracy-vt` | `T27C_V3.30` | `klt-sim-5a31f918048c` (9) | 2026-12-29 12:01 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `temp-accuracy-vt` | `T27C_V3.63` | `klt-sim-df6d3e82e446` (9) | 2026-12-29 12:22 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `temp-accuracy-vt` | `T125C_V2.97` | `klt-sim-b95fef0d6919` (9) | 2026-12-29 12:22 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `temp-accuracy-vt` | `T125C_V3.30` | `klt-sim-5c5f885f9f6e` (9) | 2026-12-29 12:20 | 0.10.0 / 0.10.0 | done (0) |
-| extracted | `temp-accuracy-vt` | `T125C_V3.63` | `klt-sim-617f96342bb8` (9) | 2026-12-29 12:23 | 0.10.0 / 0.10.0 | done (0) |
+| schematic | `por-vth` | `T-40C_V2.97` | `klt-sim-9b481aafbcf9` (9) | 2027-01-01 18:39 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `por-vth` | `T-40C_V3.30` | `klt-sim-d88d7a5cbc89` (9) | 2027-01-01 22:58 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-vth` | `T-40C_V3.63` | `klt-sim-93a1cd8b964e` (9) | 2027-01-01 18:49 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `por-vth` | `T27C_V2.97` | `klt-sim-f5fa4c092b12` (9) | 2027-01-01 18:52 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `por-vth` | `T27C_V3.30` | `klt-sim-894b242a0a50` (9) | 2027-01-01 18:45 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `por-vth` | `T27C_V3.63` | `klt-sim-ce54e2b77eeb` (9) | 2027-01-01 23:05 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-vth` | `T125C_V2.97` | `klt-sim-7ffa18e73f59` (9) | 2027-01-02 01:01 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-vth` | `T125C_V3.30` | `klt-sim-3f0edb666672` (9) | 2027-01-01 22:52 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-vth` | `T125C_V3.63` | `klt-sim-82c00607c2f7` (9) | 2027-01-02 01:01 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-brownout` | `T-40C_V2.97` | `klt-sim-96ded5ac5c12` (9) | 2027-01-01 19:05 | 0.10.9 / 0.10.9 | failed (4) |
+| schematic | `por-brownout` | `T-40C_V3.30` | `klt-sim-8005c38e1ec8` (9) | 2027-01-02 01:01 | 0.10.15 / 0.10.9 | failed (4) |
+| schematic | `por-brownout` | `T-40C_V3.63` | `klt-sim-9154dde07182` (9) | 2027-01-02 01:01 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-brownout` | `T27C_V2.97` | `klt-sim-5d4bb8e3f39c` (9) | 2027-01-01 19:12 | 0.10.9 / 0.10.9 | failed (4) |
+| schematic | `por-brownout` | `T27C_V3.30` | `klt-sim-ba5f9f6a3c96` (9) | 2027-01-01 19:12 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `por-brownout` | `T27C_V3.63` | `klt-sim-149e846b9508` (9) | 2027-01-02 02:45 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-brownout` | `T125C_V2.97` | `klt-sim-4d1a8d104a79` (9) | 2027-01-02 02:49 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-brownout` | `T125C_V3.30` | `klt-sim-dfef0621931b` (9) | 2027-01-01 19:03 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `por-brownout` | `T125C_V3.63` | `klt-sim-6c13ad076203` (9) | 2027-01-02 02:49 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-ramp-rate` | `T-40C_V2.97` | `klt-sim-db4b528a1ab7` (9) | 2027-01-01 19:12 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `por-ramp-rate` | `T-40C_V3.30` | `klt-sim-f7f0abdf09f4` (9) | 2027-01-02 02:49 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-ramp-rate` | `T-40C_V3.63` | `klt-sim-e9d004bf2263` (9) | 2027-01-02 02:53 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-ramp-rate` | `T27C_V2.97` | `klt-sim-3d1ed333245c` (9) | 2027-01-02 02:56 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-ramp-rate` | `T27C_V3.30` | `klt-sim-cf9b125cce8c` (9) | 2027-01-01 23:45 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-ramp-rate` | `T27C_V3.63` | `klt-sim-f7ca2bf4dbfa` (9) | 2027-01-01 23:45 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-ramp-rate` | `T125C_V2.97` | `klt-sim-a21b9c9961d9` (9) | 2027-01-01 23:40 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `por-ramp-rate` | `T125C_V3.30` | `klt-sim-a8c26e16c40b` (9) | 2027-01-01 19:14 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `por-ramp-rate` | `T125C_V3.63` | `klt-sim-d4f4464ac5c4` (9) | 2027-01-02 02:56 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `temp-accuracy-vt` | `T-40C_V2.97` | `klt-sim-1204df0f14c3` (9) | 2027-01-02 02:56 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `temp-accuracy-vt` | `T-40C_V3.30` | `klt-sim-8c18ce6233cb` (9) | 2027-01-01 19:31 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `temp-accuracy-vt` | `T-40C_V3.63` | `klt-sim-3b86f0a4740f` (9) | 2027-01-01 19:31 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `temp-accuracy-vt` | `T25C_V2.97` | `klt-sim-a98f25286d06` (9) | 2027-01-02 02:59 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `temp-accuracy-vt` | `T25C_V3.30` | `klt-sim-a0632be900ee` (9) | 2027-01-02 00:04 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `temp-accuracy-vt` | `T25C_V3.63` | `klt-sim-8b9f4a7e8b6b` (9) | 2027-01-01 19:50 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `temp-accuracy-vt` | `T27C_V2.97` | `klt-sim-4ee6c6c3a8e1` (9) | 2027-01-01 19:50 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `temp-accuracy-vt` | `T27C_V3.30` | `klt-sim-75376ad533df` (9) | 2027-01-01 19:50 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `temp-accuracy-vt` | `T27C_V3.63` | `klt-sim-2df9f0128c26` (9) | 2027-01-01 23:59 | 0.10.15 / 0.10.9 | done (0) |
+| schematic | `temp-accuracy-vt` | `T125C_V2.97` | `klt-sim-bf4f704ba526` (9) | 2027-01-01 19:31 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `temp-accuracy-vt` | `T125C_V3.30` | `klt-sim-d97454ba66b6` (9) | 2027-01-01 19:37 | 0.10.9 / 0.10.9 | done (0) |
+| schematic | `temp-accuracy-vt` | `T125C_V3.63` | `klt-sim-7bf8d7fece84` (9) | 2027-01-02 00:00 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-vth` | `T-40C_V2.97` | `klt-sim-4c5f4d889d78` (9) | 2027-01-02 03:01 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-vth` | `T-40C_V3.30` | `klt-sim-79f379b1798e` (9) | 2027-01-02 00:12 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-vth` | `T-40C_V3.63` | `klt-sim-583b2032e36d` (9) | 2027-01-02 03:04 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-vth` | `T27C_V2.97` | `klt-sim-249dbdf81984` (9) | 2027-01-02 00:24 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-vth` | `T27C_V3.30` | `klt-sim-d01a7042ba18` (9) | 2027-01-02 00:24 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-vth` | `T27C_V3.63` | `klt-sim-cd6a9a28887a` (9) | 2027-01-02 00:36 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-vth` | `T125C_V2.97` | `klt-sim-90a5dac48796` (9) | 2027-01-02 00:17 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-vth` | `T125C_V3.30` | `klt-sim-4227db789e56` (9) | 2027-01-01 20:11 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-vth` | `T125C_V3.63` | `klt-sim-320e2ee96de4` (9) | 2027-01-02 03:03 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-brownout` | `T-40C_V2.97` | `klt-sim-3860d9b22b7f` (9) | 2027-01-01 20:21 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-brownout` | `T-40C_V3.30` | `klt-sim-3f7272e6a420` (9) | 2027-01-01 20:21 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-brownout` | `T-40C_V3.63` | `klt-sim-4a055bbe9b8a` (9) | 2027-01-02 00:36 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-brownout` | `T27C_V2.97` | `klt-sim-c6eb6b6a9118` (9) | 2027-01-01 20:25 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-brownout` | `T27C_V3.30` | `klt-sim-6838216f9f34` (9) | 2027-01-01 20:27 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-brownout` | `T27C_V3.63` | `klt-sim-24ccd833d7af` (9) | 2027-01-02 00:36 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-brownout` | `T125C_V2.97` | `klt-sim-0c76342185ce` (9) | 2027-01-02 00:36 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-brownout` | `T125C_V3.30` | `klt-sim-854e8de4b1ea` (9) | 2027-01-01 20:31 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-brownout` | `T125C_V3.63` | `klt-sim-2f62478a5531` (9) | 2027-01-01 20:27 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-ramp-rate` | `T-40C_V2.97` | `klt-sim-46db25d6e631` (9) | 2027-01-02 00:48 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-ramp-rate` | `T-40C_V3.30` | `klt-sim-e9cf35c67484` (9) | 2027-01-01 20:31 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-ramp-rate` | `T-40C_V3.63` | `klt-sim-e1861c737422` (9) | 2027-01-01 20:33 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-ramp-rate` | `T27C_V2.97` | `klt-sim-e1dd07095045` (9) | 2027-01-01 20:36 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-ramp-rate` | `T27C_V3.30` | `klt-sim-e31620de20bc` (9) | 2027-01-01 20:36 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-ramp-rate` | `T27C_V3.63` | `klt-sim-0ec7662be6b2` (9) | 2027-01-01 20:48 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-ramp-rate` | `T125C_V2.97` | `klt-sim-ff65ce995d25` (9) | 2027-01-01 20:35 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-ramp-rate` | `T125C_V3.30` | `klt-sim-5d018e41a24e` (9) | 2027-01-01 20:43 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `por-ramp-rate` | `T125C_V3.63` | `klt-sim-17e35cd26a64` (9) | 2027-01-01 20:39 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `temp-accuracy-vt` | `T-40C_V2.97` | `klt-sim-462740a93132` (9) | 2027-01-01 20:43 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `temp-accuracy-vt` | `T-40C_V3.30` | `klt-sim-c9b701df37dd` (9) | 2027-01-01 20:43 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `temp-accuracy-vt` | `T-40C_V3.63` | `klt-sim-4703b96f00d0` (9) | 2027-01-02 00:43 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `temp-accuracy-vt` | `T25C_V2.97` | `klt-sim-5e9d820e989f` (9) | 2027-01-01 20:53 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `temp-accuracy-vt` | `T25C_V3.30` | `klt-sim-8444ea7f2904` (9) | 2027-01-01 20:53 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `temp-accuracy-vt` | `T25C_V3.63` | `klt-sim-795528f033e1` (9) | 2027-01-01 20:55 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `temp-accuracy-vt` | `T27C_V2.97` | `klt-sim-83e0e2b7ead8` (9) | 2027-01-01 20:55 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `temp-accuracy-vt` | `T27C_V3.30` | `klt-sim-b411414a09b1` (9) | 2027-01-01 20:52 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `temp-accuracy-vt` | `T27C_V3.63` | `klt-sim-8f795598107f` (9) | 2027-01-01 20:54 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `temp-accuracy-vt` | `T125C_V2.97` | `klt-sim-ec1648dcd799` (9) | 2027-01-01 20:44 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `temp-accuracy-vt` | `T125C_V3.30` | `klt-sim-31dd49f00847` (9) | 2027-01-01 20:45 | 0.10.15 / 0.10.9 | done (0) |
+| extracted | `temp-accuracy-vt` | `T125C_V3.63` | `klt-sim-c8528bf4b731` (9) | 2027-01-01 20:49 | 0.10.15 / 0.10.9 | done (0) |
 
-**Same for every job listed:** client klt 0.10.0, `runner_compatibility` match, runner model library SHA-256 `f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24`.
+**Same for every job listed:** client klt 0.10.9, `runner_compatibility` match, runner model library SHA-256 `f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24`.
