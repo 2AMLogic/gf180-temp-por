@@ -76,6 +76,12 @@ def build_parser() -> argparse.ArgumentParser:
                         help="batch backend: binding-point requests in flight at once in the "
                              "single `klt sim --batch-set` submission (default 4; each "
                              "request is one deck list, so one fleet job)")
+    parser.add_argument("--max-draws-per-job", type=int, default=None, metavar="N",
+                        help="batch backend: send each binding point's samples N at a time, "
+                             "one request (one fleet job) per N, instead of one request per "
+                             "binding point. For a deck too slow for a whole point to finish "
+                             "inside the fleet's whole-job ceiling. Seeds, decks and logs are "
+                             "those of the unsplit run (default: no split)")
     parser.add_argument("--wait-for-capacity", type=int, default=600, metavar="SECONDS",
                         help="batch backend: wait up to SECONDS for fleet capacity per "
                              "request (default 600)")
@@ -129,6 +135,9 @@ def run(args: argparse.Namespace) -> int:
         n = args.n if args.n is not None else int(tb.mc.get("n", montecarlo.MIN_SAMPLES))
         seed_base = args.seed_base if args.seed_base is not None else int(tb.mc.get("seed_base", 1))
         points = montecarlo.build_mc_grid(binding_points, n, seed_base, enforce_min=not args.no_write)
+        if args.max_draws_per_job is not None:
+            # refused here, before a record id is claimed
+            montecarlo.check_draws_per_job(args.max_draws_per_job)
     except ManifestError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ENVIRONMENT
@@ -177,9 +186,10 @@ def run(args: argparse.Namespace) -> int:
             tb, pdk, points, workdir, jobs=jobs, timeout_s=args.timeout,
             on_result=progress, log_dir=log_dir,
             # local mode keeps the exact pre-batch call signature
-            **({"backend": backend, "batch": batch_cfg} if batch_cfg else {}),
+            **({"backend": backend, "batch": batch_cfg,
+                "draws_per_job": args.max_draws_per_job} if batch_cfg else {}),
         )
-    except (NgspiceMissing, klt_batch.BatchError) as exc:
+    except (NgspiceMissing, klt_batch.BatchError, ManifestError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ENVIRONMENT
     wall_seconds = (_dt.datetime.now(_dt.timezone.utc) - wall_start).total_seconds()

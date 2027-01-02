@@ -462,6 +462,31 @@ def compose_mc_deck_for_fleet(tb: Testbench, pdk: Pdk, point: McPoint) -> str:
     return _render_mc_deck(tb, pdk, point, **paths)
 
 
+def check_draws_per_job(draws_per_job: int) -> int:
+    """``draws_per_job`` if it is a positive whole number, else ``ManifestError``."""
+    if isinstance(draws_per_job, bool) or not isinstance(draws_per_job, int) or draws_per_job < 1:
+        raise ManifestError(
+            f"draws per fleet job must be a positive whole number, not {draws_per_job!r}"
+        )
+    return draws_per_job
+
+
+def batch_group(point: McPoint, draws_per_job: int | None = None) -> str:
+    """The deck-list request (one fleet job) a sample is sent in.
+
+    Without ``draws_per_job`` that is the sample's binding point, so a point
+    is one job whatever its sample count. With it, a point's samples go out
+    ``draws_per_job`` at a time in sample order, as ``<label>-part<k>`` with
+    ``k`` counted from 1: samples 0..249 of ``vth-rise-max`` at 250 per job
+    are ``vth-rise-max-part01``, samples 250..499 ``vth-rise-max-part02``.
+    The name depends only on the sample's own index, so a point is never
+    packed differently because another point has more or fewer samples.
+    """
+    if draws_per_job is None:
+        return point.label
+    return f"{point.label}-part{point.sample // draws_per_job + 1:02d}"
+
+
 def run_mc_grid(
     tb: Testbench,
     pdk: Pdk,
@@ -473,6 +498,7 @@ def run_mc_grid(
     log_dir: Path | None = None,
     backend: str = klt_batch.BACKEND_LOCAL,
     batch: "klt_batch.BatchConfig | None" = None,
+    draws_per_job: int | None = None,
 ) -> list[PointResult]:
     """Run every MC sample; results come back in the order ``points`` was given.
 
@@ -480,7 +506,15 @@ def run_mc_grid(
     the fleet as ``klt sim`` deck-list requests instead -- one request, so one
     fleet job, per binding point (:func:`runner.run_batch_decks`, #767) -- and
     no local ngspice process is started in that mode (#420).
+
+    ``draws_per_job`` (batch only) cuts a binding point's samples into
+    requests of at most that many, in sample order (:func:`batch_group`), for
+    a deck too slow for all of a point's draws to finish inside the fleet's
+    whole-job ceiling. It changes how the draws are packed and nothing about
+    them: seeds, decks and log names are those of the unsplit run.
     """
+    if draws_per_job is not None:
+        check_draws_per_job(draws_per_job)
     if _require_batch(backend, batch):
         # Each sample's deck is complete on its own -- the per-sample seed is
         # written into it -- so no corner request can merge two samples: the
@@ -499,7 +533,7 @@ def run_mc_grid(
             compose = partial(_render_mc_deck, **paths)
         return run_batch_decks(
             tb, pdk, points, workdir, batch, compose,
-            group_by=lambda point: point.label, includes=(tb.netlist,),
+            group_by=partial(batch_group, draws_per_job=draws_per_job), includes=(tb.netlist,),
             jobs=jobs, timeout_s=timeout_s, on_result=on_result, log_dir=log_dir,
         )
     return run_local_grid(
