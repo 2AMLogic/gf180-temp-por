@@ -56,10 +56,14 @@ ranges are over the five points.
 | `por-vth-fall` | 2.22 to 2.63 V | 293 to 416 | 52.8 to 179.3 mV | 1.913 to 2.988 V | 97.6 to 100 % | 58.6 to 82.2 % | 4 of 5 |
 | `por-hysteresis` | 100 to 250 mV | 293 to 416 | 6.2 to 169.6 mV | −333.5 to 684.3 mV | 97.9 to 100 % | 58.6 to 82.2 % | 4 of 5 |
 
-The 3σ figures are on too few pairs to support a **[3σ]** claim in either
-direction. "Not met" also stands without them: 54.8 to 80.4 % of attempted
-draws have all three readings in window, and a Gaussian whose mean ± 3σ lies
-inside its limits has 99.73 %.
+There are too few valid pairs to support a **[3σ]** claim in either
+direction. The yield over all attempts supports the measured misses.
+For a single Gaussian measurement, a window containing the mean ± 3σ
+covers at least 99.73 % of the distribution. Across the five points,
+54.8 to 81.4 % of attempts met the rise window, 58.6 to 82.2 % met the
+fall window and 58.6 to 82.2 % met the hysteresis window. The joint yield
+counts draws that met all three windows together and ranged from 54.8 to
+80.4 %.
 
 At `vth-rise-max`, mean ± 3σ of the fall and hysteresis rows is inside the
 window (2.272 to 2.588 V and 189.3 to 226.3 mV), on 293 pairs.

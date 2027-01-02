@@ -11,7 +11,8 @@ and puts each attempted draw in exactly one class, tested in this order:
   analysis, or a log without the readings taken at fixed times (every
   completed transient has them).
 - ``missing crossing``: the release or the assert crossing of ``POR_RAW``
-  was not found in the run.
+  was not found in the run. If both crossings are present but their
+  hysteresis reading is missing, count a ``solver/measurement error``.
 - ``chatter``: both were found, but ``POR_RAW`` crossed again before the
   half-rate guard ramp started, so the two readings are not one threshold
   pair. The bench's own ``*_chatter_guard_ms`` checks put that boundary at
@@ -26,7 +27,8 @@ and puts each attempted draw in exactly one class, tested in this order:
   crossing, but the half-rate guard pair was not measured, or the
   quasi-static check or one of the ``VREF`` and ``POR_RAW`` integrity
   checks failed.
-- ``valid pair``: both primary crossings found and every guard held.
+- ``valid pair``: both primary crossings and their hysteresis were measured
+  and every guard held.
 
 So attempted = valid pairs + missing crossings + chatter + timing/settling
 guard failures + solver/measurement errors, at every binding point. The
@@ -72,7 +74,6 @@ import mc_draws  # noqa: E402
 from harness import evidence_store, montecarlo, testbench  # noqa: E402
 from harness.cliutil import add_author_arg, fmt, now_iso, write_derived_record  # noqa: E402
 from harness.report import RecordExists, source_provenance  # noqa: E402
-from harness.runner import raw_logs_for  # noqa: E402
 from mc_draws import Campaign, Draw, sample_ranges, share  # noqa: E402
 
 #: The three ratified rows, in spec order: measurement -> spec row anchor.
@@ -170,6 +171,8 @@ def classify(point: montecarlo.McPoint, text: str | None, checks: dict[str, dict
     gone = [edge for edge, name in (("release", "vpor_rise_v"), ("assert", "vpor_fall_v")) if name not in m]
     if gone:
         return Draw(point, MISSING, "no " + " or ".join(gone) + " crossing", m)
+    if HYSTERESIS not in m:
+        return Draw(point, SOLVER, f"no reading for {HYSTERESIS}", m)
     early = [
         f"{name}={fmt(m[name])}" for name in CHATTER_GUARDS
         if name in m and (m[name] < guard_start_ms or mc_draws.outside(name, m[name], checks))
@@ -330,10 +333,6 @@ def _spread_cell(s: dict, digits: int = 3) -> str:
 
 def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: str, author: str,
            csv_name: str | None, bench: list[str]) -> str:
-    logs = raw_logs_for(EXPERIMENT_DIR / "corners", record_id)
-    raw_logs_link = f"`{logs.citation}`" + (
-        " (fetched from the artifact store it names)" if logs.stored else ""
-    )
     attempted = sum(p["attempted"] for p in points.values())
     valid = sum(p["valid"] for p in points.values())
     out = [
@@ -358,8 +357,8 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
         f"on, seed `{campaign.seed_base} + binding_index*100000 + sample`, "
         "binding_index counting the points from 0 in the order of the tables "
         "below). A draw is a valid pair when both primary `POR_RAW` crossings "
-        "were found, neither second crossing came before the half-rate guard "
-        "ramp started at that draw's supply, and every guard of "
+        "and their hysteresis were measured, neither second crossing came "
+        "before the half-rate guard ramp started at that draw's supply, and every guard of "
         "`testbench/tb.json` held; the classes "
         "and the order they are tested in are defined in this script's module "
         "docstring. σ is the sample standard deviation of the valid pairs. "
@@ -569,7 +568,7 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
         "",
         "- **Links**:",
         f"  - Source record: `sim/por-vth-mc/records/{record_id}.md`",
-        f"  - Raw per-sample logs: {raw_logs_link}",
+        f"  - Raw per-sample logs: {campaign.raw_logs_link(EXPERIMENT_DIR.name, record_id)}",
     ]
     if csv_name:
         out.append(

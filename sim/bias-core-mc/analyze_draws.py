@@ -57,7 +57,6 @@ import mc_draws  # noqa: E402
 from harness import evidence_store, montecarlo, testbench  # noqa: E402
 from harness.cliutil import add_author_arg, now_iso, write_derived_record  # noqa: E402
 from harness.report import RecordExists, source_provenance  # noqa: E402
-from harness.runner import raw_logs_for  # noqa: E402
 from mc_draws import Campaign, Draw, sample_ranges, share  # noqa: E402
 
 #: Readings taken at a fixed time. Every completed transient has them.
@@ -214,10 +213,6 @@ def _cell(s: dict, digits: int) -> str:
 
 def render(record_id: str, campaign: Campaign, points: dict[str, dict], params: dict,
            when: str, author: str, csv_name: str | None, bench: list[str]) -> str:
-    logs = raw_logs_for(EXPERIMENT_DIR / "corners", record_id)
-    raw_logs_link = f"`{logs.citation}`" + (
-        " (fetched from the artifact store it names)" if logs.stored else ""
-    )
     attempted = sum(p["attempted"] for p in points.values())
     by_point = {p.label: p for p in campaign.points}
     out = [
@@ -362,7 +357,7 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], params: 
         "",
         "- **Links**:",
         f"  - Source record: `sim/bias-core-mc/records/{record_id}.md`",
-        f"  - Raw per-sample logs: {raw_logs_link}",
+        f"  - Raw per-sample logs: {campaign.raw_logs_link(EXPERIMENT_DIR.name, record_id)}",
     ]
     if csv_name:
         out.append(

@@ -3,10 +3,14 @@
 - **Status**: RATIFIED (see [DR-008](decision-records/DR-008-target-spec-ratification.md)).
   Ratified by the operator on issue #1, conditional on the amendments in
   DR-007 exactly as tabled; per-row `conditional #15` / `TBD-#n` tags below
-  remain in force and are not upgraded by this ratification. The
-  `conditional #15` tags have since been discharged by #15's Monte Carlo —
-  three rows pass, two are recorded as measured misses under
-  [DR-029](decision-records/DR-029-temp-accuracy-mismatch-not-met.md); see §2.
+  remain in force and are not upgraded by this ratification. The Monte Carlo
+  runs for #15 discharged the `conditional #15` tags. The two temperature
+  accuracy rows missed their targets
+  ([DR-029](decision-records/DR-029-temp-accuracy-mismatch-not-met.md)).
+  The three POR rows passed on `por_comparator` alone with ideal bias and
+  reference. The five-pad assembly with `bias_core` missed all three under
+  local mismatch ([DR-041](decision-records/DR-041-five-pad-por-thresholds-not-met-under-mismatch.md)).
+  All five rows are now `pending #1` (see §2).
 - **Date**: 2026-07-31
 - **Assembled by**: Loom Builder agent, issue #32 (amendments A1–A8 of the
   spec review posted on #1)
@@ -123,14 +127,13 @@ corner (`sim/run_mc.py`; see `sim/harness/README.md` § "Monte Carlo mismatch"
 for why global spread is left to the deterministic sweep rather than
 double-counted). The five rows split:
 
-- **The three POR rows close.** [`por-vth-rise`](#por-vth-rise),
+- **The comparator alone passed all three POR rows.** [`por-vth-rise`](#por-vth-rise),
   [`por-vth-fall`](#por-vth-fall) and [`por-hysteresis`](#por-hysteresis) are
   inside their ratified windows at 3σ at all five of their binding points,
   with 100 % empirical yield — `sim/por-threshold-mc/records/20260802-083749-3b9b414.md`.
-  Their `conditional #15` tag is discharged; they are `ratifiable` on
-  mismatch-inclusive evidence. (For the comparator alone: see the
-  2027-01-02 amendment below.)
-- **The two temperature-accuracy rows do not.**
+  This discharged their `conditional #15` tag. The 2027-01-02 amendment
+  below covers the five-pad assembly.
+- **The two temperature-accuracy rows missed their targets.**
   At `tt`/+125 °C/2.97 V, the code-32 PTAT error reaches +19.63 °C at
   mean + 3σ. That endpoint is 6.54× the ±3 °C
   [`temp-accuracy-untrimmed`](#temp-accuracy-untrimmed) limit and 13.09× the

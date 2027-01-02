@@ -9,9 +9,11 @@ to the draws attempted.
 
 from __future__ import annotations
 
+import functools
 import importlib.util
+import os
 import sys
-import types
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -20,7 +22,8 @@ SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
 import mc_draws  # noqa: E402
-from harness import montecarlo, testbench  # noqa: E402
+from harness import evidence_store, montecarlo, testbench  # noqa: E402
+from testutil import FAKE_BROKER_ENV, fake_klt_get, stored_manifest  # noqa: E402
 
 
 def _load(slug: str):
@@ -235,7 +238,7 @@ class FivePadClassTests(unittest.TestCase):
 class FivePadReconciliationTests(unittest.TestCase):
     def test_every_attempt_is_counted_once(self):
         checks = testbench.load(SIM_DIR / "por-vth-mc").checks
-        points = [p for p in _points("por-vth-mc", 8) if p.label == "vth-rise-max"]
+        points = [p for p in _points("por-vth-mc", 9) if p.label == "vth-rise-max"]
         start = five_pad.guard_ramp_start_ms(_bench("por-vth-mc"), points[0].vdd)
         logs = [
             _log(GOOD_PAIR),
@@ -247,17 +250,20 @@ class FivePadReconciliationTests(unittest.TestCase):
             _log(dict(GOOD_PAIR, vref_settle_drift_mv=5.0)),
             None,
             _log(GOOD_PAIR),
+            _log(_without(GOOD_PAIR, "v_hys_mv")),                       # both edges, missing measurement
         ]
         draws = [five_pad.classify(p, text, checks, start) for p, text in zip(points, logs)]
         summary = five_pad.summarize_point(draws, checks, start)
         counted = summary["valid"] + sum(len(v) for v in summary["by_cause"].values())
         self.assertEqual(counted, summary["attempted"])
-        self.assertEqual(summary["attempted"], 8)
+        self.assertEqual(summary["attempted"], 9)
         self.assertEqual(summary["valid"], 4)
         self.assertEqual(
             {cause: len(v) for cause, v in summary["by_cause"].items()},
-            {five_pad.MISSING: 1, five_pad.CHATTER: 1, five_pad.GUARD: 1, five_pad.SOLVER: 1},
+            {five_pad.MISSING: 1, five_pad.CHATTER: 1, five_pad.GUARD: 1, five_pad.SOLVER: 2},
         )
+        self.assertIn("v_hys_mv", draws[-1].detail)
+        self.assertEqual([row["n"] for row in summary["rows"].values()], [4, 4, 4])
         self.assertEqual(summary["rows"]["vpor_rise_v"]["in_window"], 3)
         self.assertEqual(summary["rows"]["vpor_rise_v"]["above"], 1)
         self.assertEqual(summary["rows"]["v_hys_mv"]["below"], 1)
@@ -265,7 +271,7 @@ class FivePadReconciliationTests(unittest.TestCase):
         self.assertEqual([d.point.sample for d in summary["negative_hysteresis"]], [2])
         self.assertEqual([d.point.sample for d in summary["fall_by_flag"]], [2])
         # Each draw is traceable to its seed: base + binding_index*100000 + sample.
-        self.assertEqual([d.point.seed - points[0].seed for d in draws], list(range(8)))
+        self.assertEqual([d.point.seed - points[0].seed for d in draws], list(range(9)))
 
     def test_csv_has_one_line_per_attempt_and_no_invented_zeros(self):
         checks = testbench.load(SIM_DIR / "por-vth-mc").checks
@@ -281,17 +287,93 @@ class FivePadReconciliationTests(unittest.TestCase):
         self.assertIn(str(points[1].seed), lines[2])
 
 
+class StoredLogTests(unittest.TestCase):
+    """A local replay or partial restore cannot replace a stored campaign."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.experiment = self.root / "sim" / "por-vth-mc"
+        self.local = self.experiment / "corners" / "rid"
+        self.local.mkdir(parents=True)
+        self.manifest = evidence_store.manifest_relpath(self.experiment.name, "rid")
+        (self.root / self.manifest).parent.mkdir(parents=True)
+        self.record = (
+            "  - `a`: corner `ss` (slow), -40 °C, 3.63 V -- sections: ss\n"
+            "  - 3 samples per binding point x 1 binding points = 3 ngspice invocations, 2 completed.\n"
+            "  - seed=<100 + binding_index*100000 + sample>\n"
+        )
+        self.campaign = mc_draws.read_campaign(
+            self.record + f"  - Artifact manifest (stored by sha256): `{self.manifest}`\n"
+        )
+        self.first, self.second, self.absent = [f"{p.corner_id}.log" for p in self.campaign.points]
+        self.logs = {
+            self.second: _log(GOOD_PAIR),
+            self.first: _log(dict(GOOD_PAIR, vpor_fall_v=2.44, v_hys_mv=160.0)),
+        }
+        (self.root / self.manifest).write_text(stored_manifest(self.experiment.name, "rid", self.logs))
+
+    def test_partial_restore_uses_verified_bytes_in_grid_order(self):
+        (self.local / self.first).write_text(_log(GOOD_PAIR))  # same size, wrong hash
+        (self.local / self.absent).write_text(_log(GOOD_PAIR))  # absent from manifest
+        run = fake_klt_get({f"por-vth-mc/rid/corners/{name}": text for name, text in self.logs.items()})
+        verify = functools.partial(
+            evidence_store.verified_log_bytes, klt=sys.executable, env=FAKE_BROKER_ENV, run=run,
+        )
+        with mock.patch.object(evidence_store, "verified_log_bytes", verify):
+            loaded = mc_draws.load_logs(self.experiment, "rid", self.campaign)
+        self.assertEqual([p.seed for p, _ in loaded], [100, 101, 102])
+        self.assertEqual([text for _, text in loaded], [self.logs[self.first], self.logs[self.second], None])
+
+    def test_verified_local_logs_need_no_broker(self):
+        for name, text in self.logs.items():
+            (self.local / name).write_text(text)
+        with mock.patch.dict(os.environ, {evidence_store.BROKER_ENV: ""}):
+            loaded = mc_draws.load_logs(self.experiment, "rid", self.campaign)
+        self.assertEqual([text for _, text in loaded], [self.logs[self.first], self.logs[self.second], None])
+        self.assertIn(f"`{self.manifest}`", self.campaign.raw_logs_link(self.experiment.name, "rid"))
+
+    def test_unavailable_listed_log_is_fatal(self):
+        (self.local / self.first).write_text(self.logs[self.first])
+        with mock.patch.dict(os.environ, {evidence_store.BROKER_ENV: ""}):
+            with self.assertRaisesRegex(evidence_store.EvidenceStoreError, "no verified local copy"):
+                mc_draws.load_logs(self.experiment, "rid", self.campaign)
+
+    def test_missing_manifest_cannot_fall_back_to_local_logs(self):
+        (self.root / self.manifest).unlink()
+        (self.local / self.first).write_text(_log(GOOD_PAIR))
+        with self.assertRaisesRegex(evidence_store.EvidenceStoreError, "cannot be read"):
+            mc_draws.load_logs(self.experiment, "rid", self.campaign)
+
+    def test_manifest_must_belong_to_the_record(self):
+        wrong = evidence_store.manifest_relpath(self.experiment.name, "other")
+        campaign = mc_draws.read_campaign(self.record + f"  - Artifact manifest (stored by sha256): `{wrong}`\n")
+        with self.assertRaisesRegex(ValueError, "expected artifact manifest"):
+            mc_draws.load_logs(self.experiment, "rid", campaign)
+
+    def test_unexpected_manifest_log_is_rejected(self):
+        self.logs["other.log"] = _log(GOOD_PAIR)
+        (self.root / self.manifest).write_text(stored_manifest(self.experiment.name, "rid", self.logs))
+        with self.assertRaisesRegex(ValueError, "outside the recorded grid"):
+            mc_draws.load_logs(self.experiment, "rid", self.campaign)
+
+    def test_legacy_record_reads_committed_logs(self):
+        (self.local / self.first).write_text(_log(GOOD_PAIR))
+        campaign = mc_draws.read_campaign(self.record + "  - Raw per-sample logs: `sim/por-vth-mc/corners/rid/`\n")
+        loaded = mc_draws.load_logs(self.experiment, "rid", campaign)
+        self.assertEqual([text for _, text in loaded], [_log(GOOD_PAIR), None, None])
+        self.assertEqual(campaign.raw_logs_link(self.experiment.name, "rid"), "`sim/por-vth-mc/corners/rid/`")
+
+
 class RenderTests(unittest.TestCase):
-    """The derived records render from draws alone. The raw-log citation and
-    the source record's provenance are the only things read from disk, and
-    are stood in for here."""
+    """The derived records render from the campaign and draws alone, except
+    for the source record's provenance, which is stood in for here."""
 
     RECORD_ID = "20270102-000000-abcdef0"
 
     def render(self, module, *args):
-        logs = types.SimpleNamespace(citation=f"corners/{self.RECORD_ID}/", stored=False)
-        with mock.patch.object(module, "raw_logs_for", return_value=logs), \
-                mock.patch.object(module, "source_provenance", return_value="clean tree"):
+        with mock.patch.object(module, "source_provenance", return_value="clean tree"):
             return module.render(self.RECORD_ID, *args)
 
     def test_five_pad_record_states_the_chatter_boundary_at_each_point(self):
@@ -319,8 +401,10 @@ class RenderTests(unittest.TestCase):
             points[label] = five_pad.summarize_point(
                 mine, checks, five_pad.guard_ramp_start_ms(bench, mine[0].point.vdd),
             )
-        campaign = mc_draws.Campaign(grid, labels, 3, 20270103, 10)
+        manifest = evidence_store.manifest_relpath("por-vth-mc", self.RECORD_ID).as_posix()
+        campaign = mc_draws.Campaign(grid, labels, 3, 20270103, 10, manifest)
         text = self.render(five_pad, campaign, points, "2027-01-02T00:00:00Z", "tester", None, bench)
+        self.assertIn(f"Raw per-sample logs: `{manifest}`", text)
         for label in labels:
             self.assertIn(f"| `{label}` | 3 | 1 | 0 | 1 | 0 | 1 | 3 |", text)
         self.assertIn("22.443 ms at `vth-rise-max`", text)
@@ -356,6 +440,7 @@ class RenderTests(unittest.TestCase):
             _bench("bias-core-mc"),
         )
         self.assertIn(f"# Record {self.RECORD_ID}-draws (derived)", text)
+        self.assertIn(f"Raw per-sample logs: `sim/bias-core-mc/corners/{self.RECORD_ID}/`", text)
         for label in labels:
             self.assertIn(f"`{label}`", text)
         self.assertEqual({d.cause for d in draws}, {bias.HOLDS, bias.UNREADABLE})

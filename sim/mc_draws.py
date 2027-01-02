@@ -15,8 +15,8 @@ share and defines no class of its own:
 - the test for a solve that did not complete;
 - the statistics and the compact sample lists the derived records print.
 
-It makes no measurement. Logs are read through ``runner.log_dir_for``, so a
-record whose logs are in the artifact store is fetched through its manifest.
+It makes no measurement. For a stored campaign the source record's artifact
+manifest determines which logs exist and which bytes to parse.
 
 Stdlib only.
 """
@@ -35,9 +35,9 @@ SIM_DIR = Path(__file__).resolve().parent
 if str(SIM_DIR) not in sys.path:
     sys.path.insert(0, str(SIM_DIR))
 
-from harness import montecarlo  # noqa: E402
+from harness import evidence_store, montecarlo  # noqa: E402
 from harness.corners import CORNERS  # noqa: E402
-from harness.runner import log_dir_for, parse_measurements  # noqa: E402
+from harness.runner import parse_measurements  # noqa: E402
 from harness.testbench import Testbench, inclusive_max  # noqa: E402
 
 _SOLVER_RE = re.compile(
@@ -68,6 +68,13 @@ class Campaign:
     n_per_point: int
     seed_base: int
     completed: int
+    artifact_manifest: str | None = None
+
+    def raw_logs_link(self, experiment: str, record_id: str) -> str:
+        """Cite the same log source used for classification, even after a partial restore."""
+        if self.artifact_manifest is not None:
+            return f"`{self.artifact_manifest}` (log sizes and SHA-256 hashes verified)"
+        return f"`sim/{experiment}/corners/{record_id}/`"
 
 
 @dataclass
@@ -102,7 +109,14 @@ def read_campaign(record_text: str) -> Campaign:
     if len(bindings) != int(counts["points"]) or n * len(bindings) != int(counts["total"]):
         raise ValueError("source record's binding points do not add up to its stated draw count")
     points = montecarlo.build_mc_grid(bindings, n, int(seed["base"]), enforce_min=False)
-    return Campaign(points, [b.label for b in bindings], n, int(seed["base"]), int(counts["completed"]))
+    links = [line for line in record_text.splitlines() if line.lstrip().startswith("- Artifact manifest")]
+    manifest = None
+    if links:
+        match = re.search(r": `([^`]+)`$", links[0])
+        if len(links) != 1 or not match:
+            raise ValueError("source record must cite exactly one artifact manifest")
+        manifest = match[1]
+    return Campaign(points, [b.label for b in bindings], n, int(seed["base"]), int(counts["completed"]), manifest)
 
 
 def require_recorded_manifest(record_text: str, tb: Testbench) -> None:
@@ -225,8 +239,26 @@ def read_source_record(experiment_dir: Path, record_id: str) -> str:
 def load_logs(
     experiment_dir: Path, record_id: str, campaign: Campaign,
 ) -> list[tuple[montecarlo.McPoint, str | None]]:
-    """Each attempted draw with its raw log text, ``None`` when no log exists."""
-    log_dir = log_dir_for(experiment_dir / "corners", record_id)
+    """Return logs in grid order. A listed log that cannot be verified is fatal."""
+    log_dir = experiment_dir / "corners" / record_id
+    if campaign.artifact_manifest is not None:
+        root, slug = experiment_dir.parent.parent, experiment_dir.name
+        source = evidence_store.source_record_id(root, slug, record_id)
+        manifest = evidence_store.manifest_relpath(slug, source)
+        if campaign.artifact_manifest != manifest.as_posix():
+            raise ValueError(f"{record_id}: expected artifact manifest {manifest}")
+        _, entries = evidence_store.corner_log_manifest(root, slug, source)
+        unexpected = entries.keys() - {f"{p.corner_id}.log" for p in campaign.points}
+        if unexpected:
+            raise ValueError(f"{manifest}: log {min(unexpected)} is outside the recorded grid")
+        verified = evidence_store.verified_log_bytes(root, slug, source, entries, log_dir)
+        logs = {name: data.decode("utf-8", errors="replace") for name, data in verified}
+        # Only an attempt absent from the manifest had no log returned.
+        return [(point, logs.get(f"{point.corner_id}.log")) for point in campaign.points]
+
+    # Before DR-030 the source record cited a committed log directory.
+    if not log_dir.is_dir():
+        raise FileNotFoundError(f"no raw logs at {log_dir}")
     out = []
     for point in campaign.points:
         path = log_dir / f"{point.corner_id}.log"

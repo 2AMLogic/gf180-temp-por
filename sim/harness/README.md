@@ -431,6 +431,14 @@ and refuses to classify against a `tb.json` whose sha256 is not the one the
 record ran, because the guard limits and stimulus timing a classification
 uses live there.
 
+For a stored campaign, the source record's artifact manifest identifies
+the logs to parse. The scripts check each log's size and SHA-256 before
+parsing those bytes, including copies in a partial local restore. They
+fetch any listed log without a matching copy and stop if verification
+fails. An attempt absent from the manifest counts as a draw with no log.
+On the five-pad bench, a log with both primary crossings but no hysteresis
+reading counts as a measurement error.
+
 The five-pad script counts a draw as chatter when a second `POR_RAW` crossing
 comes before the deck's half-rate guard ramp starts at that draw's supply:
 17.000 ms at 2.97 V, 22.443 ms at 3.63 V. `mc_draws.deck_params` evaluates
