@@ -121,15 +121,18 @@ ROW_BASIS: dict[str, dict] = {
     "self-heating": {"kind": "analytic", "basis": "alias of temp-self-heating"},
     "por-vth-rise": {
         "kind": MEASURED,
-        "experiments": ["por-vth", "por-threshold-mc", "por-top-vth", "por-top-vth-mc"],
+        "experiments": ["por-vth", "por-threshold-mc", "por-vth-mc", "bias-core-mc",
+                        "por-top-vth", "por-top-vth-mc"],
     },
     "por-vth-fall": {
         "kind": MEASURED,
-        "experiments": ["por-vth", "por-threshold-mc", "por-top-vth", "por-top-vth-mc"],
+        "experiments": ["por-vth", "por-threshold-mc", "por-vth-mc", "bias-core-mc",
+                        "por-top-vth", "por-top-vth-mc"],
     },
     "por-hysteresis": {
         "kind": MEASURED,
-        "experiments": ["por-vth", "por-threshold-mc", "por-top-vth", "por-top-vth-mc"],
+        "experiments": ["por-vth", "por-threshold-mc", "por-vth-mc", "bias-core-mc",
+                        "por-top-vth", "por-top-vth-mc"],
     },
     "por-digital-min-vdd": {"kind": "tbd", "basis": "integrator-supplied; no value claimed"},
     "por-ramp-rate": {"kind": MEASURED, "experiments": ["por-ramp-rate", "por-top-ramp-rate"]},

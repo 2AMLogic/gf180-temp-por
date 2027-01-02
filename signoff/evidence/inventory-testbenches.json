@@ -95,6 +95,8 @@
       "experiments": [
         "por-vth",
         "por-threshold-mc",
+        "por-vth-mc",
+        "bias-core-mc",
         "por-top-vth",
         "por-top-vth-mc"
       ]
@@ -146,6 +148,8 @@
       "experiments": [
         "por-vth",
         "por-threshold-mc",
+        "por-vth-mc",
+        "bias-core-mc",
         "por-top-vth",
         "por-top-vth-mc"
       ]
@@ -155,6 +159,8 @@
       "experiments": [
         "por-vth",
         "por-threshold-mc",
+        "por-vth-mc",
+        "bias-core-mc",
         "por-top-vth",
         "por-top-vth-mc"
       ]
@@ -298,6 +304,37 @@
         {
           "path": "sim/bias-core-ibias-sharing/testbench/tb_ibias_sharing.spice",
           "sha256": "sha256:072b8fc4238626fc38f0209d4acca511857ba8329aa8eae915cbe603822c6ecd"
+        }
+      ]
+    },
+    "bias-core-mc": {
+      "testbench_dirs": [
+        "testbench"
+      ],
+      "pvt": {
+        "corners": [
+          "full"
+        ],
+        "temperatures_c": [
+          -40,
+          27,
+          125
+        ],
+        "nominal_supply_v": 3.3,
+        "supply_tolerance": 0.1
+      },
+      "files": [
+        {
+          "path": "sim/bias-core-mc/testbench/stimulus.spice",
+          "sha256": "sha256:45c8623ba279aedfab34b01676962258a2bf433adbb5b58ba81e76474755892a"
+        },
+        {
+          "path": "sim/bias-core-mc/testbench/tb.json",
+          "sha256": "sha256:55bbb9f58246e1558a2160d52183766a41f19fad4133dfd0068af5210f32c1ef"
+        },
+        {
+          "path": "sim/bias-core-mc/testbench/tb_bias_core_mc.spice",
+          "sha256": "sha256:60ccade7d93f67d81859ae48f07ba5d334ce5cc36743545a12c6e641a230a02f"
         }
       ]
     },
@@ -1219,6 +1256,33 @@
         },
         {
           "path": "sim/por-vth/testbench/tb_por_vth.spice",
+          "sha256": "sha256:d2ead2e07159de6a2cbcfca5065285b494a3c51fddb3a223936211b96c47e6cf"
+        }
+      ]
+    },
+    "por-vth-mc": {
+      "testbench_dirs": [
+        "testbench"
+      ],
+      "pvt": {
+        "corners": [
+          "full"
+        ],
+        "temperatures_c": [
+          -40,
+          27,
+          125
+        ],
+        "nominal_supply_v": 3.3,
+        "supply_tolerance": 0.1
+      },
+      "files": [
+        {
+          "path": "sim/por-vth-mc/testbench/tb.json",
+          "sha256": "sha256:77d2a5d0e19f2e7d6aae3e6c4c79ded07057045b0aa00c2fd3c0148a60fa1985"
+        },
+        {
+          "path": "sim/por-vth-mc/testbench/tb_por_vth.spice",
           "sha256": "sha256:d2ead2e07159de6a2cbcfca5065285b494a3c51fddb3a223936211b96c47e6cf"
         }
       ]
