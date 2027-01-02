@@ -1435,9 +1435,8 @@ golden netlist has.
 All four sub-circuits instanced into one cell, with the two guard rings, the
 `VDD`/`VSS` rails and the ratified 5-pad pinout (`VDD`, `VSS`, `PTAT`, `CTAT`,
 `RESETn`). The assembly retains the #851 resistor masks. The
-[committed PEX grid](reports/temp_por_top/pex-receipts.md) measures GDS
-`029d3c25…`, the assembly before the #852 Metal1 extension. #881 tracks the run
-on the committed GDS, `91f1e968…`.
+[committed PEX grid](reports/temp_por_top/pex-receipts.md) measures this
+assembly, GDS `91f1e968…`, with the #852 Metal1 extension (#881).
 The standalone `bias_core` and `por_comparator` layouts include the #849 HRES
 redraw. The #856 PNP redraw is present in both the standalone cells and the
 assembly. Their extracted device values match the assembly revisions, but
