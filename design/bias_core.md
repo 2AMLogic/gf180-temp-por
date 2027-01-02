@@ -1387,7 +1387,7 @@ overwrite the committed ones.
 
 | Not here | Where |
 | --- | --- |
-| Mismatch / Monte Carlo on the 8:1 ratio, `R2/R1` and the amplifier offset — **plus the settle comparator's input pair and load mirror, whose 2.1–3.6 mV signal makes it the block's most offset-sensitive stage** | #15 |
+| Mismatch / Monte Carlo on the 8:1 ratio, `R2/R1` and the amplifier offset — **plus the settle comparator's input pair and load mirror, whose 2.1–3.6 mV signal makes it the block's most offset-sensitive stage** | #15 ran `temp_core` and `por_comparator` alone. This cell is measured under mismatch, alone and in the five-pad assembly, by [`sim/bias-core-mc`](../sim/bias-core-mc/records/20270102-024757-b1ede12-draws.md) and [`sim/por-vth-mc`](../sim/por-vth-mc/records/20270102-033120-b33ed04-draws.md) ([DR-041](../spec/decision-records/DR-041-five-pad-por-thresholds-not-met-under-mismatch.md), #971) |
 | Ramp-rate envelope, brownout re-assertion and reset-pulse interaction on the assembled block | #14 |
 | Deglitch, the ≥1 ms one-shot, push-pull drive, the below-floor `RESETn` pull-down | `por_output_chain`, #12 |
 | Re-costing `por-iq`'s static apportionment overrun | **done**: [DR-018](../spec/decision-records/DR-018-por-iq-recost.md), issue #189 — <1 µA to <3.0 µA |

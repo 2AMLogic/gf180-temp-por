@@ -413,6 +413,56 @@ under `corners/<record-id>/<label>_<corner>_<temp>c_<vdd>v_s<NNNN>.log`, so a
 2000-sample distribution is reproducible from the repository rather than
 transcribed into a summary table.
 
+### Accounting for every draw (`analyze_draws.py`)
+
+A record's Result table is computed on the draws that returned every
+reading: a draw that returned fewer is left out of its `n` and its yield. On
+a deck whose reading can legitimately be absent (a threshold crossing that
+never happens) that table cannot say how many attempted draws lie behind a
+row. `sim/por-vth-mc/analyze_draws.py` and `sim/bias-core-mc/analyze_draws.py`
+re-read every raw log of a record and put each attempted draw in exactly one
+class, so the classes add up to the draws attempted. They write
+`records/<record-id>-draws.md` and, beside it, `-draws.csv`: one line per
+attempted draw with its seed, class and readings.
+
+`sim/mc_draws.py` holds what the two share. It rebuilds the attempted grid
+from the source record itself (binding points, draws per point, seed base),
+and refuses to classify against a `tb.json` whose sha256 is not the one the
+record ran, because the guard limits and stimulus timing a classification
+uses live there.
+
+For a stored campaign, the source record's artifact manifest identifies
+the logs to parse. The scripts check each log's size and SHA-256 before
+parsing those bytes, including copies in a partial local restore. They
+fetch any listed log without a matching copy and stop if verification
+fails. An attempt absent from the manifest counts as a draw with no log.
+On the five-pad bench, a log with both primary crossings but no hysteresis
+reading counts as a measurement error.
+
+An absent crossing reading is taken as an edge that did not happen only when
+ngspice reported that a `meas` card behind it failed (`mc_draws.lost_reading`).
+Without that report the log is incomplete, and the draw counts as a
+measurement error on the five-pad bench and as unreadable on the `bias_core`
+bench.
+
+The five-pad script counts a draw as chatter when a second `POR_RAW` crossing
+comes before the deck's half-rate guard ramp starts at that draw's supply:
+17.000 ms at 2.97 V, 22.443 ms at 3.63 V. `mc_draws.deck_params` evaluates
+that time from the `.param` cards of the fragment the record ran. The bench's
+own `*_chatter_guard_ms` checks use a fixed 16 ms at every supply, and at
+3.63 V the primary falling ramp runs until 20.443 ms, so a second crossing on
+it passes them; the derived record counts those draws separately.
+
+The two benches' seed bases differ by one (`bias-core-mc` 20270102,
+`por-vth-mc` 20270103), and both seed draw `s` of binding point `b` with
+`seed_base + 100000*b + s`. Five-pad draw `s` and `bias_core` draw `s + 1`
+therefore run on one seed. `sim/por-vth-mc/pair_bias_draws.py` joins the two
+`-draws.csv` files on that seed and writes `records/<record-id>-bias-pairs.md`:
+how far the two benches' hold readings of `bias_core` agree on a shared seed,
+and the class of the cell alone against the class of the assembly. It does
+not assume that a shared seed means the same cell; it counts the seeds on
+which the readings differ.
+
 ## Batch backend (`--backend batch`)
 
 Local `ngspice -b` stays the default. `klt_batch.py` adds an explicit, fail-closed

@@ -33,7 +33,7 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 | 6 | Monte Carlo | unmet, `check_failed` | Temperature rows miss yield (#415). The N=1400 POR campaign meets the sample requirement (#416). |
 | 7 | Post-layout | unmet, `check_failed` | The top-level PEX run on the committed GDS (`91f1e968…`, #881) has 72 errored `por-brownout` rows at 8 corners. |
 | 8 | Characterization report | met | `spec/target-spec.md`, 30 rows; two temperature rows recorded not met (DR-029) |
-| 9 | Testbenches shipped | met | 33 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
+| 9 | Testbenches shipped | met | 35 `sim/` experiments inventoried (`signoff/evidence/inventory-testbenches.json`) |
 | 10 | Repo hygiene | met | hash-bound inventory |
 | 11 | Power delivery | met | `erc_supply.json`, zero findings |
 
@@ -92,6 +92,11 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
   `klt yield` report grades every POR measurement's sample size `sufficient`.
   That campaign used the comparator with ideal bias. [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
   tracks the separate `por_top` mismatch campaign.
+  On the five-pad assembly, with `bias_core` in the loop, the three POR rows
+  are measured and not met under local mismatch
+  ([DR-041](../spec/decision-records/DR-041-five-pad-por-thresholds-not-met-under-mismatch.md),
+  [#971](https://github.com/2AMLogic/gf180-temp-por/issues/971)). The remedy,
+  a change to `bias_core` or a re-cost of the rows, is not chosen.
   Item 6 stays open on the temperature rows (#415); the post-layout POR
   campaign still runs N=500 and belongs to item 7.
 - **Negative control (#417).** Done when sampled known-bad variants make

@@ -1,0 +1,196 @@
+{
+  "name": "por-vth-mc",
+  "description": "Monte Carlo local mismatch on the same five-pad temp_por_top deck as por-vth: real bias_core, temp_core and output chain, the por-vth loads, quasi-static stimulus and guards. Both POR_RAW crossings come from one DUT and one draw, with bias_core's BIAS_OK, VREF and settle-detector input recorded beside them.",
+  "claim": "spec/target-spec.md#por-vth-rise, #por-vth-fall, #por-hysteresis -- local mismatch on the five-pad assembly temp_por_top, bias_core in the loop, at the five section 2 binding points. The full windows are checked at each point.",
+  "netlist": "tb_por_vth.spice",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-5",
+    "abstol=1e-15",
+    "vntol=1e-9"
+  ],
+  "params": {
+    "dvdd_dt_v_per_s": 242.5
+  },
+  "analyses": [
+    "tran 10u 55m",
+    "meas tran vpor_rise find v(vdd) when v(xdut.por_raw)=1.5 rise=1",
+    "meas tran vpor_fall find v(vdd) when v(xdut.por_raw)=1.5 fall=1",
+    "meas tran t_rise2_s when v(xdut.por_raw)=1.5 rise=2",
+    "meas tran t_fall2_s when v(xdut.por_raw)=1.5 fall=2",
+    "meas tran vpor_rise_guard find v(vdd) when v(xdut.por_raw)=1.5 rise=2",
+    "meas tran vpor_fall_guard find v(vdd) when v(xdut.por_raw)=1.5 fall=2",
+    "meas tran vref_settle_early find v(xdut.vref) at=8.0m",
+    "meas tran vref_settle_late find v(xdut.vref) at=10.9m",
+    "meas tran por_raw_top find v(xdut.por_raw) at=10.9m",
+    "meas tran vdd_top find v(vdd) at=10.9m",
+    "meas tran ok_early find v(xdut.bias_ok) at=8.0m",
+    "meas tran ok_late find v(xdut.bias_ok) at=10.9m",
+    "meas tran vdd_early find v(vdd) at=8.0m",
+    "meas tran nbtop_early find v(xdut.xbias.nbtop) at=8.0m",
+    "meas tran na_early find v(xdut.xbias.na) at=8.0m",
+    "meas tran nbtop_late find v(xdut.xbias.nbtop) at=10.9m",
+    "meas tran na_late find v(xdut.xbias.na) at=10.9m",
+    "meas tran ok_up_2p47 find v(xdut.bias_ok) when v(vdd)=2.47 rise=1",
+    "meas tran ok_up_2p73 find v(xdut.bias_ok) when v(vdd)=2.73 rise=1",
+    "meas tran ok_dn_2p63 find v(xdut.bias_ok) when v(vdd)=2.63 fall=1",
+    "meas tran ok_dn_2p22 find v(xdut.bias_ok) when v(vdd)=2.22 fall=1",
+    "meas tran raw_up_2p73 find v(xdut.por_raw) when v(vdd)=2.73 rise=1",
+    "meas tran raw_dn_2p22 find v(xdut.por_raw) when v(vdd)=2.22 fall=1",
+    "meas tran ok_at_rise find v(xdut.bias_ok) when v(xdut.por_raw)=1.5 rise=1",
+    "meas tran ok_at_fall find v(xdut.bias_ok) when v(xdut.por_raw)=1.5 fall=1",
+    "meas tran ok_rise find v(vdd) when v(xdut.bias_ok)=1.0 rise=1"
+  ],
+  "measure": {
+    "vpor_rise_v": "vpor_rise",
+    "vpor_fall_v": "vpor_fall",
+    "v_hys_mv": "(vpor_rise-vpor_fall)*1e3",
+    "rise_chatter_guard_ms": "t_rise2_s*1e3",
+    "fall_chatter_guard_ms": "t_fall2_s*1e3",
+    "vpor_rise_guard_v": "vpor_rise_guard",
+    "vpor_fall_guard_v": "vpor_fall_guard",
+    "v_hys_guard_mv": "(vpor_rise_guard-vpor_fall_guard)*1e3",
+    "v_hys_rate_guard_delta_mv": "((vpor_rise-vpor_fall)-(vpor_rise_guard-vpor_fall_guard))*1e3",
+    "vref_settle_early_v": "vref_settle_early",
+    "vref_settle_late_v": "vref_settle_late",
+    "vref_settle_drift_mv": "(vref_settle_late-vref_settle_early)*1e3",
+    "por_raw_hi_droop_mv": "(vdd_top-por_raw_top)*1e3",
+    "bias_ok_hold_early_v": "ok_early",
+    "bias_ok_hold_late_v": "ok_late",
+    "ok_hold_early_droop_mv": "(vdd_early-ok_early)*1e3",
+    "ok_hold_droop_mv": "(vdd_top-ok_late)*1e3",
+    "dv_settle_early_mv": "(nbtop_early-na_early)*1e3",
+    "dv_settle_late_mv": "(nbtop_late-na_late)*1e3",
+    "bias_ok_up_2p47_v": "ok_up_2p47",
+    "bias_ok_up_2p73_v": "ok_up_2p73",
+    "bias_ok_dn_2p63_v": "ok_dn_2p63",
+    "bias_ok_dn_2p22_v": "ok_dn_2p22",
+    "por_raw_up_2p73_v": "raw_up_2p73",
+    "por_raw_dn_2p22_v": "raw_dn_2p22",
+    "bias_ok_at_rise_ratio": "ok_at_rise/vpor_rise",
+    "bias_ok_at_fall_ratio": "ok_at_fall/vpor_fall",
+    "bias_ok_rise_v": "ok_rise"
+  },
+  "mc": {
+    "n": 500,
+    "seed_base": 20270103,
+    "binding_points": [
+      {
+        "label": "vth-rise-max",
+        "corner": "ss",
+        "temp_c": -40,
+        "vdd": 3.63
+      },
+      {
+        "label": "vth-rise-min",
+        "corner": "bjt_ff",
+        "temp_c": 125,
+        "vdd": 2.97
+      },
+      {
+        "label": "vth-fall-min",
+        "corner": "res_ss",
+        "temp_c": -40,
+        "vdd": 3.63
+      },
+      {
+        "label": "vth-fall-max",
+        "corner": "bjt_ss",
+        "temp_c": 125,
+        "vdd": 2.97
+      },
+      {
+        "label": "hysteresis-min",
+        "corner": "ff",
+        "temp_c": 125,
+        "vdd": 2.97
+      }
+    ]
+  },
+  "checks": {
+    "vpor_rise_v": {
+      "min": 2.47,
+      "max": 2.73,
+      "description": "spec/target-spec.md#por-vth-rise (VPOR-uparrow, release threshold), full assembly, real bias_core VREF, primary segment (dvdd_dt_v_per_s). Max binds at SS/-40C, min binds at FF/+125C per the ratified table."
+    },
+    "vpor_fall_v": {
+      "min": 2.22,
+      "max": 2.63,
+      "description": "spec/target-spec.md#por-vth-fall (VPOR-downarrow, assert threshold), same corner point as vpor_rise_v (same deck, same corner libs, same .temp, same rail), primary segment."
+    },
+    "v_hys_mv": {
+      "min": 100.0,
+      "max": 250.0,
+      "description": "spec/target-spec.md#por-hysteresis: V_hys = VPOR-uparrow - VPOR-downarrow, both edges measured at the same corner point, full assembly, primary segment (dvdd_dt_v_per_s, constant across the whole supply axis -- issue #206)."
+    },
+    "rise_chatter_guard_ms": {
+      "min": 16.0,
+      "description": "Anti-chatter guard on the release edge, AND the guard segment's own integrity check (issue #206): the ordinal-second POR_RAW=1.5V rising crossing, whatever it is, must land at or after 16 ms -- comfortably after the primary segment's own crossing window (ends by 7.7216 ms at this deck's slowest corner) and comfortably before every corner's guard segment can start (begins no earlier than 17 ms). A double-bounce on the primary edge would instead put this crossing inside the primary ramp (well under 8 ms) and fail this floor; a passing reading is also what makes vpor_rise_guard_v trustworthy, since it reuses the same ordinal-2 crossing."
+    },
+    "fall_chatter_guard_ms": {
+      "min": 16.0,
+      "description": "Same guard on the assert edge -- see rise_chatter_guard_ms."
+    },
+    "v_hys_rate_guard_delta_mv": {
+      "min": -70.0,
+      "max": 70.0,
+      "description": "Quasi-staticity guard (issue #206, acceptance criterion 3): the primary segment's V_hys minus the guard segment's own V_hys (measured at half dvdd_dt_v_per_s over the same span). sim/por-vth/control/rate_selection_results.md measures this gap at the binding corner (ss/-40C/3.63V, 242.5 vs. 121.25 V/s) at 34.830 mV (extracted) / 31.310 mV (schematic); this bound gives that ~2x headroom. A future stimulus edit that reintroduces a fixed-duration (rate-varies-with-supply) scheme, or otherwise makes this deck non-quasi-static again, widens this gap and fails loudly instead of silently re-confounding the supply axis."
+    },
+    "vpor_rise_guard_v": {
+      "min": 2.47,
+      "max": 2.73,
+      "description": "Same threshold as vpor_rise_v, guard segment (half dvdd_dt_v_per_s). Informative/integrity -- see v_hys_rate_guard_delta_mv for the check this reading feeds."
+    },
+    "vpor_fall_guard_v": {
+      "min": 2.22,
+      "max": 2.63,
+      "description": "Same threshold as vpor_fall_v, guard segment. Informative/integrity -- see v_hys_rate_guard_delta_mv."
+    },
+    "vref_settle_early_v": {
+      "min": 1.0,
+      "max": 1.35,
+      "description": "bias_core's real VREF at a fixed t=8.0 ms, informative -- confirms the threshold measured above is riding on a settled reference, not a startup transient. Not a spec row of its own (see design/bias_core.md). 8.0-10.9 ms is a fixed absolute window (not an offset from the primary hold's own, vdd_val-dependent boundaries -- see stimulus.spice's comment on why) chosen as the intersection of the primary hold [t_b, t_c] across all three ratified supplies at this deck's dvdd_dt_v_per_s: [5.0, 11.0] ms at 2.97 V, [6.36, 12.36] ms at 3.30 V, [7.72, 13.72] ms at 3.63 V."
+    },
+    "vref_settle_late_v": {
+      "min": 1.0,
+      "max": 1.35,
+      "description": "same, at a fixed t=10.9 ms -- still inside the primary hold at every ratified supply (see vref_settle_early_v)."
+    },
+    "vref_settle_drift_mv": {
+      "min": -2.0,
+      "max": 2.0,
+      "description": "harness/settling-integrity guard: VREF must not still be moving between the two samples 2.9 ms apart (8.0-10.9 ms) on a static rail. A reference that is still slewing here would invalidate 'quasi-static' for the down-ramp edge."
+    },
+    "por_raw_hi_droop_mv": {
+      "max": 50.0,
+      "description": "POR_RAW's released-high level against the rail at the same instant, informative/integrity: the comparator's decision node must be a solid rail-referenced high before the primary down-ramp begins, so the falling crossing below is a real re-assert and not a recovery from a weak high. Mirrors sim/por-comparator-designer-check/'s por_hi_droop_mv."
+    }
+  },
+  "unchecked_measurement_notes": {
+    "v_hys_guard_mv": "Hysteresis on the half-rate guard segment, an input to v_hys_rate_guard_delta_mv.",
+    "bias_ok_hold_early_v": "bias_core's BIAS_OK at 8.0 ms, inside the primary hold.",
+    "bias_ok_hold_late_v": "BIAS_OK at 10.9 ms, still inside the primary hold.",
+    "ok_hold_early_droop_mv": "VDD minus BIAS_OK at 8.0 ms. Near zero when the flag is asserted; near VDD when it never asserted or has dropped out.",
+    "ok_hold_droop_mv": "The same at 10.9 ms.",
+    "dv_settle_early_mv": "V(NBTOP) - V(NA) inside bias_core at 8.0 ms, the settle detector's input. design/bias_core.md gives 2.1 to 3.6 mV without mismatch.",
+    "dv_settle_late_mv": "The same at 10.9 ms.",
+    "bias_ok_up_2p47_v": "BIAS_OK when the rising rail first passes 2.47 V, the lower edge of the release window.",
+    "bias_ok_up_2p73_v": "BIAS_OK when the rising rail first passes 2.73 V, the upper edge of the release window.",
+    "bias_ok_dn_2p63_v": "BIAS_OK when the falling rail first passes 2.63 V, the upper edge of the assert window.",
+    "bias_ok_dn_2p22_v": "BIAS_OK when the falling rail first passes 2.22 V, the lower edge of the assert window.",
+    "por_raw_up_2p73_v": "POR_RAW when the rising rail first passes 2.73 V. Low means the release had not happened by the upper edge of its window.",
+    "por_raw_dn_2p22_v": "POR_RAW when the falling rail first passes 2.22 V. High means the assert had not happened by the lower edge of its window.",
+    "bias_ok_at_rise_ratio": "BIAS_OK over VDD at the instant POR_RAW crosses 1.5 V upwards. Near 1 when the comparator made the decision with the flag already valid; lower when the release waited for the flag.",
+    "bias_ok_at_fall_ratio": "BIAS_OK over VDD at the instant POR_RAW crosses 1.5 V downwards. Near 1 when the comparator made the decision; lower when POR_RAW fell because the flag dropped out.",
+    "bias_ok_rise_v": "The rail at which BIAS_OK first crosses 1.0 V upwards, the level sim/bias-core-startup/ and sim/bias-core-mc/ time the flag at. Absent when the flag never asserts."
+  }
+}

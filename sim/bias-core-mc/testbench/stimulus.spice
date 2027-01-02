@@ -1,0 +1,79 @@
+* bias-core-mc -- stimulus half of the testbench fragment.
+*
+* The other half is a verbatim copy of design/netlist/bias_core.spice,
+* appended by sim/build_tb.py to produce tb_bias_core_mc.spice. Edit THIS
+* file (or the schematic), never the generated fragment.
+*
+* Netlist FRAGMENT: no .include / .lib / .temp / .control / .end -- the
+* harness owns those. Parameters it supplies: vdd_val, vdd_nom, temp_c, plus
+* the `params` map of ../testbench/tb.json (the ramp rate and the segment
+* durations below, so the draw accounting reads the same numbers this deck
+* runs on).
+*
+* WHAT THIS EXPERIMENT MEASURES
+*
+* bias_core alone under local mismatch (issue #971): does BIAS_OK assert,
+* and does it stay asserted, when the cell's own devices are mismatched? It
+* substantiates no spec row. It is the cell-level half of the question the
+* five-pad campaign sim/por-vth-mc/ asks of the assembled block, whose
+* comparator is gated by this flag and referenced to this VREF.
+*
+* The settle detector compares NBTOP against NA. Its designed input is the
+* PTAT drop across RT, 2.1 to 3.6 mV over temperature (design/bias_core.md),
+* so the deck records V(NBTOP) - V(NA) on every draw beside VREF and BIAS_OK.
+*
+* STIMULUS: the primary segment of sim/por-vth/testbench/stimulus.spice,
+* on one DUT, so a dropout here lands on the same rail trajectory the
+* assembled block sees:
+*
+*     0     -> t_a    cold start, 0 -> 2.0 V at 2000 V/s
+*     t_a   -> t_b    2.0 V -> vdd_val at dvdd_dt_v_per_s (242.5 V/s)
+*     t_b   -> t_c    HOLD at vdd_val for t_hold_s (6 ms)
+*     t_c   -> t_d    FALLING RAMP, vdd_val -> 2.0 V at the same rate
+*     t_d   -> t_e    tail at 2.0 V for t_tail_s (2 ms)
+*     t_e   -> t_f    collapse 2.0 V -> 0 V in t_collapse_s (1 ms)
+*
+* The FALLING-RAMP ENDPOINT is 2.0 V, the rail por-vth stops at: 0.22 V
+* below the ratified minimum assert threshold (2.22 V), so every rail at
+* which the comparator could still be deciding is above it.
+*
+* The collapse after the tail is not part of the claim. It exists so that
+* BIAS_OK, a rail-to-rail output, always crosses the assertion threshold
+* downwards once it has asserted. A draw that holds the flag through the
+* endpoint then has a measured dropout rail at or below 2.0 V, where a
+* missing reading could not be told from a failed measurement. The guard
+* segment of por-vth is not repeated: it checks the rate dependence of a
+* threshold, and this bench has no threshold.
+*
+* ASSERTION THRESHOLD: BIAS_OK = 1.0 V, the level sim/bias-core-startup/
+* times the flag at. It is half the lowest rail (2.0 V) of the segments the
+* classification uses. The BIAS_OK level in the hold is recorded as well
+* (`ok_hold_droop_mv`), so a flag that crosses 1.0 V without reaching the
+* rail is visible.
+*
+* The falling crossings are searched from t_a onwards (`td=1m` in
+* ../testbench/tb.json, with t_pre_s = 1 ms): the 2000 V/s cold start is
+* not quasi-static and is not part of the classification.
+*
+* HOLD SAMPLES: 8.0 ms and 10.9 ms, the two fixed times sim/por-vth/ uses.
+* They lie inside the hold [t_b, t_c] at every supply of the ratified range
+* (2.97 V: [5.0, 11.0] ms; 3.63 V: [7.72, 13.72] ms).
+*
+* LOAD: IBIAS carries the consumer-diode replica the other standalone
+* bias_core benches use (temp_core's XMBD 4u/2u and por_comparator's XMBD
+* 2u/2u), through a 0 V ammeter. VREF and BIAS_OK are unloaded: in the
+* assembly both drive gates only.
+
+.param t_a='t_pre_s'
+.param tramp='(vdd_val-2.0)/dvdd_dt_v_per_s'
+.param t_b='t_a+tramp'
+.param t_c='t_b+t_hold_s'
+.param t_d='t_c+tramp'
+.param t_e='t_d+t_tail_s'
+.param t_f='t_e+t_collapse_s'
+
+vsup vdd 0 PWL(0 0 {t_a} 2.0 {t_b} {vdd_val} {t_c} {vdd_val} {t_d} 2.0 {t_e} 2.0 {t_f} 0)
+vib nib ibias dc 0
+xdut vdd 0 nib vref bias_ok bias_core
+xldt ibias ibias 0 0 nfet_03v3 L=2u W=4u nf=1 m=1
+xldc ibias ibias 0 0 nfet_03v3 L=2u W=2u nf=1 m=1

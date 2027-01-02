@@ -23,7 +23,9 @@ for exactly that reason — and the budget below is written so #15 knew how
 much room was left. Full ramp-rate / brownout / reset-pulse-interaction
 evidence against a real (non-idealised) startup sequence is #14's.
 
-> **#15 has now run it, and all three rows close.**
+> **#15 has now run it on this cell alone, and the cell is inside all three
+> windows.** The bench supplies an ideal 1.2 V `VREF` and an ideal 500 nA
+> `IBIAS`, and holds `BIAS_OK` high.
 > [`sim/por-threshold-mc/`](../sim/por-threshold-mc/) — record
 > `20260802-083749-3b9b414`, N = 500 local-mismatch samples at each of the
 > five binding points these rows name, `sw_stat_mismatch=1`, 2500/2500 samples
@@ -31,8 +33,13 @@ evidence against a real (non-idealised) startup sequence is #14's.
 > sense node, VPOR↑ **σ = 12.2–14.3 mV**, VPOR↓ **σ = 11.4–13.4 mV**, V_hys
 > **σ = 0.77–0.97 mV**. Every row is inside its ratified window at 3σ at every
 > binding point, with 100 % empirical yield, and no chatter on either edge at
-> any of the 2500 samples. The `conditional #15` tags are discharged; the
-> three rows are `ratifiable` on mismatch-inclusive evidence.
+> any of the 2500 samples.
+>
+> **That result does not close the rows.** On the five-pad assembly, with the
+> real `bias_core` in the loop, all three are measured and not met under local
+> mismatch, and their status is `pending #1`
+> ([DR-041](../spec/decision-records/DR-041-five-pad-por-thresholds-not-met-under-mismatch.md),
+> #971).
 
 ## What this cell is and is not
 
@@ -899,7 +906,7 @@ not overwrite `20260801-015413-5dfccf2`.
 | Deglitch, the ≥1 ms one-shot, push-pull drive, the below-floor `RESETn` pull-down | `por_output_chain`, #12 |
 | The real `VREF` / `IBIAS` / `BIAS_OK` sources and their startup ordering | `bias_core`, #11 |
 | Ramp-rate envelope, brownout re-assertion, reset-pulse interaction on a real bring-up sequence | POR testbench suite, #14 |
-| ~~Monte Carlo mismatch on the three `[3σ]` threshold rows~~ — **done**, `sim/por-threshold-mc/` record `20260802-083749-3b9b414`; all three pass | ~~#15~~ |
+| ~~Monte Carlo mismatch on the three `[3σ]` threshold rows~~ — **done** for this cell alone, on an ideal reference and bias: `sim/por-threshold-mc/` record `20260802-083749-3b9b414`; all three pass. On the five-pad block, with `bias_core` in the loop, the three rows are not met under mismatch ([DR-041](../spec/decision-records/DR-041-five-pad-por-thresholds-not-met-under-mismatch.md), #971) | ~~#15~~ |
 | Matching strategy for the whole block, measured area | #17 |
 | ~~Drawing the sense divider~~ — **done**, #91; extracted and simulated post-layout, #82/#180/#85 | see [Layout](#layout--partially-drawn-69), [Post-layout re-run](#post-layout-re-run-issue-85) |
 | ~~Root-causing / fixing the post-layout `por-hysteresis` regression at `ss_-40c_3.63v`~~ — **done**, #187: the reading is 55 % hysteresis / 37 % `VREF` ramp displacement / 8 % comparator delay; no design change, [DR-021](../spec/decision-records/DR-021-por-hysteresis-quasi-static-scope.md) | see [Most of the full-assembly `V_hys` reading is not hysteresis](#most-of-the-full-assembly-v_hys-reading-is-not-hysteresis-issue-187) |

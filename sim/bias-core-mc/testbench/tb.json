@@ -1,0 +1,120 @@
+{
+  "name": "bias-core-mc",
+  "description": "Monte Carlo local mismatch on design/bias_core.sch alone: whether BIAS_OK asserts and holds through a 6 ms hold and a quasi-static falling ramp to 2.0 V, with VREF, BIAS_OK and the settle detector's input V(NBTOP) - V(NA) recorded on every draw.",
+  "claim": "No spec row of its own. Cell-level evidence for spec/target-spec.md#por-vth-rise, #por-vth-fall, #por-hysteresis: the behaviour under local mismatch of the flag that gates por_comparator and of the reference it compares against, at the five section 2 binding points.",
+  "netlist": "tb_bias_core_mc.spice",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "full"
+  ],
+  "options": [
+    "reltol=1e-5",
+    "abstol=1e-15",
+    "vntol=1e-9"
+  ],
+  "params": {
+    "dvdd_dt_v_per_s": 242.5,
+    "t_pre_s": 0.001,
+    "t_hold_s": 0.006,
+    "t_tail_s": 0.002,
+    "t_collapse_s": 0.001
+  },
+  "analyses": [
+    "tran 10u 24m",
+    "meas tran t_ok_rise when v(bias_ok)=1.0 rise=1",
+    "meas tran v_ok_rise find v(vdd) when v(bias_ok)=1.0 rise=1",
+    "meas tran t_ok_rise_last when v(bias_ok)=1.0 rise=last",
+    "meas tran t_ok_fall when v(bias_ok)=1.0 td=1m fall=1",
+    "meas tran v_ok_fall find v(vdd) when v(bias_ok)=1.0 td=1m fall=1",
+    "meas tran t_ok_fall_last when v(bias_ok)=1.0 td=1m fall=last",
+    "meas tran vref_early find v(vref) at=8.0m",
+    "meas tran vref_late find v(vref) at=10.9m",
+    "meas tran ok_early find v(bias_ok) at=8.0m",
+    "meas tran ok_late find v(bias_ok) at=10.9m",
+    "meas tran vdd_early find v(vdd) at=8.0m",
+    "meas tran vdd_late find v(vdd) at=10.9m",
+    "meas tran nbtop_early find v(xdut.nbtop) at=8.0m",
+    "meas tran na_early find v(xdut.na) at=8.0m",
+    "meas tran nbtop_late find v(xdut.nbtop) at=10.9m",
+    "meas tran na_late find v(xdut.na) at=10.9m",
+    "meas tran noko_late find v(xdut.noko) at=10.9m",
+    "meas tran ib_late find i(vib) at=10.9m"
+  ],
+  "measure": {
+    "vref_hold_early_v": "vref_early",
+    "vref_hold_late_v": "vref_late",
+    "vref_hold_drift_mv": "(vref_late-vref_early)*1e3",
+    "bias_ok_hold_early_v": "ok_early",
+    "bias_ok_hold_late_v": "ok_late",
+    "ok_hold_droop_mv": "(vdd_late-ok_late)*1e3",
+    "ok_hold_early_droop_mv": "(vdd_early-ok_early)*1e3",
+    "dv_settle_early_mv": "(nbtop_early-na_early)*1e3",
+    "dv_settle_late_mv": "(nbtop_late-na_late)*1e3",
+    "noko_hold_v": "noko_late",
+    "ibias_hold_na": "ib_late*1e9",
+    "v_ok_rise_v": "v_ok_rise",
+    "t_ok_rise_ms": "t_ok_rise*1e3",
+    "t_ok_rise_last_ms": "t_ok_rise_last*1e3",
+    "v_ok_fall_v": "v_ok_fall",
+    "t_ok_fall_ms": "t_ok_fall*1e3",
+    "t_ok_fall_last_ms": "t_ok_fall_last*1e3"
+  },
+  "mc": {
+    "n": 500,
+    "seed_base": 20270102,
+    "binding_points": [
+      {"label": "vth-rise-max", "corner": "ss", "temp_c": -40, "vdd": 3.63},
+      {"label": "vth-rise-min", "corner": "bjt_ff", "temp_c": 125, "vdd": 2.97},
+      {"label": "vth-fall-min", "corner": "res_ss", "temp_c": -40, "vdd": 3.63},
+      {"label": "vth-fall-max", "corner": "bjt_ss", "temp_c": 125, "vdd": 2.97},
+      {"label": "hysteresis-min", "corner": "ff", "temp_c": 125, "vdd": 2.97}
+    ]
+  },
+  "checks": {
+    "vref_hold_late_v": {
+      "min": 1.0,
+      "max": 1.35,
+      "description": "Bench criterion, not a spec row: VREF at 10.9 ms, inside the hold. The same integrity band sim/por-vth/ puts on the reference."
+    },
+    "vref_hold_drift_mv": {
+      "min": -2.0,
+      "max": 2.0,
+      "description": "Bench criterion: VREF must not still be moving between the two hold samples, 8.0 ms and 10.9 ms."
+    },
+    "ok_hold_droop_mv": {
+      "max": 50.0,
+      "description": "Bench criterion: BIAS_OK is at the rail at 10.9 ms, inside the hold. A draw whose flag never asserted, or dropped out before this sample, fails it."
+    },
+    "ok_hold_early_droop_mv": {
+      "max": 50.0,
+      "description": "The same criterion at 8.0 ms."
+    },
+    "v_ok_rise_v": {
+      "max": 2.45,
+      "description": "Bench criterion carried over from sim/bias-core-startup/: the rail at which BIAS_OK first crosses 1.0 V upwards is below the ratified release window (2.47 V minimum)."
+    },
+    "v_ok_fall_v": {
+      "max": 2.0005,
+      "description": "Bench criterion: the rail at which BIAS_OK first crosses 1.0 V downwards after t_a is at or below the 2.0 V falling-ramp endpoint (0.5 mV interpolation allowance), i.e. the flag held through the hold and the falling ramp."
+    }
+  },
+  "unchecked_measurement_notes": {
+    "vref_hold_early_v": "VREF at 8.0 ms, an input to vref_hold_drift_mv.",
+    "bias_ok_hold_early_v": "BIAS_OK at 8.0 ms.",
+    "bias_ok_hold_late_v": "BIAS_OK at 10.9 ms.",
+    "dv_settle_early_mv": "V(NBTOP) - V(NA) at 8.0 ms, the settle detector's input. Recorded, not bounded: design/bias_core.md gives 2.1 to 3.6 mV without mismatch.",
+    "dv_settle_late_mv": "The same at 10.9 ms.",
+    "noko_hold_v": "The settle detector's own output NOKO at 10.9 ms.",
+    "ibias_hold_na": "Current delivered into the IBIAS replica load at 10.9 ms.",
+    "t_ok_rise_ms": "Time of the first upward BIAS_OK crossing of 1.0 V.",
+    "t_ok_rise_last_ms": "Time of the last upward crossing. It differs from the first when the flag dropped out and came back.",
+    "t_ok_fall_ms": "Time of the first downward crossing after t_a. The draw accounting places it in the hold, the falling ramp or after the endpoint.",
+    "t_ok_fall_last_ms": "Time of the last downward crossing."
+  }
+}
