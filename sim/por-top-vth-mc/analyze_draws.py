@@ -52,9 +52,11 @@ much of the threshold's spread arrives through the reference and how much
 is left once that line is removed.
 
 It is a derivation from recorded evidence and makes no measurement. The
-logs are read through ``runner.log_dir_for``. For a record whose logs are in
-the artifact store it checks every log against the sha256 and size its
-manifest gives, and fetches the ones without a matching local copy.
+logs are the ones listed in the artifact manifest the source record cites.
+Each is parsed from bytes that match the manifest's sha256 and size: a local
+copy serves only if it matches, and the rest are fetched. A listed log that
+cannot be verified stops the derivation. Only a draw the manifest lists no
+log for counts as a draw without a log.
 
 Stdlib only.
 """
@@ -80,7 +82,7 @@ from harness import evidence_store, montecarlo, testbench  # noqa: E402
 from harness.cliutil import add_author_arg, fmt, now_iso, write_derived_record  # noqa: E402
 from harness.corners import CORNERS  # noqa: E402
 from harness.report import RecordExists, source_provenance  # noqa: E402
-from harness.runner import log_dir_for, parse_measurements, raw_logs_for  # noqa: E402
+from harness.runner import parse_measurements  # noqa: E402
 from harness.testbench import inclusive_max  # noqa: E402
 
 #: The three ratified rows, in spec order: measurement -> spec row anchor.
@@ -134,6 +136,7 @@ _COUNT_RE = re.compile(
 _SEED_RE = re.compile(r"seed=<(?P<base>\d+) \+ binding_index\*100000 \+ sample>")
 _NETLIST_SHA_RE = re.compile(r"^- Testbench netlist sha256: `(?P<sha>[0-9a-f]{64})`", re.MULTILINE)
 _PARAM_RE = re.compile(r"^\.param\s+(?P<name>\w+)\s*=\s*(?:'(?P<expr>[^']*)'|(?P<value>\S+))\s*$", re.MULTILINE)
+_ARTIFACTS_RE = re.compile(r"^  - Artifact manifest \(.*\): `(?P<path>[^`]+)`$", re.MULTILINE)
 _MANIFEST_SHA_RE = re.compile(r"^- Manifest sha256: `(?P<sha>[0-9a-f]{64})`", re.MULTILINE)
 
 
@@ -146,6 +149,8 @@ class Campaign:
     n_per_point: int
     seed_base: int
     completed: int
+    #: The artifact manifest the record cites for its raw logs.
+    artifacts: str
 
 
 @dataclass(frozen=True)
@@ -220,11 +225,15 @@ def read_campaign(record_text: str) -> Campaign:
     ]
     if not counts or not seed or not bindings:
         raise ValueError("source record does not state its binding points, sample count and seed base")
+    artifacts = _ARTIFACTS_RE.search(record_text)
+    if not artifacts:
+        raise ValueError("source record does not cite an artifact manifest for its raw logs")
     n = int(counts["n"])
     if len(bindings) != int(counts["points"]) or n * len(bindings) != int(counts["total"]):
         raise ValueError("source record's binding points do not add up to its stated draw count")
     points = montecarlo.build_mc_grid(bindings, n, int(seed["base"]), enforce_min=False)
-    return Campaign(points, [b.label for b in bindings], n, int(seed["base"]), int(counts["completed"]))
+    return Campaign(points, [b.label for b in bindings], n, int(seed["base"]), int(counts["completed"]),
+                    artifacts["path"])
 
 
 def _outside(name: str, value: float, checks: dict[str, dict]) -> bool:
@@ -267,14 +276,26 @@ def classify(
 
 
 def load_draws(record_id: str, campaign: Campaign, tb: testbench.Testbench) -> list[Draw]:
-    log_dir = log_dir_for(CORNERS_DIR, record_id)
+    """Classify every attempted draw from its manifest-verified log."""
+    experiment = EXPERIMENT_DIR.name
+    repo_root = CORNERS_DIR.parents[2]
+    expected = evidence_store.manifest_relpath(experiment, record_id).as_posix()
+    if campaign.artifacts != expected:
+        raise ValueError(f"source record cites {campaign.artifacts}, not its own manifest {expected}")
+    _, logs = evidence_store.corner_log_manifest(repo_root, experiment, record_id)
+    by_log = {f"{point.corner_id}.log": point for point in campaign.points}
+    unexpected = logs.keys() - by_log.keys()
+    if unexpected:
+        raise ValueError(f"{expected}: {min(unexpected)} is not a draw of the source record")
     guards = {vdd: guard_segment(tb, vdd) for vdd in {point.vdd for point in campaign.points}}
-    draws = []
-    for point in campaign.points:
-        path = log_dir / f"{point.corner_id}.log"
-        text = path.read_text(errors="replace") if path.is_file() else None
-        draws.append(classify(point, text, tb.checks, guards[point.vdd]))
-    return draws
+    texts = {
+        name: data.decode(errors="replace")
+        for name, data in evidence_store.verified_log_bytes(
+            repo_root, experiment, record_id, logs, CORNERS_DIR / record_id)
+    }
+    return [
+        classify(point, texts.get(name), tb.checks, guards[point.vdd]) for name, point in by_log.items()
+    ]
 
 
 def _limits(name: str, checks: dict[str, dict]) -> tuple[float | None, float | None]:
@@ -435,11 +456,6 @@ def draws_id(record_id: str, revision: int) -> str:
 def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: str, author: str,
            *, revision: int = 1, correction: str = "") -> str:
     own_id = draws_id(record_id, revision)
-    logs = raw_logs_for(CORNERS_DIR, record_id)
-    raw_logs_link = f"`{logs.citation}`" + (
-        " (each log read was checked against the sha256 and size this manifest gives)"
-        if logs.stored else ""
-    )
     attempted = sum(p["attempted"] for p in points.values())
     valid = sum(p["valid"] for p in points.values())
     out = [
@@ -704,7 +720,8 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
         "",
         "- **Links**:",
         f"  - Source record: `sim/por-top-vth-mc/records/{record_id}.md`",
-        f"  - Raw per-sample logs: {raw_logs_link}",
+        f"  - Raw per-sample logs: `{campaign.artifacts}` (each log read was "
+        "checked against the sha256 and size this manifest gives)",
         "  - Script: `sim/por-top-vth-mc/analyze_draws.py`",
         f"- **Timestamp / author**: {when}, {author}",
         "- **Supersedes**: " + (f"`{draws_id(record_id, revision - 1)}`" if revision > 1 else "none"),

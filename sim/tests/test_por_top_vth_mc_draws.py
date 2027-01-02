@@ -14,17 +14,20 @@ import contextlib
 import hashlib
 import importlib.util
 import io
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
 
-from harness import mc_report, montecarlo, testbench  # noqa: E402
+from harness import evidence_store, mc_report, montecarlo, testbench  # noqa: E402
 from harness.runner import PointResult  # noqa: E402
-from testutil import fake_pdk, published  # noqa: E402
+from testutil import fake_pdk, published, stored_manifest  # noqa: E402
 
 RECORD_ID = "20270101-000000-abcdef0"
 N = 6
@@ -79,9 +82,17 @@ class DrawAccountingFixture(unittest.TestCase):
         root = Path(self.tmp.name)
         self.mod.CORNERS_DIR = root / "sim" / "por-top-vth-mc" / "corners"
         self.mod.RECORDS_DIR = root / "sim" / "por-top-vth-mc" / "records"
-        self.logs = self.mod.CORNERS_DIR / RECORD_ID
+        # The producing host's staged copy, which serves without a broker.
+        self.logs = evidence_store.stage_dir_for(
+            root / "sim" / ".work", "por-top-vth-mc", RECORD_ID) / evidence_store.STAGE_CORNERS
         self.logs.mkdir(parents=True)
+        self.manifest = root / evidence_store.manifest_relpath("por-top-vth-mc", RECORD_ID)
+        self.manifest.parent.mkdir(parents=True)
         self.mod.RECORDS_DIR.mkdir(parents=True)
+        no_broker = mock.patch.dict(os.environ)
+        no_broker.start()
+        self.addCleanup(no_broker.stop)
+        os.environ.pop(evidence_store.BROKER_ENV, None)
         self.pdk = fake_pdk(root / "gf180mcuD")
 
     def write_record(self, completed: int) -> str:
@@ -102,10 +113,13 @@ class DrawAccountingFixture(unittest.TestCase):
         return text
 
     def write_logs(self, special: dict[tuple[str, int], str | None]) -> None:
-        for p in self.points:
-            text = special.get((p.label, p.sample), log_text(good_at(p.vdd)))
-            if text is not None:
-                (self.logs / f"{p.corner_id}.log").write_text(text)
+        logs = {
+            f"{p.corner_id}.log": text for p in self.points
+            if (text := special.get((p.label, p.sample), log_text(good_at(p.vdd)))) is not None
+        }
+        for name, text in logs.items():
+            (self.logs / name).write_text(text)
+        self.manifest.write_text(stored_manifest("por-top-vth-mc", RECORD_ID, logs))
 
 
 class ClassifyTests(DrawAccountingFixture):
@@ -408,7 +422,71 @@ class AccountingTests(DrawAccountingFixture):
         self.assertIn(f"{N - 3}/{N - 3} (100.00 %) | {N - 3}/{N} (50.00 %)", text)
         self.assertIn(f"Fewer than {self.mod.MIN_VALID} valid pairs at:", text)
         self.assertIn(f"{len(self.points) - 3} of {len(self.points)} attempted draws are valid pairs", text)
-        self.assertIn("sim/por-top-vth-mc/corners/" + RECORD_ID, text)
+        self.assertIn(f"`manifests/artifacts/por-top-vth-mc-{RECORD_ID}.manifest.json` (each log read", text)
+
+
+class StoredLogTests(DrawAccountingFixture):
+    """The logs come from the manifest the source record cites, whatever
+    files sit in the checkout."""
+
+    NON_RELEASING = log_text(without(*PAIR, *SECOND, *GUARD_PAIR, por_raw_hi_droop_mv=3630.0))
+
+    def setUp(self):
+        super().setUp()
+        self.write_record(completed=len(self.points) - 1)
+        self.write_logs({(self.bindings[0].label, 1): self.NON_RELEASING})
+        self.names = [f"{p.corner_id}.log" for p in self.points[:2]]
+        self.shadow = self.mod.CORNERS_DIR / RECORD_ID
+        self.shadow.mkdir(parents=True)
+
+    def causes(self) -> list[str]:
+        campaign = self.mod.read_campaign((self.mod.RECORDS_DIR / f"{RECORD_ID}.md").read_text())
+        return [d.cause for d in self.mod.load_draws(RECORD_ID, campaign, self.tb)]
+
+    def refuses(self, pattern: str) -> None:
+        """Neither the reader nor ``--write`` accepts the evidence."""
+        with self.assertRaisesRegex((ValueError, evidence_store.EvidenceStoreError), pattern):
+            self.causes()
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.mod.main([RECORD_ID, "--write", "--author", "tester"]), 2)
+        self.assertEqual([p.name for p in self.mod.RECORDS_DIR.iterdir()], [f"{RECORD_ID}.md"])
+
+    def test_a_local_corners_directory_does_not_replace_the_manifest(self):
+        # The good log of sample 0 under the name of sample 1, which never releases.
+        (self.shadow / self.names[1]).write_bytes((self.logs / self.names[0]).read_bytes())
+        self.assertEqual(
+            self.causes(), [self.mod.VALID, self.mod.MISSING] + [self.mod.VALID] * (len(self.points) - 2))
+
+    def test_a_listed_log_without_a_verified_copy_stops_the_derivation(self):
+        (self.logs / self.names[1]).unlink()
+        self.refuses(f"{self.names[1]}: no verified local copy")
+        (self.shadow / self.names[1]).write_bytes((self.logs / self.names[0]).read_bytes())
+        self.refuses(f"{self.names[1]}: no verified local copy")
+
+    def test_a_changed_local_copy_stops_the_derivation(self):
+        path = self.logs / self.names[1]
+        path.write_text(path.read_text() + "\n")
+        self.refuses(f"{self.names[1]}: no verified local copy")
+
+    def test_a_checkout_without_the_cited_manifest_is_refused(self):
+        self.manifest.unlink()
+        self.refuses("cannot be read")
+
+    def test_a_record_citing_no_manifest_or_another_runs_is_refused(self):
+        record = self.mod.RECORDS_DIR / f"{RECORD_ID}.md"
+        text = record.read_text()
+        cited = f"por-top-vth-mc-{RECORD_ID}.manifest.json"
+        self.assertEqual(text.count(cited), 1)
+        record.write_text(text.replace(cited, "por-top-vth-mc-other.manifest.json"))
+        self.refuses("not its own manifest")
+        record.write_text("".join(line for line in text.splitlines(True) if cited not in line))
+        self.refuses("does not cite an artifact manifest")
+
+    def test_a_listed_log_outside_the_recorded_grid_is_refused(self):
+        logs = {path.name: path.read_bytes() for path in self.logs.iterdir()}
+        logs["stray_ss_-40c_3.63v_s0000.log"] = b"x"
+        self.manifest.write_text(stored_manifest("por-top-vth-mc", RECORD_ID, logs))
+        self.refuses("stray_ss_-40c_3.63v_s0000.log is not a draw of the source record")
 
 
 class SeedReplayControlTests(unittest.TestCase):
@@ -448,6 +526,23 @@ class SeedReplayControlTests(unittest.TestCase):
                 self.assertEqual((c.cause, t.cause), (cause, cause))
                 verdict, _ = self.control.judge(cause, c_probes, t_probes, True, self.mod)
                 self.assertEqual(verdict, "circuit")
+
+    def committed_report_sections(self, logs: dict[str, str]) -> tuple[str, str]:
+        """The per-draw sections of a report on ``logs`` and of the committed one."""
+        report = self.control.results_md(
+            self.tb, SimpleNamespace(variant="", version=""), "", "",
+            self.control.replay_points(self.tb), logs, self.mod)
+        committed = (self.control.CONTROL / "results.md").read_text()
+        self.assertIn(f"`{self.tb.netlist_sha256}`", committed)
+        return report[report.index("\n## "):], committed[committed.index("\n## "):]
+
+    def test_the_committed_report_is_the_one_its_logs_give(self):
+        logs = {name: (self.logs / f"{name}.log").read_text(errors="replace")
+                for name, _, _ in self.control.replay_points(self.tb)}
+        self.assertEqual(*self.committed_report_sections(logs))
+        # One solve's log under the other's name does not pass for two solves.
+        campaign, tight = list(logs)[:2]
+        self.assertNotEqual(*self.committed_report_sections({**logs, tight: logs[campaign]}))
 
     def test_a_draw_whose_solves_disagree_is_left_unresolved(self):
         self.assertEqual(self.control.judge(self.mod.MISSING, {}, {}, False, self.mod)[0], "unresolved")

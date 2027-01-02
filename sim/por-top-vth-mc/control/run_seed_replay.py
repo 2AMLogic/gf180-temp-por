@@ -26,8 +26,8 @@ else is left ``unresolved``.
 It writes ``decks/``, ``logs/`` and ``results.md``. It is a control: it
 runs two draws and substantiates no spec row (``sim/README.md``, "Control
 experiments"). ``--backend batch`` (or ``$KLT_SIM_BACKEND=batch``) runs the
-four decks as one fleet job. ``--report-only`` simulates nothing and writes
-``results.md`` again from the logs already in ``logs/``.
+four decks as one fleet job. ``results.md`` names the toolchain and deck of the
+run that made the logs, so it is written only by that run.
 """
 
 from __future__ import annotations
@@ -280,8 +280,6 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     klt_batch.add_backend_argument(parser)
-    parser.add_argument("--report-only", action="store_true",
-                        help="write results.md from the logs already in logs/; run nothing")
     args = parser.parse_args(argv)
     toolchain = cliutil.locate_backend_toolchain(args.backend, args.klt, error_prefix="error: ")
     if toolchain is None:
@@ -307,15 +305,11 @@ def main(argv: list[str] | None = None) -> int:
 
     # The committed deck is the portable one: the PDK through $PDK_ROOT and
     # the fragment by name, whichever backend ran it.
-    if not args.report_only:
-        for name, point, _ in runs:
-            (decks / f"{name}.spice").write_text(fleet_deck(tb, pdk, point))
+    for name, point, _ in runs:
+        (decks / f"{name}.spice").write_text(fleet_deck(tb, pdk, point))
 
     work = SIM / ".work" / "por-top-vth-mc-seed-replay"
-    if args.report_only:
-        results = [runner.PointResult(point=point, status="ok") for point in points
-                   if (log_dir / f"{point.corner_id}.log").is_file()]
-    elif backend == klt_batch.BACKEND_BATCH:
+    if backend == klt_batch.BACKEND_BATCH:
         batch = klt_batch.BatchConfig(pdk=pdk, stage_root=work / "batch", evidence_dir=work / "evidence",
                                       klt=args.klt)
         try:
