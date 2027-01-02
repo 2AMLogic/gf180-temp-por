@@ -670,6 +670,32 @@ class ReportReplayTests(unittest.TestCase):
         self.save_rebound_report(report, data)
         self.assert_refused("differs from the recorded netlist closure")
 
+    def test_a_report_naming_another_deck_by_its_staged_path_is_refused(self):
+        report = self.logs / "klt-na-ext-3.4mvus-3.63v.report.json"
+        data = json.loads(report.read_bytes())
+        data["netlist"] = {"path": "sim/por-brownout-slew/control/batch/na-sch-3.4mvus-3.63v/body.spice",
+                           "scope": "repo"}
+        self.save_rebound_report(report, data)
+        self.assert_refused("names a different deck")
+
+    def test_an_unnamed_deck_must_be_klt_s_external_shape_and_agree_on_its_digest(self):
+        # klt's committable-evidence rule records the Git-ignored staged body
+        # as `{"path": null, "scope": "external"}`; its digest is then the only
+        # handle, and the report's two records of it must agree.
+        report = self.logs / "klt-na-ext-3.4mvus-3.63v.report.json"
+        original = json.loads(report.read_bytes())
+        self.assertEqual(original["netlist"], {"path": None, "scope": "external"})
+        for change in ({"netlist": {"path": None, "scope": "repo"}},
+                       {"provenance": {**original["provenance"], "input": {
+                           "content_hash": "sha256:" + "0" * 64, "role": "netlist"}}}):
+            with self.subTest(change=change):
+                data = json.loads(json.dumps(original))
+                data.update(change)
+                self.save_rebound_report(report, data)
+                self.assert_refused("does not identify its deck")
+        self.save_rebound_report(report, original)
+        self.assertEqual(rna.main(["--report-only"]), 0)
+
     def test_internally_consistent_variant_from_another_extraction_is_refused(self):
         dut = rna.NETLIST_DIR / "na-pg.spice"
         old = runner.sha256_file(dut)

@@ -3,15 +3,19 @@
  "corners": [
   {
    "artifacts": {
-    "deck": "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-321/sim/por-brownout-slew/control/batch/na-sch-2.5mvus-3.30v/klt/ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss_novdd_n40C/corner.cir",
-    "log": "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-321/sim/por-brownout-slew/control/batch/na-sch-2.5mvus-3.30v/klt/ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss_novdd_n40C/ngspice.log",
+    "deck": "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-913/sim/por-brownout-slew/control/batch/na-sch-2.5mvus-3.30v/klt/ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss_novdd_n40C/corner.cir",
+    "log": "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-913/sim/por-brownout-slew/control/batch/na-sch-2.5mvus-3.30v/klt/ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss_novdd_n40C/ngspice.log",
     "raw": null,
+    "values": "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-913/sim/por-brownout-slew/control/batch/na-sch-2.5mvus-3.30v/klt/ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss_novdd_n40C/values.json",
     "waveform": null
    },
    "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
    "diagnostics": [],
    "engine_exit_code": 0,
    "engine_killed_by_signal": null,
+   "fail_on_diagnostic": [],
+   "job_id": "klt-sim-8a2205e6d2c3",
+   "log_sha256": "4c92eedc6e7375145180542d1f30c307dbef339e1935a9b10172d227d0c527c6",
    "measurements": [
     {
      "margin": null,
@@ -148,9 +152,25 @@
     }
    ],
    "monte_carlo": null,
-   "peak_rss_bytes": 131321856,
+   "peak_rss_bytes": 165273600,
    "process": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss",
-   "runtime_s": 2.646,
+   "process_section_lib_sha256": [
+    "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24"
+   ],
+   "process_sections": [
+    "ss",
+    "res_ss",
+    "bjt_ss",
+    "diode_ss",
+    "moscap_ss",
+    "mimcap_ss"
+   ],
+   "runtime_s": 2.42,
    "status": "pass",
    "supply_v": {},
    "temperature_c": -40.0
@@ -279,7 +299,7 @@
    "jobs": [
     {
      "fleet_index": null,
-     "job_id": "klt-sim-ff12fcd76e2b",
+     "job_id": "klt-sim-8a2205e6d2c3",
      "request_identity": "digest_reported"
     }
    ],
@@ -295,18 +315,23 @@
    "source": "flag"
   },
   "client_engine_build": {
-   "binary_sha256": "39ca1adb826660324c3626f72bd946ec40704f0f3fc8e243c623f76e24b3eee2",
+   "binary_kind": "launcher",
+   "binary_sha256": "5115721bc54044380ec771c35432c445f409cd307fb3c4743687ee8afa85e972",
+   "launcher_target": null,
+   "launcher_target_sha256": "8b94cdad49b3cf0e3ff5ce20421ac44e9051e6aa4f1756d1d6144542ac3aaa3c",
    "probe": "ok",
    "reason": null,
-   "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Fri Nov 13 23:19:32 UTC 2026\n******"
+   "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Sat Dec 26 16:39:28 UTC 2026\n******"
   },
-  "client_ngspice_binary": "/home/ubuntu/.local/bin/ngspice",
   "engine": "ngspice",
   "engine_build": {
-   "binary_sha256": "b53a1e335ff21d2f323fcc433dc74e6d3f28f8e1004ed3525c8511c3cf784c9e",
+   "binary_kind": "binary",
+   "binary_sha256": "8b94cdad49b3cf0e3ff5ce20421ac44e9051e6aa4f1756d1d6144542ac3aaa3c",
+   "launcher_target": null,
+   "launcher_target_sha256": null,
    "probe": "ok",
    "reason": null,
-   "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Mon Dec  7 11:16:27 UTC 2026\n******"
+   "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Sat Dec 26 16:39:28 UTC 2026\n******"
   },
   "engine_host": "worker",
   "engine_version": "47",
@@ -318,8 +343,8 @@
   "models_lib_sha256_scope": "client",
   "netlist_closure": [
    {
-    "path": "sim/por-brownout-slew/control/batch/na-sch-2.5mvus-3.30v/body.spice",
-    "scope": "repo",
+    "path": null,
+    "scope": "external",
     "sha256": "2a3e9bc7ae62aaf89f39d61ee4fe6c2259bbd35a878346b09cf0edf639bb72d2"
    },
    {
@@ -341,22 +366,38 @@
   "ngspice_binary": "/usr/local/bin/ngspice",
   "ngspice_init": {
    "lines": null,
+   "observed": {
+    "lines": [
+     "set num_threads=1",
+     "set numdgt=8",
+     "set noaskquit"
+    ],
+    "sha256": "sha256:7c0806e768cd5780a5bb095b25a9a153a5cfc2c596cc64e9b4134e2d2a03bf02",
+    "source": "request"
+   },
    "sha256": null,
    "source": "runner"
   },
   "remote": {
-   "ami_id": "ami-001472b34c8e75632",
-   "availability_zone": "us-east-1f",
-   "client_collected_at": "2026-12-28T04:26:13.521960Z",
-   "client_klt_version": "0.10.0",
-   "client_launched_at": "2026-12-28T04:25:40.800795Z",
-   "client_status_terminal_at": "2026-12-28T04:26:12.620713Z",
-   "client_submitted_at": "2026-12-28T04:24:05.285608Z",
+   "capacity": "spot",
+   "capacity_wait": {
+    "attempts": 1,
+    "requested_s": 1800.0,
+    "source": "flag",
+    "waited_s": 22.667
+   },
+   "client_collected_at": "2027-01-02T11:24:19.549648Z",
+   "client_klt_version": "0.10.15",
+   "client_launched_at": "2027-01-02T11:23:46.786480Z",
+   "client_status_terminal_at": "2027-01-02T11:24:18.485629Z",
+   "client_submitted_at": "2027-01-02T11:18:46.987122Z",
    "concurrency": "1",
-   "elapsed_seconds": 13,
+   "corner_ids": [
+    "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C"
+   ],
+   "elapsed_seconds": 15,
    "exit_code": "0",
    "image_profile": "sim",
-   "instance_id": "i-0f3e210589ef7f3d4",
    "instance_type": "m6i.4xlarge",
    "job_ceiling": {
     "basis": "conservative_serial_bound",
@@ -373,7 +414,7 @@
     "recommended_hosts": 1,
     "unit_count": 1
    },
-   "job_id": "klt-sim-ff12fcd76e2b",
+   "job_id": "klt-sim-8a2205e6d2c3",
    "lifecycle": "spot",
    "models_lib_comparison": {
     "status": "match"
@@ -382,9 +423,10 @@
    "physical_cores": "8",
    "provider": "aws-batch-fleet",
    "region": "us-east-1",
+   "requested_max_workers": null,
    "runner_compatibility": "match",
    "runner_corner_section_libs": null,
-   "runner_klt_version": "0.10.0",
+   "runner_klt_version": "0.10.15",
    "runner_model_inputs": null,
    "runner_models_lib_sha256": "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
    "runner_netlist_closure": [
@@ -413,12 +455,12 @@
     "cpu_model": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
     "diagnostics": [],
     "engine_build_comparison": {
-     "digest": "mismatch",
-     "status": "mismatch",
-     "warning": "the worker's ngspice --version banner differs from the local binary's; build options (e.g. FFT linkage) may differ, so results derived from them can differ from a local run"
+     "digest": "match",
+     "status": "match"
     },
     "image_manifest": null,
     "model_inputs": null,
+    "model_inputs_closure": null,
     "ngspice_init": {
      "lines": [
       "set num_threads=1",
@@ -444,16 +486,19 @@
      "status": "match"
     },
     "simulator": {
-     "binary_sha256": "b53a1e335ff21d2f323fcc433dc74e6d3f28f8e1004ed3525c8511c3cf784c9e",
+     "binary_kind": "binary",
+     "binary_sha256": "8b94cdad49b3cf0e3ff5ce20421ac44e9051e6aa4f1756d1d6144542ac3aaa3c",
      "binary_source": "PATH",
      "requested_binary": "ngspice",
      "selected_path": "/usr/local/bin/ngspice",
-     "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Mon Dec  7 11:16:27 UTC 2026\n******\n",
+     "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Sat Dec 26 16:39:28 UTC 2026\n******\n",
      "version_probe": "ok"
     },
     "threads_per_worker": null
-   }
-  }
+   },
+   "worker_max_workers": 8
+  },
+  "request_identity": "sha256:9985e606c7a8b27c6b6c55f6f3b75d27a3092243cbdb61f594c72f259d606048"
  },
  "errored": 0,
  "failed": 0,
@@ -829,8 +874,8 @@
   "sim__corner__passed_count": 1
  },
  "netlist": {
-  "path": "sim/por-brownout-slew/control/batch/na-sch-2.5mvus-3.30v/body.spice",
-  "scope": "repo"
+  "path": null,
+  "scope": "external"
  },
  "passed": 1,
  "provenance": {
@@ -844,13 +889,16 @@
    "role": "netlist"
   },
   "klayout_version": "0.30.14",
-  "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
-  "klt_reinstall_spec": "klayout-tools==0.10.0",
-  "klt_version": "0.10.0",
+  "klt_git_commit": "1b91a1d15f443eec46f0f42506c2b3ff4dcd9fcf",
+  "klt_reinstall_spec": "klayout-tools==0.10.15",
+  "klt_version": "0.10.15",
   "pdk": {
+   "ambiguous_sources": [
+    "search root: ~/.volare"
+   ],
    "install": {
     "sha256": "307fa030469edc6d1f7b3b8fa42d10dc41d19525bad49cb26a8572bf45fa4918",
-    "synced": "2026-11-23T06:48:48Z",
+    "synced": "2026-12-11T08:37:50Z",
     "version": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
     "via": "artifact-broker"
    },
@@ -860,6 +908,6 @@
    "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
   }
  },
- "schema_version": 3,
+ "schema_version": 4,
  "status": "pass"
 }

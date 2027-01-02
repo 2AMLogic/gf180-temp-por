@@ -1,0 +1,3 @@
+resubmitting 1 deck(s) with --wait-for-capacity 1800: na-all-2.5mvus-2.97v
+na-all-2.5mvus-2.97v {'rst_r_min': -5.93682e-07, 'vsg_min': 0.629116}
+RESUBMIT_OK 1

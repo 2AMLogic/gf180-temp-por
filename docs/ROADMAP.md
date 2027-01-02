@@ -72,9 +72,10 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
    the combined layout. On the assembled GDS, verify 0.2 µm Pplus enclosure
    at all 14 contacts and the 0.1 µm head overlap at all seven resistors.
    Regenerate native DRC (zero HRES.1–10 and HRES.12a markers), curated DRC,
-   LVS, net attribution (#913) and the full 78-request PEX grid before
-   updating the signoff pins. The committed PEX report is bound to the
-   current `91f1e968…` GDS; a further layout change needs its own run.
+   LVS and the full 78-request PEX grid before updating the signoff pins. The
+   committed PEX report and the net-attribution control ([#913](https://github.com/2AMLogic/gf180-temp-por/issues/913))
+   are bound to the current `91f1e968…` GDS; a further layout change needs its
+   own run.
 2. **#452, the DR-031 `temp_core` schematic.** PR #804 is blocked on four
    full-grid PVT records for the revised (two-pole filter) schematic:
    designer check, startup, loop stability and top-level reset release.
@@ -99,8 +100,10 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
 - **Net attribution (#321).** Done: the 60-deck control ran on the batch
   fleet from a dispatch worker through #331's path, and
   `net_attribution_results.md` carries the star-model rows, a generated
-  comparison with the dangling-leg rows they replace, and the execution
-  record. The per-net ranking did not move (`all` still gives back 1/3 at
+  comparison with the rows they replace, and the execution
+  record. The per-net ranking did not move on either refresh, the second
+  on the integrated `91f1e968…` extraction ([#913](https://github.com/2AMLogic/gf180-temp-por/issues/913))
+  (`all` still gives back 1/3 at
   3.4 mV/µs); the 2.5 mV/µs rung is no longer a failure point of the
   extraction at `ss`/−40 °C. #324 no longer waits on this. Still stale:
   `run_por_edge_check.py` (#232) carries 2026-08-11 rows and baselines from

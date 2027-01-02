@@ -9,7 +9,7 @@
 - PDK: `gf180mcuD` @ `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`
 - Harness version: `0.1.0`
 - Solver options (from the saved decks): `reltol=1e-4`, `abstol=1e-13`, `vntol=1e-8`, `method=gear`
-- Anchor netlists: `sch` = `design/netlist/temp_por_top.spice` (sha256 `ae7021b9e44f…`); `ext` = `layout/postlayout/temp_por_top.spice` (sha256 `289152546834…`), which carries `layout/postlayout/AUDIT.md`'s `temp_por_top` caveats — 239 drawn devices, 0 ideal (every golden device is drawn), 136 nets carrying parasitics.
+- Anchor netlists: `sch` = `design/netlist/temp_por_top.spice` (sha256 `ae7021b9e44f…`); `ext` = `layout/postlayout/temp_por_top.spice` (sha256 `179303f775cd…`), which carries `layout/postlayout/AUDIT.md`'s `temp_por_top` caveats — 239 drawn devices, 0 ideal (every golden device is drawn), 136 nets carrying parasitics.
 - `PASS`/`FAIL` is `resetn_ratio_min_in_dip ≤ 0.1`, the grid's own checked discriminator, recomputed from this control's own trace over the same window `../testbench/tb.json` uses.
 
 ## 1 — what each arm made ideal
@@ -24,12 +24,12 @@
 | `nbg` | `xbias__NBG` | 56.1 | 4921 | 0.8 % | `bias_core`'s NMOS mirror gate |
 | `nz` | `xbias__NZ` | 31.2 | 2942 | 0.5 % | `bias_core`'s compensation node (`XCC`/`XRZ`) |
 | `ibias` | `IBIAS` | 221.2 | 11205 | 3.3 % | the top-level bias current the other three cells run on |
-| `loop` | `xbias__PG`, `xbias__NBG`, `xbias__NZ`, `IBIAS` | 386.9 | 24221 | 5.8 % | all four of the above together |
-| `bias` | 44 nets | 1702.6 | 129572 | 25.3 % | every net `bias_core` owns (`xbias__*`), plus the top-level nets it drives |
+| `loop` | `xbias__PG`, `xbias__NBG`, `xbias__NZ`, `IBIAS` | 386.9 | 24221 | 5.7 % | all four of the above together |
+| `bias` | 44 nets | 1703.6 | 129572 | 25.1 % | every net `bias_core` owns (`xbias__*`), plus the top-level nets it drives |
 | `por` | 13 nets | 573.1 | 51885 | 8.5 % | every net `por_output_chain` owns (`xpor__*`) — the deglitch ramp that never starts |
-| `all` | 136 nets | 6717.5 | 273290 | 100.0 % | every parasitic-carrying net — the method control |
+| `all` | 136 nets | 6781.0 | 273354 | 100.0 % | every parasitic-carrying net — the method control |
 
-Cell total for reference: 6717.5 fF of interconnect capacitance over 136 nets. The ΣC column is each arm's nets' own lumped capacitance to ground; the coupling capacitors those nets are one end of (24.7 fF over the whole cell, counted on both of their nets) are removed with them but are not in that column.
+Cell total for reference: 6781.0 fF of interconnect capacitance over 136 nets. The ΣC column is each arm's nets' own lumped capacitance to ground; the coupling capacitors those nets are one end of (25.4 fF over the whole cell, counted on both of their nets) are removed with them but are not in that column.
 
 ## 2 — does the boundary come back?
 
@@ -38,13 +38,13 @@ Supply points passing out of 3, per arm per rung. The question the whole control
 | arm | 2.5 mV/µs | 3.4 mV/µs | worst min `V_sg` at 3.4 mV/µs (mV) | reading at 3.4 mV/µs |
 |---|---:|---:|---:|---|
 | `sch` | 3/3 | 3/3 | -116.2 | the upper anchor |
-| `ext` | 3/3 | 0/3 | -299.3 | the lower anchor |
-| `pg` | 3/3 | 0/3 | -292.3 | not the carrier |
-| `nbg` | 3/3 | 0/3 | -306.7 | not the carrier |
+| `ext` | 3/3 | 0/3 | -299.2 | the lower anchor |
+| `pg` | 3/3 | 0/3 | -292.2 | not the carrier |
+| `nbg` | 3/3 | 0/3 | -306.6 | not the carrier |
 | `nz` | 3/3 | 0/3 | -300.0 | not the carrier |
 | `ibias` | 3/3 | 0/3 | -297.8 | not the carrier |
-| `loop` | 3/3 | 0/3 | -297.6 | not the carrier |
-| `bias` | 3/3 | 0/3 | -106.9 | dominant, not sufficient alone |
+| `loop` | 3/3 | 0/3 | -297.3 | not the carrier |
+| `bias` | 3/3 | 0/3 | -106.8 | dominant, not sufficient alone |
 | `por` | 3/3 | 0/3 | -299.2 | not the carrier |
 | `all` | 3/3 | 1/3 | -106.8 | dominant, not sufficient alone |
 
@@ -54,34 +54,34 @@ All times are µs after the dip starts. *window closes* is `edge + 50 µs dwell`
 
 | rung (mV/µs) | supply | arm | window closes | `POR_RAW` asserts | `PGDG` falls | `RESETn` valid-low | margin | Δ vs `ext` | verdict |
 |---:|---:|---|---:|---:|---:|---:|---:|---:|---|
-| 2.5 | 2.97 V | `sch` | 838.0 | 67.6 | 500.0 | 501.1 | +336.9 | +280.4 | PASS |
-| 2.5 | 2.97 V | `ext` | 838.0 | 149.2 | 718.0 | 781.5 | +56.5 | — | PASS |
-| 2.5 | 2.97 V | `pg` | 838.0 | 149.5 | 717.6 | 780.6 | +57.4 | +0.9 | PASS |
-| 2.5 | 2.97 V | `nbg` | 838.0 | 149.2 | 718.5 | 782.6 | +55.4 | -1.1 | PASS |
-| 2.5 | 2.97 V | `nz` | 838.0 | 149.0 | 718.3 | 782.2 | +55.8 | -0.7 | PASS |
-| 2.5 | 2.97 V | `ibias` | 838.0 | 149.2 | 717.7 | 780.9 | +57.1 | +0.6 | PASS |
-| 2.5 | 2.97 V | `loop` | 838.0 | 149.4 | 719.2 | 783.9 | +54.1 | -2.4 | PASS |
-| 2.5 | 2.97 V | `bias` | 838.0 | 73.8 | 584.4 | 589.8 | +248.2 | +191.7 | PASS |
-| 2.5 | 2.97 V | `por` | 838.0 | 149.2 | 536.4 | 537.9 | +300.1 | +243.6 | PASS |
-| 2.5 | 2.97 V | `all` | 838.0 | 73.7 | 496.6 | 497.7 | +340.3 | +283.8 | PASS |
-| 2.5 | 3.30 V | `sch` | 970.0 | 67.9 | 581.6 | 582.7 | +387.3 | +137.9 | PASS |
-| 2.5 | 3.30 V | `ext` | 970.0 | 150.4 | 715.2 | 720.6 | +249.4 | — | PASS |
-| 2.5 | 3.30 V | `pg` | 970.0 | 150.8 | 715.5 | 720.9 | +249.1 | -0.3 | PASS |
-| 2.5 | 3.30 V | `nbg` | 970.0 | 150.4 | 715.6 | 720.9 | +249.1 | -0.3 | PASS |
-| 2.5 | 3.30 V | `nz` | 970.0 | 150.2 | 715.2 | 720.6 | +249.4 | +0.0 | PASS |
-| 2.5 | 3.30 V | `ibias` | 970.0 | 150.4 | 715.1 | 720.5 | +249.5 | +0.1 | PASS |
-| 2.5 | 3.30 V | `loop` | 970.0 | 150.6 | 715.7 | 721.0 | +249.0 | -0.4 | PASS |
-| 2.5 | 3.30 V | `bias` | 970.0 | 74.2 | 646.9 | 648.6 | +321.4 | +72.0 | PASS |
-| 2.5 | 3.30 V | `por` | 970.0 | 150.4 | 626.2 | 627.3 | +342.7 | +93.3 | PASS |
-| 2.5 | 3.30 V | `all` | 970.0 | 74.2 | 575.4 | 576.6 | +393.4 | +144.0 | PASS |
+| 2.5 | 2.97 V | `sch` | 838.0 | 67.6 | 500.0 | 501.1 | +336.9 | +279.9 | PASS |
+| 2.5 | 2.97 V | `ext` | 838.0 | 149.2 | 717.7 | 781.0 | +57.0 | — | PASS |
+| 2.5 | 2.97 V | `pg` | 838.0 | 149.5 | 717.8 | 781.2 | +56.8 | -0.2 | PASS |
+| 2.5 | 2.97 V | `nbg` | 838.0 | 149.2 | 719.0 | 783.6 | +54.4 | -2.6 | PASS |
+| 2.5 | 2.97 V | `nz` | 838.0 | 149.0 | 718.8 | 783.1 | +54.9 | -2.1 | PASS |
+| 2.5 | 2.97 V | `ibias` | 838.0 | 149.2 | 717.7 | 780.9 | +57.1 | +0.1 | PASS |
+| 2.5 | 2.97 V | `loop` | 838.0 | 149.4 | 719.2 | 784.1 | +53.9 | -3.1 | PASS |
+| 2.5 | 2.97 V | `bias` | 838.0 | 73.8 | 584.4 | 589.8 | +248.2 | +191.2 | PASS |
+| 2.5 | 2.97 V | `por` | 838.0 | 149.2 | 536.4 | 537.9 | +300.1 | +243.1 | PASS |
+| 2.5 | 2.97 V | `all` | 838.0 | 73.7 | 496.6 | 497.7 | +340.3 | +283.3 | PASS |
+| 2.5 | 3.30 V | `sch` | 970.0 | 67.9 | 581.6 | 582.7 | +387.3 | +138.0 | PASS |
+| 2.5 | 3.30 V | `ext` | 970.0 | 150.4 | 715.4 | 720.7 | +249.3 | — | PASS |
+| 2.5 | 3.30 V | `pg` | 970.0 | 150.8 | 715.3 | 720.7 | +249.3 | +0.0 | PASS |
+| 2.5 | 3.30 V | `nbg` | 970.0 | 150.4 | 715.5 | 720.9 | +249.1 | -0.2 | PASS |
+| 2.5 | 3.30 V | `nz` | 970.0 | 150.2 | 715.2 | 720.6 | +249.4 | +0.1 | PASS |
+| 2.5 | 3.30 V | `ibias` | 970.0 | 150.4 | 715.3 | 720.6 | +249.4 | +0.1 | PASS |
+| 2.5 | 3.30 V | `loop` | 970.0 | 150.6 | 715.6 | 720.9 | +249.1 | -0.2 | PASS |
+| 2.5 | 3.30 V | `bias` | 970.0 | 74.2 | 647.0 | 648.6 | +321.4 | +72.1 | PASS |
+| 2.5 | 3.30 V | `por` | 970.0 | 150.4 | 626.1 | 627.3 | +342.7 | +93.4 | PASS |
+| 2.5 | 3.30 V | `all` | 970.0 | 74.2 | 575.4 | 576.6 | +393.4 | +144.1 | PASS |
 | 2.5 | 3.63 V | `sch` | 1102.0 | 68.2 | 656.4 | 657.6 | +444.4 | +117.0 | PASS |
-| 2.5 | 3.63 V | `ext` | 1102.0 | 151.1 | 773.1 | 774.6 | +327.4 | — | PASS |
-| 2.5 | 3.63 V | `pg` | 1102.0 | 151.5 | 773.2 | 774.7 | +327.3 | -0.1 | PASS |
-| 2.5 | 3.63 V | `nbg` | 1102.0 | 151.1 | 773.1 | 774.7 | +327.3 | -0.1 | PASS |
-| 2.5 | 3.63 V | `nz` | 1102.0 | 150.9 | 773.0 | 774.6 | +327.4 | +0.0 | PASS |
+| 2.5 | 3.63 V | `ext` | 1102.0 | 151.1 | 773.0 | 774.6 | +327.4 | — | PASS |
+| 2.5 | 3.63 V | `pg` | 1102.0 | 151.5 | 773.1 | 774.6 | +327.4 | +0.0 | PASS |
+| 2.5 | 3.63 V | `nbg` | 1102.0 | 151.1 | 773.1 | 774.6 | +327.4 | +0.0 | PASS |
+| 2.5 | 3.63 V | `nz` | 1102.0 | 150.9 | 772.9 | 774.5 | +327.5 | +0.1 | PASS |
 | 2.5 | 3.63 V | `ibias` | 1102.0 | 151.1 | 773.1 | 774.6 | +327.4 | +0.0 | PASS |
-| 2.5 | 3.63 V | `loop` | 1102.0 | 151.3 | 773.2 | 774.7 | +327.3 | -0.1 | PASS |
-| 2.5 | 3.63 V | `bias` | 1102.0 | 74.1 | 711.9 | 713.1 | +388.9 | +61.5 | PASS |
+| 2.5 | 3.63 V | `loop` | 1102.0 | 151.3 | 773.2 | 774.8 | +327.2 | -0.2 | PASS |
+| 2.5 | 3.63 V | `bias` | 1102.0 | 74.2 | 712.0 | 713.2 | +388.8 | +61.4 | PASS |
 | 2.5 | 3.63 V | `por` | 1102.0 | 151.1 | 706.1 | 707.3 | +394.7 | +67.3 | PASS |
 | 2.5 | 3.63 V | `all` | 1102.0 | 74.2 | 644.9 | 646.2 | +455.8 | +128.4 | PASS |
 | 3.4 | 2.97 V | `sch` | 629.4 | 73.6 | 503.1 | 518.8 | +110.6 | — | PASS |
@@ -91,7 +91,7 @@ All times are µs after the dip starts. *window closes* is `edge + 50 µs dwell`
 | 3.4 | 2.97 V | `nz` | 629.4 | **never** | **never** | **never** | — | — | **FAIL** |
 | 3.4 | 2.97 V | `ibias` | 629.4 | **never** | **never** | **never** | — | — | **FAIL** |
 | 3.4 | 2.97 V | `loop` | 629.4 | **never** | **never** | **never** | — | — | **FAIL** |
-| 3.4 | 2.97 V | `bias` | 629.4 | 83.8 | 1154.2 | 1154.2 | -524.8 | — | **FAIL** |
+| 3.4 | 2.97 V | `bias` | 629.4 | 83.9 | 1154.2 | 1154.2 | -524.8 | — | **FAIL** |
 | 3.4 | 2.97 V | `por` | 629.4 | **never** | **never** | **never** | — | — | **FAIL** |
 | 3.4 | 2.97 V | `all` | 629.4 | 83.4 | 1157.9 | 1157.9 | -528.5 | — | **FAIL** |
 | 3.4 | 3.30 V | `sch` | 726.5 | 73.1 | 542.7 | 546.8 | +179.7 | — | PASS |
@@ -105,14 +105,14 @@ All times are µs after the dip starts. *window closes* is `edge + 50 µs dwell`
 | 3.4 | 3.30 V | `por` | 726.5 | **never** | **never** | **never** | — | — | **FAIL** |
 | 3.4 | 3.30 V | `all` | 726.5 | 81.8 | **never** | **never** | — | — | **FAIL** |
 | 3.4 | 3.63 V | `sch` | 823.5 | 71.6 | 601.2 | 602.9 | +220.6 | — | PASS |
-| 3.4 | 3.63 V | `ext` | 823.5 | 1462.2 | **never** | **never** | — | — | **FAIL** |
-| 3.4 | 3.63 V | `pg` | 823.5 | 1418.2 | **never** | 1436.0 | -612.5 | — | **FAIL** |
-| 3.4 | 3.63 V | `nbg` | 823.5 | 1485.6 | **never** | **never** | — | — | **FAIL** |
-| 3.4 | 3.63 V | `nz` | 823.5 | 1479.6 | **never** | **never** | — | — | **FAIL** |
-| 3.4 | 3.63 V | `ibias` | 823.5 | 1460.7 | **never** | **never** | — | — | **FAIL** |
+| 3.4 | 3.63 V | `ext` | 823.5 | 1453.6 | **never** | **never** | — | — | **FAIL** |
+| 3.4 | 3.63 V | `pg` | 823.5 | 1418.5 | **never** | 1436.2 | -612.7 | — | **FAIL** |
+| 3.4 | 3.63 V | `nbg` | 823.5 | 1483.8 | **never** | **never** | — | — | **FAIL** |
+| 3.4 | 3.63 V | `nz` | 823.5 | 1479.2 | **never** | **never** | — | — | **FAIL** |
+| 3.4 | 3.63 V | `ibias` | 823.5 | 1453.8 | **never** | **never** | — | — | **FAIL** |
 | 3.4 | 3.63 V | `loop` | 823.5 | **never** | **never** | 1425.5 | -602.0 | — | **FAIL** |
 | 3.4 | 3.63 V | `bias` | 823.5 | 79.5 | **never** | 1426.1 | -602.6 | — | **FAIL** |
-| 3.4 | 3.63 V | `por` | 823.5 | 1454.8 | **never** | **never** | — | — | **FAIL** |
+| 3.4 | 3.63 V | `por` | 823.5 | 1453.5 | **never** | **never** | — | — | **FAIL** |
 | 3.4 | 3.63 V | `all` | 823.5 | 79.3 | 746.4 | 821.2 | +2.3 | — | PASS |
 
 ## 4 — the state behind it, at 3.4 mV/µs
@@ -122,14 +122,14 @@ All times are µs after the dip starts. *window closes* is `edge + 50 µs dwell`
 | arm | min `V_sg` (mV), 2.97 V | min `V_sg` (mV), 3.3 V | min `V_sg` (mV), 3.63 V | recovered, 2.97 V | recovered, 3.3 V | recovered, 3.63 V | peak `NDG`/VDD, 2.97 V | peak `NDG`/VDD, 3.3 V | peak `NDG`/VDD, 3.63 V |
 |---|---|---|---|---|---|---|---|---|---|
 | `sch` | +22.8 | -85.8 | -116.2 | +1.00 | +1.00 | +1.00 | 0.626 | 0.669 | 0.705 |
-| `ext` | -111.3 | -256.6 | -299.3 | +0.00 | +0.00 | +0.00 | 0.000 | 0.000 | 0.000 |
-| `pg` | -34.2 | -202.4 | -292.3 | +0.58 | +0.32 | +0.04 | 0.000 | 0.000 | 0.000 |
-| `nbg` | -112.1 | -262.6 | -306.7 | -0.01 | -0.03 | -0.04 | 0.000 | 0.000 | 0.000 |
-| `nz` | -102.0 | -253.7 | -300.0 | +0.07 | +0.02 | -0.00 | 0.000 | 0.000 | 0.000 |
+| `ext` | -111.3 | -256.7 | -299.2 | +0.00 | +0.00 | +0.00 | 0.000 | 0.000 | 0.000 |
+| `pg` | -34.0 | -202.4 | -292.2 | +0.58 | +0.32 | +0.04 | 0.000 | 0.000 | 0.000 |
+| `nbg` | -111.9 | -262.6 | -306.6 | -0.00 | -0.03 | -0.04 | 0.000 | 0.000 | 0.000 |
+| `nz` | -101.9 | -253.7 | -300.0 | +0.07 | +0.02 | -0.00 | 0.000 | 0.000 | 0.000 |
 | `ibias` | -111.3 | -255.6 | -297.8 | -0.00 | +0.01 | +0.01 | 0.000 | 0.000 | 0.000 |
-| `loop` | -19.9 | -186.2 | -297.6 | +0.68 | +0.41 | +0.01 | 0.000 | 0.000 | 0.000 |
-| `bias` | +17.9 | -89.1 | -106.9 | +0.96 | +0.98 | +1.05 | 0.472 | 0.432 | 0.488 |
-| `por` | -111.3 | -256.7 | -299.2 | -0.00 | -0.00 | +0.00 | 0.000 | 0.000 | 0.000 |
+| `loop` | -19.9 | -186.2 | -297.3 | +0.68 | +0.41 | +0.01 | 0.000 | 0.000 | 0.000 |
+| `bias` | +17.8 | -89.1 | -106.8 | +0.96 | +0.98 | +1.05 | 0.471 | 0.432 | 0.490 |
+| `por` | -111.3 | -256.7 | -299.2 | -0.00 | +0.00 | +0.00 | 0.000 | 0.000 | 0.000 |
 | `all` | +18.1 | -89.2 | -106.8 | +0.97 | +0.98 | +1.05 | 0.503 | 0.508 | 0.572 |
 
 ## 5 — the reading, arm by arm
@@ -165,16 +165,16 @@ The `all` arm makes all 136 parasitic-carrying nets ideal together. Its result m
 
 | arm | margin at 2.97 V (µs) | margin at 3.3 V (µs) | margin at 3.63 V (µs) | passing | changes the 2.5 mV/µs edge? |
 |---|---:|---:|---:|---:|---|
-| `sch` | +336.9 (+280.4) | +387.3 (+137.9) | +444.4 (+117.0) | 3/3 | anchor |
-| `ext` | +56.5 | +249.4 | +327.4 | 3/3 | anchor |
-| `pg` | +57.4 (+0.9) | +249.1 (-0.3) | +327.3 (-0.1) | 3/3 | — |
-| `nbg` | +55.4 (-1.1) | +249.1 (-0.3) | +327.3 (-0.1) | 3/3 | — |
-| `nz` | +55.8 (-0.7) | +249.4 (+0.0) | +327.4 (+0.0) | 3/3 | — |
-| `ibias` | +57.1 (+0.6) | +249.5 (+0.1) | +327.4 (+0.0) | 3/3 | — |
-| `loop` | +54.1 (-2.4) | +249.0 (-0.4) | +327.3 (-0.1) | 3/3 | — |
-| `bias` | +248.2 (+191.7) | +321.4 (+72.0) | +388.9 (+61.5) | 3/3 | — |
-| `por` | +300.1 (+243.6) | +342.7 (+93.3) | +394.7 (+67.3) | 3/3 | — |
-| `all` | +340.3 (+283.8) | +393.4 (+144.0) | +455.8 (+128.4) | 3/3 | — |
+| `sch` | +336.9 (+279.9) | +387.3 (+138.0) | +444.4 (+117.0) | 3/3 | anchor |
+| `ext` | +57.0 | +249.3 | +327.4 | 3/3 | anchor |
+| `pg` | +56.8 (-0.2) | +249.3 (+0.0) | +327.4 (+0.0) | 3/3 | — |
+| `nbg` | +54.4 (-2.6) | +249.1 (-0.2) | +327.4 (+0.0) | 3/3 | — |
+| `nz` | +54.9 (-2.1) | +249.4 (+0.1) | +327.5 (+0.1) | 3/3 | — |
+| `ibias` | +57.1 (+0.1) | +249.4 (+0.1) | +327.4 (+0.0) | 3/3 | — |
+| `loop` | +53.9 (-3.1) | +249.1 (-0.2) | +327.2 (-0.2) | 3/3 | — |
+| `bias` | +248.2 (+191.2) | +321.4 (+72.1) | +388.8 (+61.4) | 3/3 | — |
+| `por` | +300.1 (+243.1) | +342.7 (+93.4) | +394.7 (+67.3) | 3/3 | — |
+| `all` | +340.3 (+283.3) | +393.4 (+144.1) | +455.8 (+128.4) | 3/3 | — |
 
 `ext` passes all 3 supplies at 2.5 mV/µs on this netlist, so this rung no longer brackets a failure and says nothing about where the extracted transition edge sits now. Two rungs bracket a boundary, they do not locate it: locating it is a corner-grid ladder's job (`../records/`), not a control's. A control is not corner evidence, so DR-019's 2.3 mV/µs is untouched by this row either way.
 
@@ -197,46 +197,46 @@ The `all` arm makes all 136 parasitic-carrying nets ideal together. Its result m
 
 ## 7 — did the ranking move? The previous rows against these
 
-The rows above replace this control's previous run, which measured a different `ext` netlist (different GDS, extracting `klt`, parasitic model). So this is not a cosmetic refresh: the per-net ranking may have moved with the netlist, and the star model can express in-path resistance between a net's own device terminals, a term the dangling-leg model had no way to represent. Both columns below are computed by this script from raw logs through the same `Rows` as the tables above -- the previous run's `logs/na-*.log` read out of git at `2870a5bdefaf8361776448fbd4684b8c20ecafe0`, this run's from disk; nothing here is transcribed.
+The rows above replace this control's previous run, which measured a different `ext` netlist (different GDS). So this is not a cosmetic refresh: the per-net ranking may have moved with the netlist. Both columns below are computed by this script from raw logs through the same `Rows` as the tables above -- the previous run's `logs/na-*.log` read out of git at `837bf6743e80f5cd870f914e6368efa1d3ea7a3e`, this run's from disk; nothing here is transcribed.
 
 | | previous run | this run |
 |---|---|---|
 | `sch` netlist | `ae7021b9e44f…`, the same file as now | `ae7021b9e44f…` |
-| `ext` netlist | `b04ec65d9bdc…` -- GDS `cfa19694b87948b2…`, extracted by klt 0.2.0, interconnect on 136/159 nets; one dangling R-C leg per net (136 `R<net> <net> <net>__par` legs), every device terminal on the net itself | `289152546834…` -- GDS `fec5706fc156dca7…`, extracted by klt 0.8.0, interconnect on 136/136 nets; one star per net (844 `R<net>_t<k>` arms), each device terminal on its own arm |
-| PDK build | `c6d73a35f524070e85faff4a6a9eef49553ebc2b`, as that run's results file records | see section 8 |
-| where the decks ran | no fleet reports retained | see section 8 |
+| `ext` netlist | `289152546834…` -- GDS `fec5706fc156dca7…`, extracted by klt 0.8.0, interconnect on 136/136 nets; one star per net (844 `R<net>_t<k>` arms), each device terminal on its own arm | `179303f775cd…` -- GDS `91f1e968e490434b…`, extracted by klt 0.8.0, interconnect on 136/136 nets; one star per net (844 `R<net>_t<k>` arms), each device terminal on its own arm |
+| PDK build | `f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`, as that run's results file records | see section 8 |
+| where the decks ran | 60 fleet report(s) retained | see section 8 |
 
 *Ranking* here is what shortening each arm's nets gave back, in the terms section 5 uses: its **reading** at 3.4 mV/µs and the **best single net**. The supply points each arm passes are tabulated beside the reading but ranked separately: a count that changes for the `ext` anchor and for every arm that tracks it is the boundary itself moving, not a different net carrying the shift. The order by worst recovered inside one reading is reported too, but two arms in the same reading are not ranked against each other: among arms that all read *not the carrier* the fractions are noise about zero, and a swap there is not a move in the attribution.
 
 | arm | reading, previous | reading, this run | passing at 3.4 / 2.5 mV/µs, previous | passing, this run | worst recovered, previous | worst recovered, this run | Δ |
 |---|---|---|---:|---:|---:|---:|---:|
 | `sch` | anchor | anchor | 3/3, 3/3 | 3/3, 3/3 | — | — | — |
-| `ext` | anchor | anchor | 0/3, 2/3 | 0/3, 3/3 | — | — | — |
-| `pg` | not the carrier | not the carrier | 0/3, 2/3 | 0/3, 3/3 | +0.03 | +0.04 | +0.00 |
-| `nbg` | not the carrier | not the carrier | 0/3, 2/3 | 0/3, 3/3 | -0.04 | -0.04 | +0.00 |
-| `nz` | not the carrier | not the carrier | 0/3, 2/3 | 0/3, 3/3 | -0.00 | -0.00 | +0.00 |
-| `ibias` | not the carrier | not the carrier | 0/3, 2/3 | 0/3, 3/3 | -0.00 | -0.00 | -0.00 |
-| `loop` | not the carrier | not the carrier | 0/3, 2/3 | 0/3, 3/3 | +0.00 | +0.01 | +0.01 |
-| `bias` | dominant, not sufficient alone | dominant, not sufficient alone | 0/3, 3/3 | 0/3, 3/3 | +0.96 | +0.96 | +0.00 |
+| `ext` | anchor | anchor | 0/3, 3/3 | 0/3, 3/3 | — | — | — |
+| `pg` | not the carrier | not the carrier | 0/3, 3/3 | 0/3, 3/3 | +0.04 | +0.04 | -0.00 |
+| `nbg` | not the carrier | not the carrier | 0/3, 3/3 | 0/3, 3/3 | -0.04 | -0.04 | -0.00 |
+| `nz` | not the carrier | not the carrier | 0/3, 3/3 | 0/3, 3/3 | -0.00 | -0.00 | -0.00 |
+| `ibias` | not the carrier | not the carrier | 0/3, 3/3 | 0/3, 3/3 | -0.00 | -0.00 | +0.00 |
+| `loop` | not the carrier | not the carrier | 0/3, 3/3 | 0/3, 3/3 | +0.01 | +0.01 | +0.00 |
+| `bias` | dominant, not sufficient alone | dominant, not sufficient alone | 0/3, 3/3 | 0/3, 3/3 | +0.96 | +0.96 | -0.00 |
 | `por` | not the carrier | not the carrier | 0/3, 3/3 | 0/3, 3/3 | -0.00 | -0.00 | +0.00 |
-| `all` | dominant, not sufficient alone | dominant, not sufficient alone | 1/3, 3/3 | 1/3, 3/3 | +0.96 | +0.97 | +0.00 |
+| `all` | dominant, not sufficient alone | dominant, not sufficient alone | 1/3, 3/3 | 1/3, 3/3 | +0.97 | +0.97 | +0.00 |
 
-**The `sch` anchor is the yardstick for everything that is not the netlist.** It carries no interconnect, and it is the same file in both runs, so its own drift between the two runs -- at most 1.4 µs of margin (largest at 3.4 mV/µs, 3.3 V) and 0.2 mV of min `V_sg` at 3.4 mV/µs -- is what the engine, PDK build and host the decks ran on amount to here. A difference between the two runs smaller than that is not evidence of the netlist.
+**The `sch` anchor is the yardstick for everything that is not the netlist.** It carries no interconnect, and it is the same file in both runs, so its own drift between the two runs -- at most 0.0 µs of margin and 0.0 mV of min `V_sg` at 3.4 mV/µs -- is what the engine, PDK build and host the decks ran on amount to here. A difference between the two runs smaller than that is not evidence of the netlist.
 
-**The per-net attribution ranking did not move.** Every arm keeps its reading at 3.4 mV/µs, and the best single net is `pg` in both runs. What moved is the boundary itself: on this netlist `ext` passes 3/3 at 2.5 mV/µs where it passed 2/3 -- its margin at 2.97 V went from -45.0 µs (**FAIL**) to +56.5 µs (PASS). At 2.5 mV/µs this extraction passes all supplies in this corner family. Where this netlist's transition edge sits now is a corner-grid ladder's question (`../records/`), not a control's. The method control `all` passes 1/3 at 3.4 mV/µs in this run against `sch`'s 3/3 (1/3 in the previous run). None of the tested manipulations restores the bound at every supply. Other subsets and physical re-routes remain untested. DR-019's 2.3 mV/µs is untouched by this control.
+**The per-net attribution ranking did not move.** Every arm keeps its reading at 3.4 mV/µs, and the best single net is `pg` in both runs. Inside a reading the order by worst recovered changed (*not the carrier* went from `pg`, `loop`, `ibias`, `por`, `nz`, `nbg` to `pg`, `loop`, `por`, `ibias`, `nz`, `nbg`); that is not counted as a move. The method control `all` passes 1/3 at 3.4 mV/µs in this run against `sch`'s 3/3 (1/3 in the previous run). None of the tested manipulations restores the bound at every supply. Other subsets and physical re-routes remain untested. DR-019's 2.3 mV/µs is untouched by this control.
 
-At 2.5 mV/µs, the arms that convert every point `ext` fails are none in this run and `bias`, `por`, `all` in the previous one (none now: `ext` fails nothing there to convert).
+At 2.5 mV/µs, the arms that convert every point `ext` fails are none in this run and none in the previous one (none now: `ext` fails nothing there to convert).
 
 ## 8 — how this run was executed
 
-- Replay SHA-256 (decks, logs, DUTs and stimulus): `79aa0d7b3dc6e4135777f53ac4e1d2ac81b8a647dfb67a97985a5e2fae71dac9`
+- Replay SHA-256 (decks, logs, DUTs and stimulus): `d13169d464c9a52b11733fef6d06de3b17f73c5a9ca78a2a73d1bec2b99e225c`
 - **Execution path**: `batch`. 60/60 logs are bound to `klt sim` reports by report hash, log hash and job ID.
-- **Client / runner klt**: `0.10.0` / `0.10.0`; `runner_compatibility` is `match` on every report (the harness refuses any other).
-- **Engine and PDK on the fleet**: `ngspice-47` (binary sha256 `b53a1e335ff2…`); `open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`; model-library sha256 `f6f4a96e18fc…`, `models_lib_comparison`: `match`.
-- **Jobs**: 60 fleet jobs (1 deck each under a 1800 s per-deck timeout), on `m6i.4xlarge`, AMI `ami-001472b34c8e75632`. klt corner status: 24 error, 36 pass; error-severity diagnostics: `measurement` on 24.
+- **Client / runner klt**: `0.10.15` / `0.10.15`; `runner_compatibility` is `match` on every report (the harness refuses any other).
+- **Engine and PDK on the fleet**: `ngspice-47` (binary sha256 `8b94cdad49b3…`); `open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7`; model-library sha256 `f6f4a96e18fc…`, `models_lib_comparison`: `match`.
+- **Jobs**: 60 fleet jobs (1 deck each under a 1800 s per-deck timeout), on `c7i.4xlarge`, `m6i.4xlarge`, AMI —. klt corner status: 24 error, 36 pass; error-severity diagnostics: `measurement` on 24.
 - **Absent measurements on error-status corners**: `t_bok` on 15, `t_pgdg` on 24, `t_praw` on 15, `t_rst` on 21, `vdd_at_praw` on 15, `vdd_at_rst` on 21, `vsg_at_praw` on 15.
 - **Electrical verdict**: 24 of 24 error-status corners fail the in-window `rst_r_min` discriminator. Measured RESETn crossings after window close: `na-pg-3.4mvus-3.63v`, `na-loop-3.4mvus-3.63v`, `na-bias-3.4mvus-3.63v`.
-- **Timing**: first request submitted 2026-12-28T03:38:35Z, last job terminal 2026-12-28T04:30:59Z; engine runtime per deck 5.5 s median, 6.5 s max.
+- **Timing**: first request submitted 2027-01-02T09:53:48Z, last job terminal 2027-01-02T11:24:37Z; engine runtime per deck 4.8 s median, 6.4 s max.
 - **Retained fleet evidence**: 60 bound reports and 60 saved requests for 60 decks.
-- **Fleet job ids**: `klt-sim-085f1f4890d0`, `klt-sim-092a1f7d345b`, `klt-sim-0b0afc52e5b4`, `klt-sim-0c1079af948d`, `klt-sim-0d2af2726b9f`, `klt-sim-16a921e1ce0b`, `klt-sim-1a9a777abc9b`, `klt-sim-1d07f2028c0d`, `klt-sim-1f742877a439`, `klt-sim-204d7bd0adbe`, `klt-sim-23750def3f40`, `klt-sim-29c54e0f9736`, `klt-sim-331c6c28ab1f`, `klt-sim-38778fce8b62`, `klt-sim-4aec14525f0f`, `klt-sim-4cf0529a8965`, `klt-sim-53948f3b2aca`, `klt-sim-53bb431cd5f7`, `klt-sim-559392f55a74`, `klt-sim-59108f9a2211`, `klt-sim-5c19bb6f81dd`, `klt-sim-63ac9e596fff`, `klt-sim-6a462597aa7c`, `klt-sim-6dd833d1ad87`, `klt-sim-6ec4964ec386`, `klt-sim-7390f0699799`, `klt-sim-7dbfe108646f`, `klt-sim-8134d0dfe03f`, `klt-sim-8552149a0341`, `klt-sim-8605d50a94a4`, `klt-sim-89bf88c2af5d`, `klt-sim-8bfcc1d5e231`, `klt-sim-9183e603ded3`, `klt-sim-9c5a034db1a8`, `klt-sim-9e68eb0b85d3`, `klt-sim-a63566caa7d7`, `klt-sim-a7faf9054641`, `klt-sim-a9a4ad52de90`, `klt-sim-ad06f66d6ced`, `klt-sim-ad75554de27f`, `klt-sim-b583b8d46b32`, `klt-sim-b731985172bb`, `klt-sim-b93482f80415`, `klt-sim-ba4997b19b2c`, `klt-sim-c146b31bf8f8`, `klt-sim-ceec122a7a4a`, `klt-sim-d292f9382c4f`, `klt-sim-dd773370cb51`, `klt-sim-dd8cd62afe2e`, `klt-sim-e25201f5312c`, `klt-sim-e333751f3936`, `klt-sim-e78869b3ff40`, `klt-sim-e7a2365437a9`, `klt-sim-e99f926d92d6`, `klt-sim-eb357260bd23`, `klt-sim-eb8f381f8d65`, `klt-sim-f1f65560f05b`, `klt-sim-f5c76fe22dc2`, `klt-sim-f7cd99a96f20`, `klt-sim-ff12fcd76e2b`
+- **Fleet job ids**: `klt-sim-003264a8fad1`, `klt-sim-018a8d33195d`, `klt-sim-0fd320bb8062`, `klt-sim-1cb982c35791`, `klt-sim-22b8857cde0f`, `klt-sim-3140b1b5878e`, `klt-sim-342a51bf8f03`, `klt-sim-361a4c52c202`, `klt-sim-3dc7d4978903`, `klt-sim-4c17dbb20e30`, `klt-sim-51a2c3d158c3`, `klt-sim-52bd5ad4728a`, `klt-sim-567bbc0c393b`, `klt-sim-56ac485b8cac`, `klt-sim-5a40b4f0cf15`, `klt-sim-5f36067077f0`, `klt-sim-656be934ac05`, `klt-sim-6ae511a41daa`, `klt-sim-6ddf3fb0f1f2`, `klt-sim-70336843f2ae`, `klt-sim-745905c73262`, `klt-sim-767d9e187920`, `klt-sim-7e1a5f9ddf71`, `klt-sim-82fa63d517c6`, `klt-sim-833850be6755`, `klt-sim-859573f5cc61`, `klt-sim-874fdd5f57c1`, `klt-sim-8823d44db29c`, `klt-sim-88647eec7179`, `klt-sim-88e80530a0ad`, `klt-sim-8a2205e6d2c3`, `klt-sim-8d1d14aed46b`, `klt-sim-92797770fa4b`, `klt-sim-94bff6bdafab`, `klt-sim-9808a1749330`, `klt-sim-9b7f6269e815`, `klt-sim-9d486c24cb8f`, `klt-sim-a5915b8662fd`, `klt-sim-a77d56ebf134`, `klt-sim-a888af356397`, `klt-sim-aabd62487f1c`, `klt-sim-ac9eaa656d78`, `klt-sim-acfae9472b3a`, `klt-sim-bc009a560f7c`, `klt-sim-bd3a2baa4ff8`, `klt-sim-c01ee8832ec1`, `klt-sim-c21f68777e50`, `klt-sim-c284f458a8e4`, `klt-sim-ca7de381923f`, `klt-sim-cae4ab4ad7af`, `klt-sim-cc1163535a55`, `klt-sim-d501c25e22aa`, `klt-sim-d7dfd140a031`, `klt-sim-d8a521b35486`, `klt-sim-e92e2cb82b06`, `klt-sim-ef71b940187b`, `klt-sim-f115ae8e2d93`, `klt-sim-f306e76e2ae8`, `klt-sim-f7026f9d1f16`, `klt-sim-fbf3436fc1ec`
 

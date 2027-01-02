@@ -597,7 +597,7 @@ at its worst supply. None of the eight manipulations restores the bound at
 all three supplies. Even the `all` arm passes only 1/3 against the
 schematic's 3/3. Other net combinations and physical re-routes remain open.
 On the current extraction the 2.50 mV/µs rung itself passes at all three
-supplies of this family (+56.5 µs at 2.97 V,
+supplies of this family (+57.0 µs at 2.97 V,
 where the previous extraction failed by −45.0 µs); where its transition edge
 sits now is for the corner-grid ladder, not a control, to say.
 

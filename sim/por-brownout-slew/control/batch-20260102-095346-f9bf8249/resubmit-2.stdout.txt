@@ -1,0 +1,18 @@
+resubmitting 16 deck(s) with --wait-for-capacity 1800: na-sch-2.5mvus-3.30v, na-sch-2.5mvus-3.63v, na-ext-2.5mvus-2.97v, na-ext-3.4mvus-2.97v, na-pg-3.4mvus-3.30v, na-pg-3.4mvus-3.63v, na-nbg-2.5mvus-3.30v, na-nbg-2.5mvus-3.63v, na-nbg-3.4mvus-2.97v, na-nbg-3.4mvus-3.30v, na-nbg-3.4mvus-3.63v, na-nz-2.5mvus-2.97v, na-ibias-2.5mvus-2.97v, na-ibias-2.5mvus-3.30v, na-ibias-2.5mvus-3.63v, na-all-2.5mvus-3.30v
+na-sch-2.5mvus-3.30v {'rst_r_min': -7.5124e-07, 'vsg_min': 0.63134}
+na-sch-2.5mvus-3.63v {'rst_r_min': -7.23051e-07, 'vsg_min': 0.632495}
+na-ext-2.5mvus-2.97v {'rst_r_min': -1.43433e-05, 'vsg_min': 0.553578}
+na-ext-3.4mvus-2.97v {'rst_r_min': 0.998625, 'vsg_min': -0.111331}
+na-pg-3.4mvus-3.30v {'rst_r_min': 0.998726, 'vsg_min': -0.202432}
+na-pg-3.4mvus-3.63v {'rst_r_min': 0.998735, 'vsg_min': -0.29221}
+na-nbg-2.5mvus-3.30v {'rst_r_min': -1.88473e-05, 'vsg_min': 0.54823}
+na-nbg-2.5mvus-3.63v {'rst_r_min': -1.49908e-05, 'vsg_min': 0.550876}
+na-nbg-3.4mvus-2.97v {'rst_r_min': 0.998583, 'vsg_min': -0.111939}
+na-nbg-3.4mvus-3.30v {'rst_r_min': 0.998701, 'vsg_min': -0.26264}
+na-nbg-3.4mvus-3.63v {'rst_r_min': 0.998635, 'vsg_min': -0.306634}
+na-nz-2.5mvus-2.97v {'rst_r_min': -1.30544e-05, 'vsg_min': 0.551335}
+na-ibias-2.5mvus-2.97v {'rst_r_min': -1.44132e-05, 'vsg_min': 0.553582}
+na-ibias-2.5mvus-3.30v {'rst_r_min': -1.88991e-05, 'vsg_min': 0.549322}
+na-ibias-2.5mvus-3.63v {'rst_r_min': -1.52452e-05, 'vsg_min': 0.551969}
+na-all-2.5mvus-3.30v {'rst_r_min': -5.7675e-07, 'vsg_min': 0.627474}
+RESUBMIT_OK 16
