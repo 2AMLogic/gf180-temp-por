@@ -26,6 +26,12 @@ valid pairs, graded against the unchanged spec windows. Yield is given
 twice: against the valid pairs and against all attempted draws, where a
 draw without a valid pair counts as outside the window.
 
+A valid pair outside a window is counted by side, below or above it. A
+valid pair whose assert reading is above its release reading is listed by
+sample: its hysteresis is negative, so the two readings are not the two
+sides of one comparator threshold, although every guard of the bench held.
+It stays a valid pair and stays in the statistics.
+
 The bench reads ``VREF`` on every draw. The release threshold of the valid
 pairs is also fitted against it by least squares, so the record shows how
 much of the threshold's spread arrives through the reference and how much
@@ -212,6 +218,8 @@ def _limits(name: str, checks: dict[str, dict]) -> tuple[float | None, float | N
 
 #: ``VREF`` as the bench reads it at the end of the primary hold.
 VREF_READING = "vref_settle_late_v"
+#: The same-die difference of the two primary readings.
+HYSTERESIS = "v_hys_mv"
 
 
 def vref_fit(valid: list[Draw], name: str = "vpor_rise_v") -> dict | None:
@@ -259,6 +267,8 @@ def summarize_point(draws: list[Draw], checks: dict[str, dict]) -> dict:
             if (low is None or d.measurements[name] >= low) and (high is None or d.measurements[name] <= high)
         ]
         stats["in_window"] = len(inside)
+        stats["below"] = sum(1 for d in valid if low is not None and d.measurements[name] < low)
+        stats["above"] = len(valid) - len(inside) - stats["below"]
         stats["excursions"] = []
         if stats.get("n", 0) >= 2 and stats["stdev"] > 0:
             for d in valid:
@@ -276,6 +286,7 @@ def summarize_point(draws: list[Draw], checks: dict[str, dict]) -> dict:
         "by_cause": by_cause,
         "rows": rows,
         "all_rows_in_window": len(all_inside),
+        "assert_above_release": [d for d in valid if d.measurements[HYSTERESIS] < 0],
         "vref_fit": vref_fit(valid),
     }
 
@@ -453,6 +464,31 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
     ]
     for label, p in points.items():
         out.append(f"- `{label}`: {_share(p['all_rows_in_window'], p['attempted'])}")
+    out += [
+        "",
+        "### Valid pairs outside a window, by side",
+        "",
+        "| binding point | measurement | valid n | below the window | in window | above the window |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    for label, p in points.items():
+        for name in SPEC_ROWS:
+            s = p["rows"][name]
+            out.append(
+                f"| `{label}` | `{name}` | {p['valid']} | {s['below']} | {s['in_window']} | {s['above']} |"
+            )
+    out += [
+        "",
+        f"Valid pairs whose assert reading is above their release reading (`{HYSTERESIS}` "
+        "below zero). Every guard of the bench held on them, so they are counted "
+        "above; sample indices:",
+        "",
+    ]
+    for label, p in points.items():
+        draws = p["assert_above_release"]
+        out.append(
+            f"- `{label}`: {_share(len(draws), p['valid'])}" + (f": {_samples(draws)}" if draws else "")
+        )
     out += [
         "",
         "### Release threshold against `VREF` on the valid pairs",

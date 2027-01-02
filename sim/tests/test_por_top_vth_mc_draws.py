@@ -207,6 +207,27 @@ class AccountingTests(DrawAccountingFixture):
         self.assertEqual(p["rows"]["vpor_fall_v"]["in_window"], N - 1)
         self.assertEqual(p["all_rows_in_window"], N - 2)
 
+    def test_a_valid_pair_outside_a_window_is_counted_on_its_side(self):
+        label = self.bindings[0].label
+        campaign, points = self.derive({
+            (label, 0): log_text(without(*PAIR, *SECOND, *GUARD_PAIR)),
+            (label, 1): log_text(without(vpor_rise_v=2.80, v_hys_mv=370.0)),
+            (label, 2): log_text(without(vpor_rise_v=2.40, vpor_fall_v=2.21, v_hys_mv=190.0)),
+            (label, 3): log_text(without(vpor_fall_v=2.96, v_hys_mv=-350.0)),
+        })
+        p = points[label]
+        sides = {name: (s["below"], s["in_window"], s["above"]) for name, s in p["rows"].items()}
+        self.assertEqual(sides, {
+            "vpor_rise_v": (1, N - 3, 1), "vpor_fall_v": (1, N - 3, 1), "v_hys_mv": (1, N - 3, 1),
+        })
+        for below, inside, above in sides.values():
+            self.assertEqual(below + inside + above, p["valid"])
+        self.assertEqual([d.point.sample for d in p["assert_above_release"]], [3])
+        text = self.mod.render(RECORD_ID, campaign, points, "2027-01-01T00:00:00+00:00", "tester")
+        self.assertIn(f"| `{label}` | `vpor_fall_v` | {N - 1} | 1 | {N - 3} | 1 |", text)
+        self.assertIn(f"- `{label}`: 1/{N - 1} (20.00 %): 3", text)
+        self.assertIn(f"- `{self.bindings[1].label}`: 0/{N} (0.00 %)\n", text)
+
     def test_statistics_are_the_harness_summary_of_the_valid_pairs(self):
         label = self.bindings[0].label
         special = {(label, s): log_text(without(vpor_rise_v=2.60 + 0.01 * s)) for s in range(N - 1)}
