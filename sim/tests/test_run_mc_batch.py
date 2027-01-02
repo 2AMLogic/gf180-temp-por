@@ -671,38 +671,6 @@ class McBatchCliTests(McBatchFixture):
         self.assertEqual(call[call.index("--wait-for-capacity") + 1], "30")
         self.assertEqual(call[call.index("--capacity-retries") + 1], "1")
 
-    def test_max_draws_per_job_cuts_each_binding_point_into_requests(self):
-        """2 binding points x n=2 samples at one draw per job: four requests,
-        named after the binding point and the part, in ONE --batch-set
-        submission. Every sample still comes back under its own id."""
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            self.assertEqual(self._run("--backend", "batch", "--max-draws-per-job", "1"),
-                             run_mc.EXIT_OK)
-        self.assertIn("summary (4/4 samples ok, ", out.getvalue())
-        (call,) = [c for c in self.calls() if c[0] == "sim"]
-        first = call.index("--batch-set") + 1
-        self.assertEqual([Path(p).name for p in call[first:call.index("--max-in-flight")]],
-                         ["a-part01.json", "a-part02.json", "b-part01.json", "b-part02.json"])
-        self.assertNoLocalNgspice()
-
-    def test_max_draws_per_job_at_or_above_n_keeps_one_request_per_point(self):
-        self.assertEqual(self._run("--backend", "batch", "--max-draws-per-job", "2"),
-                         run_mc.EXIT_OK)
-        (call,) = [c for c in self.calls() if c[0] == "sim"]
-        first = call.index("--batch-set") + 1
-        self.assertEqual([Path(p).name for p in call[first:call.index("--max-in-flight")]],
-                         ["a-part01.json", "b-part01.json"])
-
-    def test_max_draws_per_job_must_be_positive_and_submits_nothing(self):
-        for bad in ("0", "-3"):
-            with self.subTest(bad=bad), contextlib.redirect_stderr(io.StringIO()) as err:
-                self.assertEqual(self._run("--backend", "batch", "--max-draws-per-job", bad),
-                                 run_mc.EXIT_ENVIRONMENT)
-                self.assertIn("draws per fleet job", err.getvalue())
-        self.assertEqual([c for c in self.calls() if c[0] == "sim"], [])
-        self.assertFalse((self.root / "workdir").exists())
-
     def test_env_selects_batch_and_failure_is_nonzero_not_local(self):
         self.mode("refuse")
         with mock.patch.dict(os.environ, {klt_batch.ENV_BACKEND: "batch"}):

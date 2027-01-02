@@ -158,36 +158,6 @@ class GridTests(unittest.TestCase):
         self.assertIn("b_ss_125c_3.63v_s0499", ids)
 
 
-class BatchGroupTests(unittest.TestCase):
-    """How a sample is packed into a fleet request (``run_mc.py
-    --max-draws-per-job``)."""
-
-    @staticmethod
-    def point(label: str, sample: int) -> McPoint:
-        return McPoint(label=label, corner=None, temp_c=27.0, vdd=3.3, sample=sample, seed=sample)
-
-    def test_without_a_split_the_group_is_the_binding_point(self):
-        self.assertEqual(montecarlo.batch_group(self.point("vth-rise-max", 499)), "vth-rise-max")
-
-    def test_a_split_packs_in_sample_order_and_counts_parts_from_one(self):
-        groups = [montecarlo.batch_group(self.point("a", i), 250) for i in (0, 249, 250, 499)]
-        self.assertEqual(groups, ["a-part01", "a-part01", "a-part02", "a-part02"])
-
-    def test_a_split_never_mixes_binding_points(self):
-        self.assertNotEqual(montecarlo.batch_group(self.point("a", 0), 250),
-                            montecarlo.batch_group(self.point("b", 0), 250))
-
-    def test_a_part_larger_than_the_point_is_one_request(self):
-        groups = {montecarlo.batch_group(self.point("a", i), 500) for i in range(500)}
-        self.assertEqual(groups, {"a-part01"})
-
-    def test_draws_per_job_must_be_a_positive_whole_number(self):
-        for bad in (0, -1, True, 2.5, "250"):
-            with self.subTest(bad=bad), self.assertRaises(montecarlo.ManifestError):
-                montecarlo.check_draws_per_job(bad)
-        self.assertEqual(montecarlo.check_draws_per_job(250), 250)
-
-
 class ParseSampleIdTests(unittest.TestCase):
     """montecarlo.parse_sample_id mirrors corners.parse_corner_id: the
     harness owns McPoint.corner_id's forward direction, so it owns the

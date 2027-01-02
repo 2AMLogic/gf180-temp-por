@@ -464,16 +464,6 @@ the local backend composes it, apart from how it names its files ("Deck-list
 requests" below), and the record's `ngspice` field names the batch backend and
 klt version instead of a local ngspice.
 
-A fleet job is stopped at the fleet's whole-job ceiling (3600 s), and the
-draws it had not finished come back as errors. One job per binding point is
-therefore right only for a deck quick enough for all of a point's draws to
-finish inside it. For a slower deck, `run_mc.py --max-draws-per-job N` (#971)
-sends each binding point's samples `N` at a time, in sample order, as requests
-named `<binding-point>-part01`, `-part02`, … — still one `klt sim --batch-set`
-submission, with `--max-in-flight` counting those requests. Only the packing
-changes: the seeds, the decks and the per-sample log names are those of the
-unsplit run, so a record made either way reads back the same.
-
 * Selection: `--backend local|batch|auto`. `auto` (the default) reads
   `$KLT_SIM_BACKEND` (`local` or `batch`; anything else is an error) and
   otherwise means local. Library calls (`runner.run_grid`, `run_deck`,
