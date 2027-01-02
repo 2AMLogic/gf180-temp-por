@@ -220,9 +220,13 @@ Item 5 grades neither quantity.
 
 The spec also records performance misses and pending decisions.
 
-- The three [3σ] threshold targets on `por_top` await [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936).
+- The three [3σ] threshold targets are not met on `por_top` under local
+  mismatch ([DR-040](../spec/decision-records/DR-040-por-top-thresholds-not-met-under-mismatch.md)).
+  Mean ± 3σ is outside the window for each row at all five binding points,
+  and 544 to 810 of 1000 attempted draws per point have all three readings
+  in window ([draw accounting](../sim/por-top-vth-mc/records/20270101-223606-fb5cc6d-draws.md)).
   The 81-point `por-top-vth` record covers deterministic corners. Item 9
-  inventories the assembly's `por-top-vth-mc` bench for the pending campaign.
+  inventories the assembly's `por-top-vth-mc` bench.
 - DR-017's 0.50–0.65 V immunity bracket for a 300 ns supply excursion comes
   from two five-pad corners. The three-pad depth control measured the
   same bracket at those two corners. On the 0.20 V grid, the 5.5 ms
@@ -862,7 +866,10 @@ not grade the LSB or range.
 
 The two `klt yield` reports cover the five `[3σ]` rows for the original
 block. The POR report uses the comparator with ideal VREF and IBIAS.
-The reset-only assembly's distribution remains open in [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936).
+The reset-only assembly was run with its bias core in the loop and does
+not meet the three windows at 3σ ([DR-040](../spec/decision-records/DR-040-por-top-thresholds-not-met-under-mismatch.md)).
+Neither yield report contains that campaign. The five-pad assembly has not
+been run that way ([#971](https://github.com/2AMLogic/gf180-temp-por/issues/971)).
 The temperature report is built from the raw ngspice logs committed under
 `sim/temp-accuracy-mc/corners/` (that campaign was not re-run); the POR one
 from the N=1400 re-run of `por-threshold-mc` on the batch fleet
