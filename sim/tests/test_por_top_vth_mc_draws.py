@@ -10,7 +10,10 @@ change to that renderer which the accounting can no longer read fails here.
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import importlib.util
+import io
 import sys
 import tempfile
 import unittest
@@ -27,14 +30,18 @@ RECORD_ID = "20270101-000000-abcdef0"
 N = 6
 SEED_BASE = 20261231
 
+#: A draw at 3.63 V, the supply of the first binding point. Its second
+#: crossings lie on the guard ramps there (22.44 to 35.89 ms, 37.89 to 51.33 ms).
 GOOD = {
     "vpor_rise_v": 2.61, "vpor_fall_v": 2.43, "v_hys_mv": 180.0,
-    "rise_chatter_guard_ms": 22.0, "fall_chatter_guard_ms": 31.0,
+    "rise_chatter_guard_ms": 27.4, "fall_chatter_guard_ms": 47.9,
     "vpor_rise_guard_v": 2.60, "vpor_fall_guard_v": 2.44, "v_hys_guard_mv": 160.0,
     "v_hys_rate_guard_delta_mv": 20.0,
     "vref_settle_early_v": 1.2, "vref_settle_late_v": 1.2, "vref_settle_drift_mv": 0.0,
     "por_raw_hi_droop_mv": 0.0,
 }
+#: The same crossings on the guard ramps at 2.97 V (17 to 25 ms, 27 to 35 ms).
+SECOND_AT_2V97 = {"rise_chatter_guard_ms": 22.0, "fall_chatter_guard_ms": 31.0}
 PAIR = ("vpor_rise_v", "vpor_fall_v", "v_hys_mv")
 GUARD_PAIR = ("vpor_rise_guard_v", "vpor_fall_guard_v", "v_hys_guard_mv", "v_hys_rate_guard_delta_mv")
 SECOND = ("rise_chatter_guard_ms", "fall_chatter_guard_ms")
@@ -46,6 +53,10 @@ def log_text(values: dict[str, float], extra: str = "") -> str:
 
 def without(*names: str, **changed: float) -> dict[str, float]:
     return {k: changed.get(k, v) for k, v in GOOD.items() if k not in names}
+
+
+def good_at(vdd: float) -> dict[str, float]:
+    return GOOD if vdd > 3.3 else {**GOOD, **SECOND_AT_2V97}
 
 
 def load_module():
@@ -92,14 +103,56 @@ class DrawAccountingFixture(unittest.TestCase):
 
     def write_logs(self, special: dict[tuple[str, int], str | None]) -> None:
         for p in self.points:
-            text = special.get((p.label, p.sample), log_text(GOOD))
+            text = special.get((p.label, p.sample), log_text(good_at(p.vdd)))
             if text is not None:
                 (self.logs / f"{p.corner_id}.log").write_text(text)
 
 
 class ClassifyTests(DrawAccountingFixture):
-    def classify(self, text):
-        return self.mod.classify(self.points[0], text, self.tb.checks)
+    def classify(self, text, vdd=3.63):
+        point = next(p for p in self.points if p.vdd == vdd)
+        return self.mod.classify(point, text, self.tb.checks, self.mod.guard_segment(self.tb, vdd))
+
+    def test_the_guard_ramps_follow_the_supply(self):
+        for vdd, expected in ((2.97, (17.0, 25.0, 27.0, 35.0)), (3.63, (22.4433, 35.8866, 37.8866, 51.3299))):
+            g = self.mod.guard_segment(self.tb, vdd)
+            for got, want in zip((g.up_start, g.up_end, g.down_start, g.down_end), expected):
+                self.assertAlmostEqual(got, want, places=4)
+
+    def test_a_recrossing_on_the_plateau_after_16_ms_is_chatter_at_3v63(self):
+        # vth-rise-max sample 246 (seed 20261477): a pulse at 20.479 ms on the
+        # 2 V plateau supplied a zero guard hysteresis, so the primary pair's
+        # -22.954 mV passed the quasi-static check.
+        draw = self.classify(log_text(without(
+            vpor_fall_v=2.632954, v_hys_mv=-22.954, rise_chatter_guard_ms=20.47884,
+            fall_chatter_guard_ms=20.47969, vpor_rise_guard_v=2.0, vpor_fall_guard_v=2.0,
+            v_hys_guard_mv=0.0, v_hys_rate_guard_delta_mv=-22.954)))
+        self.assertEqual(draw.cause, self.mod.CHATTER)
+        self.assertIn("rise_chatter_guard_ms=20.4788", draw.detail)
+
+    def test_the_chatter_limit_is_the_guard_ramp_start_at_each_supply(self):
+        for vdd, before, after, fall in ((2.97, 16.9, 17.1, 31.0), (3.63, 22.4, 22.5, 47.9)):
+            for rise, cause in ((before, self.mod.CHATTER), (after, self.mod.VALID)):
+                with self.subTest(vdd=vdd, rise=rise):
+                    draw = self.classify(log_text(without(
+                        rise_chatter_guard_ms=rise, fall_chatter_guard_ms=fall)), vdd)
+                    self.assertEqual(draw.cause, cause)
+
+    def test_an_early_second_assert_alone_is_chatter(self):
+        self.assertEqual(self.classify(log_text(without(fall_chatter_guard_ms=19.1))).cause, self.mod.CHATTER)
+        self.assertEqual(
+            self.classify(log_text({**good_at(2.97), "fall_chatter_guard_ms": 16.5}), 2.97).cause, self.mod.CHATTER)
+
+    def test_a_second_crossing_off_its_own_guard_ramp_is_a_guard_failure(self):
+        # A pulse on the guard up-ramp, a drop in the guard hold, a release in
+        # the guard hold. Every other check passes on these readings.
+        for vdd, rise, fall in ((3.63, 22.56, 22.57), (3.63, 27.4, 36.5), (3.63, 36.5, 47.9),
+                                (2.97, 18.0, 18.1), (2.97, 22.0, 26.0), (2.97, 26.0, 31.0)):
+            with self.subTest(vdd=vdd, rise=rise, fall=fall):
+                draw = self.classify(log_text(without(
+                    rise_chatter_guard_ms=rise, fall_chatter_guard_ms=fall)), vdd)
+                self.assertEqual(draw.cause, self.mod.GUARD)
+                self.assertIn("not on the guard", draw.detail)
 
     def test_a_draw_with_every_reading_inside_its_guards_is_a_valid_pair(self):
         self.assertEqual(self.classify(log_text(GOOD)).cause, self.mod.VALID)
@@ -107,6 +160,11 @@ class ClassifyTests(DrawAccountingFixture):
     def test_a_reading_outside_its_spec_window_is_still_a_valid_pair(self):
         draw = self.classify(log_text(without(vpor_rise_v=2.80, vpor_rise_guard_v=2.79)))
         self.assertEqual(draw.cause, self.mod.VALID)
+        # Sample 349's shape: both asserts near the supply, on their own ramps.
+        negative = self.classify(log_text(without(
+            vpor_fall_v=3.6208, v_hys_mv=-1010.8, vpor_fall_guard_v=3.6235, v_hys_guard_mv=-1023.5,
+            fall_chatter_guard_ms=37.94, v_hys_rate_guard_delta_mv=12.7)))
+        self.assertEqual(negative.cause, self.mod.VALID)
 
     def test_no_release_crossing_is_a_missing_crossing(self):
         draw = self.classify(log_text(without(*PAIR, *SECOND, *GUARD_PAIR, por_raw_hi_droop_mv=3630.0)))
@@ -173,6 +231,16 @@ class CampaignTests(DrawAccountingFixture):
             self.mod.derive_record(RECORD_ID)
 
 
+    def test_a_deck_that_moved_since_the_record_is_refused(self):
+        text = self.write_record(completed=len(self.points))
+        sha = hashlib.sha256(self.tb.netlist.read_bytes()).hexdigest()
+        self.assertIn(sha, text)
+        (self.mod.RECORDS_DIR / f"{RECORD_ID}.md").write_text(text.replace(sha, "0" * 64))
+        self.write_logs({})
+        with self.assertRaisesRegex(ValueError, "not the deck the source record ran"):
+            self.mod.derive_record(RECORD_ID)
+
+
 class AccountingTests(DrawAccountingFixture):
     def derive(self, special):
         self.write_record(completed=len(self.points) - len(special))
@@ -228,6 +296,46 @@ class AccountingTests(DrawAccountingFixture):
         self.assertIn(f"- `{label}`: 1/{N - 1} (20.00 %): 3", text)
         self.assertIn(f"- `{self.bindings[1].label}`: 0/{N} (0.00 %)\n", text)
 
+    def test_a_guard_threshold_outside_its_window_is_reported_and_not_called_a_held_check(self):
+        label = self.bindings[0].label
+        campaign, points = self.derive({
+            (label, 1): log_text(without(
+                vpor_fall_v=3.62, v_hys_mv=-1010.0, vpor_fall_guard_v=3.6235, v_hys_guard_mv=-1023.5,
+                fall_chatter_guard_ms=37.94, v_hys_rate_guard_delta_mv=13.5)),
+            (label, 2): log_text(without(por_raw_hi_droop_mv=3630.0)),
+            (label, 3): log_text(without(rise_chatter_guard_ms=20.5, por_raw_hi_droop_mv=3630.0)),
+        })
+        p = points[label]
+        self.assertEqual(p["valid"], N - 2)
+        self.assertEqual({k: len(v) for k, v in p["guard_outside"].items()},
+                         {"vpor_rise_guard_v": 0, "vpor_fall_guard_v": 1})
+        self.assertEqual(p["rows_without_negative"]["v_hys_mv"]["n"], N - 3)
+        self.assertEqual(sorted(d.point.sample for d in p["low_at_hold"]), [2, 3])
+        text = self.mod.render(RECORD_ID, campaign, points, "2027-01-01T00:00:00+00:00", "tester")
+        self.assertIn(f"| `{label}` | {N - 2} | 0 | 1 | 1 | 1 |", text)
+        self.assertIn(f"| `{label}` | 2 | 1 | 1 | 3630 to 3630 |", text)
+        self.assertIn(f"| `{label}` | 22.4433 to 35.8866 | 37.8866 to 51.3299 |", text)
+        self.assertNotIn("very guard of the bench held", text)
+        self.assertNotIn("every guard of `testbench/tb.json` held", text)
+
+    def test_a_correction_is_a_new_record_naming_the_one_it_supersedes(self):
+        self.write_record(completed=len(self.points))
+        self.write_logs({})
+        run = lambda *args: self.mod.main([RECORD_ID, "--author", "tester", *args])  # noqa: E731
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            for refused in (["--revision", "2"], ["--correction", "x"], ["--revision", "2", "--correction", "x"]):
+                with self.assertRaises(SystemExit):  # no reason, no revision, nothing to supersede
+                    run(*refused, "--write")
+            self.assertEqual(run("--write"), 0)
+            self.assertEqual(run("--revision", "2", "--correction", "the limit was wrong", "--write"), 0)
+        first = (self.mod.RECORDS_DIR / f"{RECORD_ID}-draws.md").read_text()
+        second = (self.mod.RECORDS_DIR / f"{RECORD_ID}-draws-v2.md").read_text()
+        self.assertIn("- **Supersedes**: none\n", first)
+        self.assertNotIn("**Correction**", first)
+        self.assertIn(f"- **Record ID**: {RECORD_ID}-draws-v2\n", second)
+        self.assertIn("- **Correction**: the limit was wrong\n", second)
+        self.assertIn(f"- **Supersedes**: `{RECORD_ID}-draws`\n", second)
+
     def test_statistics_are_the_harness_summary_of_the_valid_pairs(self):
         label = self.bindings[0].label
         special = {(label, s): log_text(without(vpor_rise_v=2.60 + 0.01 * s)) for s in range(N - 1)}
@@ -275,8 +383,10 @@ class AccountingTests(DrawAccountingFixture):
         ), "por-top-vth-mc")
         (self.mod.RECORDS_DIR / f"{RECORD_ID}.md").write_text(
             mc_report.render_mc_record(record, "por-top-vth-mc"))
-        special = {(label, s): log_text(without(vpor_fall_v=2.43 + 0.0001 * (s % 3))) for s in range(many)}
-        special[(label, 7)] = log_text(without(vpor_fall_v=2.50))
+        special = {
+            (label, s): log_text(without(vpor_fall_v=2.43 + 0.0001 * (s % 3), **SECOND_AT_2V97)) for s in range(many)
+        }
+        special[(label, 7)] = log_text(without(vpor_fall_v=2.50, **SECOND_AT_2V97))
         self.write_logs(special)
         campaign, points = self.mod.derive_record(RECORD_ID)
         excursions = points[label]["rows"]["vpor_fall_v"]["excursions"]
@@ -328,7 +438,8 @@ class SeedReplayControlTests(unittest.TestCase):
         for name, point, variant in self.control.replay_points(self.tb):
             text = (self.logs / f"{name}.log").read_text(errors="replace")
             by_draw.setdefault((point.label.split(".")[0], point.sample), {})[variant] = (
-                self.mod.classify(point, text, self.tb.checks), runner.parse_bare_measurements(text))
+                self.mod.classify(point, text, self.tb.checks, self.mod.guard_segment(self.tb, point.vdd)),
+                runner.parse_bare_measurements(text))
         expected = {("vth-rise-max", 1): self.mod.MISSING, ("vth-fall-max", 0): self.mod.CHATTER}
         self.assertEqual(set(by_draw), set(expected))
         for key, cause in expected.items():

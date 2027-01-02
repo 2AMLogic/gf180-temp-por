@@ -215,7 +215,7 @@ def results_md(tb, pdk, engine, backend, runs, logs, mod) -> str:
         for variant, (name, point) in pair.items():
             text = logs[name]
             parsed[variant] = runner.parse_bare_measurements(text)
-            draws[variant] = mod.classify(point, text, tb.checks)
+            draws[variant] = mod.classify(point, text, tb.checks, mod.guard_segment(tb, point.vdd))
         c, t = draws["campaign"], draws["tight"]
         primary = ("vpor_rise_v", "vpor_fall_v")
         same = c.cause == t.cause and all(

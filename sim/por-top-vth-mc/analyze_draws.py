@@ -2,6 +2,8 @@
 """Account for every draw of a por-top-vth-mc record.
 
     python3 sim/por-top-vth-mc/analyze_draws.py <record-id> [--write]
+    python3 sim/por-top-vth-mc/analyze_draws.py <record-id> --revision 2 \
+        --correction "what the earlier accounting got wrong" --write
 
 The source record's own table gives the statistics of the draws that
 returned a measurement. A draw that returned none is left out of that
@@ -9,19 +11,30 @@ table's ``n`` and of its yield. This script reads every raw log of the
 record again and puts each attempted draw in exactly one class:
 
 - ``valid pair``: the release and the assert crossing of ``POR_RAW`` were
-  both found in the primary segment and every guard of the bench held.
+  both found, the second pair lies on the guard ramps, and every timing and
+  integrity check held.
 - ``missing crossing``: the release or the assert crossing was not found.
 - ``chatter``: both were found, but ``POR_RAW`` crossed again before the
-  guard segment (one of the two ``*_chatter_guard_ms`` checks failed), so
-  the two readings are not one threshold pair.
-- ``timing/settling guard``: both were found and no early second crossing,
-  but the half-rate guard pair, the quasi-static check or one of the
-  ``VREF`` and ``POR_RAW`` integrity checks failed or was not measured.
+  guard up-ramp started, so the two readings are not one threshold pair.
+- ``timing/settling guard``: both were found and no second crossing came
+  before the guard up-ramp, but the second release is not on the guard
+  up-ramp, the second assert is not on the guard down-ramp, or the
+  quasi-static check or one of the ``VREF`` and ``POR_RAW`` integrity checks
+  failed or was not measured.
 - ``solver error``: no log, a log that reports an aborted analysis, or a
   log without the readings taken at fixed times.
 
-The guards and their limits are the ones ``testbench/tb.json`` checks; none
-is defined here. The statistics are ``montecarlo.summarize_values`` on the
+The quasi-static and integrity limits are the ones ``testbench/tb.json``
+checks. The guard ramps' start and end depend on the supply, so they are
+computed per binding point from the deck's own stimulus parameters
+(:func:`guard_segment`). The manifest's fixed 16 ms limit is not enough at
+3.63 V, where the guard up-ramp starts at 22.44 ms.
+
+The two guard-segment thresholds are second measurements of the same spec
+rows. One outside its window is a result: it is counted and reported and
+does not disqualify the pair.
+
+The statistics are ``montecarlo.summarize_values`` on the
 valid pairs, graded against the unchanged spec windows. Yield is given
 twice: against the valid pairs and against all attempted draws, where a
 draw without a valid pair counts as outside the window.
@@ -29,8 +42,9 @@ draw without a valid pair counts as outside the window.
 A valid pair outside a window is counted by side, below or above it. A
 valid pair whose assert reading is above its release reading is listed by
 sample: its hysteresis is negative, so the two readings are not the two
-sides of one comparator threshold, although every guard of the bench held.
-It stays a valid pair and stays in the statistics.
+sides of one comparator threshold, although every timing and integrity
+check held. It stays a valid pair and stays in the statistics. The
+statistics without those pairs are given beside them, ungraded.
 
 The bench reads ``VREF`` on every draw. The release threshold of the valid
 pairs is also fitted against it by least squares, so the record shows how
@@ -38,8 +52,9 @@ much of the threshold's spread arrives through the reference and how much
 is left once that line is removed.
 
 It is a derivation from recorded evidence and makes no measurement. The
-logs are read through ``runner.log_dir_for``, so a record whose logs are in
-the artifact store is fetched through its manifest.
+logs are read through ``runner.log_dir_for``. For a record whose logs are in
+the artifact store it checks every log against the sha256 and size its
+manifest gives, and fetches the ones without a matching local copy.
 
 Stdlib only.
 """
@@ -47,6 +62,7 @@ Stdlib only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import math
 import re
 import sys
@@ -79,8 +95,8 @@ SPEC_ROWS = {
 TIME_ANCHORED = (
     "vref_settle_early_v", "vref_settle_late_v", "vref_settle_drift_mv", "por_raw_hi_droop_mv",
 )
-#: The bench's anti-chatter checks: the second crossing belongs to the guard segment.
-CHATTER_GUARDS = ("rise_chatter_guard_ms", "fall_chatter_guard_ms")
+#: The times of the second release and the second assert crossing, in ms.
+SECOND_RELEASE, SECOND_ASSERT = CHATTER_GUARDS = ("rise_chatter_guard_ms", "fall_chatter_guard_ms")
 #: The bench's remaining guards, judged once a pair exists and did not chatter.
 SETTLING_GUARDS = (
     "vpor_rise_guard_v", "vpor_fall_guard_v", "v_hys_rate_guard_delta_mv", *TIME_ANCHORED,
@@ -116,6 +132,8 @@ _COUNT_RE = re.compile(
     re.MULTILINE,
 )
 _SEED_RE = re.compile(r"seed=<(?P<base>\d+) \+ binding_index\*100000 \+ sample>")
+_NETLIST_SHA_RE = re.compile(r"^- Testbench netlist sha256: `(?P<sha>[0-9a-f]{64})`", re.MULTILINE)
+_PARAM_RE = re.compile(r"^\.param\s+(?P<name>\w+)\s*=\s*(?:'(?P<expr>[^']*)'|(?P<value>\S+))\s*$", re.MULTILINE)
 _MANIFEST_SHA_RE = re.compile(r"^- Manifest sha256: `(?P<sha>[0-9a-f]{64})`", re.MULTILINE)
 
 
@@ -128,6 +146,53 @@ class Campaign:
     n_per_point: int
     seed_base: int
     completed: int
+
+
+@dataclass(frozen=True)
+class GuardSegment:
+    """When the half-rate guard ramps run at one supply, in ms."""
+
+    up_start: float
+    up_end: float
+    down_start: float
+    down_end: float
+
+    def second_edges_off_ramp(self, m: dict[str, float]) -> list[str]:
+        """The second crossings that are not on the guard ramp of their own direction."""
+        ramps = {
+            SECOND_RELEASE: (self.up_start, self.up_end, "up"),
+            SECOND_ASSERT: (self.down_start, self.down_end, "down"),
+        }
+        return [
+            f"{name}={fmt(m[name])} not on the guard {direction}-ramp"
+            for name, (start, end, direction) in ramps.items()
+            if name in m and not start <= m[name] <= end
+        ]
+
+
+def guard_segment(tb: testbench.Testbench, vdd: float) -> GuardSegment:
+    """The guard ramps' times at one supply, from the deck's stimulus parameters.
+
+    ``t_e`` to ``t_h`` are the corners of the supply waveform's guard half
+    (``sim/por-top-vth/testbench/stimulus.spice``). The ramp time follows the
+    supply, so the guard segment starts at 17 ms at 2.97 V and at 22.44 ms at
+    3.63 V.
+    """
+    known = {"vdd_val": vdd, "vdd_nom": tb.nominal_supply_v, **{k: float(v) for k, v in tb.params.items()}}
+    wanted = ("t_e", "t_f", "t_g", "t_h")
+    for m in _PARAM_RE.finditer(tb.netlist.read_text()):
+        if all(name in known for name in wanted):
+            break
+        if m["expr"] is not None:
+            # Arithmetic on earlier parameters, from this repository's own deck.
+            known[m["name"]] = eval(m["expr"], {"__builtins__": {}}, known)  # noqa: S307
+        else:
+            value = m["value"]
+            known[m["name"]] = float(value[:-1]) * 1e-3 if value.endswith("m") else float(value)
+    missing = [name for name in wanted if name not in known]
+    if missing:
+        raise ValueError(f"{tb.netlist} does not define the guard segment ({', '.join(missing)})")
+    return GuardSegment(*(known[name] * 1e3 for name in wanted))
 
 
 @dataclass
@@ -169,7 +234,7 @@ def _outside(name: str, value: float, checks: dict[str, dict]) -> bool:
 
 
 def classify(
-    point: montecarlo.McPoint, text: str | None, checks: dict[str, dict],
+    point: montecarlo.McPoint, text: str | None, checks: dict[str, dict], guard: GuardSegment,
 ) -> Draw:
     """Put one draw's raw log in exactly one class; see the module docstring."""
     if text is None:
@@ -186,28 +251,29 @@ def classify(
         return Draw(point, MISSING, "no " + " or ".join(gone) + " crossing", m)
     early = [
         f"{name}={fmt(m[name])}" for name in CHATTER_GUARDS
-        if name in m and _outside(name, m[name], checks)
+        if name in m and m[name] < guard.up_start
     ]
     if early:
         return Draw(point, CHATTER, ", ".join(early), m)
-    failed = []
+    failed = guard.second_edges_off_ramp(m)
     for name in (*CHATTER_GUARDS, *SETTLING_GUARDS):
         if name not in m:
             failed.append(f"{name} not measured")
-        elif name not in MEASURED_ONLY and name not in CHATTER_GUARDS and _outside(name, m[name], checks):
+        elif name not in (*MEASURED_ONLY, *CHATTER_GUARDS) and _outside(name, m[name], checks):
             failed.append(f"{name}={fmt(m[name])}")
     if failed:
         return Draw(point, GUARD, ", ".join(failed), m)
     return Draw(point, VALID, measurements=m)
 
 
-def load_draws(record_id: str, campaign: Campaign, checks: dict[str, dict]) -> list[Draw]:
+def load_draws(record_id: str, campaign: Campaign, tb: testbench.Testbench) -> list[Draw]:
     log_dir = log_dir_for(CORNERS_DIR, record_id)
+    guards = {vdd: guard_segment(tb, vdd) for vdd in {point.vdd for point in campaign.points}}
     draws = []
     for point in campaign.points:
         path = log_dir / f"{point.corner_id}.log"
         text = path.read_text(errors="replace") if path.is_file() else None
-        draws.append(classify(point, text, checks))
+        draws.append(classify(point, text, tb.checks, guards[point.vdd]))
     return draws
 
 
@@ -280,6 +346,7 @@ def summarize_point(draws: list[Draw], checks: dict[str, dict]) -> dict:
         d for d in valid
         if not any(_outside(name, d.measurements[name], checks) for name in SPEC_ROWS)
     ]
+    paired = [d for d in valid if d.measurements[HYSTERESIS] >= 0]
     return {
         "attempted": len(draws),
         "valid": len(valid),
@@ -287,6 +354,18 @@ def summarize_point(draws: list[Draw], checks: dict[str, dict]) -> dict:
         "rows": rows,
         "all_rows_in_window": len(all_inside),
         "assert_above_release": [d for d in valid if d.measurements[HYSTERESIS] < 0],
+        "guard_outside": {
+            name: [d for d in valid if _outside(name, d.measurements[name], checks)] for name in MEASURED_ONLY
+        },
+        "rows_without_negative": {
+            name: montecarlo.summarize_values([d.measurements[name] for d in paired], *_limits(name, checks))
+            for name in SPEC_ROWS
+        },
+        "low_at_hold": [
+            d for d in draws
+            if d.cause not in (MISSING, SOLVER)
+            and _outside("por_raw_hi_droop_mv", d.measurements["por_raw_hi_droop_mv"], checks)
+        ],
         "vref_fit": vref_fit(valid),
     }
 
@@ -306,13 +385,23 @@ def derive_record(record_id: str) -> tuple[Campaign, dict[str, dict]]:
             f"(record: {recorded['sha'] if recorded else 'not stated'}, "
             f"now: {tb.manifest_sha256}); its guard limits may have moved"
         )
-    draws = load_draws(record_id, campaign, tb.checks)
+    deck = _NETLIST_SHA_RE.search(record_text)
+    deck_sha = hashlib.sha256(tb.netlist.read_bytes()).hexdigest()
+    if not deck or deck["sha"] != deck_sha:
+        raise ValueError(
+            f"testbench/{tb.netlist.name} is not the deck the source record ran "
+            f"(record: {deck['sha'] if deck else 'not stated'}, now: {deck_sha}); "
+            "its guard ramps may have moved"
+        )
+    draws = load_draws(record_id, campaign, tb)
     points = {
         label: summarize_point([d for d in draws if d.point.label == label], tb.checks)
         for label in campaign.labels
     }
-    for point in points.values():
+    for label, point in points.items():
         point["checks"] = tb.checks
+        vdd = next(p.vdd for p in campaign.points if p.label == label)
+        point["guard"] = guard_segment(tb, vdd)
     return campaign, points
 
 
@@ -339,23 +428,31 @@ def _window(low: float | None, high: float | None) -> str:
     return f"{fmt(low)} to {fmt(high)}"
 
 
-def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: str, author: str) -> str:
+def draws_id(record_id: str, revision: int) -> str:
+    return f"{record_id}-draws" + (f"-v{revision}" if revision > 1 else "")
+
+
+def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: str, author: str,
+           *, revision: int = 1, correction: str = "") -> str:
+    own_id = draws_id(record_id, revision)
     logs = raw_logs_for(CORNERS_DIR, record_id)
     raw_logs_link = f"`{logs.citation}`" + (
-        " (fetched from the artifact store it names)" if logs.stored else ""
+        " (each log read was checked against the sha256 and size this manifest gives)"
+        if logs.stored else ""
     )
     attempted = sum(p["attempted"] for p in points.values())
     valid = sum(p["valid"] for p in points.values())
     out = [
-        f"# Record {record_id}-draws (derived)",
+        f"# Record {own_id} (derived)",
         "",
-        f"- **Record ID**: {record_id}-draws",
+        f"- **Record ID**: {own_id}",
         "- **Claim**: `spec/target-spec.md#por-vth-rise`, `#por-vth-fall`, "
         "`#por-hysteresis` on `por_top` under local mismatch: every attempted "
         f"draw of `sim/por-top-vth-mc/records/{record_id}.md` put in one class, "
         "with the statistics of the valid pairs and the yield against all "
         "attempted draws. Derived from that record's raw per-sample logs; it "
         "makes no new measurement and replaces no existing one.",
+        *([f"- **Correction**: {correction}"] if correction else []),
         "- **Netlist provenance**: derived — no simulation of its own. "
         f"Source record `{record_id}`, whose own **Netlist provenance** "
         f"field reads: {source_provenance(EXPERIMENT_DIR, record_id)}",
@@ -366,7 +463,10 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
         "(process held at each binding point's named corner, local mismatch "
         f"on, seed `{campaign.seed_base} + binding_index*100000 + sample`). "
         "A draw is a valid pair when both primary `POR_RAW` crossings were "
-        "found and every guard of `testbench/tb.json` held; the classes are "
+        "found, the second pair of crossings lies on the guard ramps at that "
+        "supply, and every timing and integrity check of `testbench/tb.json` "
+        "held. The guard segment's own two thresholds are not part of that "
+        "test: one outside its window is counted below. The classes are "
         "defined in this script's module docstring. σ is the sample standard "
         "deviation of the valid pairs. Yield is stated as a count over the "
         "valid pairs and over all attempted draws; a draw without a valid "
@@ -386,6 +486,17 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
             + " | ".join(str(c) for c in counts)
             + f" | {p['valid'] + sum(counts)} |"
         )
+    out += [
+        "",
+        "The guard segment repeats the ramps at half the rate. A second crossing "
+        "before its up-ramp is chatter. Its times follow the supply:",
+        "",
+        "| binding point | guard up-ramp (ms) | guard down-ramp (ms) |",
+        "|---|---|---|",
+    ]
+    for label, p in points.items():
+        g = p["guard"]
+        out.append(f"| `{label}` | {g.up_start:.4f} to {g.up_end:.4f} | {g.down_start:.4f} to {g.down_end:.4f} |")
     short = [label for label, p in points.items() if p["valid"] < MIN_VALID]
     out += [
         "",
@@ -437,6 +548,27 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
             f"| `{label}` | {len(draws)} | {fmt(min(vref))} to {fmt(max(vref))} | "
             f"{fmt(min(droop))} to {fmt(max(droop))} |"
         )
+    limit = next(iter(points.values()))["checks"]["por_raw_hi_droop_mv"]["max"]
+    out += [
+        "",
+        "### Draws with both crossings and `POR_RAW` low at 10.9 ms",
+        "",
+        "`POR_RAW` crossed in both directions, but at 10.9 ms, at full supply, it "
+        f"is more than {fmt(limit)} mV below the supply. These draws are already in "
+        "the chatter and timing/settling classes above; this is a second count "
+        "of them.",
+        "",
+        "| binding point | draws | of which chatter | of which timing/settling guard | `VDD − POR_RAW` (mV) |",
+        "|---|---:|---:|---:|---|",
+    ]
+    for label, p in points.items():
+        low = p["low_at_hold"]
+        droop = [d.measurements["por_raw_hi_droop_mv"] for d in low]
+        by = {cause: sum(1 for d in low if d.cause == cause) for cause in (CHATTER, GUARD)}
+        out.append(
+            f"| `{label}` | {len(low)} | {by[CHATTER]} | {by[GUARD]} | "
+            + (f"{fmt(min(droop))} to {fmt(max(droop))} |" if low else "n/a |")
+        )
     out += [
         "",
         "### Thresholds and hysteresis on the valid pairs",
@@ -480,7 +612,7 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
     out += [
         "",
         f"Valid pairs whose assert reading is above their release reading (`{HYSTERESIS}` "
-        "below zero). Every guard of the bench held on them, so they are counted "
+        "below zero). Their timing and integrity checks held, so they are counted "
         "above; sample indices:",
         "",
     ]
@@ -489,6 +621,45 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
         out.append(
             f"- `{label}`: {_share(len(draws), p['valid'])}" + (f": {_samples(draws)}" if draws else "")
         )
+    out += [
+        "",
+        "### Guard-segment thresholds outside their window, among the valid pairs",
+        "",
+        "The guard segment reads both thresholds a second time, against the same "
+        "windows. A reading outside is a result and not a timing failure, so the "
+        "pair stays in the statistics above.",
+        "",
+        "| binding point | valid n | `vpor_rise_guard_v` outside | `vpor_fall_guard_v` outside | "
+        "negative-hysteresis pairs | of those, `vpor_fall_guard_v` outside |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for label, p in points.items():
+        rise, fall = (p["guard_outside"][name] for name in MEASURED_ONLY)
+        negative = p["assert_above_release"]
+        out.append(
+            f"| `{label}` | {p['valid']} | {len(rise)} | {len(fall)} | {len(negative)} | "
+            f"{sum(1 for d in negative if d in fall)} |"
+        )
+    out += [
+        "",
+        "### The same statistics without the negative-hysteresis pairs",
+        "",
+        "Not a grade: the rows are graded on every valid pair above. It shows "
+        "how much of each spread those pairs carry.",
+        "",
+        "| binding point | measurement | n | mean | σ | mean−3σ | mean+3σ | spec window | mean±3σ in window |",
+        "|---|---|---:|---|---|---|---|---|---|",
+    ]
+    for label, p in points.items():
+        for name, s in p["rows_without_negative"].items():
+            if s.get("n", 0) < 2:
+                out.append(f"| `{label}` | `{name}` | {s.get('n', 0)} | no data | | | | | |")
+                continue
+            out.append(
+                f"| `{label}` | `{name}` | {s['n']} | {fmt(s['mean'])} | {fmt(s['stdev'])} | "
+                f"{fmt(s['sigma3_lo'])} | {fmt(s['sigma3_hi'])} | {_window(s['spec_min'], s['spec_max'])} | "
+                f"{fmt(bool(s['parametric_3sigma_pass']))} |"
+            )
     out += [
         "",
         "### Release threshold against `VREF` on the valid pairs",
@@ -536,7 +707,7 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
         f"  - Raw per-sample logs: {raw_logs_link}",
         "  - Script: `sim/por-top-vth-mc/analyze_draws.py`",
         f"- **Timestamp / author**: {when}, {author}",
-        "- **Supersedes**: none",
+        "- **Supersedes**: " + (f"`{draws_id(record_id, revision - 1)}`" if revision > 1 else "none"),
         "",
         "---",
         "",
@@ -552,9 +723,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Account for every draw of a por-top-vth-mc record.")
     parser.add_argument("record_id", help="the por-top-vth-mc <record-id> to derive from")
     parser.add_argument("--write", action="store_true",
-                        help="write records/<record-id>-draws.md (default: stdout)")
+                        help="write records/<record-id>-draws[-vN].md (default: stdout)")
+    parser.add_argument("--revision", type=int, default=1,
+                        help="write a correction as -vN, superseding the preceding accounting")
+    parser.add_argument("--correction", default="",
+                        help="what the superseded accounting got wrong (required with --revision > 1)")
     add_author_arg(parser)
     args = parser.parse_args(argv)
+    if args.revision < 1:
+        parser.error("--revision must be positive")
+    if (args.revision > 1) != bool(args.correction):
+        parser.error("--correction goes with --revision 2 or later, and is required there")
+    if args.revision > 1:
+        prior = RECORDS_DIR / f"{draws_id(args.record_id, args.revision - 1)}.md"
+        if not prior.is_file():
+            parser.error(f"no accounting to supersede at {prior}")
 
     try:
         campaign, points = derive_record(args.record_id)
@@ -562,10 +745,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
-    text = render(args.record_id, campaign, points, now_iso(), args.author)
+    text = render(args.record_id, campaign, points, now_iso(), args.author,
+                  revision=args.revision, correction=args.correction)
     if args.write:
         try:
-            path = write_derived_record(text, RECORDS_DIR, f"{args.record_id}-draws.md")
+            path = write_derived_record(text, RECORDS_DIR, f"{draws_id(args.record_id, args.revision)}.md")
         except RecordExists as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
