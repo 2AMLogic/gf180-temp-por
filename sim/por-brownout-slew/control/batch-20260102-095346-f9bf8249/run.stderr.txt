@@ -1,0 +1,38 @@
+Traceback (most recent call last):
+  File "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-913/sim/por-brownout-slew/control/run_net_attribution.py", line 2102, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-913/sim/por-brownout-slew/control/run_net_attribution.py", line 596, in main
+    return run_campaign(args, {})
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-913/sim/por-brownout-slew/control/run_net_attribution.py", line 648, in run_campaign
+    runner.run_decks(jobs, CONTROL_DIR, 8, backend=backend, batch=batch)
+  File "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-913/sim/harness/runner.py", line 862, in run_decks
+    raise DecksFailed(results, failed,
+harness.runner.DecksFailed: batch run left 17 of 60 deck(s) without a result (43 came back); resubmit `failed_jobs` to run only those:
+  na-sch-2.5mvus-3.30v: klt sim refused or failed for na-sch-2.5mvus-3.30v (exit 1): ...message": "batch backend failed: batch-fleet-provision.sh launch failed (exit 75): error: 320 vCPU already running + 640 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 64 vCPU held by 2 other launch(es) with
+  na-sch-2.5mvus-3.63v: klt sim refused or failed for na-sch-2.5mvus-3.63v (exit 1): ..."message": "batch backend failed: batch-fleet-provision.sh launch failed (exit 75): error: 320 vCPU already running + 640 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 64 vCPU held by 2 other launch(es) wit
+  na-ext-2.5mvus-2.97v: klt sim refused or failed for na-ext-2.5mvus-2.97v (exit 1): ...essage": "batch backend failed: batch-fleet-provision.sh launch failed (exit 75): error: 320 vCPU already running + 640 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU held by 3 other launch(es) with 
+  na-ext-3.4mvus-2.97v: klt sim refused or failed for na-ext-3.4mvus-2.97v (exit 1): ...essage": "batch backend failed: batch-fleet-provision.sh launch failed (exit 75): error: 240 vCPU already running + 736 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 96 vCPU held by 3 other launch(es) with 
+  na-pg-3.4mvus-3.30v: klt sim refused or failed for na-pg-3.4mvus-3.30v (exit 1): ...age": "batch backend failed: batch-fleet-provision.sh launch failed (exit 75): error: 224 vCPU already running + 544 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 352 vCPU held by 11 other launch(es) with un
+  na-pg-3.4mvus-3.63v: klt sim refused or failed for na-pg-3.4mvus-3.63v (exit 1): ...age": "batch backend failed: batch-fleet-provision.sh launch failed (exit 75): error: 224 vCPU already running + 544 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 352 vCPU held by 11 other launch(es) with un
+  na-nbg-2.5mvus-3.30v: klt sim refused or failed for na-nbg-2.5mvus-3.30v (exit 1): ...wait left
+{
+  "schema_version": 1,
+  "error": {
+    "command": "sim",
+    "message": "batch backend failed: batch-fleet-provision.sh launch failed (exit 75): error: 288 vCPU already running + 736 vCPU in flight (launches admitted but no
+  na-nbg-2.5mvus-3.63v: klt sim refused or failed for na-nbg-2.5mvus-3.63v (exit 1): ...ait left
+{
+  "schema_version": 1,
+  "error": {
+    "command": "sim",
+    "message": "batch backend failed: batch-fleet-provision.sh launch failed (exit 75): error: 288 vCPU already running + 704 vCPU in flight (launches admitted but not
+  na-nbg-3.4mvus-2.97v: klt sim refused or failed for na-nbg-3.4mvus-2.97v (exit 1): ...it left
+{
+  "schema_version": 1,
+  "error": {
+    "command": "sim",
+    "message": "batch backend failed: batch-fleet-provision.sh launch failed (exit 75): error: 288 vCPU already running + 672 vCPU in flight (launches admitted but not 
+  na-nbg-3.4mvus-3.30v: klt sim refused or failed for na-nbg-3.4mvus-3.30v (exit 1): ...message": "batch backend failed: batch-fleet-provision.sh launch failed (exit 75): error: 288 vCPU already running + 736 vCPU in flight (launches admitted but not yet in the inventory, 2am#9936) + 64 vCPU held by 2 other launch(es) with
+  ... and 7 more (every deck is in `failed`)

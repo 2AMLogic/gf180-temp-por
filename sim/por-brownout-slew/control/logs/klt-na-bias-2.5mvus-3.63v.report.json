@@ -3,15 +3,19 @@
  "corners": [
   {
    "artifacts": {
-    "deck": "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-321/sim/por-brownout-slew/control/batch/na-bias-2.5mvus-3.63v/klt/ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss_novdd_n40C/corner.cir",
-    "log": "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-321/sim/por-brownout-slew/control/batch/na-bias-2.5mvus-3.63v/klt/ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss_novdd_n40C/ngspice.log",
+    "deck": "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-913/sim/por-brownout-slew/control/batch/na-bias-2.5mvus-3.63v/klt/ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss_novdd_n40C/corner.cir",
+    "log": "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-913/sim/por-brownout-slew/control/batch/na-bias-2.5mvus-3.63v/klt/ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss_novdd_n40C/ngspice.log",
     "raw": null,
+    "values": "/home/ubuntu/GitHub/gf180-temp-por/.loom/worktrees/issue-913/sim/por-brownout-slew/control/batch/na-bias-2.5mvus-3.63v/klt/ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss_novdd_n40C/values.json",
     "waveform": null
    },
    "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
    "diagnostics": [],
    "engine_exit_code": 0,
    "engine_killed_by_signal": null,
+   "fail_on_diagnostic": [],
+   "job_id": "klt-sim-9808a1749330",
+   "log_sha256": "a687abb451c5f9bb77523096ff34483f6863435660682c9b13f8e0d08a6fcd34",
    "measurements": [
     {
      "margin": null,
@@ -46,111 +50,127 @@
      "name": "t_praw",
      "status": "pass",
      "unit": null,
-     "value": 0.0200741
+     "value": 0.0200742
     },
     {
      "margin": null,
      "name": "vdd_at_praw",
      "status": "pass",
      "unit": null,
-     "value": 3.44469
+     "value": 3.44441
     },
     {
      "margin": null,
      "name": "vsg_at_praw",
      "status": "pass",
      "unit": null,
-     "value": 0.936041
+     "value": 0.936037
     },
     {
      "margin": null,
      "name": "t_pgdg",
      "status": "pass",
      "unit": null,
-     "value": 0.0207119
+     "value": 0.020712
     },
     {
      "margin": null,
      "name": "t_rst",
      "status": "pass",
      "unit": null,
-     "value": 0.0207131
+     "value": 0.0207132
     },
     {
      "margin": null,
      "name": "vdd_at_rst",
      "status": "pass",
      "unit": null,
-     "value": 1.84726
+     "value": 1.84694
     },
     {
      "margin": null,
      "name": "t_bok",
      "status": "pass",
      "unit": null,
-     "value": 0.0200741
+     "value": 0.0200742
     },
     {
      "margin": null,
      "name": "praw_r_min",
      "status": "pass",
      "unit": null,
-     "value": -0.000296619
+     "value": -0.000289393
     },
     {
      "margin": null,
      "name": "rst_r_min",
      "status": "pass",
      "unit": null,
-     "value": -6.77738e-07
+     "value": -6.70743e-07
     },
     {
      "margin": null,
      "name": "bok_r_min",
      "status": "pass",
      "unit": null,
-     "value": -6.19952e-07
+     "value": -6.13455e-07
     },
     {
      "margin": null,
      "name": "vsg_min",
      "status": "pass",
      "unit": null,
-     "value": 0.628911
+     "value": 0.628657
     },
     {
      "margin": null,
      "name": "ndg_r_max",
      "status": "pass",
      "unit": null,
-     "value": 0.766338
+     "value": 0.76627
     },
     {
      "margin": null,
      "name": "ndg_r_close",
      "status": "pass",
      "unit": null,
-     "value": 0.765453
+     "value": 0.765387
     },
     {
      "margin": null,
      "name": "pgdg_r_min",
      "status": "pass",
      "unit": null,
-     "value": -1.82636e-05
+     "value": -1.82722e-05
     },
     {
      "margin": null,
      "name": "rst_r_min_overall",
      "status": "pass",
      "unit": null,
-     "value": -6.77738e-07
+     "value": -6.70743e-07
     }
    ],
    "monte_carlo": null,
-   "peak_rss_bytes": 131059712,
+   "peak_rss_bytes": 165572608,
    "process": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss",
-   "runtime_s": 5.574,
+   "process_section_lib_sha256": [
+    "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
+    "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24"
+   ],
+   "process_sections": [
+    "ss",
+    "res_ss",
+    "bjt_ss",
+    "diode_ss",
+    "moscap_ss",
+    "mimcap_ss"
+   ],
+   "runtime_s": 4.776,
    "status": "pass",
    "supply_v": {},
    "temperature_c": -40.0
@@ -279,7 +299,7 @@
    "jobs": [
     {
      "fleet_index": null,
-     "job_id": "klt-sim-0b0afc52e5b4",
+     "job_id": "klt-sim-9808a1749330",
      "request_identity": "digest_reported"
     }
    ],
@@ -295,18 +315,23 @@
    "source": "flag"
   },
   "client_engine_build": {
-   "binary_sha256": "39ca1adb826660324c3626f72bd946ec40704f0f3fc8e243c623f76e24b3eee2",
+   "binary_kind": "launcher",
+   "binary_sha256": "5115721bc54044380ec771c35432c445f409cd307fb3c4743687ee8afa85e972",
+   "launcher_target": null,
+   "launcher_target_sha256": "8b94cdad49b3cf0e3ff5ce20421ac44e9051e6aa4f1756d1d6144542ac3aaa3c",
    "probe": "ok",
    "reason": null,
-   "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Fri Nov 13 23:19:32 UTC 2026\n******"
+   "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Sat Dec 26 16:39:28 UTC 2026\n******"
   },
-  "client_ngspice_binary": "/home/ubuntu/.local/bin/ngspice",
   "engine": "ngspice",
   "engine_build": {
-   "binary_sha256": "b53a1e335ff21d2f323fcc433dc74e6d3f28f8e1004ed3525c8511c3cf784c9e",
+   "binary_kind": "binary",
+   "binary_sha256": "8b94cdad49b3cf0e3ff5ce20421ac44e9051e6aa4f1756d1d6144542ac3aaa3c",
+   "launcher_target": null,
+   "launcher_target_sha256": null,
    "probe": "ok",
    "reason": null,
-   "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Mon Dec  7 11:16:27 UTC 2026\n******"
+   "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Sat Dec 26 16:39:28 UTC 2026\n******"
   },
   "engine_host": "worker",
   "engine_version": "47",
@@ -318,8 +343,8 @@
   "models_lib_sha256_scope": "client",
   "netlist_closure": [
    {
-    "path": "sim/por-brownout-slew/control/batch/na-bias-2.5mvus-3.63v/body.spice",
-    "scope": "repo",
+    "path": null,
+    "scope": "external",
     "sha256": "5870dc966031068fd5dae6c57971ddd785c3c46d9ac267fa3889c38d0bc02102"
    },
    {
@@ -330,34 +355,50 @@
    {
     "path": "sim/por-brownout-slew/control/netlists/na-bias.spice",
     "scope": "repo",
-    "sha256": "aa8fe5d3bb8b9cd77951b414d5c11f84749fcf53807f542da536faa3aae64414"
+    "sha256": "73a33ca6be0404347c05249f4bb67a0d3db27bd80fbcb1f31da6c3594e93e621"
    }
   ],
   "netlist_closure_scope": "staged",
-  "netlist_identity": "sha256:5a3e09e852cdf05c3a7d6bd999ca714e791bd5d1ebfdd9b0c105770d6bd7e421",
+  "netlist_identity": "sha256:ca514af8ac3cb534e409f73e5786afc7b578119c3a66570a6f32dee049ec959a",
   "netlist_sha256": "5870dc966031068fd5dae6c57971ddd785c3c46d9ac267fa3889c38d0bc02102",
   "netlist_sha256_scope": "staged",
   "netlist_source": "schematic",
   "ngspice_binary": "/usr/local/bin/ngspice",
   "ngspice_init": {
    "lines": null,
+   "observed": {
+    "lines": [
+     "set num_threads=1",
+     "set numdgt=8",
+     "set noaskquit"
+    ],
+    "sha256": "sha256:7c0806e768cd5780a5bb095b25a9a153a5cfc2c596cc64e9b4134e2d2a03bf02",
+    "source": "request"
+   },
    "sha256": null,
    "source": "runner"
   },
   "remote": {
-   "ami_id": "ami-001472b34c8e75632",
-   "availability_zone": "us-east-1b",
-   "client_collected_at": "2026-12-28T04:10:04.658424Z",
-   "client_klt_version": "0.10.0",
-   "client_launched_at": "2026-12-28T04:09:29.405510Z",
-   "client_status_terminal_at": "2026-12-28T04:10:02.501436Z",
-   "client_submitted_at": "2026-12-28T04:06:56.548138Z",
+   "capacity": "spot",
+   "capacity_wait": {
+    "attempts": 0,
+    "requested_s": 600.0,
+    "source": "flag",
+    "waited_s": 0.0
+   },
+   "client_collected_at": "2027-01-02T10:51:32.541968Z",
+   "client_klt_version": "0.10.15",
+   "client_launched_at": "2027-01-02T10:50:59.859419Z",
+   "client_status_terminal_at": "2027-01-02T10:51:31.484721Z",
+   "client_submitted_at": "2027-01-02T10:48:06.633255Z",
    "concurrency": "1",
+   "corner_ids": [
+    "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C"
+   ],
    "elapsed_seconds": 17,
    "exit_code": "0",
    "image_profile": "sim",
-   "instance_id": "i-005a80f1ade23abab",
-   "instance_type": "m6i.4xlarge",
+   "instance_type": "c7i.4xlarge",
    "job_ceiling": {
     "basis": "conservative_serial_bound",
     "check": "warn",
@@ -373,7 +414,7 @@
     "recommended_hosts": 1,
     "unit_count": 1
    },
-   "job_id": "klt-sim-0b0afc52e5b4",
+   "job_id": "klt-sim-9808a1749330",
    "lifecycle": "spot",
    "models_lib_comparison": {
     "status": "match"
@@ -382,9 +423,10 @@
    "physical_cores": "8",
    "provider": "aws-batch-fleet",
    "region": "us-east-1",
+   "requested_max_workers": null,
    "runner_compatibility": "match",
    "runner_corner_section_libs": null,
-   "runner_klt_version": "0.10.0",
+   "runner_klt_version": "0.10.15",
    "runner_model_inputs": null,
    "runner_models_lib_sha256": "f6f4a96e18fc5ad11270ad3451aaecc7ac37fc81eb61e15b0d7d94c7bc594a24",
    "runner_netlist_closure": [
@@ -395,7 +437,7 @@
      "sha256": "79b49222cd475d0ab999b68456303360cc5b33c92ec167b0cb300128bf136a69"
     },
     {
-     "sha256": "aa8fe5d3bb8b9cd77951b414d5c11f84749fcf53807f542da536faa3aae64414"
+     "sha256": "73a33ca6be0404347c05249f4bb67a0d3db27bd80fbcb1f31da6c3594e93e621"
     }
    ],
    "runner_osdi_preload": null,
@@ -410,15 +452,15 @@
    "state": "done",
    "worker_environment": {
     "capture": "ok",
-    "cpu_model": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+    "cpu_model": "Intel(R) Xeon(R) Platinum 8488C",
     "diagnostics": [],
     "engine_build_comparison": {
-     "digest": "mismatch",
-     "status": "mismatch",
-     "warning": "the worker's ngspice --version banner differs from the local binary's; build options (e.g. FFT linkage) may differ, so results derived from them can differ from a local run"
+     "digest": "match",
+     "status": "match"
     },
     "image_manifest": null,
     "model_inputs": null,
+    "model_inputs_closure": null,
     "ngspice_init": {
      "lines": [
       "set num_threads=1",
@@ -444,16 +486,19 @@
      "status": "match"
     },
     "simulator": {
-     "binary_sha256": "b53a1e335ff21d2f323fcc433dc74e6d3f28f8e1004ed3525c8511c3cf784c9e",
+     "binary_kind": "binary",
+     "binary_sha256": "8b94cdad49b3cf0e3ff5ce20421ac44e9051e6aa4f1756d1d6144542ac3aaa3c",
      "binary_source": "PATH",
      "requested_binary": "ngspice",
      "selected_path": "/usr/local/bin/ngspice",
-     "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Mon Dec  7 11:16:27 UTC 2026\n******\n",
+     "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Sat Dec 26 16:39:28 UTC 2026\n******\n",
      "version_probe": "ok"
     },
     "threads_per_worker": null
-   }
-  }
+   },
+   "worker_max_workers": 8
+  },
+  "request_identity": "sha256:4b956e584cebac18830b0319218841a7bd55f6aa6852c7b7852fe8e17326b8fa"
  },
  "errored": 0,
  "failed": 0,
@@ -539,11 +584,11 @@
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.0200741
+    "value": 0.0200742
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.0200741
+    "value": 0.0200742
    },
    "name": "t_praw",
    "status": "pass",
@@ -551,18 +596,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": 0.0200741
+    "value": 0.0200742
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 3.44469
+    "value": 3.44441
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 3.44469
+    "value": 3.44441
    },
    "name": "vdd_at_praw",
    "status": "pass",
@@ -570,18 +615,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": 3.44469
+    "value": 3.44441
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.936041
+    "value": 0.936037
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.936041
+    "value": 0.936037
    },
    "name": "vsg_at_praw",
    "status": "pass",
@@ -589,18 +634,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": 0.936041
+    "value": 0.936037
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.0207119
+    "value": 0.020712
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.0207119
+    "value": 0.020712
    },
    "name": "t_pgdg",
    "status": "pass",
@@ -608,18 +653,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": 0.0207119
+    "value": 0.020712
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.0207131
+    "value": 0.0207132
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.0207131
+    "value": 0.0207132
    },
    "name": "t_rst",
    "status": "pass",
@@ -627,18 +672,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": 0.0207131
+    "value": 0.0207132
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 1.84726
+    "value": 1.84694
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 1.84726
+    "value": 1.84694
    },
    "name": "vdd_at_rst",
    "status": "pass",
@@ -646,18 +691,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": 1.84726
+    "value": 1.84694
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.0200741
+    "value": 0.0200742
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.0200741
+    "value": 0.0200742
    },
    "name": "t_bok",
    "status": "pass",
@@ -665,18 +710,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": 0.0200741
+    "value": 0.0200742
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": -0.000296619
+    "value": -0.000289393
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": -0.000296619
+    "value": -0.000289393
    },
    "name": "praw_r_min",
    "status": "pass",
@@ -684,18 +729,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": -0.000296619
+    "value": -0.000289393
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": -6.77738e-07
+    "value": -6.70743e-07
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": -6.77738e-07
+    "value": -6.70743e-07
    },
    "name": "rst_r_min",
    "status": "pass",
@@ -703,18 +748,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": -6.77738e-07
+    "value": -6.70743e-07
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": -6.19952e-07
+    "value": -6.13455e-07
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": -6.19952e-07
+    "value": -6.13455e-07
    },
    "name": "bok_r_min",
    "status": "pass",
@@ -722,18 +767,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": -6.19952e-07
+    "value": -6.13455e-07
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.628911
+    "value": 0.628657
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.628911
+    "value": 0.628657
    },
    "name": "vsg_min",
    "status": "pass",
@@ -741,18 +786,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": 0.628911
+    "value": 0.628657
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.766338
+    "value": 0.76627
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.766338
+    "value": 0.76627
    },
    "name": "ndg_r_max",
    "status": "pass",
@@ -760,18 +805,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": 0.766338
+    "value": 0.76627
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.765453
+    "value": 0.765387
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": 0.765453
+    "value": 0.765387
    },
    "name": "ndg_r_close",
    "status": "pass",
@@ -779,18 +824,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": 0.765453
+    "value": 0.765387
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": -1.82636e-05
+    "value": -1.82722e-05
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": -1.82636e-05
+    "value": -1.82722e-05
    },
    "name": "pgdg_r_min",
    "status": "pass",
@@ -798,18 +843,18 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": -1.82636e-05
+    "value": -1.82722e-05
    }
   },
   {
    "limits": null,
    "max": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": -6.77738e-07
+    "value": -6.70743e-07
    },
    "min": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
-    "value": -6.77738e-07
+    "value": -6.70743e-07
    },
    "name": "rst_r_min_overall",
    "status": "pass",
@@ -817,7 +862,7 @@
    "worst_case": {
     "corner_id": "ss+res_ss+bjt_ss+diode_ss+moscap_ss+mimcap_ss/novdd/-40C",
     "margin": null,
-    "value": -6.77738e-07
+    "value": -6.70743e-07
    }
   }
  ],
@@ -829,8 +874,8 @@
   "sim__corner__passed_count": 1
  },
  "netlist": {
-  "path": "sim/por-brownout-slew/control/batch/na-bias-2.5mvus-3.63v/body.spice",
-  "scope": "repo"
+  "path": null,
+  "scope": "external"
  },
  "passed": 1,
  "provenance": {
@@ -844,13 +889,16 @@
    "role": "netlist"
   },
   "klayout_version": "0.30.14",
-  "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
-  "klt_reinstall_spec": "klayout-tools==0.10.0",
-  "klt_version": "0.10.0",
+  "klt_git_commit": "1b91a1d15f443eec46f0f42506c2b3ff4dcd9fcf",
+  "klt_reinstall_spec": "klayout-tools==0.10.15",
+  "klt_version": "0.10.15",
   "pdk": {
+   "ambiguous_sources": [
+    "search root: ~/.volare"
+   ],
    "install": {
     "sha256": "307fa030469edc6d1f7b3b8fa42d10dc41d19525bad49cb26a8572bf45fa4918",
-    "synced": "2026-11-23T06:48:48Z",
+    "synced": "2026-12-11T08:37:50Z",
     "version": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
     "via": "artifact-broker"
    },
@@ -860,6 +908,6 @@
    "version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
   }
  },
- "schema_version": 3,
+ "schema_version": 4,
  "status": "pass"
 }

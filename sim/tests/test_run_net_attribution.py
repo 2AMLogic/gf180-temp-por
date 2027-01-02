@@ -437,6 +437,41 @@ class RankingComparisonTests(unittest.TestCase):
         # The anchors' own pass counts are compared too.
         self.assertIn("| `ext` | anchor | anchor | 0/3, 3/3 | 0/3, 3/3 |", text)
 
+    def test_margin_changes_are_reported_when_every_verdict_agrees(self):
+        was = _synthetic_rows(self.bound, **DANGLING_LEG)
+        now = {k: dict(v) for k, v in was.items()}
+        now[rna.variant_name("nbg", 2.97, 2.5)]["t_rst"] = 1.0e-6
+        now[rna.variant_name("ext", 2.97, 2.5)]["t_rst"] = -0.5e-6
+        text = _render(was, now)
+        base = rna.band.margin_to_close_us(2.97, 2.5, 0.0)
+        self.assertIn("**The per-net attribution ranking did not move.**", text)
+        # 30 edge-rung decks plus sch 3 and all 1 at the boundary rung.
+        self.assertIn("34 of 60 points have a measured margin", text)
+        self.assertIn("2 of them changed", text)
+        self.assertIn("the largest being `nbg` at 2.5 mV/µs and 2.97 V", text)
+        self.assertIn("26 never reached valid-low in either run", text)
+        self.assertIn(
+            f"| `nbg` | 2.5 | 2.97 V | {base:+.1f} µs | {base - 1:+.1f} µs | -1.0 µs |", text)
+        self.assertIn(
+            f"| `ext` | 2.5 | 2.97 V | {base:+.1f} µs | {base + 0.5:+.1f} µs | +0.5 µs |", text)
+        # A point with no crossing in either run gets no row at all.
+        self.assertNotIn("| `ext` | 3.4 |", text)
+
+    def test_unchanged_margins_get_no_table(self):
+        rows = _synthetic_rows(self.bound, **DANGLING_LEG)
+        text = _render(rows, rows)
+        self.assertIn("0 of them changed", text)
+        self.assertNotIn("| margin, previous |", text)
+
+    def test_a_crossing_in_only_one_run_has_no_numeric_delta(self):
+        was = _synthetic_rows(self.bound, **DANGLING_LEG)
+        now = {k: dict(v) for k, v in was.items()}
+        del now[rna.variant_name("pg", 3.3, 2.5)]["t_rst"]
+        text = _render(was, now)
+        base = rna.band.margin_to_close_us(3.3, 2.5, 0.0)
+        self.assertIn("1 reached valid-low in only one run and have no Δ", text)
+        self.assertIn(f"| `pg` | 2.5 | 3.3 V | {base:+.1f} µs | no valid-low | — |", text)
+
     def test_rows_classify_thresholds_and_edge_conversion(self):
         rows = rna.Rows(_synthetic_rows(self.bound, **DANGLING_LEG), self.bound)
         lo, hi = -0.2975, -0.116
@@ -669,6 +704,40 @@ class ReportReplayTests(unittest.TestCase):
                 entry["sha256"] = "0" * 64
         self.save_rebound_report(report, data)
         self.assert_refused("differs from the recorded netlist closure")
+
+    def test_a_report_naming_another_deck_by_its_staged_path_is_refused(self):
+        report = self.logs / "klt-na-ext-3.4mvus-3.63v.report.json"
+        data = json.loads(report.read_bytes())
+        data["netlist"] = {"path": "sim/por-brownout-slew/control/batch/na-sch-3.4mvus-3.63v/body.spice",
+                           "scope": "repo"}
+        self.save_rebound_report(report, data)
+        self.assert_refused("names a different deck")
+
+    def test_swapped_fleet_evidence_between_slews_of_the_same_arm_is_refused(self):
+        # Both decks share the DUT and stimulus. Swap complete sets so each
+        # report still matches its log and job ID, and all jobs remain unique.
+        for pattern in ("{}.log", "klt-{}.request.json", "klt-{}.report.json", "klt-{}.raw.sha256"):
+            slow = self.logs / pattern.format("na-ext-2.5mvus-3.30v")
+            fast = self.logs / pattern.format("na-ext-3.4mvus-3.30v")
+            original = slow.read_bytes()
+            slow.write_bytes(fast.read_bytes())
+            fast.write_bytes(original)
+        self.assert_refused("names a different deck")
+
+    def test_null_netlist_path_requires_external_scope_and_consistent_digest(self):
+        report = self.logs / "klt-na-ext-3.4mvus-3.63v.report.json"
+        original = json.loads(report.read_bytes())
+        self.assertEqual(original["netlist"], {"path": None, "scope": "external"})
+        for change in ({"netlist": {"path": None, "scope": "repo"}},
+                       {"provenance": {**original["provenance"], "input": {
+                           "content_hash": "sha256:" + "0" * 64, "role": "netlist"}}}):
+            with self.subTest(change=change):
+                data = json.loads(json.dumps(original))
+                data.update(change)
+                self.save_rebound_report(report, data)
+                self.assert_refused("does not identify its deck")
+        self.save_rebound_report(report, original)
+        self.assertEqual(rna.main(["--report-only"]), 0)
 
     def test_internally_consistent_variant_from_another_extraction_is_refused(self):
         dut = rna.NETLIST_DIR / "na-pg.spice"

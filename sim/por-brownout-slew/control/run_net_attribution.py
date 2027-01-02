@@ -811,6 +811,62 @@ def layout_conclusion(variants: list[Variant], rows: Rows) -> str:
             "Other subsets and physical re-routes remain untested.")
 
 
+def _margin_changes(variants: list[Variant], rows: Rows, previous: Rows) -> list[str]:
+    """Every measured margin that changed between the runs, verdict or not.
+
+    Only a point whose ``RESETn`` crossing both runs measured has a numeric
+    difference. One that crossed in a single run is listed without a Δ, and
+    one that crossed in neither is counted, never differenced. *Changed* is
+    judged at the 0.1 µs the tables print.
+    """
+    table: list[str] = []
+    measured = changed = absent = 0
+    largest: tuple[float, str] | None = None
+    for variant in variants:
+        for slew in SLEWS_MVUS:
+            for vdd in band.SUPPLIES_V:
+                was = previous.margin_us(variant.key, vdd, slew)
+                now = rows.margin_us(variant.key, vdd, slew)
+                if was is None and now is None:
+                    absent += 1
+                    continue
+                delta = "—"
+                if was is not None and now is not None:
+                    measured += 1
+                    moved = round(now - was, 1)
+                    if moved == 0:
+                        continue
+                    changed += 1
+                    delta = f"{moved:+.1f} µs"
+                    if largest is None or abs(moved) > abs(largest[0]):
+                        largest = moved, (
+                            f"`{variant.key}` at {slew:g} mV/µs and {vdd:g} V, "
+                            f"{_us(was)} to {_us(now)}"
+                        )
+                table.append(
+                    f"| `{variant.key}` | {slew:g} | {vdd:g} V | {_us(was)} | "
+                    f"{_us(now)} | {delta} |"
+                )
+    one_sided = len(table) - changed
+    text = (
+        f"**Margin changes.** {measured} of {measured + one_sided + absent} points "
+        "have a measured margin to window close in both runs; "
+        f"{changed} of them changed at the 0.1 µs printed here"
+        + (f", the largest being {largest[1]}. " if largest else ". ")
+        + (f"{one_sided} reached valid-low in only one run and have no Δ. "
+           if one_sided else "")
+        + f"{absent} never reached valid-low in either run and have no margin to compare."
+    )
+    if not table:
+        return [text, ""]
+    return [
+        text, "",
+        "| arm | slew (mV/µs) | VDD | margin, previous | margin, this run | Δ |",
+        "|---|---:|---:|---:|---:|---:|",
+        *table, "",
+    ]
+
+
 def write_comparison(
     lines: list[str],
     variants: list[Variant],
@@ -931,6 +987,7 @@ def write_comparison(
         "evidence of the netlist."
     )
     lines.append("")
+    lines.extend(_margin_changes(variants, rows, previous))
 
     # ---- the boundary itself ---------------------------------------------
     boundary = ""
@@ -1382,7 +1439,21 @@ def check_fleet_inputs(name, report, settings, inputs):
     for path, digest in inputs.items():
         if client.get(path.relative_to(REPO_ROOT).as_posix()) != digest or digest not in worker:
             raise SystemExit(f"{name}: {path.name} differs from the recorded netlist closure")
-    if Path(report["netlist"]["path"]).parent.name != name:
+    deck = report["netlist"]
+    if deck["path"] is not None:
+        matches_deck = Path(deck["path"]).parent.name == name
+    else:
+        # klt omits the Git-ignored body's path. The two hashes check only
+        # internal consistency, and run_decks binds the report and log to a
+        # job ID. The corner's staging directory identifies the grid point.
+        top = env["netlist_closure"][0]
+        if (deck.get("scope") != "external" or top.get("scope") != "external"
+                or top.get("path") is not None
+                or report["provenance"]["input"]["content_hash"] != "sha256:" + top["sha256"]):
+            raise SystemExit(f"{name}: fleet report does not identify its deck")
+        corner, = report["corners"]
+        matches_deck = Path(corner["artifacts"]["deck"]).match(f"batch/{name}/klt/*/corner.cir")
+    if not matches_deck:
         raise SystemExit(f"{name}: fleet report names a different deck")
     pdk = report["provenance"]["pdk"]
     if (pdk["name"], pdk["version"].removeprefix("open_pdks ")) != (settings.pdk, settings.version):
