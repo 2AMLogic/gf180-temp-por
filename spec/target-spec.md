@@ -157,12 +157,15 @@ measured and **not met** under local mismatch:
   campaigns share 2495 seeds, and on those 621 of the 630 five-pad draws
   without a valid pair are draws on which the cell alone drops the flag or
   never asserts it.
-- [`por-vth-rise`](#por-vth-rise) misses at 3σ at all five points, on the
-  spread of `VREF`. [`por-vth-fall`](#por-vth-fall) and
-  [`por-hysteresis`](#por-hysteresis) miss at four. 18 pairs whose assert
-  follows a falling `BIAS_OK` set those 3σ misses: without them both rows
-  are inside at all five points. The fifth point is inside at 3σ on 293
-  pairs and stays open.
+- On the valid pairs alone, the estimated mean ± 3σ of
+  [`por-vth-rise`](#por-vth-rise) is outside its window at all five points,
+  on the spread of `VREF`. For [`por-vth-fall`](#por-vth-fall) and
+  [`por-hysteresis`](#por-hysteresis) it is outside at four. 18 pairs whose
+  assert follows a falling `BIAS_OK` put it there: without them both rows
+  are inside at all five points. The fifth point is inside on 293 pairs and
+  stays open. These are estimates on 293 to 416 pairs and close no **[3σ]**
+  claim in either direction. The failures counted over all attempted draws,
+  in the first two items of this list, do not depend on them.
 - Counted pair by pair, 20 valid pairs miss the
   [`por-vth-fall`](#por-vth-fall) window: those 18, and two that assert
   above 2.63 V with `BIAS_OK` at the rail and hysteresis in window. All 18

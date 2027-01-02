@@ -10,8 +10,10 @@ of the record and puts each attempted draw in exactly one class, by where
 cold start. Tested in this order:
 
 - ``unreadable``: no log, a log that reports an aborted analysis, a log
-  without the readings taken at fixed times, or crossings that contradict
-  those readings.
+  without the readings taken at fixed times, or readings that contradict
+  each other. Each crossing is read three ways (first time, rail, last
+  time), so a crossing with only some of them is a lost reading and not a
+  missing edge.
 - ``never asserts``: no upward crossing up to the end of the hold.
 - ``drops out before the hold``: asserted, then fell on the rising rail.
   Most fall on the quasi-static ramp, where the crossing is timed. A flag
@@ -65,6 +67,10 @@ TIME_ANCHORED = (
     "ok_hold_droop_mv", "ok_hold_early_droop_mv", "dv_settle_early_mv", "dv_settle_late_mv",
 )
 
+#: The readings of one crossing. ngspice finds all of them or none.
+RISE_READINGS = ("t_ok_rise_ms", "v_ok_rise_v", "t_ok_rise_last_ms")
+FALL_READINGS = ("t_ok_fall_ms", "v_ok_fall_v", "t_ok_fall_last_ms")
+
 NEVER = "never asserts"
 BEFORE_HOLD = "drops out before the hold"
 IN_HOLD = "drops out in the hold"
@@ -114,6 +120,17 @@ def segments_ms(params: dict, vdd: float) -> dict[str, float]:
     return {"t_a": t_a * 1e3, "t_b": t_b * 1e3, "t_c": t_c * 1e3, "t_d": t_d * 1e3}
 
 
+def partial_crossing(m: dict[str, float]) -> str | None:
+    """Why the crossing readings cannot be taken at face value, or ``None``."""
+    for edge, names in (("upward", RISE_READINGS), ("downward", FALL_READINGS)):
+        absent = [name for name in names if name not in m]
+        if absent and len(absent) < len(names):
+            return f"{edge} crossing found, but no reading for " + ", ".join(absent)
+    if "t_ok_fall_ms" in m and "t_ok_rise_ms" not in m:
+        return "downward crossing without an upward crossing"
+    return None
+
+
 def classify(point: montecarlo.McPoint, text: str | None, params: dict) -> Draw:
     """Put one draw's raw log in exactly one class; see the module docstring."""
     if text is None:
@@ -125,6 +142,9 @@ def classify(point: montecarlo.McPoint, text: str | None, params: dict) -> Draw:
     absent = [name for name in TIME_ANCHORED if name not in m]
     if absent:
         return Draw(point, UNREADABLE, "no reading for " + ", ".join(absent), m)
+    partial = partial_crossing(m)
+    if partial:
+        return Draw(point, UNREADABLE, partial, m)
     seg = segments_ms(params, point.vdd)
     high_in_hold = min(m["bias_ok_hold_early_v"], m["bias_ok_hold_late_v"]) > ASSERT_THRESHOLD_V
     rise = m.get("t_ok_rise_ms")
@@ -134,12 +154,12 @@ def classify(point: montecarlo.McPoint, text: str | None, params: dict) -> Draw:
         detail = "no upward crossing" if rise is None else f"first upward crossing at {rise:.3f} ms, after the hold"
         return Draw(point, NEVER, detail, m)
     fall = m.get("t_ok_fall_ms")
-    if fall is None or "v_ok_fall_v" not in m:
+    if fall is None:
         # No downward crossing from t_a on. If the last upward crossing is in
         # the cold start and the flag is low at both hold samples, it fell
         # inside the cold start, ahead of the search, and stayed low.
         low_in_hold = max(m["bias_ok_hold_early_v"], m["bias_ok_hold_late_v"]) <= ASSERT_THRESHOLD_V
-        if low_in_hold and m.get("t_ok_rise_last_ms", rise) <= seg["t_a"] + EDGE_MS:
+        if low_in_hold and m["t_ok_rise_last_ms"] <= seg["t_a"] + EDGE_MS:
             return Draw(point, BEFORE_HOLD, COLD_START_FALL, m)
         return Draw(point, UNREADABLE, "asserted, but no downward crossing although the rail collapses", m)
     rail = m["v_ok_fall_v"]

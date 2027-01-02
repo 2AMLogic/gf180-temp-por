@@ -75,6 +75,19 @@ GOOD_PAIR = {
 }
 
 
+#: The same draw with no ``POR_RAW`` crossing at all: every reading that
+#: depends on a crossing is absent and the output sits low in the hold.
+NO_CROSSING = {
+    **{k: v for k, v in GOOD_PAIR.items() if k.startswith(("vref_", "ok_hold_", "dv_"))},
+    "por_raw_hi_droop_mv": 3630.0, "por_raw_up_2p73_v": 0.0, "por_raw_dn_2p22_v": 0.0,
+}
+#: Released and never asserted: the output is still high at 2.22 V falling.
+NO_ASSERT = {
+    **NO_CROSSING, "vpor_rise_v": 2.60, "bias_ok_at_rise_ratio": 1.0,
+    "por_raw_hi_droop_mv": 0.0, "por_raw_up_2p73_v": 2.73, "por_raw_dn_2p22_v": 2.22,
+}
+
+
 def _without(readings: dict[str, float], *names: str) -> dict[str, float]:
     return {k: v for k, v in readings.items() if k not in names}
 
@@ -190,12 +203,39 @@ class FivePadClassTests(unittest.TestCase):
         self.assertEqual(incomplete.cause, five_pad.SOLVER)
 
     def test_missing_crossing(self):
-        no_fall = self.classify(_without(GOOD_PAIR, "vpor_fall_v", "v_hys_mv"))
-        self.assertEqual(no_fall.cause, five_pad.MISSING)
-        self.assertIn("assert", no_fall.detail)
-        no_rise = self.classify(_without(GOOD_PAIR, "vpor_rise_v", "vpor_fall_v", "v_hys_mv"))
-        self.assertEqual(no_rise.cause, five_pad.MISSING)
-        self.assertIn("release", no_rise.detail)
+        no_fall = self.classify(NO_ASSERT)
+        self.assertEqual((no_fall.cause, no_fall.detail), (five_pad.MISSING, "no assert crossing"))
+        no_rise = self.classify(NO_CROSSING)
+        self.assertEqual(
+            (no_rise.cause, no_rise.detail), (five_pad.MISSING, "no release or assert crossing"),
+        )
+
+    def test_one_lost_crossing_reading_is_a_measurement_error(self):
+        """A crossing that another reading shows was found is not missing."""
+        names = [n for _, group in five_pad.CROSSINGS for n in group] + list(five_pad.DERIVED)
+        for name in names:
+            with self.subTest(lost=name):
+                draw = self.classify(_without(GOOD_PAIR, name))
+                self.assertEqual(draw.cause, five_pad.SOLVER)
+                self.assertIn(name, draw.detail)
+
+    def test_contradictory_crossing_readings_are_measurement_errors(self):
+        assert_readings = ("vpor_fall_v", "bias_ok_at_fall_ratio")
+        cases = {
+            "hysteresis without the assert crossing": _without(GOOD_PAIR, *assert_readings),
+            "second release without the assert crossing": _without(
+                GOOD_PAIR, *assert_readings, *five_pad.DERIVED,
+            ),
+            "assert without release": {
+                **NO_CROSSING, "vpor_fall_v": 2.45, "bias_ok_at_fall_ratio": 1.0,
+            },
+            "hysteresis alone": {**NO_CROSSING, "v_hys_mv": 150.0},
+            "high in the hold without release": {**NO_CROSSING, "por_raw_hi_droop_mv": 0.0},
+            "low after the hold without assert": {**NO_ASSERT, "por_raw_dn_2p22_v": 0.0},
+        }
+        for label, readings in cases.items():
+            with self.subTest(label):
+                self.assertEqual(self.classify(readings).cause, five_pad.SOLVER)
 
     def test_chatter_wins_over_the_other_guards(self):
         readings = dict(GOOD_PAIR, rise_chatter_guard_ms=5.0, v_hys_rate_guard_delta_mv=300.0)
@@ -210,7 +250,11 @@ class FivePadClassTests(unittest.TestCase):
         self.assertEqual(rate.cause, five_pad.GUARD)
         droop = self.classify(dict(GOOD_PAIR, por_raw_hi_droop_mv=400.0))
         self.assertEqual(droop.cause, five_pad.GUARD)
-        unmeasured = self.classify(_without(GOOD_PAIR, "rise_chatter_guard_ms", "vpor_rise_guard_v"))
+        # One threshold pair and no guard pair: absent as a whole, not in part.
+        unmeasured = self.classify(_without(
+            GOOD_PAIR, *five_pad.CHATTER_GUARDS, *five_pad.MEASURED_ONLY,
+            "v_hys_guard_mv", "v_hys_rate_guard_delta_mv",
+        ))
         self.assertEqual(unmeasured.cause, five_pad.GUARD)
 
     def test_out_of_window_pair_stays_valid(self):
@@ -245,7 +289,7 @@ class FivePadReconciliationTests(unittest.TestCase):
             _log(dict(GOOD_PAIR, vpor_rise_v=2.75)),                       # valid, release above window
             _log(dict(GOOD_PAIR, vpor_fall_v=2.95, v_hys_mv=-350.0,
                       bias_ok_at_fall_ratio=0.3)),                         # valid, negative hysteresis
-            _log(_without(GOOD_PAIR, "vpor_rise_v", "vpor_fall_v", "v_hys_mv")),
+            _log(NO_CROSSING),
             _log(dict(GOOD_PAIR, fall_chatter_guard_ms=9.0)),
             _log(dict(GOOD_PAIR, vref_settle_drift_mv=5.0)),
             None,
@@ -461,6 +505,9 @@ class BiasClassTests(unittest.TestCase):
         }
 
     def classify(self, **readings):
+        # One downward crossing unless the case says otherwise.
+        if "t_ok_fall_ms" in readings:
+            readings.setdefault("t_ok_fall_last_ms", readings["t_ok_fall_ms"])
         return bias.classify(self.point, _log({**self.base, **readings}), self.tb.params)
 
     def test_segments(self):
@@ -510,6 +557,31 @@ class BiasClassTests(unittest.TestCase):
         readings = {k: v for k, v in {**self.base, **low}.items() if "ok_rise" not in k}
         draw = bias.classify(self.point, _log(readings), self.tb.params)
         self.assertEqual(draw.cause, bias.NEVER)
+
+    def test_one_lost_crossing_reading_is_unreadable(self):
+        """Another reading of the same crossing shows that it was found, so
+        the draw neither failed to assert nor fell in the cold start."""
+        low_hold = {
+            "bias_ok_hold_early_v": 0.0, "bias_ok_hold_late_v": 0.0,
+            "ok_hold_droop_mv": 2970.0, "ok_hold_early_droop_mv": 2970.0,
+        }
+        in_hold = {
+            **self.base, **low_hold,
+            "t_ok_fall_ms": 7.852343, "v_ok_fall_v": 2.97, "t_ok_fall_last_ms": 7.852343,
+        }
+        self.assertEqual(
+            bias.classify(self.point, _log(in_hold), self.tb.params).cause, bias.IN_HOLD,
+        )
+        for name in bias.RISE_READINGS + bias.FALL_READINGS:
+            with self.subTest(lost=name):
+                draw = bias.classify(self.point, _log(_without(in_hold, name)), self.tb.params)
+                self.assertEqual(draw.cause, bias.UNREADABLE)
+                self.assertIn(name, draw.detail)
+        # A flag that starts low cannot fall without having risen.
+        no_rise = bias.classify(
+            self.point, _log(_without(in_hold, *bias.RISE_READINGS)), self.tb.params,
+        )
+        self.assertEqual(no_rise.cause, bias.UNREADABLE)
 
     def test_unreadable(self):
         self.assertEqual(bias.classify(self.point, None, self.tb.params).cause, bias.UNREADABLE)

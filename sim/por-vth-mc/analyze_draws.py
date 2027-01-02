@@ -8,11 +8,12 @@ returned every reading. This script reads every raw log of the record again
 and puts each attempted draw in exactly one class, tested in this order:
 
 - ``solver/measurement error``: no log, a log that reports an aborted
-  analysis, or a log without the readings taken at fixed times (every
-  completed transient has them).
+  analysis, a log without the readings taken at fixed times (every
+  completed transient has them), or a partial set of crossing readings:
+  one that another reading of the same log shows was found
+  (``contradiction``).
 - ``missing crossing``: the release or the assert crossing of ``POR_RAW``
-  was not found in the run. If both crossings are present but their
-  hysteresis reading is missing, count a ``solver/measurement error``.
+  was not found in the run, and no other reading says it happened.
 - ``chatter``: both were found, but ``POR_RAW`` crossed again before the
   half-rate guard ramp started, so the two readings are not one threshold
   pair. The bench's own ``*_chatter_guard_ms`` checks put that boundary at
@@ -24,11 +25,13 @@ and puts each attempted draw in exactly one class, tested in this order:
   ``.param`` cards as run; a draw that fails the bench's fixed check is
   chatter as well.
 - ``timing/settling guard``: both were found and there was no early second
-  crossing, but the half-rate guard pair was not measured, or the
+  crossing, but the half-rate guard pair was not found, or the
   quasi-static check or one of the ``VREF`` and ``POR_RAW`` integrity
   checks failed.
-- ``valid pair``: both primary crossings and their hysteresis were measured
-  and every guard held.
+- ``valid pair``: both primary crossings and their hysteresis were
+  measured, the half-rate guard pair was measured, and every guard that
+  disqualifies a pair held. The guard pair's own two thresholds
+  (``MEASURED_ONLY``) must exist but may be outside the spec windows.
 
 So attempted = valid pairs + missing crossings + chatter + timing/settling
 guard failures + solver/measurement errors, at every binding point. The
@@ -104,6 +107,23 @@ SETTLING_GUARDS = (
 #: outside it is a result and does not disqualify the primary pair.
 MEASURED_ONLY = ("vpor_rise_guard_v", "vpor_fall_guard_v")
 
+#: The four ``POR_RAW`` crossings in the order they can happen, each with the
+#: readings taken at it. ngspice finds all readings of a crossing or none.
+CROSSINGS = (
+    ("release", ("vpor_rise_v", "bias_ok_at_rise_ratio")),
+    ("assert", ("vpor_fall_v", "bias_ok_at_fall_ratio")),
+    ("second release", ("rise_chatter_guard_ms", "vpor_rise_guard_v")),
+    ("second assert", ("fall_chatter_guard_ms", "vpor_fall_guard_v")),
+)
+#: Readings computed from crossings: present exactly when all of them are.
+DERIVED = {
+    "v_hys_mv": ("release", "assert"),
+    "v_hys_guard_mv": ("second release", "second assert"),
+    "v_hys_rate_guard_delta_mv": ("release", "assert", "second release", "second assert"),
+}
+#: The ``POR_RAW`` level every crossing in ``testbench/tb.json`` is taken at.
+CROSSING_LEVEL_V = 1.5
+
 VALID = "valid pair"
 MISSING = "missing crossing"
 CHATTER = "chatter"
@@ -153,6 +173,39 @@ def guard_ramp_start_ms(bench: list[str], vdd: float) -> float:
     return values[GUARD_RAMP_START] * 1e3
 
 
+def contradiction(m: dict[str, float], vdd: float) -> str | None:
+    """Why an absent crossing reading is a lost reading, or ``None``.
+
+    A crossing that did not happen takes every reading that depends on it
+    along, and ``POR_RAW`` starts low, so no later crossing can follow it. A
+    log that breaks either rule, or whose ``POR_RAW`` levels need a crossing
+    it does not report, lost a reading.
+    """
+    found = []
+    for edge, names in CROSSINGS:
+        absent = [name for name in names if name not in m]
+        if len(absent) == len(names):
+            continue
+        if absent:
+            return f"{edge} crossing found, but no reading for " + ", ".join(absent)
+        found.append(edge)
+    for name, edges in DERIVED.items():
+        lost = [edge for edge in edges if edge not in found]
+        if name in m and lost:
+            return f"{name} measured, but no reading for the {' or '.join(lost)} crossing"
+        if name not in m and not lost:
+            return f"no reading for {name}"
+    order = [edge for edge, _ in CROSSINGS]
+    if found != order[:len(found)]:
+        return f"{found[-1]} crossing found, but no reading for an earlier one"
+    high_in_hold = vdd - m["por_raw_hi_droop_mv"] / 1e3 > CROSSING_LEVEL_V
+    if high_in_hold and "release" not in found:
+        return "POR_RAW high in the hold, but no reading for the release crossing"
+    if high_in_hold and "assert" not in found and m.get("por_raw_dn_2p22_v", vdd) < CROSSING_LEVEL_V:
+        return "POR_RAW high in the hold and low at 2.22 V falling, but no reading for the assert crossing"
+    return None
+
+
 def classify(point: montecarlo.McPoint, text: str | None, checks: dict[str, dict],
              guard_start_ms: float) -> Draw:
     """Put one draw's raw log in exactly one class; see the module docstring.
@@ -168,11 +221,12 @@ def classify(point: montecarlo.McPoint, text: str | None, checks: dict[str, dict
     absent = [name for name in TIME_ANCHORED if name not in m]
     if absent:
         return Draw(point, SOLVER, "no reading for " + ", ".join(absent), m)
+    lost = contradiction(m, point.vdd)
+    if lost:
+        return Draw(point, SOLVER, lost, m)
     gone = [edge for edge, name in (("release", "vpor_rise_v"), ("assert", "vpor_fall_v")) if name not in m]
     if gone:
         return Draw(point, MISSING, "no " + " or ".join(gone) + " crossing", m)
-    if HYSTERESIS not in m:
-        return Draw(point, SOLVER, f"no reading for {HYSTERESIS}", m)
     early = [
         f"{name}={fmt(m[name])}" for name in CHATTER_GUARDS
         if name in m and (m[name] < guard_start_ms or mc_draws.outside(name, m[name], checks))
@@ -358,8 +412,11 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
         "binding_index counting the points from 0 in the order of the tables "
         "below). A draw is a valid pair when both primary `POR_RAW` crossings "
         "and their hysteresis were measured, neither second crossing came "
-        "before the half-rate guard ramp started at that draw's supply, and every guard of "
-        "`testbench/tb.json` held; the classes "
+        "before the half-rate guard ramp started at that draw's supply, the "
+        "half-rate guard pair was measured, and the quasi-static, `VREF` and "
+        "`POR_RAW` guards of `testbench/tb.json` held. The two half-rate "
+        "thresholds must exist but may be outside the spec windows: such a "
+        "reading is kept as a result and does not disqualify the pair. The classes "
         "and the order they are tested in are defined in this script's module "
         "docstring. σ is the sample standard deviation of the valid pairs. "
         "In-window counts are given over the valid pairs and over all "
@@ -461,8 +518,9 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
         "",
         "### Valid pairs with negative hysteresis",
         "",
-        "The assert reading is above the release reading. Every guard of the "
-        "bench held, so these stay valid pairs and stay in the statistics above.",
+        "The assert reading is above the release reading. Every guard that "
+        "disqualifies a pair held, so these stay valid pairs and stay in the "
+        "statistics above.",
         "",
     ]
     for label, p in points.items():
