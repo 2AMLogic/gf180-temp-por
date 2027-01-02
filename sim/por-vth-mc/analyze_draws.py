@@ -13,8 +13,15 @@ and puts each attempted draw in exactly one class, tested in this order:
 - ``missing crossing``: the release or the assert crossing of ``POR_RAW``
   was not found in the run.
 - ``chatter``: both were found, but ``POR_RAW`` crossed again before the
-  guard segment (one of the two ``*_chatter_guard_ms`` checks failed), so
-  the two readings are not one threshold pair.
+  half-rate guard ramp started, so the two readings are not one threshold
+  pair. The bench's own ``*_chatter_guard_ms`` checks put that boundary at
+  a fixed 16 ms. The guard ramp starts later than that and at a time that
+  depends on the supply (17.000 ms at 2.97 V, 22.443 ms at 3.63 V), and at
+  3.63 V the primary falling ramp runs until 20.443 ms, so a second
+  crossing on it passes the fixed check. The boundary used here is the
+  guard ramp's start at the draw's own supply, evaluated from the deck's
+  ``.param`` cards as run; a draw that fails the bench's fixed check is
+  chatter as well.
 - ``timing/settling guard``: both were found and there was no early second
   crossing, but the half-rate guard pair was not measured, or the
   quasi-static check or one of the ``VREF`` and ``POR_RAW`` integrity
@@ -23,8 +30,8 @@ and puts each attempted draw in exactly one class, tested in this order:
 
 So attempted = valid pairs + missing crossings + chatter + timing/settling
 guard failures + solver/measurement errors, at every binding point. The
-guards and their limits are the ones ``testbench/tb.json`` checks; none is
-defined here. The two guard-segment thresholds are graded against the spec
+other guards and their limits are the ones ``testbench/tb.json`` checks;
+none is defined here. The two guard-segment thresholds are graded against the spec
 windows by the source record, and a reading outside them is a result: only
 their absence disqualifies the primary pair.
 
@@ -83,6 +90,11 @@ TIME_ANCHORED = (
 )
 #: The bench's anti-chatter checks: the second crossing belongs to the guard segment.
 CHATTER_GUARDS = ("rise_chatter_guard_ms", "fall_chatter_guard_ms")
+#: The deck parameter at which the supply, back at the ramp's start value
+#: after the primary segment, begins the half-rate guard ramp.
+GUARD_RAMP_START = "t_e"
+#: The parameter the harness sets to each draw's supply.
+SUPPLY_PARAM = "vdd_val"
 #: The bench's remaining guards, judged once a pair exists and did not chatter.
 SETTLING_GUARDS = (
     "vpor_rise_guard_v", "vpor_fall_guard_v", "v_hys_rate_guard_delta_mv", *TIME_ANCHORED,
@@ -127,8 +139,25 @@ CSV_COLUMNS = [
 ]
 
 
-def classify(point: montecarlo.McPoint, text: str | None, checks: dict[str, dict]) -> Draw:
-    """Put one draw's raw log in exactly one class; see the module docstring."""
+def guard_ramp_start_ms(bench: list[str], vdd: float) -> float:
+    """When the half-rate guard ramp starts at one supply, in ms.
+
+    ``bench`` is the deck as run (``mc_draws.bench_as_run``). Both second
+    crossings of a draw without chatter come after this time: the second
+    release on the guard's rising ramp, the second assert on its falling one.
+    """
+    values = mc_draws.deck_params(bench, {SUPPLY_PARAM: vdd})
+    if GUARD_RAMP_START not in values:
+        raise ValueError(f"the deck as run has no .param {GUARD_RAMP_START} to start the guard ramp at")
+    return values[GUARD_RAMP_START] * 1e3
+
+
+def classify(point: montecarlo.McPoint, text: str | None, checks: dict[str, dict],
+             guard_start_ms: float) -> Draw:
+    """Put one draw's raw log in exactly one class; see the module docstring.
+
+    ``guard_start_ms`` is ``guard_ramp_start_ms`` at the draw's supply.
+    """
     if text is None:
         return Draw(point, SOLVER, "no log returned")
     m = mc_draws.readings(text)
@@ -143,10 +172,11 @@ def classify(point: montecarlo.McPoint, text: str | None, checks: dict[str, dict
         return Draw(point, MISSING, "no " + " or ".join(gone) + " crossing", m)
     early = [
         f"{name}={fmt(m[name])}" for name in CHATTER_GUARDS
-        if name in m and mc_draws.outside(name, m[name], checks)
+        if name in m and (m[name] < guard_start_ms or mc_draws.outside(name, m[name], checks))
     ]
     if early:
-        return Draw(point, CHATTER, ", ".join(early), m)
+        detail = ", ".join(early) + f", guard ramp starts at {guard_start_ms:.3f} ms"
+        return Draw(point, CHATTER, detail, m)
     failed = []
     for name in (*CHATTER_GUARDS, *SETTLING_GUARDS):
         if name not in m:
@@ -205,11 +235,18 @@ def vref_fit(valid: list[Draw], name: str = "vpor_rise_v") -> dict | None:
     }
 
 
-def summarize_point(draws: list[Draw], checks: dict[str, dict]) -> dict:
+def summarize_point(draws: list[Draw], checks: dict[str, dict], guard_start_ms: float) -> dict:
     """Counts by class, the three rows' statistics on the valid pairs, and
     the bias observations beside each class."""
     valid = [d for d in draws if d.cause == VALID]
     by_cause = {cause: [d for d in draws if d.cause == cause] for cause in CAUSES}
+    past_fixed_check = [
+        d for d in by_cause[CHATTER]
+        if not any(
+            name in d.measurements and mc_draws.outside(name, d.measurements[name], checks)
+            for name in CHATTER_GUARDS
+        )
+    ]
     rows = {}
     for name in SPEC_ROWS:
         low, high = mc_draws.limits(name, checks)
@@ -244,6 +281,8 @@ def summarize_point(draws: list[Draw], checks: dict[str, dict]) -> dict:
         "attempted": len(draws),
         "valid": len(valid),
         "by_cause": by_cause,
+        "guard_start_ms": guard_start_ms,
+        "chatter_past_fixed_check": past_fixed_check,
         "rows": rows,
         "all_rows_in_window": len(all_inside),
         "negative_hysteresis": negative,
@@ -261,16 +300,19 @@ def derive_record(record_id: str) -> tuple[Campaign, dict[str, dict], list[Draw]
     record_text = mc_draws.read_source_record(EXPERIMENT_DIR, record_id)
     campaign = mc_draws.read_campaign(record_text)
     tb = testbench.load(EXPERIMENT_DIR)
-    mc_draws.require_recorded_manifest(record_text, tb)
+    # The guard ramp's start comes from the deck, so the deck has to be the
+    # one the record ran: bench_as_run refuses any other.
+    bench = mc_draws.bench_as_run(record_text, tb)
+    starts = {vdd: guard_ramp_start_ms(bench, vdd) for vdd in {p.vdd for p in campaign.points}}
     draws = [
-        classify(point, text, tb.checks)
+        classify(point, text, tb.checks, starts[point.vdd])
         for point, text in mc_draws.load_logs(EXPERIMENT_DIR, record_id, campaign)
     ]
-    points = {
-        label: summarize_point([d for d in draws if d.point.label == label], tb.checks)
-        for label in campaign.labels
-    }
-    return campaign, points, draws, mc_draws.bench_as_run(record_text, tb)
+    points = {}
+    for label in campaign.labels:
+        mine = [d for d in draws if d.point.label == label]
+        points[label] = summarize_point(mine, tb.checks, starts[mine[0].point.vdd])
+    return campaign, points, draws, bench
 
 
 def _num(value, digits: int = 4) -> str:
@@ -316,7 +358,9 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
         f"on, seed `{campaign.seed_base} + binding_index*100000 + sample`, "
         "binding_index counting the points from 0 in the order of the tables "
         "below). A draw is a valid pair when both primary `POR_RAW` crossings "
-        "were found and every guard of `testbench/tb.json` held; the classes "
+        "were found, neither second crossing came before the half-rate guard "
+        "ramp started at that draw's supply, and every guard of "
+        "`testbench/tb.json` held; the classes "
         "and the order they are tested in are defined in this script's module "
         "docstring. σ is the sample standard deviation of the valid pairs. "
         "In-window counts are given over the valid pairs and over all "
@@ -347,10 +391,22 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
             + f" | {p['valid'] + sum(counts)} |"
         )
     short = [label for label, p in points.items() if p["valid"] < MIN_VALID]
+    low, _ = mc_draws.limits(CHATTER_GUARDS[0], next(iter(points.values()))["checks"])
     out += [
         "",
         f"{valid} of {attempted} attempted draws are valid pairs. The source "
         f"record counts {campaign.completed} draws as completed (every reading returned).",
+        "",
+        "A draw is chatter when its second release or second assert crossing "
+        f"comes before the half-rate guard ramp starts (`{GUARD_RAMP_START}` of the "
+        "cards above, evaluated at the draw's supply), or fails the bench's own "
+        f"check, which puts the boundary at a fixed {fmt(low)} ms at every supply. "
+        "The guard ramp starts at "
+        + ", ".join(f"{p['guard_start_ms']:.3f} ms at `{label}`" for label, p in points.items())
+        + ". Chatter draws that pass the bench's fixed check and are found by the "
+        "guard ramp's start alone: "
+        + ", ".join(f"`{label}` {len(p['chatter_past_fixed_check'])}" for label, p in points.items())
+        + ".",
         "",
         (
             f"**Shortfall.** Fewer than {MIN_VALID} valid pairs at: "

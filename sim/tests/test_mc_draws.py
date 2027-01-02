@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
@@ -37,6 +39,16 @@ def _log(readings: dict[str, float], extra: str = "") -> str:
     return "\n".join(f"m_{k} = {v:.10e}" for k, v in readings.items()) + "\n" + extra
 
 
+def _bench(slug: str) -> list[str]:
+    """The deck's cards as a record of today's fragment and manifest ran them."""
+    tb = testbench.load(SIM_DIR / slug)
+    record = (
+        f"- Manifest sha256: `{tb.manifest_sha256}`\n"
+        f"- Testbench netlist sha256: `{tb.netlist_sha256}`\n"
+    )
+    return mc_draws.bench_as_run(record, tb)
+
+
 def _points(slug: str, n: int = 1) -> list[montecarlo.McPoint]:
     tb = testbench.load(SIM_DIR / slug)
     return montecarlo.build_mc_grid(
@@ -44,10 +56,13 @@ def _points(slug: str, n: int = 1) -> list[montecarlo.McPoint]:
     )
 
 
-#: A five-pad draw on which every guard holds and all three rows are in window.
+#: A five-pad draw on which every guard holds and all three rows are in
+#: window. The two second crossings are where the half-rate guard segment
+#: puts them at 3.63 V: the release on its rising ramp (from 22.443 ms), the
+#: assert on its falling ramp (from 37.887 ms).
 GOOD_PAIR = {
     "vpor_rise_v": 2.60, "vpor_fall_v": 2.45, "v_hys_mv": 150.0,
-    "rise_chatter_guard_ms": 22.0, "fall_chatter_guard_ms": 31.0,
+    "rise_chatter_guard_ms": 27.4, "fall_chatter_guard_ms": 47.6,
     "vpor_rise_guard_v": 2.59, "vpor_fall_guard_v": 2.45, "v_hys_guard_mv": 140.0,
     "v_hys_rate_guard_delta_mv": 10.0,
     "vref_settle_early_v": 1.20, "vref_settle_late_v": 1.20, "vref_settle_drift_mv": 0.0,
@@ -116,16 +131,56 @@ class BenchIdentityTests(unittest.TestCase):
 class FivePadClassTests(unittest.TestCase):
     def setUp(self):
         self.checks = testbench.load(SIM_DIR / "por-vth-mc").checks
-        self.point = _points("por-vth-mc")[0]
+        self.bench = _bench("por-vth-mc")
+        points = {p.label: p for p in _points("por-vth-mc")}
+        self.point = points["vth-rise-max"]       # 3.63 V
+        self.low_rail = points["vth-rise-min"]    # 2.97 V
+        self.start = five_pad.guard_ramp_start_ms(self.bench, self.point.vdd)
 
-    def classify(self, readings, extra=""):
-        return five_pad.classify(self.point, _log(readings, extra), self.checks)
+    def classify(self, readings, extra="", point=None):
+        point = point or self.point
+        start = five_pad.guard_ramp_start_ms(self.bench, point.vdd)
+        return five_pad.classify(point, _log(readings, extra), self.checks, start)
 
     def test_valid_pair(self):
         self.assertEqual(self.classify(GOOD_PAIR).cause, five_pad.VALID)
 
+    def test_guard_ramp_start_follows_the_supply(self):
+        self.assertEqual((self.point.vdd, self.low_rail.vdd), (3.63, 2.97))
+        self.assertAlmostEqual(self.start, 22.4433, places=3)
+        self.assertAlmostEqual(five_pad.guard_ramp_start_ms(self.bench, 2.97), 17.0, places=6)
+        # t_e is where the supply, back at the ramp's start value, begins the guard ramp.
+        at = next(i for i, card in enumerate(self.bench) if card.startswith("vsup "))
+        supply = self.bench[at] + " " + self.bench[at + 1].lstrip("+ ")
+        self.assertIn("{t_d} 2.0 {t_e} 2.0 {t_f} {vdd_val}", supply)
+        with self.assertRaises(ValueError):
+            five_pad.guard_ramp_start_ms([".param t_a=1m"], 3.63)
+
+    def test_second_crossing_on_the_primary_falling_ramp_is_chatter(self):
+        # At 3.63 V the primary falling ramp runs from 13.722 ms to 20.443 ms,
+        # so a second crossing on it is later than the bench's fixed 16 ms limit.
+        readings = dict(GOOD_PAIR, rise_chatter_guard_ms=18.8, fall_chatter_guard_ms=18.9)
+        for name in five_pad.CHATTER_GUARDS:
+            self.assertFalse(mc_draws.outside(name, readings[name], self.checks))
+        draw = self.classify(readings)
+        self.assertEqual(draw.cause, five_pad.CHATTER)
+        self.assertIn("guard ramp starts at 22.443 ms", draw.detail)
+        one_edge = self.classify(dict(GOOD_PAIR, rise_chatter_guard_ms=18.8))
+        self.assertEqual(one_edge.cause, five_pad.CHATTER)
+        summary = five_pad.summarize_point([draw, self.classify(GOOD_PAIR)], self.checks, self.start)
+        self.assertEqual(summary["chatter_past_fixed_check"], [draw])
+        # At 2.97 V the guard ramp starts at 17 ms: the same times are on it.
+        low = dict(GOOD_PAIR, rise_chatter_guard_ms=18.8, fall_chatter_guard_ms=29.0)
+        self.assertEqual(self.classify(low, point=self.low_rail).cause, five_pad.VALID)
+        self.assertEqual(
+            self.classify(dict(low, rise_chatter_guard_ms=16.5), point=self.low_rail).cause,
+            five_pad.CHATTER,
+        )
+
     def test_no_log_and_aborted_solve_are_errors(self):
-        self.assertEqual(five_pad.classify(self.point, None, self.checks).cause, five_pad.SOLVER)
+        self.assertEqual(
+            five_pad.classify(self.point, None, self.checks, self.start).cause, five_pad.SOLVER,
+        )
         aborted = self.classify(GOOD_PAIR, "doAnalyses: TRAN:  Timestep too small; time = 1e-3\n")
         self.assertEqual(aborted.cause, five_pad.SOLVER)
         incomplete = self.classify(_without(GOOD_PAIR, "vref_settle_late_v"))
@@ -141,7 +196,11 @@ class FivePadClassTests(unittest.TestCase):
 
     def test_chatter_wins_over_the_other_guards(self):
         readings = dict(GOOD_PAIR, rise_chatter_guard_ms=5.0, v_hys_rate_guard_delta_mv=300.0)
-        self.assertEqual(self.classify(readings).cause, five_pad.CHATTER)
+        draw = self.classify(readings)
+        self.assertEqual(draw.cause, five_pad.CHATTER)
+        # It fails the bench's own fixed check too, so it is not one the start alone found.
+        summary = five_pad.summarize_point([draw], self.checks, self.start)
+        self.assertEqual(summary["chatter_past_fixed_check"], [])
 
     def test_guard_failures(self):
         rate = self.classify(dict(GOOD_PAIR, v_hys_rate_guard_delta_mv=90.0))
@@ -177,6 +236,7 @@ class FivePadReconciliationTests(unittest.TestCase):
     def test_every_attempt_is_counted_once(self):
         checks = testbench.load(SIM_DIR / "por-vth-mc").checks
         points = [p for p in _points("por-vth-mc", 8) if p.label == "vth-rise-max"]
+        start = five_pad.guard_ramp_start_ms(_bench("por-vth-mc"), points[0].vdd)
         logs = [
             _log(GOOD_PAIR),
             _log(dict(GOOD_PAIR, vpor_rise_v=2.75)),                       # valid, release above window
@@ -188,8 +248,8 @@ class FivePadReconciliationTests(unittest.TestCase):
             None,
             _log(GOOD_PAIR),
         ]
-        draws = [five_pad.classify(p, text, checks) for p, text in zip(points, logs)]
-        summary = five_pad.summarize_point(draws, checks)
+        draws = [five_pad.classify(p, text, checks, start) for p, text in zip(points, logs)]
+        summary = five_pad.summarize_point(draws, checks, start)
         counted = summary["valid"] + sum(len(v) for v in summary["by_cause"].values())
         self.assertEqual(counted, summary["attempted"])
         self.assertEqual(summary["attempted"], 8)
@@ -211,14 +271,94 @@ class FivePadReconciliationTests(unittest.TestCase):
         checks = testbench.load(SIM_DIR / "por-vth-mc").checks
         points = _points("por-vth-mc", 1)[:2]
         draws = [
-            five_pad.classify(points[0], _log(GOOD_PAIR), checks),
-            five_pad.classify(points[1], None, checks),
+            five_pad.classify(points[0], _log(GOOD_PAIR), checks, 22.443),
+            five_pad.classify(points[1], None, checks, 17.0),
         ]
         lines = mc_draws.draws_csv(draws, ["vpor_rise_v", "vpor_fall_v"]).splitlines()
         self.assertEqual(len(lines), 3)
         self.assertTrue(lines[1].endswith(",2.6,2.45"))
         self.assertTrue(lines[2].endswith(",,"))
         self.assertIn(str(points[1].seed), lines[2])
+
+
+class RenderTests(unittest.TestCase):
+    """The derived records render from draws alone. The raw-log citation and
+    the source record's provenance are the only things read from disk, and
+    are stood in for here."""
+
+    RECORD_ID = "20270102-000000-abcdef0"
+
+    def render(self, module, *args):
+        logs = types.SimpleNamespace(citation=f"corners/{self.RECORD_ID}/", stored=False)
+        with mock.patch.object(module, "raw_logs_for", return_value=logs), \
+                mock.patch.object(module, "source_provenance", return_value="clean tree"):
+            return module.render(self.RECORD_ID, *args)
+
+    def test_five_pad_record_states_the_chatter_boundary_at_each_point(self):
+        checks = testbench.load(SIM_DIR / "por-vth-mc").checks
+        bench = _bench("por-vth-mc")
+        grid = _points("por-vth-mc", 3)
+        labels = list(dict.fromkeys(p.label for p in grid))
+        draws = []
+        for point in grid:
+            high_rail = point.vdd > 3.0
+            readings = dict(GOOD_PAIR) if high_rail else dict(
+                GOOD_PAIR, rise_chatter_guard_ms=21.9, fall_chatter_guard_ms=31.5,
+            )
+            if point.sample == 1:
+                # A second crossing on the primary falling ramp of that supply.
+                readings.update(
+                    rise_chatter_guard_ms=18.8 if high_rail else 13.3,
+                    fall_chatter_guard_ms=18.9 if high_rail else 13.4,
+                )
+            text = None if point.sample == 2 else _log(readings)
+            draws.append(five_pad.classify(point, text, checks, five_pad.guard_ramp_start_ms(bench, point.vdd)))
+        points = {}
+        for label in labels:
+            mine = [d for d in draws if d.point.label == label]
+            points[label] = five_pad.summarize_point(
+                mine, checks, five_pad.guard_ramp_start_ms(bench, mine[0].point.vdd),
+            )
+        campaign = mc_draws.Campaign(grid, labels, 3, 20270103, 10)
+        text = self.render(five_pad, campaign, points, "2027-01-02T00:00:00Z", "tester", None, bench)
+        for label in labels:
+            self.assertIn(f"| `{label}` | 3 | 1 | 0 | 1 | 0 | 1 | 3 |", text)
+        self.assertIn("22.443 ms at `vth-rise-max`", text)
+        self.assertIn("17.000 ms at `vth-rise-min`", text)
+        self.assertIn("fixed 16 ms at every supply", text)
+        # Only at 3.63 V is the second crossing later than the bench's fixed limit.
+        self.assertIn(
+            "`vth-rise-max` 1, `vth-rise-min` 0, `vth-fall-min` 1, `vth-fall-max` 0, `hysteresis-min` 0",
+            text,
+        )
+        self.assertIn("Fewer than 500 valid pairs", text)
+
+    def test_bias_record_renders(self):
+        tb = testbench.load(SIM_DIR / "bias-core-mc")
+        grid = _points("bias-core-mc", 2)
+        labels = list(dict.fromkeys(p.label for p in grid))
+        good = {
+            "vref_hold_early_v": 1.2, "vref_hold_late_v": 1.2, "bias_ok_hold_early_v": 2.97,
+            "bias_ok_hold_late_v": 2.97, "ok_hold_droop_mv": 0.0, "ok_hold_early_droop_mv": 0.0,
+            "dv_settle_early_mv": 2.7, "dv_settle_late_mv": 2.7, "noko_hold_v": 0.0,
+            "ibias_hold_na": 300.0, "v_ok_rise_v": 2.1, "t_ok_rise_ms": 1.4,
+            "t_ok_rise_last_ms": 1.4, "v_ok_fall_v": 1.2, "t_ok_fall_ms": 23.9, "t_ok_fall_last_ms": 23.9,
+        }
+        draws = [
+            bias.classify(point, None if point.sample else _log(good), tb.params) for point in grid
+        ]
+        points = {
+            label: bias.summarize_point([d for d in draws if d.point.label == label]) for label in labels
+        }
+        campaign = mc_draws.Campaign(grid, labels, 2, 20270102, 5)
+        text = self.render(
+            bias, campaign, points, dict(tb.params), "2027-01-02T00:00:00Z", "tester", None,
+            _bench("bias-core-mc"),
+        )
+        self.assertIn(f"# Record {self.RECORD_ID}-draws (derived)", text)
+        for label in labels:
+            self.assertIn(f"`{label}`", text)
+        self.assertEqual({d.cause for d in draws}, {bias.HOLDS, bias.UNREADABLE})
 
 
 class BiasClassTests(unittest.TestCase):
@@ -337,6 +477,16 @@ class SharedHelperTests(unittest.TestCase):
                 self.assertFalse([c for c in cards if c.startswith("*") or "pfet_03v3" in c])
                 with self.assertRaises(ValueError):
                     mc_draws.bench_as_run(record.replace(tb.netlist_sha256, "b" * 64), tb)
+
+    def test_deck_params_are_evaluated_in_the_order_written(self):
+        cards = [".param A=2k", ".param b={-a/4}", ".param c='(vdd_val-2.0)/b'", "vsup vdd 0 dc {vdd_val}",
+                 ".param vdd_val=9"]
+        values = mc_draws.deck_params(cards, {"VDD_VAL": 3.0})
+        self.assertEqual(values, {"vdd_val": 3.0, "a": 2000.0, "b": -500.0, "c": -0.002})
+        self.assertAlmostEqual(mc_draws.deck_params([".param t=1.5MEG", ".param u=6m"], {})["u"], 0.006)
+        for refused in (".param a=1 b=2", ".param a='b+1'", ".param a='sqrt(4)'", ".param a='1 +'"):
+            with self.subTest(card=refused), self.assertRaises(ValueError):
+                mc_draws.deck_params([refused], {})
 
     def test_sample_ranges_and_spread(self):
         self.assertEqual(mc_draws.sample_ranges([11, 9, 1, 10, 5]), "1, 5, 9-11")

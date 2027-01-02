@@ -431,6 +431,14 @@ and refuses to classify against a `tb.json` whose sha256 is not the one the
 record ran, because the guard limits and stimulus timing a classification
 uses live there.
 
+The five-pad script counts a draw as chatter when a second `POR_RAW` crossing
+comes before the deck's half-rate guard ramp starts at that draw's supply:
+17.000 ms at 2.97 V, 22.443 ms at 3.63 V. `mc_draws.deck_params` evaluates
+that time from the `.param` cards of the fragment the record ran. The bench's
+own `*_chatter_guard_ms` checks use a fixed 16 ms at every supply, and at
+3.63 V the primary falling ramp runs until 20.443 ms, so a second crossing on
+it passes them; the derived record counts those draws separately.
+
 ## Batch backend (`--backend batch`)
 
 Local `ngspice -b` stays the default. `klt_batch.py` adds an explicit, fail-closed

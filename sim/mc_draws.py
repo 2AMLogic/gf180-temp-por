@@ -23,6 +23,8 @@ Stdlib only.
 
 from __future__ import annotations
 
+import ast
+import operator
 import re
 import statistics
 import sys
@@ -149,6 +151,67 @@ def bench_as_run(record_text: str, tb: Testbench) -> list[str]:
     out += [f".options {option}" for option in tb.options]
     out.append(tb.analyses[0])
     return out
+
+
+_PARAM_CARD_RE = re.compile(r"^\.param\s+(?P<name>\w+)\s*=\s*(?P<value>\S.*?)\s*$", re.IGNORECASE)
+_SPICE_NUMBER_RE = re.compile(
+    r"^(?P<number>[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(?P<suffix>meg|[tgkmunpf])?$", re.IGNORECASE,
+)
+_SPICE_SUFFIX = {
+    "t": 1e12, "g": 1e9, "meg": 1e6, "k": 1e3, "m": 1e-3, "u": 1e-6, "n": 1e-9, "p": 1e-12, "f": 1e-15,
+}
+_ARITHMETIC = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+
+
+def _param_value(name: str, text: str, known: dict[str, float]) -> float:
+    number = _SPICE_NUMBER_RE.match(text)
+    if number:
+        scale = _SPICE_SUFFIX[number["suffix"].lower()] if number["suffix"] else 1.0
+        return float(number["number"]) * scale
+
+    def walk(node: ast.AST) -> float:
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return float(node.value)
+        if isinstance(node, ast.Name):
+            if node.id.lower() not in known:
+                raise ValueError(f".param {name}={text!r} uses {node.id}, which no earlier card defines")
+            return known[node.id.lower()]
+        if isinstance(node, ast.BinOp) and type(node.op) in _ARITHMETIC:
+            return _ARITHMETIC[type(node.op)](walk(node.left), walk(node.right))
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+            value = walk(node.operand)
+            return -value if isinstance(node.op, ast.USub) else value
+        raise ValueError(f".param {name}={text!r} is not a number or plain arithmetic")
+
+    try:
+        return walk(ast.parse(text, mode="eval").body)
+    except SyntaxError as exc:
+        raise ValueError(f".param {name}={text!r} is not a number or plain arithmetic") from exc
+
+
+def deck_params(cards: list[str], given: dict[str, float]) -> dict[str, float]:
+    """The value of every ``.param`` card of a deck, for one set of the
+    parameters the harness supplies per draw (``given``, e.g. ``vdd_val``).
+
+    The cards are evaluated in the order written, so a derived time such as
+    a ramp's end is the deck's own expression and not a copy of it. Numbers
+    may carry a SPICE scale suffix; a quoted or braced value may use ``+``,
+    ``-``, ``*``, ``/``, parentheses and earlier names. Anything else is
+    refused rather than guessed at. Names are case-insensitive, as in SPICE.
+    """
+    known = {name.lower(): float(value) for name, value in given.items()}
+    supplied = set(known)
+    for card in cards:
+        match = _PARAM_CARD_RE.match(card.strip())
+        if not match:
+            continue
+        name, text = match["name"].lower(), match["value"]
+        if name in supplied:
+            continue
+        if len(text) >= 2 and (text[0], text[-1]) in (("'", "'"), ("{", "}")):
+            text = text[1:-1].strip()
+        known[name] = _param_value(name, text, known)
+    return known
 
 
 def read_source_record(experiment_dir: Path, record_id: str) -> str:
