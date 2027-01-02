@@ -90,8 +90,10 @@ Read from `signoff/tier-report.json` (grader `klt 0.9.1`, pinned in
   campaign is recorded as `por-threshold-mc` `20261228-190838-71e6e28`
   (7000/7000 draws usable, no sample outside a ratified window). The cited
   `klt yield` report grades every POR measurement's sample size `sufficient`.
-  That campaign used the comparator with ideal bias. [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
-  tracks the separate `por_top` mismatch campaign.
+  That campaign used the comparator with ideal bias. The separate `por_top`
+  campaign, with the bias core in the loop, does not meet the three windows
+  at 3σ ([DR-040](../spec/decision-records/DR-040-por-top-thresholds-not-met-under-mismatch.md)).
+  [#971](https://github.com/2AMLogic/gf180-temp-por/issues/971) covers the five-pad assembly and `bias_core`.
   Item 6 stays open on the temperature rows (#415); the post-layout POR
   campaign still runs N=500 and belongs to item 7.
 - **Negative control (#417).** Done when sampled known-bad variants make

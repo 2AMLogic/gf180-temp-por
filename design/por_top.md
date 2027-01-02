@@ -52,6 +52,7 @@ The paired benches drive the same rails and RESETn loads. Both assemblies measur
 | Spec rows | Bench | `temp_por_top` bench |
 |---|---|---|
 | `por-vth-rise`, `por-vth-fall`, `por-hysteresis` | `sim/por-top-vth` | `sim/por-vth` |
+| the same three rows under [local mismatch](#local-mismatch) | `sim/por-top-vth-mc` | none with the bias core in the loop ([#971](https://github.com/2AMLogic/gf180-temp-por/issues/971)). `sim/por-threshold-mc` is the comparator alone |
 | `por-ramp-rate`, `por-reset-valid-floor` | `sim/por-top-ramp-rate` | `sim/por-ramp-rate/testbench-floor` |
 | `por-brownout` re-assertion and qualified regenerated hold | `sim/por-top-brownout-slew` | `sim/por-brownout-slew/testbench-hold` |
 | pad-low width on a 1 µs falling edge outside the guaranteed slew | `sim/por-top-brownout` | `sim/por-brownout` |
@@ -120,9 +121,9 @@ one passing corner on `por_top`.
 
 | Spec row | `por_top` result, 81 points | `temp_por_top`, same build | `por_top` status |
 |---|---|---|---|
-| `por-vth-rise` (2.47 to 2.73 V) | 2.584 to 2.630 V, 81/81 | 2.584 to 2.630 V, 81/81 | grid passes, [3σ] pending #936 |
-| `por-vth-fall` (2.22 to 2.63 V) | 2.407 to 2.453 V, 81/81 | 2.405 to 2.451 V, 81/81 | grid passes, [3σ] pending #936 |
-| `por-hysteresis` (100 to 250 mV) | 163 to 205 mV, 81/81 | 165 to 207 mV, 81/81 | grid passes, [3σ] pending #936 |
+| `por-vth-rise` (2.47 to 2.73 V) | 2.584 to 2.630 V, 81/81 | 2.584 to 2.630 V, 81/81 | grid passes. [3σ] [not met under local mismatch](#local-mismatch) |
+| `por-vth-fall` (2.22 to 2.63 V) | 2.407 to 2.453 V, 81/81 | 2.405 to 2.451 V, 81/81 | grid passes. [3σ] [not met under local mismatch](#local-mismatch) |
+| `por-hysteresis` (100 to 250 mV) | 163 to 205 mV, 81/81 | 165 to 207 mV, 81/81 | grid passes. [3σ] [not met under local mismatch](#local-mismatch) |
 | `por-ramp-rate` | single release at all four slopes, 81/81 | same, 81/81 | hold and floor recorded at 81/81 on both tops |
 | `por-reset-valid-floor` | earlier input gate: worst ratio above 1 mV 5.99%, peak 23.0 mV | same gate: 6.05%, 23.5 mV | full held-low interval recorded at 81/81 on both tops (peak 23.0 mV on `por_top`, 23.5 mV on `temp_por_top`) |
 | `por-brownout`, 1 V dip at 2.30 mV/µs | valid-low reached, 81/81 | valid-low reached, 81/81 | deep dip only. Minimum qualifying dip pending. DR-013 early decision persists on this slew (3.15112 V on `por_top` at TT / −40 °C / 3.30 V) |
@@ -477,14 +478,114 @@ Some first submissions were refused in part by the fleet's shared vCPU budget.
 Their incomplete records are committed and are not used; the comparison takes
 the newest extracted record of each bench.
 
+## Local mismatch
+
+`sim/por-top-vth-mc` is the `por-top-vth` deck with local mismatch on. Each
+draw is one `por_top` with its own `bias_core` and output chain, 5 pF on
+`RESETn`, and process held at the binding point's corner. Both `POR_RAW`
+edges are read on that die. The campaign attempts 1000 draws at each of the
+five §2 binding points (schematic netlist, open_pdks `f6eeac7d`, seed
+20261231 + binding index × 100000 + sample, run on the fleet on 2027-01-01).
+
+- [Campaign record](../sim/por-top-vth-mc/records/20270101-223606-fb5cc6d.md). Its own
+  table takes the 4258 draws on which every reading was found, whether or
+  not the guards held.
+- [Draw accounting](../sim/por-top-vth-mc/records/20270101-223606-fb5cc6d-draws.md), derived
+  from the same logs. It puts each attempted draw in one class, and its
+  statistics use the valid pairs only. The numbers below are from it.
+
+**The three [3σ] rows are not met on `por_top`**
+([DR-040](../spec/decision-records/DR-040-por-top-thresholds-not-met-under-mismatch.md)).
+The limits are unchanged.
+
+| Binding point | Attempted | Valid pairs | Missing crossing | Chatter | Timing/settling guard | Solver error | All three readings in window / attempted |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `vth-rise-max`, SS / −40 °C / 3.63 V | 1000 | 577 | 128 | 24 | 271 | 0 | 544/1000 |
+| `vth-rise-min`, BJT FF / 125 °C / 2.97 V | 1000 | 847 | 91 | 28 | 34 | 0 | 802/1000 |
+| `vth-fall-min`, RES SS / −40 °C / 3.63 V | 1000 | 656 | 178 | 0 | 166 | 0 | 620/1000 |
+| `vth-fall-max`, BJT SS / 125 °C / 2.97 V | 1000 | 842 | 89 | 27 | 42 | 0 | 785/1000 |
+| `hysteresis-min`, FF / 125 °C / 2.97 V | 1000 | 833 | 119 | 15 | 33 | 0 | 810/1000 |
+
+A valid pair has both primary crossings and passes every guard of the bench.
+Its statistics, and the yield with both denominators:
+
+| Binding point | Row | Mean | σ | Mean ± 3σ | In window / valid pairs | In window / attempted |
+|---|---|---|---|---|---|---|
+| `vth-rise-max` | `por-vth-rise` | 2.63568 V | 0.0559441 V | 2.46785 to 2.80351 V | 549/577 (95.15 %) | 549/1000 (54.90 %) |
+| `vth-rise-max` | `por-vth-fall` | 2.43997 V | 0.112584 V | 2.10222 to 2.77772 V | 573/577 (99.31 %) | 573/1000 (57.30 %) |
+| `vth-rise-max` | `por-hysteresis` | 195.706 mV | 102.857 mV | -112.865 to 504.277 mV | 572/577 (99.13 %) | 572/1000 (57.20 %) |
+| `vth-rise-min` | `por-vth-rise` | 2.58994 V | 0.058778 V | 2.41361 to 2.76628 V | 818/847 (96.58 %) | 818/1000 (81.80 %) |
+| `vth-rise-min` | `por-vth-fall` | 2.42822 V | 0.0976081 V | 2.1354 to 2.72104 V | 828/847 (97.76 %) | 828/1000 (82.80 %) |
+| `vth-rise-min` | `por-hysteresis` | 161.724 mV | 88.1377 mV | -102.689 to 426.137 mV | 828/847 (97.76 %) | 828/1000 (82.80 %) |
+| `vth-fall-min` | `por-vth-rise` | 2.61583 V | 0.0576917 V | 2.44276 to 2.78891 V | 629/656 (95.88 %) | 629/1000 (62.90 %) |
+| `vth-fall-min` | `por-vth-fall` | 2.43325 V | 0.143265 V | 2.00346 to 2.86305 V | 647/656 (98.63 %) | 647/1000 (64.70 %) |
+| `vth-fall-min` | `por-hysteresis` | 182.582 mV | 129.135 mV | -204.824 to 569.987 mV | 647/656 (98.63 %) | 647/1000 (64.70 %) |
+| `vth-fall-max` | `por-vth-rise` | 2.63664 V | 0.055141 V | 2.47121 to 2.80206 V | 801/842 (95.13 %) | 801/1000 (80.10 %) |
+| `vth-fall-max` | `por-vth-fall` | 2.46908 V | 0.0860586 V | 2.2109 to 2.72725 V | 826/842 (98.10 %) | 826/1000 (82.60 %) |
+| `vth-fall-max` | `por-hysteresis` | 167.559 mV | 71.5438 mV | -47.0726 to 382.19 mV | 826/842 (98.10 %) | 826/1000 (82.60 %) |
+| `hysteresis-min` | `por-vth-rise` | 2.6059 V | 0.0552366 V | 2.44019 to 2.77161 V | 818/833 (98.20 %) | 818/1000 (81.80 %) |
+| `hysteresis-min` | `por-vth-fall` | 2.44772 V | 0.0729039 V | 2.22901 to 2.66643 V | 825/833 (99.04 %) | 825/1000 (82.50 %) |
+| `hysteresis-min` | `por-hysteresis` | 158.174 mV | 56.268 mV | -10.6303 to 326.978 mV | 825/833 (99.04 %) | 825/1000 (82.50 %) |
+
+Mean ± 3σ is outside the window for all three rows at all five points. The
+accounting record lists every valid pair beyond 3σ with its seed, and the
+sample index of every draw without a valid pair.
+
+Two things produce the result. Both are in `bias_core`.
+
+**The bias-settled flag.** 605 of the 5000 draws have no `POR_RAW` crossing.
+On all of them `VREF` is up at the end of the hold (1.105 to 1.254 V) and
+`POR_RAW` is at ground at full supply. The
+[replay control](../sim/por-top-vth-mc/control/results.md) runs two reported
+draws again with probes, each at the campaign's solver settings and at
+`reltol=1e-6` with a 2 µs maximum step. Both solves agree on both draws:
+
+- `vth-rise-max` sample 1: `BIAS_OK` stays low through the hold, so the
+  comparator is held off. The settle detector's input, `NBTOP − NA`, is
+  1.96 mV.
+- `vth-fall-max` sample 0: `BIAS_OK` drops at 2.945 V on the falling ramp and
+  `POR_RAW` follows it.
+
+[`bias_core.md`](bias_core.md#bias_ok) gives that detector a designed input
+of 2.1 to 3.6 mV. 57 valid pairs read an assert above their release
+(5, 19, 9, 16 and 8 by binding point, in the order above). The accounting
+record lists them by sample. They pass the bench's guards, so the hysteresis
+of the half-rate segment is within 70 mV of the primary one, and they stay in
+the statistics. The fall reading reaches 2.966 to 3.624 V by binding point. The
+campaign deck does not probe `BIAS_OK`, so these pairs are not attributed to
+the flag by measurement.
+
+**The reference.** On the valid pairs the release threshold follows `VREF`:
+
+| Binding point | `VREF` σ (mV) | Correlation r | Slope (V/V) | `vpor_rise_v` σ (mV) | Residual σ (mV) |
+|---|---|---|---|---|---|
+| `vth-rise-max` | 25.3105 | 0.9726 | 2.1498 | 55.9441 | 13.0093 |
+| `vth-rise-min` | 26.4782 | 0.9748 | 2.1639 | 58.778 | 13.1271 |
+| `vth-fall-min` | 26.0123 | 0.9703 | 2.1521 | 57.6917 | 13.9594 |
+| `vth-fall-max` | 24.7866 | 0.9672 | 2.1516 | 55.141 | 14.0231 |
+| `hysteresis-min` | 24.8514 | 0.9692 | 2.1543 | 55.2366 | 13.6082 |
+
+The slope is within 1 % of the comparator's divider ratio, 2.16667. A threshold σ of 55 to
+59 mV is ±165 to ±176 mV at 3σ, against a window of ±130 mV. The residual is
+what the [comparator-only campaign](../sim/por-threshold-mc/records/20261228-190838-71e6e28.md)
+measures with an ideal 1.2 V reference and 500 nA bias: 13.3 to 14.1 mV, all
+draws inside all three windows. Those results are for the comparator alone
+and are not restated for `por_top`.
+
+`temp_por_top` uses the same `bias_core`. Its threshold rows have not been
+run under mismatch with the bias core in the loop
+([#971](https://github.com/2AMLogic/gf180-temp-por/issues/971)).
+
+```sh
+python3 sim/run_mc.py por-top-vth-mc --backend batch --max-in-flight 1 --wait-for-capacity 600
+python3 sim/por-top-vth-mc/analyze_draws.py <record-id> --write
+```
+
 ## Not covered
 
 - **LEF.** The layout has no LEF abstract.
-- **Mismatch.** `por-top-vth` has `sw_stat_mismatch=0`. The
-  [comparator campaign](../sim/por-threshold-mc/testbench/tb.json) uses
-  ideal bias sources. [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
-  owns the [assembled Monte Carlo bench](../sim/por-top-vth-mc/testbench/tb.json)
-  at the five §2 binding points. It uses one `por_top` per draw and the
-  same ramp, crossing guards and limits as `por-top-vth`. The local
-  two-draw debug run identified a missing crossing and an extra transition
-  on separate draws. The [3σ] verdict awaits the full campaign.
+- **Mismatch after layout.** The [campaign above](#local-mismatch) uses the
+  schematic netlist. No Monte Carlo has been run on the extracted `por_top`.
+- **Mismatch on the other benches.** Only the threshold bench has been run
+  with mismatch on. The hold, floor, brownout and glitch grids above are
+  deterministic.
