@@ -437,6 +437,41 @@ class RankingComparisonTests(unittest.TestCase):
         # The anchors' own pass counts are compared too.
         self.assertIn("| `ext` | anchor | anchor | 0/3, 3/3 | 0/3, 3/3 |", text)
 
+    def test_margin_changes_are_reported_when_every_verdict_agrees(self):
+        was = _synthetic_rows(self.bound, **DANGLING_LEG)
+        now = {k: dict(v) for k, v in was.items()}
+        now[rna.variant_name("nbg", 2.97, 2.5)]["t_rst"] = 1.0e-6
+        now[rna.variant_name("ext", 2.97, 2.5)]["t_rst"] = -0.5e-6
+        text = _render(was, now)
+        base = rna.band.margin_to_close_us(2.97, 2.5, 0.0)
+        self.assertIn("**The per-net attribution ranking did not move.**", text)
+        # 30 edge-rung decks plus sch 3 and all 1 at the boundary rung.
+        self.assertIn("34 of 60 points have a measured margin", text)
+        self.assertIn("2 of them changed", text)
+        self.assertIn("the largest being `nbg` at 2.5 mV/µs and 2.97 V", text)
+        self.assertIn("26 never reached valid-low in either run", text)
+        self.assertIn(
+            f"| `nbg` | 2.5 | 2.97 V | {base:+.1f} µs | {base - 1:+.1f} µs | -1.0 µs |", text)
+        self.assertIn(
+            f"| `ext` | 2.5 | 2.97 V | {base:+.1f} µs | {base + 0.5:+.1f} µs | +0.5 µs |", text)
+        # A point with no crossing in either run gets no row at all.
+        self.assertNotIn("| `ext` | 3.4 |", text)
+
+    def test_unchanged_margins_get_no_table(self):
+        rows = _synthetic_rows(self.bound, **DANGLING_LEG)
+        text = _render(rows, rows)
+        self.assertIn("0 of them changed", text)
+        self.assertNotIn("| margin, previous |", text)
+
+    def test_a_crossing_in_only_one_run_has_no_numeric_delta(self):
+        was = _synthetic_rows(self.bound, **DANGLING_LEG)
+        now = {k: dict(v) for k, v in was.items()}
+        del now[rna.variant_name("pg", 3.3, 2.5)]["t_rst"]
+        text = _render(was, now)
+        base = rna.band.margin_to_close_us(3.3, 2.5, 0.0)
+        self.assertIn("1 reached valid-low in only one run and have no Δ", text)
+        self.assertIn(f"| `pg` | 2.5 | 3.3 V | {base:+.1f} µs | no valid-low | — |", text)
+
     def test_rows_classify_thresholds_and_edge_conversion(self):
         rows = rna.Rows(_synthetic_rows(self.bound, **DANGLING_LEG), self.bound)
         lo, hi = -0.2975, -0.116

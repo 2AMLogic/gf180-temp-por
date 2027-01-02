@@ -597,9 +597,12 @@ at its worst supply. None of the eight manipulations restores the bound at
 all three supplies. Even the `all` arm passes only 1/3 against the
 schematic's 3/3. Other net combinations and physical re-routes remain open.
 On the current extraction the 2.50 mV/µs rung itself passes at all three
-supplies of this family (+57.0 µs at 2.97 V,
-where the previous extraction failed by −45.0 µs); where its transition edge
-sits now is for the corner-grid ladder, not a control, to say.
+supplies of this family, with +57.0 µs at 2.97 V
+([#913](https://github.com/2AMLogic/gf180-temp-por/issues/913)). The #321
+star-model run it replaces already passed there at +56.5 µs; the −45.0 µs
+failure belongs to the older dangling-leg extraction that #321 replaced. Where
+the transition edge sits now is for the corner-grid ladder, not a control, to
+say.
 
 **The `por-brownout` delta was not the extraction's at all.** That row's two
 moved numbers were read against `20260801-233807-32fbaa0`, whose own frozen

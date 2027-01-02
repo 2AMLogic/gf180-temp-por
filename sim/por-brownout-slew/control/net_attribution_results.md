@@ -223,6 +223,26 @@ The rows above replace this control's previous run, which measured a different `
 
 **The `sch` anchor is the yardstick for everything that is not the netlist.** It carries no interconnect, and it is the same file in both runs, so its own drift between the two runs -- at most 0.0 µs of margin and 0.0 mV of min `V_sg` at 3.4 mV/µs -- is what the engine, PDK build and host the decks ran on amount to here. A difference between the two runs smaller than that is not evidence of the netlist.
 
+**Margin changes.** 39 of 60 points have a measured margin to window close in both runs; 15 of them changed at the 0.1 µs printed here, the largest being `nbg` at 2.5 mV/µs and 2.97 V, +55.4 µs to +54.4 µs. 21 never reached valid-low in either run and have no margin to compare.
+
+| arm | slew (mV/µs) | VDD | margin, previous | margin, this run | Δ |
+|---|---:|---:|---:|---:|---:|
+| `ext` | 2.5 | 2.97 V | +56.5 µs | +57.0 µs | +0.5 µs |
+| `ext` | 2.5 | 3.3 V | +249.4 µs | +249.3 µs | -0.1 µs |
+| `pg` | 2.5 | 2.97 V | +57.4 µs | +56.8 µs | -0.6 µs |
+| `pg` | 2.5 | 3.3 V | +249.1 µs | +249.3 µs | +0.2 µs |
+| `pg` | 2.5 | 3.63 V | +327.3 µs | +327.4 µs | +0.1 µs |
+| `pg` | 3.4 | 3.63 V | -612.5 µs | -612.7 µs | -0.2 µs |
+| `nbg` | 2.5 | 2.97 V | +55.4 µs | +54.4 µs | -1.0 µs |
+| `nbg` | 2.5 | 3.63 V | +327.3 µs | +327.4 µs | +0.1 µs |
+| `nz` | 2.5 | 2.97 V | +55.8 µs | +54.9 µs | -0.9 µs |
+| `nz` | 2.5 | 3.63 V | +327.4 µs | +327.5 µs | +0.1 µs |
+| `ibias` | 2.5 | 3.3 V | +249.5 µs | +249.4 µs | -0.1 µs |
+| `loop` | 2.5 | 2.97 V | +54.1 µs | +53.9 µs | -0.2 µs |
+| `loop` | 2.5 | 3.3 V | +249.0 µs | +249.1 µs | +0.1 µs |
+| `loop` | 2.5 | 3.63 V | +327.3 µs | +327.2 µs | -0.1 µs |
+| `bias` | 2.5 | 3.63 V | +388.9 µs | +388.8 µs | -0.1 µs |
+
 **The per-net attribution ranking did not move.** Every arm keeps its reading at 3.4 mV/µs, and the best single net is `pg` in both runs. Inside a reading the order by worst recovered changed (*not the carrier* went from `pg`, `loop`, `ibias`, `por`, `nz`, `nbg` to `pg`, `loop`, `por`, `ibias`, `nz`, `nbg`); that is not counted as a move. The method control `all` passes 1/3 at 3.4 mV/µs in this run against `sch`'s 3/3 (1/3 in the previous run). None of the tested manipulations restores the bound at every supply. Other subsets and physical re-routes remain untested. DR-019's 2.3 mV/µs is untouched by this control.
 
 At 2.5 mV/µs, the arms that convert every point `ext` fails are none in this run and none in the previous one (none now: `ext` fails nothing there to convert).
