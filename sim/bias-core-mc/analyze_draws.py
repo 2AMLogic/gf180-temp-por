@@ -13,7 +13,13 @@ cold start. Tested in this order:
   without the readings taken at fixed times, or crossings that contradict
   those readings.
 - ``never asserts``: no upward crossing up to the end of the hold.
-- ``drops out before the hold``: asserted, then fell on the rising ramp.
+- ``drops out before the hold``: asserted, then fell on the rising rail.
+  Most fall on the quasi-static ramp, where the crossing is timed. A flag
+  that both asserts and falls inside the cold start is in this class too:
+  downward crossings are searched only from the end of the cold start, so
+  that fall is not timed, and the draw is recognised by the flag being low
+  at both hold samples with no upward crossing after the cold start. Such
+  draws are counted separately in the derived record.
 - ``drops out in the hold``: fell while the rail was held at its value.
 - ``drops out on the falling ramp``: fell between the end of the hold and
   the 2.0 V endpoint.
@@ -67,6 +73,9 @@ ON_RAMP = "drops out on the falling ramp"
 HOLDS = "holds through both"
 UNREADABLE = "unreadable"
 CLASSES = (NEVER, BEFORE_HOLD, IN_HOLD, ON_RAMP, HOLDS, UNREADABLE)
+
+#: Detail of a ``drops out before the hold`` draw whose fall is not timed.
+COLD_START_FALL = "fell inside the cold start, below 2.0 V, before the crossing search begins"
 
 #: The BIAS_OK level every crossing in ``testbench/tb.json`` is taken at.
 ASSERT_THRESHOLD_V = 1.0
@@ -127,6 +136,12 @@ def classify(point: montecarlo.McPoint, text: str | None, params: dict) -> Draw:
         return Draw(point, NEVER, detail, m)
     fall = m.get("t_ok_fall_ms")
     if fall is None or "v_ok_fall_v" not in m:
+        # No downward crossing from t_a on. If the last upward crossing is in
+        # the cold start and the flag is low at both hold samples, it fell
+        # inside the cold start, ahead of the search, and stayed low.
+        low_in_hold = max(m["bias_ok_hold_early_v"], m["bias_ok_hold_late_v"]) <= ASSERT_THRESHOLD_V
+        if low_in_hold and m.get("t_ok_rise_last_ms", rise) <= seg["t_a"] + EDGE_MS:
+            return Draw(point, BEFORE_HOLD, COLD_START_FALL, m)
         return Draw(point, UNREADABLE, "asserted, but no downward crossing although the rail collapses", m)
     rail = m["v_ok_fall_v"]
     if fall < seg["t_b"] - EDGE_MS:
@@ -159,6 +174,7 @@ def summarize_point(draws: list[Draw]) -> dict:
     return {
         "attempted": len(draws),
         "by_class": by_class,
+        "cold_start_fall": [d for d in by_class[BEFORE_HOLD] if d.detail == COLD_START_FALL],
         "ramp_above": [d for d in ramp if d.measurements["v_ok_fall_v"] > high],
         "ramp_inside": [d for d in ramp if low <= d.measurements["v_ok_fall_v"] <= high],
         "ramp_below": [d for d in ramp if d.measurements["v_ok_fall_v"] < low],
@@ -272,6 +288,18 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], params: 
             f"| `{label}` | {share(len(p['by_class'][NEVER]), n)} | {share(dropped, n)} | "
             f"{share(len(p['by_class'][HOLDS]), n)} | {share(len(p['by_class'][UNREADABLE]), n)} |"
         )
+    untimed = {label: p["cold_start_fall"] for label, p in points.items() if p["cold_start_fall"]}
+    out += [
+        "",
+        f"Of the draws that drop out before the hold, {sum(len(v) for v in untimed.values())} "
+        "assert and fall inside the cold start, below the 2.0 V at which the crossing search "
+        "begins. Their fall is not timed: they are recognised by a flag that is low at both "
+        "hold samples with no upward crossing after the cold start."
+        + ("".join(
+            f" `{label}`: samples {sample_ranges(d.point.sample for d in group)}."
+            for label, group in untimed.items()
+        )),
+    ]
     low, high = FALL_WINDOW_V
     out += [
         "",

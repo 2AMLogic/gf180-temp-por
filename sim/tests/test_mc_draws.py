@@ -398,6 +398,25 @@ class BiasClassTests(unittest.TestCase):
         on_ramp = self.classify(t_ok_fall_ms=11.5, v_ok_fall_v=2.849)
         self.assertEqual(on_ramp.cause, bias.ON_RAMP)
 
+    def test_a_flag_that_asserts_and_falls_in_the_cold_start_dropped_before_the_hold(self):
+        """The downward search starts at t_a (1 ms). A flag up at 0.5 ms and
+        low at both hold samples, with no later upward crossing, fell before
+        the search began: a dropout before the hold, not an unreadable draw."""
+        low = {
+            "bias_ok_hold_early_v": 2.7e-9, "bias_ok_hold_late_v": 2.7e-9,
+            "ok_hold_droop_mv": 2970.0, "ok_hold_early_droop_mv": 2970.0,
+            "v_ok_rise_v": 1.0, "t_ok_rise_ms": 0.5, "t_ok_rise_last_ms": 0.5,
+        }
+        draw = self.classify(**low)
+        self.assertEqual((draw.cause, draw.detail), (bias.BEFORE_HOLD, bias.COLD_START_FALL))
+        summary = bias.summarize_point([draw, self.classify(t_ok_fall_ms=3.0, v_ok_fall_v=2.485)])
+        self.assertEqual(len(summary["by_class"][bias.BEFORE_HOLD]), 2)
+        self.assertEqual(summary["cold_start_fall"], [draw])
+        # High at a hold sample, or up again after the cold start, with no
+        # downward crossing: the readings contradict each other.
+        self.assertEqual(self.classify(**{**low, "bias_ok_hold_late_v": 2.97}).cause, bias.UNREADABLE)
+        self.assertEqual(self.classify(**{**low, "t_ok_rise_last_ms": 4.0}).cause, bias.UNREADABLE)
+
     def test_never_asserts(self):
         low = {
             "bias_ok_hold_early_v": 0.0, "bias_ok_hold_late_v": 0.0,
