@@ -56,6 +56,11 @@ ranges are over the five points.
 | `por-vth-fall` | 2.22 to 2.63 V | 293 to 416 | 52.8 to 179.3 mV | 1.913 to 2.988 V | 97.6 to 100 % | 58.6 to 82.2 % | 4 of 5 |
 | `por-hysteresis` | 100 to 250 mV | 293 to 416 | 6.2 to 169.6 mV | −333.5 to 684.3 mV | 97.9 to 100 % | 58.6 to 82.2 % | 4 of 5 |
 
+The 3σ figures are on too few pairs to support a **[3σ]** claim in either
+direction. "Not met" also stands without them: 54.8 to 80.4 % of attempted
+draws have all three readings in window, and a Gaussian whose mean ± 3σ lies
+inside its limits has 99.73 %.
+
 At `vth-rise-max`, mean ± 3σ of the fall and hysteresis rows is inside the
 window (2.272 to 2.588 V and 189.3 to 226.3 mV), on 293 pairs.
 
@@ -66,12 +71,24 @@ measured and not inferred:
    no `POR_RAW` crossing, `BIAS_OK` is more than 50 mV below the rail at both
    hold samples, while `VREF` is between 1.116 and 1.307 V on every draw. In
    all 1867 valid pairs the flag is within 50 mV of the rail at both.
-2. **A falling flag sets the fall and hysteresis misses.** 18 valid pairs
-   read an assert above their release (negative hysteresis), at 2.955 to
-   2.964 V on a 2.97 V rail and 3.619 to 3.621 V on a 3.63 V rail. In all 18,
-   `BIAS_OK` is already below 90 % of the rail when `POR_RAW` falls, so the
-   flag dropped first. Without those 18, mean ± 3σ of both rows is inside
-   the window at all five points.
+2. **A falling flag sets the 3σ misses of the fall and hysteresis rows.**
+   18 valid pairs read an assert above their release (negative hysteresis),
+   at 2.955 to 2.964 V on a 2.97 V rail and 3.619 to 3.621 V on a 3.63 V
+   rail. In all 18, `BIAS_OK` is already below 90 % of the rail when
+   `POR_RAW` falls, so the flag dropped first. Without those 18, mean ± 3σ of both rows is inside
+   the window at all five points. They are all of the pairs outside the
+   hysteresis window, but not all of those outside the fall window: 20
+   valid pairs assert above 2.63 V. The other two keep the flag at the rail
+   and their hysteresis in window:
+
+   | Point | Seed | VPOR↑ | VPOR↓ | V_hys | `VREF` in the hold |
+   |---|---:|---:|---:|---:|---:|
+   | `vth-fall-min` | 20470261 | 2.8466 V | 2.6341 V | 212.5 mV | 1.303 V |
+   | `vth-fall-max` | 20570427 | 2.8501 V | 2.6632 V | 186.9 mV | 1.307 V |
+
+   Both also release above the 2.73 V limit, and theirs are the two highest
+   `VREF` readings of the 2500 draws. These two go with finding 3 and not
+   with the flag.
 3. **The reference sets the release miss.** On the valid pairs `VREF` has
    σ = 24.4 to 26.1 mV. The release threshold follows it with r = 0.969 to
    0.973 and a slope of 2.12 to 2.17 V/V. With that line removed, 13.2 to

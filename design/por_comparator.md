@@ -23,7 +23,9 @@ for exactly that reason — and the budget below is written so #15 knew how
 much room was left. Full ramp-rate / brownout / reset-pulse-interaction
 evidence against a real (non-idealised) startup sequence is #14's.
 
-> **#15 has now run it, and all three rows close.**
+> **#15 has now run it on this cell alone, and the cell is inside all three
+> windows.** The bench supplies an ideal 1.2 V `VREF` and an ideal 500 nA
+> `IBIAS`, and holds `BIAS_OK` high.
 > [`sim/por-threshold-mc/`](../sim/por-threshold-mc/) — record
 > `20260802-083749-3b9b414`, N = 500 local-mismatch samples at each of the
 > five binding points these rows name, `sw_stat_mismatch=1`, 2500/2500 samples
@@ -31,8 +33,13 @@ evidence against a real (non-idealised) startup sequence is #14's.
 > sense node, VPOR↑ **σ = 12.2–14.3 mV**, VPOR↓ **σ = 11.4–13.4 mV**, V_hys
 > **σ = 0.77–0.97 mV**. Every row is inside its ratified window at 3σ at every
 > binding point, with 100 % empirical yield, and no chatter on either edge at
-> any of the 2500 samples. The `conditional #15` tags are discharged; the
-> three rows are `ratifiable` on mismatch-inclusive evidence.
+> any of the 2500 samples.
+>
+> **That result does not close the rows.** On the five-pad assembly, with the
+> real `bias_core` in the loop, all three are measured and not met under local
+> mismatch, and their status is `pending #1`
+> ([DR-041](../spec/decision-records/DR-041-five-pad-por-thresholds-not-met-under-mismatch.md),
+> #971).
 
 ## What this cell is and is not
 
