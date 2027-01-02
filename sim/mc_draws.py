@@ -13,6 +13,7 @@ share and defines no class of its own:
   points, draws per point, seed base), never from today's manifest;
 - the raw log of each attempted draw, or ``None`` when none came back;
 - the test for a solve that did not complete;
+- the test for a reading that was lost rather than never taken;
 - the statistics and the compact sample lists the derived records print.
 
 It makes no measurement. For a stored campaign the source record's artifact
@@ -30,6 +31,7 @@ import statistics
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Iterable
 
 SIM_DIR = Path(__file__).resolve().parent
 if str(SIM_DIR) not in sys.path:
@@ -37,7 +39,7 @@ if str(SIM_DIR) not in sys.path:
 
 from harness import evidence_store, montecarlo  # noqa: E402
 from harness.corners import CORNERS  # noqa: E402
-from harness.runner import parse_measurements  # noqa: E402
+from harness.runner import parse_bare_measurements, parse_measurements  # noqa: E402
 from harness.testbench import Testbench, inclusive_max  # noqa: E402
 
 _SOLVER_RE = re.compile(
@@ -45,6 +47,8 @@ _SOLVER_RE = re.compile(
     r"stepping failed|iteration limit reached|no convergence|TIMEOUT after).*$",
     re.IGNORECASE | re.MULTILINE,
 )
+#: ngspice echoes the card of every ``meas`` that found nothing.
+_FAILED_MEAS_RE = re.compile(r"^\s*meas\s+tran\s+(\w+)\s.*failed!\s*$", re.MULTILINE)
 _BINDING_RE = re.compile(
     r"^  - `(?P<label>[^`]+)`: corner `(?P<corner>[^`]+)` \(.*\), "
     r"(?P<temp>-?\d+(?:\.\d+)?(?:e[-+]?\d+)?) °C, (?P<vdd>\d+\.\d+) V -- sections:",
@@ -275,6 +279,31 @@ def solver_abort(text: str) -> str | None:
 def readings(text: str) -> dict[str, float]:
     """The ``m_<name> = <value>`` readings a log printed."""
     return parse_measurements(text)
+
+
+def lost_reading(text: str, names: Iterable[str], tb: Testbench) -> str | None:
+    """Why an absent reading among ``names`` was lost, or ``None``.
+
+    ngspice reports every ``meas`` card that found nothing. So a reading is
+    absent from a complete log only when a card it is computed from is
+    reported as failed. Without that report, part of the log is gone and the
+    absence says nothing about the circuit.
+    """
+    printed = readings(text)
+    native = parse_bare_measurements(text)
+    failed = set(_FAILED_MEAS_RE.findall(text))
+    cards = {words[2] for words in map(str.split, tb.analyses) if words[0] == "meas"}
+    for name in names:
+        if name in printed:
+            continue
+        inputs = [word for word in re.findall(r"[a-z_]\w*", tb.measure[name]) if word in cards]
+        if failed.intersection(inputs):
+            continue
+        found = [f"{word} = {native[word]:g}" for word in dict.fromkeys(inputs) if word in native]
+        if found:
+            return f"no reading for {name}, but ngspice measured " + ", ".join(found)
+        return f"no reading for {name}, and no ngspice report that its measurement failed"
+    return None
 
 
 def limits(name: str, checks: dict[str, dict]) -> tuple[float | None, float | None]:

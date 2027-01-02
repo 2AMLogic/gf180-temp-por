@@ -13,7 +13,8 @@ cold start. Tested in this order:
   without the readings taken at fixed times, or readings that contradict
   each other. Each crossing is read three ways (first time, rail, last
   time), so a crossing with only some of them is a lost reading and not a
-  missing edge.
+  missing edge. One with none of them is a missing edge only if ngspice
+  reported that its measurement failed (``mc_draws.lost_reading``).
 - ``never asserts``: no upward crossing up to the end of the hold.
 - ``drops out before the hold``: asserted, then fell on the rising rail.
   Most fall on the quasi-static ramp, where the crossing is timed. A flag
@@ -131,7 +132,7 @@ def partial_crossing(m: dict[str, float]) -> str | None:
     return None
 
 
-def classify(point: montecarlo.McPoint, text: str | None, params: dict) -> Draw:
+def classify(point: montecarlo.McPoint, text: str | None, tb: testbench.Testbench) -> Draw:
     """Put one draw's raw log in exactly one class; see the module docstring."""
     if text is None:
         return Draw(point, UNREADABLE, "no log returned")
@@ -142,10 +143,10 @@ def classify(point: montecarlo.McPoint, text: str | None, params: dict) -> Draw:
     absent = [name for name in TIME_ANCHORED if name not in m]
     if absent:
         return Draw(point, UNREADABLE, "no reading for " + ", ".join(absent), m)
-    partial = partial_crossing(m)
-    if partial:
-        return Draw(point, UNREADABLE, partial, m)
-    seg = segments_ms(params, point.vdd)
+    lost = partial_crossing(m) or mc_draws.lost_reading(text, RISE_READINGS + FALL_READINGS, tb)
+    if lost:
+        return Draw(point, UNREADABLE, lost, m)
+    seg = segments_ms(tb.params, point.vdd)
     high_in_hold = min(m["bias_ok_hold_early_v"], m["bias_ok_hold_late_v"]) > ASSERT_THRESHOLD_V
     rise = m.get("t_ok_rise_ms")
     if rise is None or rise > seg["t_c"] + EDGE_MS:
@@ -214,7 +215,7 @@ def derive_record(record_id: str) -> tuple[Campaign, dict[str, dict], list[Draw]
     tb = testbench.load(EXPERIMENT_DIR)
     mc_draws.require_recorded_manifest(record_text, tb)
     draws = [
-        classify(point, text, tb.params)
+        classify(point, text, tb)
         for point, text in mc_draws.load_logs(EXPERIMENT_DIR, record_id, campaign)
     ]
     points = {

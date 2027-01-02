@@ -439,6 +439,12 @@ fails. An attempt absent from the manifest counts as a draw with no log.
 On the five-pad bench, a log with both primary crossings but no hysteresis
 reading counts as a measurement error.
 
+An absent crossing reading is taken as an edge that did not happen only when
+ngspice reported that a `meas` card behind it failed (`mc_draws.lost_reading`).
+Without that report the log is incomplete, and the draw counts as a
+measurement error on the five-pad bench and as unreadable on the `bias_core`
+bench.
+
 The five-pad script counts a draw as chatter when a second `POR_RAW` crossing
 comes before the deck's half-rate guard ramp starts at that draw's supply:
 17.000 ms at 2.97 V, 22.443 ms at 3.63 V. `mc_draws.deck_params` evaluates

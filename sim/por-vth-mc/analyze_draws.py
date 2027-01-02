@@ -11,7 +11,8 @@ and puts each attempted draw in exactly one class, tested in this order:
   analysis, a log without the readings taken at fixed times (every
   completed transient has them), or a partial set of crossing readings:
   one that another reading of the same log shows was found
-  (``contradiction``).
+  (``contradiction``), or one that is absent without ngspice reporting
+  that its measurement failed (``mc_draws.lost_reading``).
 - ``missing crossing``: the release or the assert crossing of ``POR_RAW``
   was not found in the run, and no other reading says it happened.
 - ``chatter``: both were found, but ``POR_RAW`` crossed again before the
@@ -121,6 +122,8 @@ DERIVED = {
     "v_hys_guard_mv": ("second release", "second assert"),
     "v_hys_rate_guard_delta_mv": ("release", "assert", "second release", "second assert"),
 }
+#: Every reading that is absent when a crossing did not happen.
+CROSSING_READINGS = (*(name for _, names in CROSSINGS for name in names), *DERIVED)
 #: The ``POR_RAW`` level every crossing in ``testbench/tb.json`` is taken at.
 CROSSING_LEVEL_V = 1.5
 
@@ -198,15 +201,26 @@ def contradiction(m: dict[str, float], vdd: float) -> str | None:
     order = [edge for edge, _ in CROSSINGS]
     if found != order[:len(found)]:
         return f"{found[-1]} crossing found, but no reading for an earlier one"
-    high_in_hold = vdd - m["por_raw_hi_droop_mv"] / 1e3 > CROSSING_LEVEL_V
-    if high_in_hold and "release" not in found:
-        return "POR_RAW high in the hold, but no reading for the release crossing"
-    if high_in_hold and "assert" not in found and m.get("por_raw_dn_2p22_v", vdd) < CROSSING_LEVEL_V:
-        return "POR_RAW high in the hold and low at 2.22 V falling, but no reading for the assert crossing"
+    # POR_RAW at the three sampled instants, in the order they happen.
+    sampled = [
+        ("at 2.73 V rising", m.get("por_raw_up_2p73_v")),
+        ("in the hold", vdd - m["por_raw_hi_droop_mv"] / 1e3),
+        ("at 2.22 V falling", m.get("por_raw_dn_2p22_v")),
+    ]
+    high = None
+    for where, level in sampled:
+        if level is None:
+            continue
+        if level > CROSSING_LEVEL_V:
+            high = where
+            if "release" not in found:
+                return f"POR_RAW high {where}, but no reading for the release crossing"
+        elif high and "assert" not in found:
+            return f"POR_RAW high {high} and low {where}, but no reading for the assert crossing"
     return None
 
 
-def classify(point: montecarlo.McPoint, text: str | None, checks: dict[str, dict],
+def classify(point: montecarlo.McPoint, text: str | None, tb: testbench.Testbench,
              guard_start_ms: float) -> Draw:
     """Put one draw's raw log in exactly one class; see the module docstring.
 
@@ -221,7 +235,7 @@ def classify(point: montecarlo.McPoint, text: str | None, checks: dict[str, dict
     absent = [name for name in TIME_ANCHORED if name not in m]
     if absent:
         return Draw(point, SOLVER, "no reading for " + ", ".join(absent), m)
-    lost = contradiction(m, point.vdd)
+    lost = contradiction(m, point.vdd) or mc_draws.lost_reading(text, CROSSING_READINGS, tb)
     if lost:
         return Draw(point, SOLVER, lost, m)
     gone = [edge for edge, name in (("release", "vpor_rise_v"), ("assert", "vpor_fall_v")) if name not in m]
@@ -229,7 +243,7 @@ def classify(point: montecarlo.McPoint, text: str | None, checks: dict[str, dict
         return Draw(point, MISSING, "no " + " or ".join(gone) + " crossing", m)
     early = [
         f"{name}={fmt(m[name])}" for name in CHATTER_GUARDS
-        if name in m and (m[name] < guard_start_ms or mc_draws.outside(name, m[name], checks))
+        if name in m and (m[name] < guard_start_ms or mc_draws.outside(name, m[name], tb.checks))
     ]
     if early:
         detail = ", ".join(early) + f", guard ramp starts at {guard_start_ms:.3f} ms"
@@ -238,7 +252,7 @@ def classify(point: montecarlo.McPoint, text: str | None, checks: dict[str, dict
     for name in (*CHATTER_GUARDS, *SETTLING_GUARDS):
         if name not in m:
             failed.append(f"{name} not measured")
-        elif name not in MEASURED_ONLY and name not in CHATTER_GUARDS and mc_draws.outside(name, m[name], checks):
+        elif name not in MEASURED_ONLY and name not in CHATTER_GUARDS and mc_draws.outside(name, m[name], tb.checks):
             failed.append(f"{name}={fmt(m[name])}")
     if failed:
         return Draw(point, GUARD, ", ".join(failed), m)
@@ -362,7 +376,7 @@ def derive_record(record_id: str) -> tuple[Campaign, dict[str, dict], list[Draw]
     bench = mc_draws.bench_as_run(record_text, tb)
     starts = {vdd: guard_ramp_start_ms(bench, vdd) for vdd in {p.vdd for p in campaign.points}}
     draws = [
-        classify(point, text, tb.checks, starts[point.vdd])
+        classify(point, text, tb, starts[point.vdd])
         for point, text in mc_draws.load_logs(EXPERIMENT_DIR, record_id, campaign)
     ]
     points = {}
