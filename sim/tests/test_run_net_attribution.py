@@ -678,10 +678,18 @@ class ReportReplayTests(unittest.TestCase):
         self.save_rebound_report(report, data)
         self.assert_refused("names a different deck")
 
-    def test_an_unnamed_deck_must_be_klt_s_external_shape_and_agree_on_its_digest(self):
-        # klt's committable-evidence rule records the Git-ignored staged body
-        # as `{"path": null, "scope": "external"}`; its digest is then the only
-        # handle, and the report's two records of it must agree.
+    def test_swapped_fleet_evidence_between_slews_of_the_same_arm_is_refused(self):
+        # Both decks share the DUT and stimulus. Swap complete sets so each
+        # report still matches its log and job ID, and all jobs remain unique.
+        for pattern in ("{}.log", "klt-{}.request.json", "klt-{}.report.json", "klt-{}.raw.sha256"):
+            slow = self.logs / pattern.format("na-ext-2.5mvus-3.30v")
+            fast = self.logs / pattern.format("na-ext-3.4mvus-3.30v")
+            original = slow.read_bytes()
+            slow.write_bytes(fast.read_bytes())
+            fast.write_bytes(original)
+        self.assert_refused("names a different deck")
+
+    def test_null_netlist_path_requires_external_scope_and_consistent_digest(self):
         report = self.logs / "klt-na-ext-3.4mvus-3.63v.report.json"
         original = json.loads(report.read_bytes())
         self.assertEqual(original["netlist"], {"path": None, "scope": "external"})

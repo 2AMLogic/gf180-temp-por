@@ -70,17 +70,16 @@ Net: 60 fleet jobs, first request submitted 09:53:48Z, last job terminal
   window. In 21 of those corners `t_rst` is absent. At 3.63 V the `pg`,
   `loop` and `bias` arms reach valid-low after the window closes. These are
   the same counts and the same decks as the run this one replaces.
-- **Report shape.** klt's committable-evidence rule records a file Git
-  ignores — the deck body the harness stages under `control/batch/` — as
-  `{"path": null, "scope": "external"}`, where the 0.10.0 runner named its
-  path. The control's "fleet report names a different deck" check read that
-  path, so replay refused every report with
-  `invalid retained fleet report`. `check_fleet_inputs` now checks the name
-  when a path is present and otherwise accepts only that external shape
-  with the report's two records of its own deck-body digest in agreement;
-  the harness had bound that digest to this deck's staged body and request
-  (`klt_batch.check_envelope_input`) before writing each binding. Every
-  digest in the closure is unchanged from the 0.10.0 shape.
+- **Report shape.** klt 0.10.0 named the staged deck body in `netlist.path`.
+  klt 0.10.15 records the Git-ignored body as
+  `{"path": null, "scope": "external"}`. For these reports, replay checks
+  that the digests in the input provenance and the first closure entry
+  agree. It identifies the deck by the staging directory in
+  `corners[0].artifacts.deck` (`batch/<name>/klt/<corner>/corner.cir`).
+  Older reports still use the parent directory of `netlist.path`.
+  The `runner.run_decks` path binds the report hash, raw log hash and job
+  ID in `.raw.sha256`. It does not run the envelope check that verifies the
+  staged body and request against the report.
 - The script has no built-in way to resubmit a refused subset or to wait
   out a saturated fleet across a whole grid; `resubmit.py` here is a one-off
   driver for the harness's documented `failed_jobs` path, not part of the

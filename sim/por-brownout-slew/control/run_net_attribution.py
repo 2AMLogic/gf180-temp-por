@@ -1384,20 +1384,20 @@ def check_fleet_inputs(name, report, settings, inputs):
             raise SystemExit(f"{name}: {path.name} differs from the recorded netlist closure")
     deck = report["netlist"]
     if deck["path"] is not None:
-        if Path(deck["path"]).parent.name != name:
-            raise SystemExit(f"{name}: fleet report names a different deck")
+        matches_deck = Path(deck["path"]).parent.name == name
     else:
-        # klt's committable-evidence rule records a Git-ignored file -- the
-        # staged deck body -- as `{"path": null, "scope": "external"}`, so the
-        # deck is told from another by its digest. The harness bound that
-        # digest to this deck's staged body and request before writing the
-        # binding (`klt_batch.check_envelope_input`); the report's two records
-        # of it must agree.
+        # klt omits the Git-ignored body's path. The two hashes check only
+        # internal consistency, and run_decks binds the report and log to a
+        # job ID. The corner's staging directory identifies the grid point.
         top = env["netlist_closure"][0]
         if (deck.get("scope") != "external" or top.get("scope") != "external"
                 or top.get("path") is not None
                 or report["provenance"]["input"]["content_hash"] != "sha256:" + top["sha256"]):
             raise SystemExit(f"{name}: fleet report does not identify its deck")
+        corner, = report["corners"]
+        matches_deck = Path(corner["artifacts"]["deck"]).match(f"batch/{name}/klt/*/corner.cir")
+    if not matches_deck:
+        raise SystemExit(f"{name}: fleet report names a different deck")
     pdk = report["provenance"]["pdk"]
     if (pdk["name"], pdk["version"].removeprefix("open_pdks ")) != (settings.pdk, settings.version):
         raise SystemExit(f"{name}: saved deck and reported PDK differ")
