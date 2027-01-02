@@ -490,9 +490,11 @@ five §2 binding points (schematic netlist, open_pdks `f6eeac7d`, seed
 - [Campaign record](../sim/por-top-vth-mc/records/20270101-223606-fb5cc6d.md). Its own
   table takes the 4258 draws on which every reading was found, whether or
   not the guards held.
-- [Draw accounting](../sim/por-top-vth-mc/records/20270101-223606-fb5cc6d-draws.md), derived
+- [Draw accounting](../sim/por-top-vth-mc/records/20270101-223606-fb5cc6d-draws-v2.md), derived
   from the same logs. It puts each attempted draw in one class, and its
-  statistics use the valid pairs only. The numbers below are from it.
+  statistics use the valid pairs only. The numbers below are from it. It
+  supersedes a [first accounting](../sim/por-top-vth-mc/records/20270101-223606-fb5cc6d-draws.md)
+  that missed chatter at the two 3.63 V points.
 
 **The three [3σ] rows are not met on `por_top`**
 ([DR-040](../spec/decision-records/DR-040-por-top-thresholds-not-met-under-mismatch.md)).
@@ -500,26 +502,34 @@ The limits are unchanged.
 
 | Binding point | Attempted | Valid pairs | Missing crossing | Chatter | Timing/settling guard | Solver error | All three readings in window / attempted |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `vth-rise-max`, SS / −40 °C / 3.63 V | 1000 | 577 | 128 | 24 | 271 | 0 | 544/1000 |
+| `vth-rise-max`, SS / −40 °C / 3.63 V | 1000 | 576 | 128 | 163 | 133 | 0 | 544/1000 |
 | `vth-rise-min`, BJT FF / 125 °C / 2.97 V | 1000 | 847 | 91 | 28 | 34 | 0 | 802/1000 |
-| `vth-fall-min`, RES SS / −40 °C / 3.63 V | 1000 | 656 | 178 | 0 | 166 | 0 | 620/1000 |
+| `vth-fall-min`, RES SS / −40 °C / 3.63 V | 1000 | 655 | 178 | 94 | 73 | 0 | 620/1000 |
 | `vth-fall-max`, BJT SS / 125 °C / 2.97 V | 1000 | 842 | 89 | 27 | 42 | 0 | 785/1000 |
 | `hysteresis-min`, FF / 125 °C / 2.97 V | 1000 | 833 | 119 | 15 | 33 | 0 | 810/1000 |
 
-A valid pair has both primary crossings and passes every guard of the bench.
-Its statistics, and the yield with both denominators:
+A valid pair has both primary crossings, a second release and a second
+assert that each lie on their own half-rate guard ramp, and passing
+quasi-static, `VREF` settling and `POR_RAW` level checks. A second crossing
+before the guard up-ramp is chatter. That ramp starts at 17.00 ms at 2.97 V
+and at 22.44 ms at 3.63 V, so the manifest's fixed 16 ms limit does not
+separate the two at 3.63 V, and the accounting takes the time from the
+stimulus. The guard segment's own two thresholds are not part of the test.
+One outside its window is a result and is counted in the record.
+
+Statistics of the valid pairs, and the yield with both denominators:
 
 | Binding point | Row | Mean | σ | Mean ± 3σ | In window / valid pairs | In window / attempted |
 |---|---|---|---|---|---|---|
-| `vth-rise-max` | `por-vth-rise` | 2.63568 V | 0.0559441 V | 2.46785 to 2.80351 V | 549/577 (95.15 %) | 549/1000 (54.90 %) |
-| `vth-rise-max` | `por-vth-fall` | 2.43997 V | 0.112584 V | 2.10222 to 2.77772 V | 573/577 (99.31 %) | 573/1000 (57.30 %) |
-| `vth-rise-max` | `por-hysteresis` | 195.706 mV | 102.857 mV | -112.865 to 504.277 mV | 572/577 (99.13 %) | 572/1000 (57.20 %) |
+| `vth-rise-max` | `por-vth-rise` | 2.63578 V | 0.0559413 V | 2.46796 to 2.8036 V | 548/576 (95.14 %) | 548/1000 (54.80 %) |
+| `vth-rise-max` | `por-vth-fall` | 2.43969 V | 0.112481 V | 2.10225 to 2.77714 V | 572/576 (99.31 %) | 572/1000 (57.20 %) |
+| `vth-rise-max` | `por-hysteresis` | 196.086 mV | 102.541 mV | -111.537 to 503.709 mV | 572/576 (99.31 %) | 572/1000 (57.20 %) |
 | `vth-rise-min` | `por-vth-rise` | 2.58994 V | 0.058778 V | 2.41361 to 2.76628 V | 818/847 (96.58 %) | 818/1000 (81.80 %) |
 | `vth-rise-min` | `por-vth-fall` | 2.42822 V | 0.0976081 V | 2.1354 to 2.72104 V | 828/847 (97.76 %) | 828/1000 (82.80 %) |
 | `vth-rise-min` | `por-hysteresis` | 161.724 mV | 88.1377 mV | -102.689 to 426.137 mV | 828/847 (97.76 %) | 828/1000 (82.80 %) |
-| `vth-fall-min` | `por-vth-rise` | 2.61583 V | 0.0576917 V | 2.44276 to 2.78891 V | 629/656 (95.88 %) | 629/1000 (62.90 %) |
-| `vth-fall-min` | `por-vth-fall` | 2.43325 V | 0.143265 V | 2.00346 to 2.86305 V | 647/656 (98.63 %) | 647/1000 (64.70 %) |
-| `vth-fall-min` | `por-hysteresis` | 182.582 mV | 129.135 mV | -204.824 to 569.987 mV | 647/656 (98.63 %) | 647/1000 (64.70 %) |
+| `vth-fall-min` | `por-vth-rise` | 2.61581 V | 0.0577333 V | 2.44261 to 2.78901 V | 628/655 (95.88 %) | 628/1000 (62.80 %) |
+| `vth-fall-min` | `por-vth-fall` | 2.43294 V | 0.143157 V | 2.00347 to 2.86242 V | 647/655 (98.78 %) | 647/1000 (64.70 %) |
+| `vth-fall-min` | `por-hysteresis` | 182.868 mV | 129.025 mV | -204.207 to 569.943 mV | 647/655 (98.78 %) | 647/1000 (64.70 %) |
 | `vth-fall-max` | `por-vth-rise` | 2.63664 V | 0.055141 V | 2.47121 to 2.80206 V | 801/842 (95.13 %) | 801/1000 (80.10 %) |
 | `vth-fall-max` | `por-vth-fall` | 2.46908 V | 0.0860586 V | 2.2109 to 2.72725 V | 826/842 (98.10 %) | 826/1000 (82.60 %) |
 | `vth-fall-max` | `por-hysteresis` | 167.559 mV | 71.5438 mV | -47.0726 to 382.19 mV | 826/842 (98.10 %) | 826/1000 (82.60 %) |
@@ -531,7 +541,9 @@ Mean ± 3σ is outside the window for all three rows at all five points. The
 accounting record lists every valid pair beyond 3σ with its seed, and the
 sample index of every draw without a valid pair.
 
-Two things produce the result. Both are in `bias_core`.
+Two effects produce the result. The
+[comparator-only campaign](../sim/por-threshold-mc/records/20261228-190838-71e6e28.md),
+with ideal reference and bias, shows neither.
 
 **The bias-settled flag.** 605 of the 5000 draws have no `POR_RAW` crossing.
 On all of them `VREF` is up at the end of the hold (1.105 to 1.254 V) and
@@ -546,22 +558,36 @@ draws again with probes, each at the campaign's solver settings and at
 - `vth-fall-max` sample 0: `BIAS_OK` drops at 2.945 V on the falling ramp and
   `POR_RAW` follows it.
 
+On another 279 draws `POR_RAW` does cross both ways, but at 10.9 ms it is at
+ground at full supply (129, 32, 60, 30 and 28 by binding point, in the order
+above). Those draws are in the chatter and timing/settling classes. `BIAS_OK`
+was probed on the two replayed draws only. The flag is the likely cause on
+the others and has not been measured there.
+
 [`bias_core.md`](bias_core.md#bias_ok) gives that detector a designed input
-of 2.1 to 3.6 mV. 57 valid pairs read an assert above their release
-(5, 19, 9, 16 and 8 by binding point, in the order above). The accounting
-record lists them by sample. They pass the bench's guards, so the hysteresis
-of the half-rate segment is within 70 mV of the primary one, and they stay in
-the statistics. The fall reading reaches 2.966 to 3.624 V by binding point. The
-campaign deck does not probe `BIAS_OK`, so these pairs are not attributed to
-the flag by measurement.
+of 2.1 to 3.6 mV. 55 valid pairs read an assert above their release
+(4, 19, 8, 16 and 8 by binding point, in the order above). The accounting
+record lists them by sample. Their timing and integrity checks pass, and the
+hysteresis of the half-rate segment is within 70 mV of the primary one. Their
+guard-segment assert threshold, `vpor_fall_guard_v`, is above the 2.63 V
+limit on all 55, as the primary one is. They repeat at half the rate and are
+genuine out-of-window results, so they stay in the statistics. The fall
+reading reaches 2.966 to 3.624 V by binding point. The campaign deck does not
+probe `BIAS_OK`, so these pairs are not attributed to the flag by measurement.
+
+These 55 pairs set the fall and hysteresis misses at 3σ. Without them, mean ±
+3σ of both rows is inside its window at all five points (fall 2.249 to
+2.618 V, hysteresis 154.9 to 221.4 mV at the widest). The release row still
+misses at all five, through the reference. This split is for diagnosis. The
+rows are graded on every valid pair.
 
 **The reference.** On the valid pairs the release threshold follows `VREF`:
 
 | Binding point | `VREF` σ (mV) | Correlation r | Slope (V/V) | `vpor_rise_v` σ (mV) | Residual σ (mV) |
 |---|---|---|---|---|---|
-| `vth-rise-max` | 25.3105 | 0.9726 | 2.1498 | 55.9441 | 13.0093 |
+| `vth-rise-max` | 25.3115 | 0.9726 | 2.1495 | 55.9413 | 13.0193 |
 | `vth-rise-min` | 26.4782 | 0.9748 | 2.1639 | 58.778 | 13.1271 |
-| `vth-fall-min` | 26.0123 | 0.9703 | 2.1521 | 57.6917 | 13.9594 |
+| `vth-fall-min` | 26.0319 | 0.9703 | 2.1520 | 57.7333 | 13.9674 |
 | `vth-fall-max` | 24.7866 | 0.9672 | 2.1516 | 55.141 | 14.0231 |
 | `hysteresis-min` | 24.8514 | 0.9692 | 2.1543 | 55.2366 | 13.6082 |
 
@@ -579,6 +605,7 @@ run under mismatch with the bias core in the loop
 ```sh
 python3 sim/run_mc.py por-top-vth-mc --backend batch --max-in-flight 1 --wait-for-capacity 600
 python3 sim/por-top-vth-mc/analyze_draws.py <record-id> --write
+# a correction: add --revision N --correction "what the earlier one got wrong"
 ```
 
 ## Not covered

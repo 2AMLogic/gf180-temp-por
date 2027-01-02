@@ -21,14 +21,16 @@ That run now exists for `por_top`:
 It attempts 1000 local-mismatch draws at each of §2's five binding points,
 with process held at each point's own corner, one `por_top` per draw and both
 `POR_RAW` edges read on the same die. The
-[draw accounting](../../sim/por-top-vth-mc/records/20270101-223606-fb5cc6d-draws.md)
-puts each of the 5000 draws in one class. None is a solver error.
+[draw accounting](../../sim/por-top-vth-mc/records/20270101-223606-fb5cc6d-draws-v2.md)
+puts each of the 5000 draws in one class. None is a solver error. It
+supersedes a first accounting that took the bench's fixed 16 ms limit for the
+start of the guard segment and so missed 233 chattering draws at 3.63 V.
 
 | Binding point | Attempted | Valid pairs | Missing crossing | Chatter | Timing/settling guard | All three readings in window / attempted |
 |---|---:|---:|---:|---:|---:|---:|
-| `vth-rise-max` (SS / −40 °C / 3.63 V) | 1000 | 577 | 128 | 24 | 271 | 544/1000 |
+| `vth-rise-max` (SS / −40 °C / 3.63 V) | 1000 | 576 | 128 | 163 | 133 | 544/1000 |
 | `vth-rise-min` (BJT FF / 125 °C / 2.97 V) | 1000 | 847 | 91 | 28 | 34 | 802/1000 |
-| `vth-fall-min` (RES SS / −40 °C / 3.63 V) | 1000 | 656 | 178 | 0 | 166 | 620/1000 |
+| `vth-fall-min` (RES SS / −40 °C / 3.63 V) | 1000 | 655 | 178 | 94 | 73 | 620/1000 |
 | `vth-fall-max` (BJT SS / 125 °C / 2.97 V) | 1000 | 842 | 89 | 27 | 42 | 785/1000 |
 | `hysteresis-min` (FF / 125 °C / 2.97 V) | 1000 | 833 | 119 | 15 | 33 | 810/1000 |
 
@@ -37,11 +39,14 @@ row at every binding point:
 
 | Row | Window | Mean ± 3σ, widest over the five points | In window / valid pairs | In window / attempted |
 |---|---|---|---|---|
-| `por-vth-rise` | 2.47 to 2.73 V | 2.414 to 2.804 V | 95.13 to 98.20 % | 54.90 to 81.80 % |
-| `por-vth-fall` | 2.22 to 2.63 V | 2.003 to 2.863 V | 97.76 to 99.31 % | 57.30 to 82.80 % |
-| `por-hysteresis` | 100 to 250 mV | −204.8 to 570.0 mV | 97.76 to 99.13 % | 57.20 to 82.80 % |
+| `por-vth-rise` | 2.47 to 2.73 V | 2.414 to 2.804 V | 95.13 to 98.20 % | 54.80 to 81.80 % |
+| `por-vth-fall` | 2.22 to 2.63 V | 2.003 to 2.862 V | 97.76 to 99.31 % | 57.20 to 82.80 % |
+| `por-hysteresis` | 100 to 250 mV | −204.2 to 569.9 mV | 97.76 to 99.31 % | 57.20 to 82.80 % |
 
-The record shows two separate causes. Both are in `bias_core`.
+The record shows two separate effects. The comparator-only run, with ideal
+reference and bias, shows neither. The negative-hysteresis pairs under 1 set
+the 3σ misses of the fall and hysteresis rows. The reference spread under 2
+sets the release row's.
 
 1. **The bias-settled flag.** 605 draws have no `POR_RAW` crossing: the
    reference is up and `POR_RAW` stays at ground at full supply. The
@@ -49,11 +54,16 @@ The record shows two separate causes. Both are in `bias_core`.
    `BIAS_OK` low through the hold on one and dropping on the falling ramp on
    the other, with the same result at a ten times tighter `reltol`. The
    flag's detector has a designed input of 2.1 to 3.6 mV
-   ([`bias_core.md`](../../design/bias_core.md)). 57 valid pairs read an
-   assert above their release, up to 3.62 V.
+   ([`bias_core.md`](../../design/bias_core.md)). On another 279 draws
+   `POR_RAW` crosses both ways but is at ground at 10.9 ms, at full supply:
+   reset is asserted on a good rail. 55 valid pairs read an assert above their
+   release, up to 3.62 V. Without those 55, mean ± 3σ of the fall and
+   hysteresis rows is inside the window at all five points. `BIAS_OK` was
+   probed on the two replayed draws only, so the flag is inferred, not
+   measured, on all the others. #971 covers the `bias_core` run.
 2. **The reference.** On the valid pairs `VREF` has σ = 24.8 to 26.5 mV. The
-   release threshold follows it with r = 0.967 to 0.975 and a slope of 2.150
-   to 2.164 V/V, which gives it σ = 55.1 to 58.8 mV against a window of
+   release threshold follows it with r = 0.967 to 0.975 and a slope of 2.15
+   to 2.16 V/V, which gives it σ = 55.1 to 58.8 mV against a window of
    ±130 mV. With that line removed, 13.0 to 14.0 mV is left. The
    comparator-only run measures 13.3 to 14.1 mV
    ([record](../../sim/por-threshold-mc/records/20261228-190838-71e6e28.md)).
@@ -79,7 +89,7 @@ The record shows two separate causes. Both are in `bias_core`.
 
 ## Alternatives considered
 
-- **Grade the valid pairs only.** Rejected. It drops 1245 of 5000 draws, and
+- **Grade the valid pairs only.** Rejected. It drops 1247 of 5000 draws, and
   the valid pairs miss at 3σ on their own.
 - **Treat the draws without a pair as bench or solver faults.** Rejected. No
   draw is a solver error, and the two replayed draws give the same readings
