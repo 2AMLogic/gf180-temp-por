@@ -101,6 +101,11 @@ FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
     # per binding point at.
     "temp-accuracy-mc": ("tb_temp_accuracy_mc.spice", ("temp_core",)),
     "por-threshold-mc": ("tb_por_threshold_mc.spice", ("por_comparator",)),
+    # #971's standalone bias_core under mismatch: does BIAS_OK assert and
+    # hold. Its five-pad sibling sim/por-vth-mc/ has no entry of its own: it
+    # runs por-vth's fragment above through a symlink, as por-top-vth-mc
+    # runs por-top-vth's.
+    "bias-core-mc": ("tb_bias_core_mc.spice", ("bias_core",)),
     # #417's seeded known-bad variants (the negative control of T1 item 6):
     # the nominal stimulus plus one top-level shunt resistor, same DUT cell.
     "temp-accuracy-mc-defect": ("tb_temp_accuracy_mc_defect.spice", ("temp_core",)),

@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""Read every draw of a Monte Carlo record back, one raw log at a time.
+
+A Monte Carlo record's Result table (``sim/harness/mc_report.py``) gives the
+statistics of the draws that returned every reading. A draw that returned
+fewer is left out of that table's ``n`` and of its yield, so the table alone
+cannot say how many attempted draws lie behind it, or why the others are
+missing. The per-experiment ``analyze_draws.py`` scripts answer that: each
+puts every attempted draw in exactly one class. This module holds what they
+share and defines no class of its own:
+
+- the attempted grid, rebuilt from the append-only source record (binding
+  points, draws per point, seed base), never from today's manifest;
+- the raw log of each attempted draw, or ``None`` when none came back;
+- the test for a solve that did not complete;
+- the statistics and the compact sample lists the derived records print.
+
+It makes no measurement. Logs are read through ``runner.log_dir_for``, so a
+record whose logs are in the artifact store is fetched through its manifest.
+
+Stdlib only.
+"""
+
+from __future__ import annotations
+
+import re
+import statistics
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+SIM_DIR = Path(__file__).resolve().parent
+if str(SIM_DIR) not in sys.path:
+    sys.path.insert(0, str(SIM_DIR))
+
+from harness import montecarlo  # noqa: E402
+from harness.corners import CORNERS  # noqa: E402
+from harness.runner import log_dir_for, parse_measurements  # noqa: E402
+from harness.testbench import Testbench, inclusive_max  # noqa: E402
+
+_SOLVER_RE = re.compile(
+    r"^.*(?:timestep too small|simulation\(s\) aborted|singular matrix|"
+    r"stepping failed|iteration limit reached|no convergence|TIMEOUT after).*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+_BINDING_RE = re.compile(
+    r"^  - `(?P<label>[^`]+)`: corner `(?P<corner>[^`]+)` \(.*\), "
+    r"(?P<temp>-?\d+(?:\.\d+)?(?:e[-+]?\d+)?) °C, (?P<vdd>\d+\.\d+) V -- sections:",
+    re.MULTILINE,
+)
+_COUNT_RE = re.compile(
+    r"^  - (?P<n>\d+) samples per binding point x (?P<points>\d+) binding points = "
+    r"(?P<total>\d+) ngspice invocations, (?P<completed>\d+) completed\.",
+    re.MULTILINE,
+)
+_SEED_RE = re.compile(r"seed=<(?P<base>\d+) \+ binding_index\*100000 \+ sample>")
+_MANIFEST_SHA_RE = re.compile(r"^- Manifest sha256: `(?P<sha>[0-9a-f]{64})`", re.MULTILINE)
+
+
+@dataclass(frozen=True)
+class Campaign:
+    """What the source record says it ran."""
+
+    points: list[montecarlo.McPoint]
+    labels: list[str]
+    n_per_point: int
+    seed_base: int
+    completed: int
+
+
+@dataclass
+class Draw:
+    """One attempted draw: its grid point (label, sample, seed), the one
+    class it was put in, why, and whatever readings its log printed."""
+
+    point: montecarlo.McPoint
+    cause: str
+    detail: str = ""
+    measurements: dict[str, float] = field(default_factory=dict)
+
+
+def read_campaign(record_text: str) -> Campaign:
+    """The attempted grid, rebuilt from the source record's own fields.
+
+    The record is append-only, so its binding points, sample count and seed
+    base are the grid that ran, whatever the manifest says today.
+    """
+    counts = _COUNT_RE.search(record_text)
+    seed = _SEED_RE.search(record_text)
+    bindings = [
+        montecarlo.BindingPoint(
+            label=m["label"], corner=CORNERS[m["corner"]],
+            temp_c=float(m["temp"]), vdd=float(m["vdd"]),
+        )
+        for m in _BINDING_RE.finditer(record_text)
+    ]
+    if not counts or not seed or not bindings:
+        raise ValueError("source record does not state its binding points, sample count and seed base")
+    n = int(counts["n"])
+    if len(bindings) != int(counts["points"]) or n * len(bindings) != int(counts["total"]):
+        raise ValueError("source record's binding points do not add up to its stated draw count")
+    points = montecarlo.build_mc_grid(bindings, n, int(seed["base"]), enforce_min=False)
+    return Campaign(points, [b.label for b in bindings], n, int(seed["base"]), int(counts["completed"]))
+
+
+def require_recorded_manifest(record_text: str, tb: Testbench) -> None:
+    """Refuse to classify against a manifest the source record did not run.
+
+    The guard limits and the stimulus timing a classification uses live in
+    ``testbench/tb.json``; if that file has changed since the record was
+    written, today's limits are not the ones the draws were taken under.
+    """
+    recorded = _MANIFEST_SHA_RE.search(record_text)
+    if not recorded or recorded["sha"] != tb.manifest_sha256:
+        raise ValueError(
+            "testbench/tb.json is not the manifest the source record ran "
+            f"(record: {recorded['sha'] if recorded else 'not stated'}, "
+            f"now: {tb.manifest_sha256}); its limits or timing may have moved"
+        )
+
+
+def read_source_record(experiment_dir: Path, record_id: str) -> str:
+    path = experiment_dir / "records" / f"{record_id}.md"
+    try:
+        return path.read_text()
+    except OSError as exc:
+        raise FileNotFoundError(f"no source record at {path}") from exc
+
+
+def load_logs(
+    experiment_dir: Path, record_id: str, campaign: Campaign,
+) -> list[tuple[montecarlo.McPoint, str | None]]:
+    """Each attempted draw with its raw log text, ``None`` when no log exists."""
+    log_dir = log_dir_for(experiment_dir / "corners", record_id)
+    out = []
+    for point in campaign.points:
+        path = log_dir / f"{point.corner_id}.log"
+        out.append((point, path.read_text(errors="replace") if path.is_file() else None))
+    return out
+
+
+def solver_abort(text: str) -> str | None:
+    """The log line that reports an aborted analysis, or ``None``."""
+    match = _SOLVER_RE.search(text)
+    return match.group(0).strip() if match else None
+
+
+def readings(text: str) -> dict[str, float]:
+    """The ``m_<name> = <value>`` readings a log printed."""
+    return parse_measurements(text)
+
+
+def limits(name: str, checks: dict[str, dict]) -> tuple[float | None, float | None]:
+    spec = checks.get(name, {})
+    return spec.get("min"), inclusive_max(spec)
+
+
+def outside(name: str, value: float, checks: dict[str, dict]) -> bool:
+    low, high = limits(name, checks)
+    return (low is not None and value < low) or (high is not None and value > high)
+
+
+def window_stats(values: list[float], low: float | None, high: float | None) -> dict:
+    """``montecarlo.summarize_values`` plus counts inside, below and above."""
+    stats = montecarlo.summarize_values(values, low, high)
+    below = sum(1 for v in values if low is not None and v < low)
+    above = sum(1 for v in values if high is not None and v > high)
+    stats["below"] = below
+    stats["above"] = above
+    stats["in_window"] = len(values) - below - above
+    return stats
+
+
+def spread(values: list[float]) -> dict:
+    """n, mean, sample σ, min and max; σ is ``None`` below two values."""
+    n = len(values)
+    if n == 0:
+        return {"n": 0}
+    return {
+        "n": n,
+        "mean": statistics.fmean(values),
+        "stdev": statistics.stdev(values) if n > 1 else None,
+        "min": min(values),
+        "max": max(values),
+    }
+
+
+def sample_ranges(samples) -> str:
+    """Sample indices as ranges: ``1, 5, 9-11``. ``none`` when empty."""
+    out, run = [], []
+    for sample in sorted(samples):
+        if run and sample == run[-1] + 1:
+            run.append(sample)
+            continue
+        if run:
+            out.append(run)
+        run = [sample]
+    if run:
+        out.append(run)
+    if not out:
+        return "none"
+    return ", ".join(str(r[0]) if len(r) == 1 else f"{r[0]}-{r[-1]}" for r in out)
+
+
+def share(k: int, n: int) -> str:
+    return f"{k}/{n}" + (f" ({100.0 * k / n:.2f} %)" if n else "")
+
+
+def draws_csv(draws: list[Draw], columns: list[str]) -> str:
+    """One line per attempted draw: grid point, seed, class, then ``columns``.
+
+    A reading the draw did not return is an empty field, never a zero.
+    """
+    head = ["binding_point", "corner", "temp_c", "vdd_v", "sample", "seed", "class", "detail", *columns]
+    lines = [",".join(head)]
+    for d in draws:
+        p = d.point
+        row = [
+            p.label, p.corner.name, f"{p.temp_c:g}", f"{p.vdd:.2f}", str(p.sample), str(p.seed),
+            d.cause, '"' + d.detail.replace('"', "'") + '"',
+        ]
+        row += [f"{d.measurements[c]:.7g}" if c in d.measurements else "" for c in columns]
+        lines.append(",".join(row))
+    return "\n".join(lines) + "\n"

@@ -42,7 +42,8 @@ class ExperimentDiscoveryTests(unittest.TestCase):
         self.assertEqual(
             mc_slugs,
             {"por-threshold-mc", "por-top-vth-mc", "temp-accuracy-mc",
-             "por-threshold-mc-defect", "temp-accuracy-mc-defect"},
+             "por-threshold-mc-defect", "temp-accuracy-mc-defect",
+             "bias-core-mc", "por-vth-mc"},
         )
 
         # testbench-postlayout/ re-runs are deliberately out of scope (module
