@@ -64,7 +64,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2",
+        "content_hash": "sha256:91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -73,7 +73,7 @@
             "path": "layout/cells/temp_por_top.gds",
             "scope": "repo"
           },
-          "content_hash": "sha256:029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2",
+          "content_hash": "sha256:91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9",
           "input_verified": true,
           "summary": "Layout for gf180-temp-por: the assembled top cell layout/cells/temp_por_top.gds (bound by hash; the same hash T1 items 3, 4 and 11 pin) plus the other cell layouts layout/cells/bias_core.gds, layout/cells/por_comparator.gds, layout/cells/por_comparator_bias_okb_inv.gds, layout/cells/por_output_chain.gds, layout/cells/por_top.gds, layout/cells/temp_core.gds. Reproducibility gate: python3 layout/build_cells.py --check. This asserts the layout artifact exists and is the one the DRC, LVS and supply-ERC reports describe; it does not assert that the layout meets the area budget.",
           "source": "layout/cells/temp_por_top.gds"
@@ -95,7 +95,7 @@
         "command": null,
         "kind": "drc",
         "check_status": "clean",
-        "content_hash": "sha256:029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2",
+        "content_hash": "sha256:91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9",
         "input_verified": true,
         "exit_status": 0,
         "coverage": {
@@ -173,7 +173,7 @@
         "command": null,
         "kind": "lvs",
         "check_status": "match",
-        "content_hash": "sha256:029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2",
+        "content_hash": "sha256:91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9",
         "input_verified": true,
         "exit_status": 0
       }
@@ -454,7 +454,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:c65dbe8a2e09475dd6f3c0acabeb2b665bbd3457adec7aaacf5a7b794fe01658",
+        "content_hash": "sha256:3d95bd4c6abd9ff8d0b5e985c6e51d49e5738ded6561efddf5ce40810899f9ac",
         "input_verified": null,
         "exit_status": 0,
         "attestation": {
@@ -477,7 +477,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:b5fcfcf18c05df8b140f3d9a5ce90e877d9937e9db0c69807620ba3e18fbfbf3",
+        "content_hash": "sha256:4a52c7c17b9a8965cd00da63a835b7eeb4fe1c99089c6220c1ad3ebb0efd34d4",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -486,7 +486,7 @@
             "path": "signoff/evidence/inventory-testbenches.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:b5fcfcf18c05df8b140f3d9a5ce90e877d9937e9db0c69807620ba3e18fbfbf3",
+          "content_hash": "sha256:4a52c7c17b9a8965cd00da63a835b7eeb4fe1c99089c6220c1ad3ebb0efd34d4",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 9 (Testbenches shipped): the committed testbench files of 35 sim/ experiments mapped to all 31 spec rows, the cold-start invocation and the pinned PDK revision. Every member file is listed, each with its sha256 except these documentation members, listed by path only: sim/harness/README.md, sim/por-brownout-slew/testbench/README.md. Those are checked for presence and for the text the inventory quotes from them, not byte for byte, so a wording edit leaves the inventory unchanged. signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the hashed files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-testbenches.json"
@@ -508,7 +508,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:e7709a0a94be015c19cd6e15752241e4c17f3cdbd57c3b6c17f99ae829312d79",
+        "content_hash": "sha256:961d993c5b2fc1e5f8f9774e117573e95c90c0152586c926fe221a4cc6a09ac8",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -517,7 +517,7 @@
             "path": "signoff/evidence/inventory-repo-hygiene.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:e7709a0a94be015c19cd6e15752241e4c17f3cdbd57c3b6c17f99ae829312d79",
+          "content_hash": "sha256:961d993c5b2fc1e5f8f9774e117573e95c90c0152586c926fe221a4cc6a09ac8",
           "input_verified": true,
           "summary": "Audited inventory for T1 item 10 (Repo hygiene): .github/workflows/ci.yml, LICENSE, README.md, spec/target-spec.md with the stated assertions. Every member file is listed, each with its sha256 except these documentation members, listed by path only: .github/workflows/ci.yml, README.md. Those are checked for presence and for the text the inventory quotes from them, not byte for byte, so a wording edit leaves the inventory unchanged. signoff/check.py re-derives the inventory from the live tree, so the bound hash proves the inventory is current and the member hashes prove the hashed files it describes are. It does not run a simulation or re-derive any measured value.",
           "source": "signoff/evidence/inventory-repo-hygiene.json"
@@ -542,7 +542,7 @@
         "command": null,
         "kind": "erc",
         "check_status": "not_checked",
-        "content_hash": "sha256:029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2",
+        "content_hash": "sha256:91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9",
         "input_verified": true,
         "exit_status": 0,
         "parts": [
@@ -551,7 +551,7 @@
             "command": null,
             "kind": "erc",
             "check_status": "not_checked",
-            "content_hash": "sha256:029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2",
+            "content_hash": "sha256:91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9",
             "input_verified": true,
             "exit_status": 0
           },
@@ -560,7 +560,7 @@
             "command": null,
             "kind": "lvs",
             "check_status": "match",
-            "content_hash": "sha256:029d3c25486b9c50f76b83d09d67cb12d212376e4f182a416fbd78fd87af76b2",
+            "content_hash": "sha256:91f1e968e490434b78189ecace62f3a486c05105adf7b562ecc9c602b73165c9",
             "input_verified": true,
             "exit_status": 0
           }

@@ -612,6 +612,17 @@ class ReportReplayTests(unittest.TestCase):
         self.assertIn("after window close: `na-pg-3.4mvus-3.63v`, "
                       "`na-loop-3.4mvus-3.63v`, `na-bias-3.4mvus-3.63v`", text)
 
+    def test_replay_uses_fleet_receipts_when_the_summary_names_an_old_extraction(self):
+        expected = self.report.read_text()
+        # A new measurement can arrive before its Markdown summary is regenerated.
+        stale, count = re.subn(r"(`ext` = `layout/postlayout/temp_por_top\.spice` \(sha256 `)[0-9a-f]+",
+                               r"\g<1>000000000000", expected)
+        self.assertEqual(count, 1)
+        self.assertNotEqual(stale, expected)
+        self.report.write_text(stale)
+        self.assertEqual(rna.main(["--report-only"]), 0)
+        self.assertEqual(self.report.read_text(), expected)
+
     def test_replay_after_a_committed_redraw_uses_the_measured_anchor(self):
         before = self.report.read_bytes()
         # A later revision can even remove all parasitics. Neither the inventory
