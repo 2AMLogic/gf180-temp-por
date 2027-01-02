@@ -1387,7 +1387,7 @@ overwrite the committed ones.
 
 | Not here | Where |
 | --- | --- |
-| Mismatch / Monte Carlo on the 8:1 ratio, `R2/R1` and the amplifier offset — **plus the settle comparator's input pair and load mirror, whose 2.1–3.6 mV signal makes it the block's most offset-sensitive stage** | #15 |
+| Mismatch / Monte Carlo on the 8:1 ratio, `R2/R1` and the amplifier offset — **plus the settle comparator's input pair and load mirror, whose 2.1–3.6 mV signal makes it the block's most offset-sensitive stage** | #15 ran `temp_core` and `por_comparator` alone. The [`por_top` campaign](por_top.md#local-mismatch) is the first with this cell under mismatch. [#971](https://github.com/2AMLogic/gf180-temp-por/issues/971) owns the cell-level run |
 | Ramp-rate envelope, brownout re-assertion and reset-pulse interaction on the assembled block | #14 |
 | Deglitch, the ≥1 ms one-shot, push-pull drive, the below-floor `RESETn` pull-down | `por_output_chain`, #12 |
 | Re-costing `por-iq`'s static apportionment overrun | **done**: [DR-018](../spec/decision-records/DR-018-por-iq-recost.md), issue #189 — <1 µA to <3.0 µA |

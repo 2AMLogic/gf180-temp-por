@@ -26,9 +26,11 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
    `design/netlist.py --check` checks the port list, instance types and
    counts, connection widths and absence of primitive devices in the wrapper.
    The netlist regression test compares the shared cell bodies on both tops.
-3. **Use the §4 limits and statistical bases as targets.** The three
-   threshold rows are pending [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
-   for [3σ] evidence on `por_top`. The integrator must supply a digital
+3. **Use the §4 limits and statistical bases as targets.** When this
+   record was written, the three threshold rows had no [3σ] evidence on
+   `por_top`. [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
+   has since measured them and they are not met. Their current disposition is
+   [DR-040](DR-040-por-top-thresholds-not-met-under-mismatch.md). The integrator must supply a digital
    minimum operating voltage at or below 2.22 V (`por-digital-min-vdd`).
    Under §5 rule 1, `por-iq` covers the whole supply current **with RESETn
    asserted**. The temperature rows, `temp-iq` and `iq-total` require the
@@ -64,9 +66,9 @@ missing is a top cell that leaves it out, and a spec row for that cell's pads.
   It leaves out variation in the bias core and the change in released IBIAS
   loading when the sensor is removed. The falling threshold already shifts
   between the two assemblies on the deterministic grid. [#936](https://github.com/2AMLogic/gf180-temp-por/issues/936)
-  owns the [`por-top-vth-mc`](../../sim/por-top-vth-mc/testbench/tb.json)
-  campaign, at least 500 draws at each of §2's five binding points. Until
-  then, the three [3σ] targets lack assembly-level mismatch evidence.
+  took on that gap with the [`por-top-vth-mc`](../../sim/por-top-vth-mc/testbench/tb.json)
+  campaign at §2's five binding points.
+  [DR-040](DR-040-por-top-thresholds-not-met-under-mismatch.md) records its result.
 - The [matched schematic grids](../../design/por_top.md#qualified-hold-and-floor-checks)
   pass all 14 hold and floor checks at 81/81 points on both assemblies.
   Hold is measured from the DR-005 joint decision at cold startup, at
