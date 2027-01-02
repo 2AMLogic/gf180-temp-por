@@ -413,6 +413,24 @@ under `corners/<record-id>/<label>_<corner>_<temp>c_<vdd>v_s<NNNN>.log`, so a
 2000-sample distribution is reproducible from the repository rather than
 transcribed into a summary table.
 
+### Accounting for every draw (`analyze_draws.py`)
+
+A record's Result table is computed on the draws that returned every
+reading: a draw that returned fewer is left out of its `n` and its yield. On
+a deck whose reading can legitimately be absent (a threshold crossing that
+never happens) that table cannot say how many attempted draws lie behind a
+row. `sim/por-vth-mc/analyze_draws.py` and `sim/bias-core-mc/analyze_draws.py`
+re-read every raw log of a record and put each attempted draw in exactly one
+class, so the classes add up to the draws attempted. They write
+`records/<record-id>-draws.md` and, beside it, `-draws.csv`: one line per
+attempted draw with its seed, class and readings.
+
+`sim/mc_draws.py` holds what the two share. It rebuilds the attempted grid
+from the source record itself (binding points, draws per point, seed base),
+and refuses to classify against a `tb.json` whose sha256 is not the one the
+record ran, because the guard limits and stimulus timing a classification
+uses live there.
+
 ## Batch backend (`--backend batch`)
 
 Local `ngspice -b` stays the default. `klt_batch.py` adds an explicit, fail-closed

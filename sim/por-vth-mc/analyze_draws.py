@@ -257,7 +257,7 @@ def summarize_point(draws: list[Draw], checks: dict[str, dict]) -> dict:
     }
 
 
-def derive_record(record_id: str) -> tuple[Campaign, dict[str, dict], list[Draw]]:
+def derive_record(record_id: str) -> tuple[Campaign, dict[str, dict], list[Draw], list[str]]:
     record_text = mc_draws.read_source_record(EXPERIMENT_DIR, record_id)
     campaign = mc_draws.read_campaign(record_text)
     tb = testbench.load(EXPERIMENT_DIR)
@@ -270,7 +270,7 @@ def derive_record(record_id: str) -> tuple[Campaign, dict[str, dict], list[Draw]
         label: summarize_point([d for d in draws if d.point.label == label], tb.checks)
         for label in campaign.labels
     }
-    return campaign, points, draws
+    return campaign, points, draws, mc_draws.bench_as_run(record_text, tb)
 
 
 def _num(value, digits: int = 4) -> str:
@@ -287,7 +287,7 @@ def _spread_cell(s: dict, digits: int = 3) -> str:
 
 
 def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: str, author: str,
-           csv_name: str | None) -> str:
+           csv_name: str | None, bench: list[str]) -> str:
     logs = raw_logs_for(EXPERIMENT_DIR / "corners", record_id)
     raw_logs_link = f"`{logs.citation}`" + (
         " (fetched from the artifact store it names)" if logs.stored else ""
@@ -322,6 +322,16 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], when: st
         "In-window counts are given over the valid pairs and over all "
         "attempted draws; a draw without a valid pair counts as outside the "
         "window in the second.",
+        "- **Bench as run**: PTAT and CTAT each carry 1 pF and 1 TΩ to ground and RESETn 5 pF, the `por-vth` loads. "
+        "The cards below are the supply waveform, loads, DUT instance, solver "
+        "options and analysis of every draw, read from the fragment and manifest "
+        "whose sha256 the source record states. Tool and PDK revisions are in "
+        "the source record's Environment section.",
+        "",
+        "  ```spice",
+        *(f"  {card}" for card in bench),
+        "  ```",
+        "",
         "- **Result**:",
         "",
         "### Every attempted draw",
@@ -532,13 +542,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        campaign, points, draws = derive_record(args.record_id)
+        campaign, points, draws, bench = derive_record(args.record_id)
     except (FileNotFoundError, ValueError, evidence_store.EvidenceStoreError) as exc:
         print(exc, file=sys.stderr)
         return 2
 
     csv_name = f"{args.record_id}-draws.csv"
-    text = render(args.record_id, campaign, points, now_iso(), args.author, csv_name if args.write else None)
+    text = render(args.record_id, campaign, points, now_iso(), args.author,
+                  csv_name if args.write else None, bench)
     if not args.write:
         print(text)
         return 0

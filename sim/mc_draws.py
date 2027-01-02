@@ -119,6 +119,38 @@ def require_recorded_manifest(record_text: str, tb: Testbench) -> None:
         )
 
 
+_NETLIST_SHA_RE = re.compile(r"^- Testbench netlist sha256: `(?P<sha>[0-9a-f]{64})`", re.MULTILINE)
+
+
+def bench_as_run(record_text: str, tb: Testbench) -> list[str]:
+    """The stimulus, loads, solver options and analysis the draws ran under.
+
+    Read from the testbench fragment and manifest, and only once both match
+    the sha256 the source record states: the fragment's non-comment cards
+    ahead of the first inlined ``.subckt`` are the supply waveform, the
+    loads and the DUT instance, verbatim. A derived record is append-only,
+    so it must not describe a bench that has since been edited.
+    """
+    require_recorded_manifest(record_text, tb)
+    recorded = _NETLIST_SHA_RE.search(record_text)
+    if not recorded or recorded["sha"] != tb.netlist_sha256:
+        raise ValueError(
+            f"{tb.netlist.name} is not the fragment the source record ran "
+            f"(record: {recorded['sha'] if recorded else 'not stated'}, now: {tb.netlist_sha256})"
+        )
+    cards = []
+    for line in tb.netlist.read_text().splitlines():
+        if line.lower().startswith(".subckt"):
+            break
+        if line.strip() and not line.startswith("*"):
+            cards.append(line)
+    out = [f".param {key}={value}" for key, value in tb.params.items()]
+    out += cards
+    out += [f".options {option}" for option in tb.options]
+    out.append(tb.analyses[0])
+    return out
+
+
 def read_source_record(experiment_dir: Path, record_id: str) -> str:
     path = experiment_dir / "records" / f"{record_id}.md"
     try:

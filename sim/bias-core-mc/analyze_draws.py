@@ -173,7 +173,7 @@ def summarize_point(draws: list[Draw]) -> dict:
     }
 
 
-def derive_record(record_id: str) -> tuple[Campaign, dict[str, dict], list[Draw], dict]:
+def derive_record(record_id: str) -> tuple[Campaign, dict[str, dict], list[Draw], dict, list[str]]:
     record_text = mc_draws.read_source_record(EXPERIMENT_DIR, record_id)
     campaign = mc_draws.read_campaign(record_text)
     tb = testbench.load(EXPERIMENT_DIR)
@@ -186,7 +186,7 @@ def derive_record(record_id: str) -> tuple[Campaign, dict[str, dict], list[Draw]
         label: summarize_point([d for d in draws if d.point.label == label])
         for label in campaign.labels
     }
-    return campaign, points, draws, dict(tb.params)
+    return campaign, points, draws, dict(tb.params), mc_draws.bench_as_run(record_text, tb)
 
 
 def _cell(s: dict, digits: int) -> str:
@@ -197,7 +197,7 @@ def _cell(s: dict, digits: int) -> str:
 
 
 def render(record_id: str, campaign: Campaign, points: dict[str, dict], params: dict,
-           when: str, author: str, csv_name: str | None) -> str:
+           when: str, author: str, csv_name: str | None, bench: list[str]) -> str:
     logs = raw_logs_for(EXPERIMENT_DIR / "corners", record_id)
     raw_logs_link = f"`{logs.citation}`" + (
         " (fetched from the artifact store it names)" if logs.stored else ""
@@ -234,6 +234,16 @@ def render(record_id: str, campaign: Campaign, points: dict[str, dict], params: 
         f"are searched from the end of the {float(params['t_pre_s']) * 1e3:g} ms "
         "cold start. The classes and the order they are tested in are defined "
         "in this script's module docstring. σ is the sample standard deviation.",
+        "- **Bench as run**: IBIAS carries the two diode-connected nfets of the consumer replica through a 0 V ammeter; VREF and BIAS_OK are unloaded. "
+        "The cards below are the supply waveform, loads, DUT instance, solver "
+        "options and analysis of every draw, read from the fragment and manifest "
+        "whose sha256 the source record states. Tool and PDK revisions are in "
+        "the source record's Environment section.",
+        "",
+        "  ```spice",
+        *(f"  {card}" for card in bench),
+        "  ```",
+        "",
         "- **Result**:",
         "",
         "### Every attempted draw",
@@ -353,14 +363,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        campaign, points, draws, params = derive_record(args.record_id)
+        campaign, points, draws, params, bench = derive_record(args.record_id)
     except (FileNotFoundError, ValueError, evidence_store.EvidenceStoreError) as exc:
         print(exc, file=sys.stderr)
         return 2
 
     csv_name = f"{args.record_id}-draws.csv"
     text = render(args.record_id, campaign, points, params, now_iso(), args.author,
-                  csv_name if args.write else None)
+                  csv_name if args.write else None, bench)
     if not args.write:
         print(text)
         return 0

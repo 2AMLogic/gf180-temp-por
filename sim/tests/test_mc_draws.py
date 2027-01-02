@@ -317,6 +317,27 @@ class SharedHelperTests(unittest.TestCase):
             mc_draws.require_recorded_manifest(self.RECORD, tb)
         mc_draws.require_recorded_manifest(self.RECORD.replace("a" * 64, tb.manifest_sha256), tb)
 
+    def test_bench_as_run_is_the_fragment_the_record_hashed(self):
+        for slug, card in (
+            ("por-vth-mc", "xdut vdd 0 ptat ctat resetn temp_por_top"),
+            ("bias-core-mc", "xdut vdd 0 nib vref bias_ok bias_core"),
+        ):
+            with self.subTest(slug=slug):
+                tb = testbench.load(SIM_DIR / slug)
+                record = (
+                    f"- Manifest sha256: `{tb.manifest_sha256}`\n"
+                    f"- Testbench netlist sha256: `{tb.netlist_sha256}`\n"
+                )
+                cards = mc_draws.bench_as_run(record, tb)
+                self.assertIn(card, cards)
+                self.assertIn(".param dvdd_dt_v_per_s=242.5", cards)
+                self.assertIn(".options reltol=1e-5", cards)
+                self.assertEqual(cards[-1], tb.analyses[0])
+                # Nothing of the inlined DUT, and no comment, leaks into the cards.
+                self.assertFalse([c for c in cards if c.startswith("*") or "pfet_03v3" in c])
+                with self.assertRaises(ValueError):
+                    mc_draws.bench_as_run(record.replace(tb.netlist_sha256, "b" * 64), tb)
+
     def test_sample_ranges_and_spread(self):
         self.assertEqual(mc_draws.sample_ranges([11, 9, 1, 10, 5]), "1, 5, 9-11")
         self.assertEqual(mc_draws.sample_ranges([]), "none")
