@@ -224,7 +224,7 @@ The spec also records performance misses and pending decisions.
   mismatch ([DR-040](../spec/decision-records/DR-040-por-top-thresholds-not-met-under-mismatch.md)).
   Mean ± 3σ is outside the window for each row at all five binding points,
   and 544 to 810 of 1000 attempted draws per point have all three readings
-  in window ([draw accounting](../sim/por-top-vth-mc/records/20270101-223606-fb5cc6d-draws.md)).
+  in window ([draw accounting](../sim/por-top-vth-mc/records/20270101-223606-fb5cc6d-draws-v2.md)).
   The 81-point `por-top-vth` record covers deterministic corners. Item 9
   inventories the assembly's `por-top-vth-mc` bench.
 - DR-017's 0.50–0.65 V immunity bracket for a 300 ns supply excursion comes
